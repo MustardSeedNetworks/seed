@@ -25,11 +25,14 @@ import (
 	"io"
 	"log/slog"
 	"os"
+	"regexp"
 	"sync"
 
 	"github.com/MustardSeedNetworks/roots/pkg/httpserver/route"
 	"github.com/MustardSeedNetworks/roots/pkg/logsetup"
 	"github.com/MustardSeedNetworks/roots/pkg/redact"
+
+	"github.com/MustardSeedNetworks/seed/internal/identity/tokenshape"
 )
 
 const (
@@ -125,14 +128,16 @@ var (
 	}()
 )
 
-// newRedactor is the shared redactor plus the names seed's own copy redacted
+// NewRedactor is the shared redactor plus the names seed's own copy redacted
 // beyond the shared vocabulary, so the move to roots redacts no less:
 // "auth" anywhere in a name (oauth=, author), client_id, and any field whose
-// name contains "key" inside a logged map or struct.
-func newRedactor() *redact.Redactor {
+// name contains "key" inside a logged map or struct. An API token is found by its
+// shape.
+func NewRedactor() *redact.Redactor {
 	return redact.New(redact.Options{
 		Names:         []string{"auth", "client_id"},
 		ValueKeyNames: []string{"key"},
+		Shapes:        []*regexp.Regexp{tokenshape.Shape},
 	})
 }
 
@@ -187,7 +192,7 @@ func initLogger(cfg *LoggingConfig, broadcaster *LogBroadcaster) error {
 	if broadcaster != nil {
 		handler = NewStreamingHandler(handler, broadcaster)
 	}
-	logger := slog.New(newDiskFullThrottle(newRedactor().NewHandler(handler), diskFullWindow))
+	logger := slog.New(newDiskFullThrottle(NewRedactor().NewHandler(handler), diskFullWindow))
 	setLogger(logger)
 	slog.SetDefault(logger)
 	return nil

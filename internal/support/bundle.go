@@ -2,8 +2,12 @@ package support
 
 import (
 	"io"
+	"regexp"
 
+	"github.com/MustardSeedNetworks/roots/pkg/redact"
 	"github.com/MustardSeedNetworks/roots/pkg/supportbundle"
+
+	"github.com/MustardSeedNetworks/seed/internal/identity/tokenshape"
 )
 
 // minScrubLen is the shortest secret value scrubbed from free text by value.
@@ -22,11 +26,11 @@ type File struct {
 // WriteBundle writes files to w as a gzipped tar through roots' bundle
 // writer, which refuses a name that could escape the directory the bundle is
 // unpacked into and passes every file through the redactor after removing
-// each of secrets wherever it appears. Secrets shorter than minScrubLen are
-// left to the structural redaction: removing "on" or "1" by value would
-// rewrite unrelated words.
+// each of secrets, and every API token, wherever it appears. Secrets shorter
+// than minScrubLen are left to the structural redaction: removing "on" or "1"
+// by value would rewrite unrelated words.
 func WriteBundle(w io.Writer, files []File, secrets []string) error {
-	bundle := supportbundle.NewBundle(w, nil)
+	bundle := supportbundle.NewBundle(w, redact.New(redact.Options{Shapes: []*regexp.Regexp{tokenshape.Shape}}))
 	for _, file := range files {
 		if err := bundle.Add(file.Name, file.Text); err != nil {
 			return err

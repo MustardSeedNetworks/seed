@@ -180,7 +180,7 @@ func updateCLI(l layout, out, logTo io.Writer) update.CLI {
 				"wait for it to end, or cancel it in the web UI, and run the update again",
 			ReplaceSettings: ifapproval.ReplaceUpdateSettings(),
 			Describe: func(settings update.Settings) string {
-				return fmt.Sprintf("Update mode: %s\nSource: %s", settings.Mode, settings.SourceSpec())
+				return fmt.Sprintf("Update mode: %s\nSource: %s", settings.Mode, settings.ShownSource())
 			},
 		},
 	}

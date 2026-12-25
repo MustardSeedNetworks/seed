@@ -19,6 +19,15 @@ import (
 // dedicated: recovery judges everything under it.
 const recoveryDirName = "recovery"
 
+// OneTimeCodeFiles are the files under dataDir that hold a setup code or a
+// recovery token while it is valid.
+func OneTimeCodeFiles(dataDir string) []string {
+	return []string{
+		filepath.Join(SetupCodeDir(dataDir), setupcode.DefaultFileName),
+		filepath.Join(dataDir, recoveryDirName, recovery.TokenName),
+	}
+}
+
 // newRecovery prepares the recovery directory under dataDir, with the
 // setup code's trust.
 func newRecovery(dataDir string) (*recovery.Manager, error) {
