@@ -2,10 +2,13 @@ package database
 
 import (
 	"context"
+	"fmt"
 	"os"
 	"path/filepath"
 	"regexp"
 	"slices"
+	"strings"
+	"sync/atomic"
 	"testing"
 	"testing/synctest"
 	"time"
@@ -212,6 +215,47 @@ func TestALargeLogIsWrittenBackBesideTheService(t *testing.T) {
 	requireLogWrittenBack(t, db)
 }
 
+// The page shows this number, so it must be the one the log names.
+func TestTheSpaceTheLogNeedsIsKnownUntilItIsWrittenBack(t *testing.T) {
+	t.Parallel()
+	path := crashedWithLargeLog(t)
+	db := &DB{rule: &logRule{}, path: path, writeConn: openRaw(t, path)}
+	var free atomic.Uint64
+	room := func(string) (uint64, error) { return free.Load(), nil }
+	done := make(chan struct{})
+	ctx, cancel := context.WithCancel(t.Context())
+	t.Cleanup(func() { cancel(); <-done })
+	free.Store(10 * megabyte)
+	require.NoError(t, db.keepLog(ctx, true))
+	require.Zero(t, db.LogNeedsMB())
+	go func() {
+		defer close(done)
+		db.keepWritingBack(ctx, "file:"+sqliteURIPath(path), 20*time.Millisecond, room)
+	}()
+	requireNeeds := func() {
+		t.Helper()
+		require.Eventually(t, func() bool {
+			said := roomForLog(ctx, db.writeConn, path, room)
+			return said != nil && strings.HasSuffix(said.Error(),
+				fmt.Sprintf(": free at least %d MB more", db.LogNeedsMB()))
+		}, time.Minute, 10*time.Millisecond)
+	}
+	requireNeeds()
+	first := db.LogNeedsMB()
+
+	_, err := db.writeConn.ExecContext(ctx, "INSERT INTO big SELECT zeroblob(20000000)")
+	require.NoError(t, err)
+	requireNeeds()
+	require.Greater(t, db.LogNeedsMB(), first, "the database grew in the log")
+
+	free.Store(1 << 40)
+	require.Eventually(t, func() bool { return db.LogNeedsMB() == 0 }, time.Minute, 10*time.Millisecond)
+	<-done
+	size, err := fileSize(path + walSuffix)
+	require.NoError(t, err)
+	require.Zero(t, size)
+}
+
 func TestALargeLogWithoutItsDatabaseIsKept(t *testing.T) {
 	t.Parallel()
 	path := crashedWithLargeLog(t)
@@ -289,7 +333,7 @@ func TestOrdinaryWritesTakeOverFromARepeatedlyBusyLog(t *testing.T) {
 	db := &DB{rule: &logRule{}, path: path, writeConn: openRaw(t, path)}
 	_, err = db.writeConn.ExecContext(t.Context(), "INSERT INTO big SELECT zeroblob(100000)")
 	require.NoError(t, err)
-	pages, err := db.writeBackOnce(t.Context(), openRaw(t, path))
+	pages, err := db.writeBackOnce(t.Context(), openRaw(t, path), freeSpace)
 	require.ErrorContains(t, err, "the rest is in use")
 	require.Positive(t, pages)
 	require.NoError(t, db.writeBackLog("file:"+sqliteURIPath(path), 10*time.Millisecond))
@@ -309,7 +353,7 @@ func TestOrdinaryWritesDoNotTakeOverWhenNothingCouldBeWritten(t *testing.T) {
 	require.NoError(t, db.keepLog(ctx, true))
 	go func() {
 		defer close(done)
-		db.keepWritingBack(ctx, "file:/nowhere/seed.db", 20*time.Millisecond)
+		db.keepWritingBack(ctx, "file:/nowhere/seed.db", 20*time.Millisecond, freeSpace)
 	}()
 	time.Sleep(time.Second)
 	cancel()

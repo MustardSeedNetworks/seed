@@ -31,12 +31,15 @@ type DataDisk struct {
 	Total   uint64 `json:"total"`
 	DBBytes int64  `json:"databaseBytes"` // the database file plus its WAL
 	Low     bool   `json:"low"`
+	// LogNeedsMB is what must be freed before the database's log can be written
+	// back; until then it grows with every save. Absent when space is not short.
+	LogNeedsMB uint64 `json:"logNeedsMb,omitempty"`
 }
 
 // CheckDataDisk reads the free space where the database lives.
 func CheckDataDisk(ctx context.Context, persist *Persistence) (DataDisk, error) {
 	path := persist.handle().Path()
-	d := DataDisk{Dir: filepath.Dir(path)}
+	d := DataDisk{Dir: filepath.Dir(path), LogNeedsMB: persist.handle().LogNeedsMB()}
 	usage, err := disk.Usage(d.Dir)
 	if err != nil {
 		return DataDisk{}, fmt.Errorf("data disk usage: %w", err)

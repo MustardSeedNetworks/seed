@@ -16,6 +16,9 @@
         },
         "low": {
           "type": "boolean"
+        },
+        "logNeedsMb": {
+          "type": "integer"
         }
       },
       "additionalProperties": false,

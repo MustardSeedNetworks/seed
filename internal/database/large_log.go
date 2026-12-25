@@ -152,12 +152,14 @@ func (db *DB) writeBackLog(dsn string, retry time.Duration) error {
 	db.writeBack = &logWriteBack{cancel: cancel, done: make(chan struct{})}
 	go func() {
 		defer close(db.writeBack.done)
-		db.keepWritingBack(ctx, dsn, retry)
+		db.keepWritingBack(ctx, dsn, retry, freeSpace)
 	}()
 	return nil
 }
 
-func (db *DB) keepWritingBack(ctx context.Context, dsn string, retry time.Duration) {
+func (db *DB) keepWritingBack(
+	ctx context.Context, dsn string, retry time.Duration, free func(dir string) (uint64, error),
+) {
 	log := logging.GetLogger()
 	copied := false
 	// It stays open between the attempts: writeConn's can be gone for a moment,
@@ -175,7 +177,12 @@ func (db *DB) keepWritingBack(ctx context.Context, dsn string, retry time.Durati
 			conn, err = openHandle(dsn)
 		}
 		if err == nil {
-			pages, err = db.writeBackOnce(ctx, conn)
+			pages, err = db.writeBackOnce(ctx, conn, free)
+		}
+		if space, ok := errors.AsType[*logSpaceError](err); ok {
+			db.logNeedsMB.Store(space.megabytesToFree())
+		} else {
+			db.logNeedsMB.Store(0)
 		}
 		copied = copied || pages > 0
 		if err == nil {
@@ -212,11 +219,13 @@ func (db *DB) keepWritingBack(ctx context.Context, dsn string, retry time.Durati
 // has ordinary writes keep it small from then on. Then it empties the log, for
 // which nobody may be reading from it. It returns how many pages of the log are
 // in the database now.
-func (db *DB) writeBackOnce(ctx context.Context, conn *sql.DB) (int, error) {
+func (db *DB) writeBackOnce(
+	ctx context.Context, conn *sql.DB, free func(dir string) (uint64, error),
+) (int, error) {
 	if _, err := conn.ExecContext(ctx, waitBriefly); err != nil {
 		return 0, fmt.Errorf("write the log back: %w", err)
 	}
-	if err := roomForLog(ctx, conn, db.path, freeSpace); err != nil {
+	if err := roomForLog(ctx, conn, db.path, free); err != nil {
 		return 0, err
 	}
 	var busy, pages, written int
@@ -237,6 +246,11 @@ func (db *DB) writeBackOnce(ctx context.Context, conn *sql.DB) (int, error) {
 	}
 	return written, nil
 }
+
+// LogNeedsMB is how many MB must be freed on the database's disk before its
+// write-ahead log can be written back, as the last attempt found and logged. It
+// is 0 when space is not what keeps the log.
+func (db *DB) LogNeedsMB() uint64 { return db.logNeedsMB.Load() }
 
 // waitForLogWriteBack returns once the log is written back, at once if there was
 // nothing to write back. Work that writes a lot waits for it, because until then

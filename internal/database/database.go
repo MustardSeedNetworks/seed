@@ -77,6 +77,7 @@ type DB struct {
 	pause      atomic.Bool // measurements are not stored; see LimitGrowth
 	rule       *logRule
 	writeBack  *logWriteBack // nil when the log was small
+	logNeedsMB atomic.Uint64 // see LogNeedsMB
 	closed     bool
 
 	// sessionsEnded is told every account whose token version a write moved

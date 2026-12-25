@@ -52,4 +52,5 @@ export interface DataDisk {
   total: number;
   databaseBytes: number;
   low: boolean;
+  logNeedsMb?: number;
 }
