@@ -67,6 +67,8 @@
     "timeout": "Request timed out",
     "serverUnavailable": "Server unavailable",
     "disconnected": "Disconnected from server",
+    "interfaceChanged": "{{interface}} is no longer the interface selected in Seed, so Seed changed nothing.",
+    "interfaceChangedHint": "Reload the page, check which interface it names, then try again.",
     "interfaceNotFound": "That interface does not exist on this host.",
     "refreshFailed": "Seed could not read this host's network interfaces.",
     "invalidInterface": "That interface cannot be used.",
@@ -574,7 +576,9 @@
       "dscp": "run the DSCP check",
       "rogueDHCP": "watch for rogue DHCP servers",
       "mdns": "browse mDNS services",
-      "wifiCapture": "capture Wi-Fi frames"
+      "wifiCapture": "capture Wi-Fi frames",
+      "networkSettings": "change the network settings",
+      "wifiConnection": "join or leave a Wi-Fi network"
     }
   }
 }

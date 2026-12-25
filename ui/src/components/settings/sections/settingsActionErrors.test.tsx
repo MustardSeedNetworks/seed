@@ -5,6 +5,7 @@
  */
 import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import type { ReactElement } from 'react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { RoleProvider } from '../../../contexts/RoleContext';
 
@@ -31,6 +32,7 @@ vi.mock('../../../api/client', async (importOriginal) => ({
 const { ApiError } = await import('../../../api/client');
 const { ConfigBackupsSection } = await import('./ConfigBackupsSection');
 const { MtuControl } = await import('./MtuControl');
+const { VlanControl } = await import('./VlanControl');
 const { WiFiSettings } = await import('./WiFiSettings');
 
 const refusal = (): InstanceType<typeof ApiError> =>
@@ -105,20 +107,60 @@ describe('ConfigBackupsSection', () => {
 });
 
 describe('MtuControl', () => {
+  it('changes nothing while no interface is selected', () => {
+    render(<MtuControl currentInterface="" />);
+    expect(screen.getByTestId('mtu-apply')).toBeDisabled();
+  });
+
   it('shows a refused MTU change and drops it when the value is edited', async () => {
     mockPost.mockRejectedValue(refusal());
-    render(<MtuControl />);
+    render(<MtuControl currentInterface="eth0" />);
     await userEvent.click(screen.getByRole('button', { name: /apply/i }));
 
     await waitFor(() => expectFailure('mtu-action-error'));
+    expect(mockPost).toHaveBeenCalledWith('/api/v1/network/mtu', { interface: 'eth0', mtu: 1500 });
 
     await userEvent.type(screen.getByRole('spinbutton'), '0');
     expect(screen.queryByTestId('mtu-action-error')).toBeNull();
   });
 });
 
+describe('VlanControl', () => {
+  it('says that the interface is not approved, and how to approve it', async () => {
+    mockPost.mockRejectedValue(
+      new ApiError(
+        403,
+        {
+          code: 'interface_not_approved',
+          message: 'Seed may not change VLAN sub-interfaces on eth0',
+          hint: 'An administrator approves it once',
+          field: 'interface',
+          requestId: 'R',
+        },
+        null,
+      ),
+    );
+    render(<VlanControl currentInterface="eth0" />);
+    await userEvent.type(screen.getByRole('spinbutton'), '10');
+    await userEvent.click(screen.getByRole('button', { name: 'Add' }));
+
+    const failure = await screen.findByTestId('vlan-action-error');
+    expect(failure).toHaveTextContent('Seed may not change VLAN sub-interfaces on eth0');
+    expect(failure).toHaveTextContent('An administrator approves it once');
+    expect(mockPost).toHaveBeenCalledWith('/api/v1/telemetry/vlan/interface', {
+      interface: 'eth0',
+      vlanId: 10,
+    });
+  });
+});
+
 describe('WiFiSettings', () => {
-  const wifi = { interface: 'wlan0', availableWifi: ['wlan0'], isWireless: true } as never;
+  const wifi = {
+    interface: 'wlan0',
+    savedInterface: 'wlan0',
+    availableWifi: ['wlan0'],
+    isWireless: true,
+  } as never;
 
   function renderWifi(): void {
     render(
@@ -127,6 +169,32 @@ describe('WiFiSettings', () => {
       </RoleProvider>,
     );
   }
+
+  it('waits with leaving a network until the chosen adapter is saved', async () => {
+    mockGet.mockImplementation((path) =>
+      Promise.resolve(
+        path.includes('/users/me')
+          ? { username: 'u', role: 'operator', isActive: true }
+          : { networks: [] },
+      ),
+    );
+    const settings = { availableWifi: ['wlan0', 'wlan1'], isWireless: true, interface: 'wlan1' };
+    const section = (savedInterface: string): ReactElement => (
+      <RoleProvider isAuthenticated={true}>
+        <WiFiSettings
+          wifiSettings={{ ...settings, savedInterface }}
+          setWifiSettings={() => undefined}
+          wifiStatus="idle"
+        />
+      </RoleProvider>
+    );
+    const { rerender } = render(section('wlan0'));
+    await userEvent.click(await screen.findByRole('button', { name: /^Wi-Fi/ }));
+    expect(screen.getByRole('button', { name: 'Disconnect' })).toBeDisabled();
+
+    rerender(section('wlan1'));
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Disconnect' })).toBeEnabled());
+  });
 
   it('shows the scan failure with its next step', async () => {
     mockGet.mockImplementation((path) => {

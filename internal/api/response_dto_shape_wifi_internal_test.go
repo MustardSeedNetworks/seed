@@ -78,7 +78,7 @@ func (scanRadio) Scan(string) ([]*wifi.ScannedNetwork, error) {
 	}}, nil
 }
 
-func (scanRadio) Disconnect() (*wifi.ConnectionResult, error) {
+func (scanRadio) Disconnect(string) (*wifi.ConnectionResult, error) {
 	return &wifi.ConnectionResult{Success: true, Message: "Disconnected", SSID: "lab"}, nil
 }
 
@@ -150,9 +150,14 @@ func TestWiFiChannelGraphUnavailableHasNoData(t *testing.T) {
 }
 
 func TestWiFiDisconnectResponseShape(t *testing.T) {
-	t.Parallel()
-	s := &Server{wifiManagement: troubleshooting.NewManagement(scanRadio{}, nil, fixedWiFiInterface("wlan0"))}
-	w := serve(t, s.handleWiFiDisconnect, "/api/v1/wifi/wifi/disconnect")
+	s := &Server{
+		wifiManagement: troubleshooting.NewManagement(scanRadio{}, wirelessNames{}, fixedWiFiInterface("wlan0")),
+	}
+	ApproveInterfacesForTest(t, s, "wlan0")
+	w := httptest.NewRecorder()
+	s.handleWiFiDisconnect(w, httptest.NewRequest(http.MethodPost, "/api/v1/wifi/wifi/disconnect",
+		strings.NewReader(`{"interface":"wlan0"}`)))
+	require.Equal(t, http.StatusOK, w.Code, w.Body.String())
 	require.JSONEq(t, `{"success":true,"message":"Disconnected","ssid":"lab"}`, w.Body.String())
 }
 

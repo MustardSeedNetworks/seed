@@ -6,6 +6,7 @@
 
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { act, fireEvent, render, screen, within } from '@testing-library/react';
+import type { ReactElement } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { ProfileProvider } from '../../contexts/profileContext';
@@ -15,16 +16,23 @@ import { SettingsDrawer } from './SettingsDrawer';
 
 const { ApiError } = await vi.importActual<typeof import('../../api/client')>('../../api/client');
 
+const ADDRESS_PATH = '/api/v1/telemetry/ipconfig/settings';
 const SETTINGS_PATH = '/api/v1/security/devices/settings';
 
-const { mockApi, mockPut } = vi.hoisted(() => {
+const { addressSettings, mockApi, mockPut } = vi.hoisted(() => {
+  const settings = { load: (): unknown => ({}) };
   const put = vi.fn<(path: string, body: unknown) => Promise<unknown>>(() => Promise.resolve({}));
   return {
+    addressSettings: settings,
     mockPut: put,
     mockApi: {
       get: (path: string): Promise<unknown> =>
         Promise.resolve(
-          path.includes('/users/me') ? { username: 'u', role: 'operator', isActive: true } : {},
+          path.includes('/users/me')
+            ? { username: 'u', role: 'operator', isActive: true }
+            : path.includes('/telemetry/ipconfig/settings')
+              ? settings.load()
+              : {},
         ),
       post: (): Promise<unknown> => Promise.resolve({}),
       put: (path: string, body: unknown): Promise<unknown> => put(path, body),
@@ -46,6 +54,7 @@ async function tick(ms: number): Promise<void> {
 beforeEach(() => {
   vi.useFakeTimers();
   mockPut.mockReset();
+  addressSettings.load = (): unknown => ({ interface: 'eth0', mode: 'dhcp' });
   vi.stubGlobal(
     'fetch',
     vi.fn((url: string) =>
@@ -69,26 +78,32 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
+const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+
+function drawer(currentInterface: string): ReactElement {
+  return (
+    <QueryClientProvider client={queryClient}>
+      <ProfileProvider>
+        <RoleProvider isAuthenticated={true}>
+          <SettingsDrawer
+            currentInterface={currentInterface}
+            onManageProfiles={() => undefined}
+            isOpen={true}
+            onClose={(): void => undefined}
+            version="1.0.0"
+          />
+        </RoleProvider>
+      </ProfileProvider>
+    </QueryClientProvider>
+  );
+}
+
 describe('SettingsDrawer save failures', () => {
   it('shows the refused discovery save until the section is edited', async () => {
     mockPut.mockRejectedValue(
       new ApiError(422, { code: 'precondition', message: 'M', hint: 'H', requestId: 'R' }, null),
     );
-    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-    render(
-      <QueryClientProvider client={queryClient}>
-        <ProfileProvider>
-          <RoleProvider isAuthenticated={true}>
-            <SettingsDrawer
-              onManageProfiles={() => undefined}
-              isOpen={true}
-              onClose={(): void => undefined}
-              version="1.0.0"
-            />
-          </RoleProvider>
-        </ProfileProvider>
-      </QueryClientProvider>,
-    );
+    render(drawer('eth0'));
     await tick(0);
     fireEvent.click(screen.getByRole('tab', { name: 'Network & Discovery' }));
     const section = within(screen.getByTestId('discovery-settings-section'));
@@ -108,5 +123,72 @@ describe('SettingsDrawer save failures', () => {
 
     fireEvent.change(rescan, { target: { value: '8' } });
     expect(screen.queryByTestId('discovery-action-error')).toBeNull();
+  });
+});
+
+describe('SettingsDrawer network changes', () => {
+  it('says why the settings could not be loaded, and loads them again', async () => {
+    addressSettings.load = (): unknown =>
+      Promise.reject(
+        new ApiError(500, { code: 'internal', message: 'M', hint: 'H', requestId: 'R' }, null),
+      );
+    render(drawer('eth0'));
+    await tick(0);
+    fireEvent.click(screen.getByRole('tab', { name: 'Network & Discovery' }));
+    const section = within(screen.getByTestId('network-settings-section'));
+    fireEvent.click(section.getByRole('button', { expanded: false }));
+    await tick(0);
+    const failure = section.getByTestId('ip-load-error');
+    expect(failure).toHaveTextContent('M');
+    expect(failure).toHaveTextContent('H');
+    expect(section.queryByTestId('network-change-target')).toBeNull();
+    expect(section.getByRole('button', { name: 'Apply IP Settings' })).toBeDisabled();
+
+    addressSettings.load = (): unknown => ({ interface: 'eth0', mode: 'dhcp' });
+    fireEvent.click(within(failure).getByRole('button', { name: 'Try again' }));
+    await tick(0);
+    expect(section.queryByTestId('ip-load-error')).toBeNull();
+    expect(section.getByTestId('network-change-target')).toHaveTextContent('eth0');
+    expect(section.getByRole('button', { name: 'Apply IP Settings' })).toBeEnabled();
+  });
+
+  it('sends the address to the interface it was loaded for', async () => {
+    mockPut.mockResolvedValue({});
+    addressSettings.load = (): unknown => ({
+      interface: 'eth0',
+      mode: 'static',
+      address: '192.0.2.10',
+      netmask: '255.255.255.0',
+    });
+    const { rerender } = render(drawer('eth0'));
+    await tick(0);
+    fireEvent.click(screen.getByRole('tab', { name: 'Network & Discovery' }));
+    const section = within(screen.getByTestId('network-settings-section'));
+    fireEvent.click(section.getByRole('button', { expanded: false }));
+    await tick(0);
+    const target = (): HTMLElement | null => section.queryByTestId('network-change-target');
+    const apply = section.getByRole('button', { name: 'Apply IP Settings' });
+    expect(target()).toHaveTextContent('eth0');
+
+    // Another selection: nothing can be sent until its own settings are here.
+    addressSettings.load = (): unknown => ({ interface: 'eth1', mode: 'dhcp' });
+    rerender(drawer('eth1'));
+    expect(target()).toBeNull();
+    expect(apply).toBeDisabled();
+    fireEvent.click(apply);
+    expect(mockPut).not.toHaveBeenCalled();
+
+    await tick(0);
+    expect(target()).toHaveTextContent('eth1');
+    fireEvent.click(apply);
+    await tick(0);
+    expect(mockPut).toHaveBeenCalledExactlyOnceWith(ADDRESS_PATH, {
+      interface: 'eth1',
+      mode: 'dhcp',
+      address: '',
+      netmask: '24',
+      gateway: '',
+      dns: [],
+    });
   });
 });

@@ -13,18 +13,24 @@ import { FormField } from '@mustardseednetworks/ui-shared/FormField';
 import { Input } from '@mustardseednetworks/ui-shared/Input';
 import { SegmentedControl } from '@mustardseednetworks/ui-shared/SegmentedControl';
 import { Toggle } from '@mustardseednetworks/ui-shared/Toggle';
+import type { UseActionError } from '@mustardseednetworks/ui-shared/useActionError';
 import type React from 'react';
 import type { JSX } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useRole } from '../../contexts/RoleContext';
 import { cn, icon as iconTokens, spacing, status as statusColor } from '../../styles/theme';
 import type { DisplayOptions, IpSettings, SaveStatus } from '../../types/settings';
+import { ApiActionError } from '../ui/ApiActionError';
 import { Network } from '../ui/Icons';
 import { AutoSaveIndicator } from './sections/AutoSaveIndicator';
 import { MtuControl } from './sections/MtuControl';
 import { VlanControl } from './sections/VlanControl';
 
 interface SettingsDrawerNetworkSectionProps {
+  /** The selected interface, or empty. */
+  currentInterface: string;
+  loadError: UseActionError['error'];
+  onReload: () => void;
   ipSettings: IpSettings;
   setIpSettings: React.Dispatch<React.SetStateAction<IpSettings>>;
   dnsInput: string;
@@ -39,6 +45,9 @@ interface SettingsDrawerNetworkSectionProps {
 }
 
 export function SettingsDrawerNetworkSection({
+  currentInterface,
+  loadError,
+  onReload,
   ipSettings,
   setIpSettings,
   dnsInput,
@@ -55,6 +64,13 @@ export function SettingsDrawerNetworkSection({
   const { canWrite } = useRole();
   const readOnlyReason = canWrite ? undefined : t('common.readOnly');
 
+  let target: string | null = null;
+  if (!currentInterface) {
+    target = t('network.noInterface');
+  } else if (ipSettings.interface) {
+    target = t('network.changes', { interface: ipSettings.interface });
+  }
+
   return (
     <CollapsibleSection
       data-testid="network-settings-section"
@@ -69,6 +85,12 @@ export function SettingsDrawerNetworkSection({
       {/* Network Configuration */}
       <div className="stack">
         <p className="section-title">{t('network.title')}</p>
+        {target ? (
+          <p className="body-small" data-testid="network-change-target">
+            {target}
+          </p>
+        ) : null}
+        <ApiActionError error={loadError} onRetry={onReload} data-testid="ip-load-error" />
         {/* Mode Toggle */}
         <SegmentedControl
           label={t('network.title')}
@@ -152,7 +174,11 @@ export function SettingsDrawerNetworkSection({
           size="md"
           className="w-full"
           onClick={saveIpSettings}
-          disabled={savingIp || (ipSettings.mode === 'static' && !ipSettings.address)}
+          disabled={
+            !ipSettings.interface ||
+            savingIp ||
+            (ipSettings.mode === 'static' && !ipSettings.address)
+          }
         >
           {savingIp ? t('network.applying') : t('network.applyIpSettings')}
         </Button>
@@ -208,7 +234,7 @@ export function SettingsDrawerNetworkSection({
         )}
       >
         <p className={cn('section-title', spacing.margin.bottom.inline)}>{t('network.vlanTag')}</p>
-        <VlanControl />
+        <VlanControl currentInterface={ipSettings.interface} />
       </div>
       {/* MTU Configuration */}
       <div
@@ -221,7 +247,7 @@ export function SettingsDrawerNetworkSection({
         <p className={cn('section-title', spacing.margin.bottom.inline)}>
           {t('network.mtuSetting')}
         </p>
-        <MtuControl />
+        <MtuControl currentInterface={ipSettings.interface} />
       </div>
     </CollapsibleSection>
   );

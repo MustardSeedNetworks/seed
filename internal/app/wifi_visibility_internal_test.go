@@ -24,11 +24,13 @@ func (f fakeRadio) IsWireless() bool                            { return f.wirel
 func (f fakeRadio) IsWirelessInterface(string) bool             { return f.wireless }
 func (f fakeRadio) SetInterface(string)                         {}
 func (f fakeRadio) Scan(string) ([]*wifi.ScannedNetwork, error) { return f.networks, f.err }
-func (f fakeRadio) Connect(string, string) (*wifi.ConnectionResult, error) {
+func (f fakeRadio) Connect(string, string, string) (*wifi.ConnectionResult, error) {
 	return nil, errors.ErrUnsupported
 }
 
-func (f fakeRadio) Disconnect() (*wifi.ConnectionResult, error) { return nil, errors.ErrUnsupported }
+func (f fakeRadio) Disconnect(string) (*wifi.ConnectionResult, error) {
+	return nil, errors.ErrUnsupported
+}
 
 type fixedInterface string
 

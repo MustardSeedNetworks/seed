@@ -31,6 +31,7 @@ interface UseSettingsDrawerSaversArgs {
   setTestsStatus: (status: SaveStatus) => void;
   testsSettingsChangedRef: React.MutableRefObject<boolean>;
   wifiSettings: WiFiSettingsType;
+  setWifiSettings: React.Dispatch<React.SetStateAction<WiFiSettingsType>>;
   setWifiStatus: (status: SaveStatus) => void;
   cableTestSettings: CableTestSettingsType;
   setCableTestStatus: (status: SaveStatus) => void;
@@ -102,6 +103,7 @@ export function useSettingsDrawerSavers({
   setTestsStatus,
   testsSettingsChangedRef,
   wifiSettings,
+  setWifiSettings,
   setWifiStatus,
   cableTestSettings,
   setCableTestStatus,
@@ -148,6 +150,7 @@ export function useSettingsDrawerSavers({
     );
     if (result.ok) {
       setWifiStatus('saved');
+      setWifiSettings((current) => ({ ...current, savedInterface: wifiSettings.interface }));
     } else {
       setWifiStatus('idle');
     }

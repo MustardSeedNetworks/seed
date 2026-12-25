@@ -67,7 +67,7 @@ func (s *Server) setupWiFiRoutes() {
 		},
 		{
 			Path:    APIVersionPrefix + "/wifi/wifi/disconnect",
-			Handler: s.handleWiFiDisconnect,
+			Handler: s.requireStepUp(s.handleWiFiDisconnect),
 			Methods: post,
 			Scope:   op,
 			Auth:    true,
@@ -81,7 +81,7 @@ func (s *Server) setupWiFiRoutes() {
 		},
 		{
 			Path:    APIVersionPrefix + "/wifi/wifi/forget",
-			Handler: s.handleWiFiForgetNetwork,
+			Handler: s.requireStepUp(s.handleWiFiForgetNetwork),
 			Methods: del,
 			Scope:   op,
 			Auth:    true,

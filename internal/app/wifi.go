@@ -136,12 +136,12 @@ func (a wifiHardware) Scan(iface string) ([]*wifi.ScannedNetwork, error) {
 	return a.scanner().ScanInterface(iface)
 }
 
-func (a wifiHardware) Connect(ssid, password string) (*wifi.ConnectionResult, error) {
-	return a.mgr().Connect(ssid, password)
+func (a wifiHardware) Connect(iface, ssid, password string) (*wifi.ConnectionResult, error) {
+	return a.mgr().Connect(iface, ssid, password)
 }
 
-func (a wifiHardware) Disconnect() (*wifi.ConnectionResult, error) {
-	return a.mgr().Disconnect()
+func (a wifiHardware) Disconnect(iface string) (*wifi.ConnectionResult, error) {
+	return a.mgr().Disconnect(iface)
 }
 
 // wifiInterfaceLister implements troubleshooting.InterfaceLister over the network

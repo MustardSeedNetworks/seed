@@ -12,7 +12,7 @@
  *
  * Usage:
  * ```typescript
- * <MtuControl />
+ * <MtuControl currentInterface="eth0" />
  * ```
  */
 
@@ -36,7 +36,7 @@ interface Notice {
 
 const isSuccess = (notice: Notice | null): boolean => notice?.isError === false;
 
-export function MtuControl(): React.ReactElement {
+export function MtuControl({ currentInterface }: { currentInterface: string }): React.ReactElement {
   const { t } = useTranslation('settings');
   const [mtu, setMtu] = useState('1500');
   const [loading, setLoading] = useState(false);
@@ -52,7 +52,10 @@ export function MtuControl(): React.ReactElement {
     setLoading(true);
     setMessage(null);
     const result = await action.run(() =>
-      api.post<SetMTUResponse>('/api/v1/network/mtu', { mtu: mtuVal } satisfies SetMTURequest),
+      api.post<SetMTUResponse>('/api/v1/network/mtu', {
+        interface: currentInterface,
+        mtu: mtuVal,
+      } satisfies SetMTURequest),
     );
     setLoading(false);
     if (result.ok) {
@@ -83,7 +86,7 @@ export function MtuControl(): React.ReactElement {
               logger.error(LogComponents.NETWORK, 'Unexpected MTU apply failure', err);
             });
           }}
-          disabled={loading}
+          disabled={loading || !currentInterface}
           data-testid="mtu-apply"
         >
           {loading ? t('network.applying') : t('network.mtuControl.apply')}

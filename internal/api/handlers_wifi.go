@@ -303,8 +303,14 @@ func (s *Server) handleWiFiStatus(w http.ResponseWriter, r *http.Request) {
 
 // WiFiConnectRequest represents a request to connect to a WiFi network.
 type WiFiConnectRequest struct {
-	SSID     string `json:"ssid"               validate:"required,min=1,max=32"` // 802.11 SSID max is 32 bytes
-	Password string `json:"password,omitempty" validate:"omitempty,min=8"`       // WPA2 minimum is 8
+	Interface string `json:"interface"`
+	SSID      string `json:"ssid"               validate:"required,min=1,max=32"` // 802.11 SSID max is 32 bytes
+	Password  string `json:"password,omitempty" validate:"omitempty,min=8"`       // WPA2 minimum is 8
+}
+
+// WiFiDisconnectRequest names the interface to disconnect from its network.
+type WiFiDisconnectRequest struct {
+	Interface string `json:"interface"`
 }
 
 // handleWiFiConnect handles WiFi connection requests. Thin handler (ADR-0016):
@@ -328,7 +334,11 @@ func (s *Server) handleWiFiConnect(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	result, err := s.wifiManagement.Connect(req.SSID, req.Password)
+	if !s.requireChangeTarget(w, r, req.Interface, s.wifiManagement.Settings().Interface, actionJoinWiFi) {
+		return
+	}
+
+	result, err := s.wifiManagement.Connect(req.Interface, req.SSID, req.Password)
 	switch {
 	case errors.Is(err, troubleshooting.ErrRadioUnavailable):
 		writeErr(w, r, errWiFiRadioUnavailable())
@@ -348,7 +358,15 @@ func (s *Server) handleWiFiConnect(w http.ResponseWriter, r *http.Request) {
 func (s *Server) handleWiFiDisconnect(w http.ResponseWriter, r *http.Request) {
 	logger := logging.FromContext(r.Context())
 
-	result, err := s.wifiManagement.Disconnect()
+	var req WiFiDisconnectRequest
+	if !decodeJSONStrictLocalized(w, r, &req, MaxBodySizeJSON, logger, i18n.FromRequest(r)) {
+		return
+	}
+	if !s.requireChangeTarget(w, r, req.Interface, s.wifiManagement.Settings().Interface, actionJoinWiFi) {
+		return
+	}
+
+	result, err := s.wifiManagement.Disconnect(req.Interface)
 	switch {
 	case errors.Is(err, troubleshooting.ErrRadioUnavailable):
 		writeErr(w, r, errWiFiRadioUnavailable())

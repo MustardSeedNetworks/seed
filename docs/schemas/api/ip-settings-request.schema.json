@@ -5,6 +5,9 @@
   "$defs": {
     "IPSettingsRequest": {
       "properties": {
+        "interface": {
+          "type": "string"
+        },
         "mode": {
           "type": "string"
         },
@@ -27,6 +30,7 @@
       "additionalProperties": false,
       "type": "object",
       "required": [
+        "interface",
         "mode",
         "address",
         "netmask",

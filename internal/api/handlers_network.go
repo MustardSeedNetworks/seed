@@ -61,12 +61,12 @@ type SetInterfaceResponse struct {
 // MTU range 68..65535: 68 is the IPv4 minimum per RFC 791; 65535 is the
 // absolute cap (jumbo frames live below 9216 in practice).
 type SetMTURequest struct {
-	Interface string `json:"interface,omitempty"` // empty means the current interface
-	MTU       int    `json:"mtu"                 validate:"required,gte=68,lte=65535"`
+	Interface string `json:"interface"`
+	MTU       int    `json:"mtu"       validate:"required,gte=68,lte=65535"`
 }
 
 // SetMTUResponse is the answer to a successful MTU change; Interface names
-// the interface that was changed, resolved when the request left it empty.
+// the interface that was changed.
 type SetMTUResponse struct {
 	Status    string `json:"status"    jsonschema:"enum=success"`
 	Message   string `json:"message"`
@@ -506,11 +506,7 @@ func (s *Server) handleSetMTU(w http.ResponseWriter, r *http.Request) {
 	}
 
 	iface := req.Interface
-	if iface == "" {
-		iface = s.netManager().GetCurrentInterface()
-	}
-	if err := validation.ValidateInterface(iface); err != nil {
-		writeErr(w, r, interfaceNameErr(r, err, "interface"))
+	if !s.requireChangeTarget(w, r, iface, s.netManager().GetCurrentInterface(), actionSettings) {
 		return
 	}
 	beforeMTU := 0
@@ -519,8 +515,7 @@ func (s *Server) handleSetMTU(w http.ResponseWriter, r *http.Request) {
 	}
 
 	// Set the MTU (the use-case refreshes best-effort).
-	_, err := s.networkIP.SetMTU(iface, req.MTU)
-	if err != nil {
+	if err := s.networkIP.SetMTU(iface, req.MTU); err != nil {
 		writeErr(w, r, osErr(r, err, "errors.mtu.setFailed"))
 		return
 	}

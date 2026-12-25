@@ -124,8 +124,10 @@ type VLANConfig struct {
 
 // IPConfig contains IP configuration settings.
 type IPConfig struct {
-	Mode   string    `json:"mode"` // "dhcp" or "static"
-	Static *StaticIP `json:"static,omitempty"`
+	// Interface is the one these settings were made for.
+	Interface string    `json:"interface,omitempty"`
+	Mode      string    `json:"mode"` // "dhcp" or "static"
+	Static    *StaticIP `json:"static,omitempty"`
 }
 
 // StaticIP contains static IP configuration.

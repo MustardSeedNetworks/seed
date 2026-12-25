@@ -60,6 +60,7 @@ export const WithAvailableInterfaces: Story = {
   args: {
     wifiSettings: {
       interface: 'wlan0',
+      savedInterface: 'wlan0',
       availableWifi: ['wlan0', 'wlan1', 'wlp2s0'],
       isWireless: true,
     },
@@ -77,6 +78,7 @@ export const MacosInterface: Story = {
   args: {
     wifiSettings: {
       interface: 'en0',
+      savedInterface: 'en0',
       availableWifi: ['en0', 'en1'],
       isWireless: true,
     },
@@ -94,6 +96,7 @@ export const NoAvailableInterfaces: Story = {
   args: {
     wifiSettings: {
       interface: '',
+      savedInterface: '',
       availableWifi: [],
       isWireless: false,
     },
@@ -111,6 +114,7 @@ export const ManualEntry: Story = {
   args: {
     wifiSettings: {
       interface: 'wlan0',
+      savedInterface: 'wlan0',
       availableWifi: [],
       isWireless: false,
     },
@@ -128,6 +132,7 @@ export const SingleInterface: Story = {
   args: {
     wifiSettings: {
       interface: 'wlan0',
+      savedInterface: 'wlan0',
       availableWifi: ['wlan0'],
       isWireless: true,
     },
@@ -145,6 +150,7 @@ export const NoWirelessDetected: Story = {
   args: {
     wifiSettings: {
       interface: 'eth0',
+      savedInterface: 'eth0',
       availableWifi: ['eth0', 'eth1'],
       isWireless: false,
     },
@@ -162,6 +168,7 @@ export const Saving: Story = {
   args: {
     wifiSettings: {
       interface: 'wlan0',
+      savedInterface: 'wlan0',
       availableWifi: ['wlan0', 'wlan1'],
       isWireless: true,
     },
@@ -179,6 +186,7 @@ export const Saved: Story = {
   args: {
     wifiSettings: {
       interface: 'wlan0',
+      savedInterface: 'wlan0',
       availableWifi: ['wlan0', 'wlan1'],
       isWireless: true,
     },
@@ -196,6 +204,7 @@ export const Interactive: Story = {
   render: function interactiveStory() {
     const [wifiSettings, setWifiSettings] = useState<WiFiSettingsType>({
       interface: 'wlan0',
+      savedInterface: 'wlan0',
       availableWifi: ['wlan0', 'wlan1', 'wlp2s0'],
       isWireless: true,
     });
@@ -241,6 +250,7 @@ export const Comparison: Story = {
         <WiFiSettings
           wifiSettings={{
             interface: 'wlan0',
+            savedInterface: 'wlan0',
             availableWifi: ['wlan0', 'wlan1', 'wlp2s0'],
             isWireless: true,
           }}
@@ -257,6 +267,7 @@ export const Comparison: Story = {
         <WiFiSettings
           wifiSettings={{
             interface: 'wlan0',
+            savedInterface: 'wlan0',
             availableWifi: [],
             isWireless: false,
           }}
@@ -271,6 +282,7 @@ export const Comparison: Story = {
         <WiFiSettings
           wifiSettings={{
             interface: 'wlan0',
+            savedInterface: 'wlan0',
             availableWifi: ['wlan0'],
             isWireless: true,
           }}

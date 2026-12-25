@@ -66,6 +66,7 @@ function renderDrawer(onClose: () => void = (): void => undefined): void {
       <ProfileProvider>
         <RoleProvider isAuthenticated={true}>
           <SettingsDrawer
+            currentInterface="eth0"
             onManageProfiles={() => undefined}
             isOpen={true}
             onClose={onClose}

@@ -101,6 +101,8 @@ interface SettingsDrawerProps {
   version?: string;
   /** Whether currently viewing WiFi mode (shows WiFi settings instead of Link/Cable). */
   isWifi?: boolean;
+  /** The selected interface: the one that changes of its settings go to. */
+  currentInterface: string;
   /** Opens the profile manager from the Profiles section on General. */
   onManageProfiles: () => void;
 }
@@ -111,6 +113,7 @@ export function SettingsDrawer({
   section,
   version = 'dev',
   isWifi = false,
+  currentInterface,
   onManageProfiles,
 }: SettingsDrawerProps): React.ReactElement | null {
   const { t } = useTranslation(['settings', 'errors']);
@@ -185,6 +188,7 @@ export function SettingsDrawer({
     },
   });
   const [ipSettings, setIpSettings] = useState<IpSettings>({
+    interface: '',
     mode: 'dhcp',
     address: '',
     netmask: '24',
@@ -216,6 +220,7 @@ export function SettingsDrawer({
 
   const [wifiSettings, setWifiSettings] = useState<WiFiSettingsType>({
     interface: '',
+    savedInterface: '',
     availableWifi: [],
     isWireless: false,
   });
@@ -313,25 +318,27 @@ export function SettingsDrawer({
   const [ipMessage, setIpMessage] = useExpiringState<string | null>(null, 3000);
 
   // Per-section fetch callbacks + open-time orchestration live in their hook
-  const { fetchIperfSuggestions, fetchLogPreview } = useSettingsDrawerLoaders({
-    isOpen,
-    setThresholds,
-    setIpSettings,
-    setDnsInput,
-    setTestsSettings,
-    setIperfSuggestions,
-    setIperfSuggestionsStatus,
-    setIperfSuggestionsError,
-    setWifiSettings,
-    setNetworkDiscoverySettings,
-    setSnmpSettings,
-    setCableTestSettings,
-    setLogPreview,
-    setLogLoading,
-    setLogError,
-    fetchSubnets,
-    fetchVulnSettings,
-  });
+  const { fetchIperfSuggestions, fetchLogPreview, ipLoadError, reloadIpSettings } =
+    useSettingsDrawerLoaders({
+      isOpen,
+      currentInterface,
+      setThresholds,
+      setIpSettings,
+      setDnsInput,
+      setTestsSettings,
+      setIperfSuggestions,
+      setIperfSuggestionsStatus,
+      setIperfSuggestionsError,
+      setWifiSettings,
+      setNetworkDiscoverySettings,
+      setSnmpSettings,
+      setCableTestSettings,
+      setLogPreview,
+      setLogLoading,
+      setLogError,
+      fetchSubnets,
+      fetchVulnSettings,
+    });
 
   // Per-section save callbacks live in their own hook
   const {
@@ -350,6 +357,7 @@ export function SettingsDrawer({
     setTestsStatus,
     testsSettingsChangedRef,
     wifiSettings,
+    setWifiSettings,
     setWifiStatus,
     cableTestSettings,
     setCableTestStatus,
@@ -371,6 +379,7 @@ export function SettingsDrawer({
 
     const result = await ipAction.run(() =>
       api.put('/api/v1/telemetry/ipconfig/settings', {
+        interface: ipSettings.interface,
         mode: ipSettings.mode,
         address: ipSettings.address,
         netmask: ipSettings.netmask,
@@ -457,6 +466,9 @@ export function SettingsDrawer({
             <ApiActionError error={saveErrors.cable} data-testid="cable-action-error" />
 
             <SettingsDrawerNetworkSection
+              currentInterface={currentInterface}
+              loadError={ipLoadError}
+              onReload={reloadIpSettings}
               ipSettings={ipSettings}
               setIpSettings={setIpSettings}
               dnsInput={dnsInput}

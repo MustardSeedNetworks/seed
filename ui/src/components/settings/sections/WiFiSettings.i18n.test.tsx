@@ -70,7 +70,12 @@ describe('WiFiSettings — Spanish, with no English left behind', () => {
     render(
       <RoleProvider isAuthenticated={true}>
         <WiFiSettings
-          wifiSettings={{ interface: 'wlan0', availableWifi: ['wlan0'], isWireless: true }}
+          wifiSettings={{
+            interface: 'wlan0',
+            savedInterface: 'wlan0',
+            availableWifi: ['wlan0'],
+            isWireless: true,
+          }}
           setWifiSettings={(): void => undefined}
           wifiStatus="idle"
         />

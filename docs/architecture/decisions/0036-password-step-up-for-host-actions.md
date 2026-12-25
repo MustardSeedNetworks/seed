@@ -238,3 +238,23 @@ An approval outlasts a new name of its adapter.
   hardware. The MAC address is no better on
   Linux, because VLANs, bridges and tunnels have none of their own and it can
   be changed.
+
+### Amendment 2026-12-25: changes to an interface (D-SEED-346)
+
+Changing the settings of an interface needs its approval too, not only
+sending and capturing on it: its address, DHCP, MTU, VLAN sub-interfaces, and
+joining or leaving a Wi-Fi network.
+
+- The request names the interface. Seed never fills in a missing name.
+- The interface must still be the selected one, so a page left open cannot
+  change another interface than the one it shows.
+- `requireChangeTarget` in `internal/api/handlers_interface_approval.go` checks
+  this before anything is changed. Putting the earlier settings back after a
+  failed change is part of that change and is never refused.
+- An address that Seed stored belongs to the interface it was set on and is not
+  offered for another one.
+- All these changes need the password step-up, which an API token cannot give.
+  Leaving a Wi-Fi network and forgetting a saved one now do too, because they
+  can end the connection just the same. A saved network belongs to the computer,
+  not to an interface, so forgetting it needs no approval.
+- Seed changes no interface by itself, and no command of `seed` does.
