@@ -38,6 +38,20 @@ type SweepCoverage struct {
 	Subnet string `json:"subnet"`
 	Swept  int    `json:"swept"`
 	Total  int    `json:"total"`
+	// Unfinished is true if the time for the scan ran out first; Swept is 0 then.
+	Unfinished bool `json:"unfinished"`
+}
+
+// hostsIn counts the addresses that a sweep of every /24 in subnet would probe.
+func hostsIn(subnet *net.IPNet) int {
+	target, ok := ipv4Prefix(subnet)
+	if !ok {
+		return 0
+	}
+	if target.Bits() < cidrMask24 {
+		return 1 << (cidrMask24 - target.Bits()) * hostsPerSubnet24
+	}
+	return max(0, 1<<(cidrBits32-target.Bits())-subnetExcludeCount)
 }
 
 // coverage is what sweeping the plan covers of target.

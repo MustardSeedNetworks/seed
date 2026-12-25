@@ -79,7 +79,8 @@ func (p *snmpProber) probe(ctx context.Context, silent []netip.Addr) ([]*ARPEntr
 	if len(silent) == 0 {
 		return nil, report
 	}
-	session, err := p.creds.SNMPSession(ctx)
+	// Whether there is anybody to ask with has to be known even when the time is up.
+	session, err := p.creds.SNMPSession(context.WithoutCancel(ctx))
 	if err != nil {
 		report.Skipped = "credentials unresolved: " + err.Error()
 		return nil, report

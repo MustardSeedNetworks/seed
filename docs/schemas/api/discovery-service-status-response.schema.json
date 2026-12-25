@@ -200,6 +200,9 @@
         },
         "total": {
           "type": "integer"
+        },
+        "unfinished": {
+          "type": "boolean"
         }
       },
       "additionalProperties": false,
@@ -207,7 +210,8 @@
       "required": [
         "subnet",
         "swept",
-        "total"
+        "total",
+        "unfinished"
       ]
     }
   },

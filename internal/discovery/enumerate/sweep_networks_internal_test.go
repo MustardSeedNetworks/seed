@@ -138,19 +138,19 @@ func TestWhichSilentAddressesWereNotAsked(t *testing.T) {
 	require.NoError(t, err)
 	stopped, stop := context.WithCancel(t.Context())
 	stop()
+	withoutCredential := &snmpProber{creds: stubSNMPCreds{session: snmp.NewSession(&config.SNMPConfig{})}}
 	withCredential := &snmpProber{creds: stubSNMPCreds{session: communitySession()}}
 	for name, tc := range map[string]struct {
 		ctx    context.Context
 		prober *snmpProber
 		want   int
 	}{
-		"beyond the limit":         {t.Context(), withCredential, 2},
-		"the time ran out":         {stopped, withCredential, all},
-		"credentials not readable": {t.Context(), &snmpProber{creds: stubSNMPCreds{err: errors.New("locked")}}, all},
-		"no credential": {
-			t.Context(), &snmpProber{creds: stubSNMPCreds{session: snmp.NewSession(&config.SNMPConfig{})}}, 0,
-		},
-		"no SNMP": {t.Context(), nil, 0},
+		"beyond the limit":                    {t.Context(), withCredential, 2},
+		"the time ran out":                    {stopped, withCredential, all},
+		"credentials not readable":            {t.Context(), &snmpProber{creds: stubSNMPCreds{err: errors.New("locked")}}, all},
+		"no credential":                       {t.Context(), withoutCredential, 0},
+		"the time ran out, and no credential": {stopped, withoutCredential, 0},
+		"no SNMP":                             {t.Context(), nil, 0},
 	} {
 		t.Run(name, func(t *testing.T) {
 			s := sweptScanner(nil)

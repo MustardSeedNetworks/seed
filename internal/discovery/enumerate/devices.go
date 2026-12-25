@@ -399,12 +399,10 @@ func (d *DeviceDiscovery) ResolveNetBIOSNames(ctx context.Context) {
 
 	d.mu.RLock()
 	var ips []string
-	deviceMap := make(map[string]*DiscoveredDevice)
 	for _, device := range d.devices {
 		// Resolve for all devices without a NetBIOS name (not just local)
 		if device.IP != "" && device.NetBIOSName == "" {
 			ips = append(ips, device.IP)
-			deviceMap[device.IP] = device
 		}
 	}
 	d.mu.RUnlock()
@@ -415,24 +413,18 @@ func (d *DeviceDiscovery) ResolveNetBIOSNames(ctx context.Context) {
 
 	logging.GetLogger().DebugContext(ctx, "NetBIOS: resolving names", "count", len(ips))
 
-	// Resolve in batch
+	// Only devices without a name are asked for, so a name kept for the address is
+	// that of another device.
+	d.netbiosResolver.ClearCache()
 	results := d.netbiosResolver.ResolveBatch(ctx, ips)
 
-	// Update devices with resolved names
-	// Fixes #987: Re-check device existence under write lock to handle concurrent removal
-	d.mu.Lock()
+	names := make(map[string]string, len(results))
 	for _, result := range results {
 		if result.Err == nil && result.Name != "" {
-			// Re-lookup device in d.devices instead of using stale deviceMap pointer
-			if device, ok := d.devices[result.IP]; ok {
-				device.NetBIOSName = result.Name
-				device.DisplayName = device.ComputeDisplayName()
-				logging.GetLogger().
-					DebugContext(ctx, "NetBIOS: resolved name", "ip", result.IP, "name", result.Name)
-			}
+			names[result.IP] = result.Name
 		}
 	}
-	d.mu.Unlock()
+	d.storeNames(names, func(device *DiscoveredDevice, name string) { device.NetBIOSName = name })
 }
 
 // ResolveMDNSNames triggers active mDNS name resolution for discovered devices.
@@ -444,12 +436,10 @@ func (d *DeviceDiscovery) ResolveMDNSNames(ctx context.Context) {
 
 	d.mu.RLock()
 	var ips []string
-	deviceMap := make(map[string]*DiscoveredDevice)
 	for _, device := range d.devices {
 		// Resolve for all devices without an mDNS name
 		if device.IP != "" && device.MDNSName == "" {
 			ips = append(ips, device.IP)
-			deviceMap[device.IP] = device
 		}
 	}
 	d.mu.RUnlock()
@@ -460,25 +450,34 @@ func (d *DeviceDiscovery) ResolveMDNSNames(ctx context.Context) {
 
 	logging.GetLogger().DebugContext(ctx, "mDNS: resolving names", "count", len(ips))
 
-	// Resolve in batch
+	// Only devices without a name are asked for, so a name kept for the address is
+	// that of another device.
+	d.mdnsResolver.ClearCache()
 	results := d.mdnsResolver.ResolveBatch(ctx, ips)
 
-	// Update devices with resolved names
-	// Fixes #987: Re-check device existence under write lock to handle concurrent removal
-	d.mu.Lock()
+	names := make(map[string]string, len(results))
 	for _, result := range results {
 		if result.Err == nil && result.Name != "" {
-			// Re-lookup device in d.devices instead of using stale deviceMap pointer
-			if device, ok := d.devices[result.IP]; ok {
-				device.MDNSName = result.Name
-				device.DisplayName = device.ComputeDisplayName()
-				if !containsMethod(device.DiscoveryMethod, MethodMDNS) {
-					device.DiscoveryMethod = append(device.DiscoveryMethod, MethodMDNS)
-				}
-				logging.GetLogger().
-					DebugContext(ctx, "mDNS: resolved name", "ip", result.IP, "name", result.Name)
-			}
+			names[result.IP] = result.Name
 		}
 	}
-	d.mu.Unlock()
+	d.storeNames(names, func(device *DiscoveredDevice, name string) {
+		device.MDNSName = name
+		if !containsMethod(device.DiscoveryMethod, MethodMDNS) {
+			device.DiscoveryMethod = append(device.DiscoveryMethod, MethodMDNS)
+		}
+	})
+}
+
+// storeNames gives the devices the names found for their addresses. The lookups take
+// a while, so it asks the devices known now, not those of when they began (#987).
+func (d *DeviceDiscovery) storeNames(byIP map[string]string, store func(*DiscoveredDevice, string)) {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	for _, device := range d.devices {
+		if name, found := byIP[device.IP]; found {
+			store(device, name)
+			device.DisplayName = device.ComputeDisplayName()
+		}
+	}
 }
