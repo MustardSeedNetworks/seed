@@ -262,10 +262,17 @@ describe('LicenseSettings', () => {
   });
 
   it("counts a trial's last day as less than a day", () => {
-    status = { ...pro, tier: 'Trial', isTrialMode: true };
+    status = { ...pro, tier: 'Trial', isTrialMode: true, trialDaysLeft: 1 };
     render(<LicenseSettings />);
     expect(screen.getByTestId('license-expires')).toHaveTextContent(
       'Less than a day of the trial left',
     );
+  });
+
+  it('shows no end for a trial that has ended', () => {
+    status = { ...free, reason: 'trialExpired' };
+    render(<LicenseSettings />);
+    expect(screen.getByTestId('license-edition')).toHaveTextContent('Free');
+    expect(screen.queryByTestId('license-expires')).toBeNull();
   });
 });

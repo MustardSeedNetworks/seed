@@ -214,8 +214,8 @@ func licenseTime(t time.Time) string {
 	return t.UTC().Format("2006-01-02 15:04 MST")
 }
 
-// writeTrialStatus prints a trial, which lasts to its end: on its last day no
-// whole day is left and Pro still works.
+// writeTrialStatus prints a trial, which lasts to its end. Its days are rounded
+// up, so 1 is the last 24 hours.
 func writeTrialStatus(w io.Writer, mgr *license.Manager) {
 	if !mgr.IsActivated() {
 		_, _ = fmt.Fprintln(w, "Tier:        Free (the trial has ended)")
@@ -223,7 +223,7 @@ func writeTrialStatus(w io.Writer, mgr *license.Manager) {
 		return
 	}
 	_, _ = fmt.Fprintln(w, "Tier:        Trial (Pro features)")
-	if remaining := mgr.TrialDaysRemaining(); remaining > 0 {
+	if remaining := mgr.TrialDaysRemaining(); remaining > 1 {
 		_, _ = fmt.Fprintf(w, "Days left:   %d of %d\n", remaining, license.TrialDays)
 	} else {
 		_, _ = fmt.Fprintln(w, "Days left:   less than a day")

@@ -47,9 +47,7 @@ function LicenseTerms({ status }: { status: LicenseStatus }): JSX.Element {
   const { t, i18n } = useTranslation('settings');
   const expires = (): string => {
     if (status.isTrialMode) {
-      return status.trialDaysLeft
-        ? t('license.trialDaysLeft', { count: status.trialDaysLeft })
-        : t('license.trialLastDay');
+      return t('license.trialDaysLeft', { count: status.trialDaysLeft ?? 1 });
     }
     return status.expiresAt ? licenseDate(status.expiresAt, i18n.language) : t('license.never');
   };

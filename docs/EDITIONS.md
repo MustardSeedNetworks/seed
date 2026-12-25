@@ -79,11 +79,16 @@ from all three.
 Consequences worth knowing:
 
 - No grace window, because there is nothing to be unreachable.
-- Rebinding a key to new hardware is an operator action through the portal, not
-  something the daemon negotiates.
-- A host whose device fingerprint cannot be read, such as a Linux host or
-  container without a valid `/etc/machine-id`, runs as Free. `seed license
-  status` and Settings > License say why.
+- A license is bound to the operating system's machine identity: `/etc/machine-id`
+  on Linux, the hardware `IOPlatformUUID` on macOS and `MachineGuid` on Windows.
+  A new address, interface or host name does not end it. It binds the saved file
+  and does not limit how many computers a key is used on: on a new computer,
+  enter the key again. A copied machine that keeps the identity keeps the license
+  too, or its trial and the trial's end.
+- A host without a valid identity, such as a container without
+  `/etc/machine-id`, runs as Free, and `seed license status` says why and how to
+  give it one. If the identity is new at every start (a diskless host, or a
+  read-only root), give it a lasting one, or the license ends at each start.
 - `/__version` reports build metadata only. It does not report the tier, and a
   client must not infer entitlement from anything it can read without
   authenticating.
@@ -103,4 +108,3 @@ Consequences worth knowing:
 | --- | --- | --- |
 | Catalogue reconciliation: which unbacked strings are deleted and which get gates | Product | #2327 |
 | Whether a Raspberry Pi image ships as a supported artifact | Eng | #22 |
-| Self-serve key rebind when a device is replaced | Eng + Support | First replacement |

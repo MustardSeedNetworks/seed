@@ -101,17 +101,17 @@ func TestLicenseStatusNamesOnlyTheLiveTier(t *testing.T) {
 	}
 }
 
-// TestLicenseStatusOfATrial: Pro works to the trial's last hour, when no whole
-// day is left.
+// TestLicenseStatusOfATrial: the days are rounded up, and Pro works to the
+// trial's last hour.
 func TestLicenseStatusOfATrial(t *testing.T) {
 	t.Parallel()
 	for name, tc := range map[string]struct {
 		left time.Duration
 		want string
 	}{
-		"two days left": {49 * time.Hour, "Tier:        Trial (Pro features)\nDays left:   2 of 14\n"},
-		"last day":      {time.Hour, "Tier:        Trial (Pro features)\nDays left:   less than a day\n"},
-		"ended":         {-time.Hour, "Tier:        Free (the trial has ended)\n"},
+		"over a day": {25 * time.Hour, "Tier:        Trial (Pro features)\nDays left:   2 of 14\n"},
+		"last day":   {23 * time.Hour, "Tier:        Trial (Pro features)\nDays left:   less than a day\n"},
+		"ended":      {-time.Hour, "Tier:        Free (the trial has ended)\n"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
