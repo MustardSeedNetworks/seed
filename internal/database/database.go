@@ -139,6 +139,9 @@ type Config struct {
 
 	// BusyTimeout sets the timeout for waiting on locked database (ms)
 	BusyTimeout int
+
+	// Progress is told how a migration gets on. It may be nil.
+	Progress Progress
 }
 
 // DefaultConfig returns sensible defaults for database configuration.
@@ -249,7 +252,7 @@ func open(cfg Config) (*DB, error) {
 
 	uriPath := sqliteURIPath(cfg.Path)
 
-	logRead, err := readLargeLog(cfg.Path, uriPath, readLogStall)
+	logRead, err := readLargeLog(cfg.Path, uriPath, readLogStall, cfg.Progress)
 	if err != nil {
 		return nil, err
 	}
@@ -325,7 +328,7 @@ func open(cfg Config) (*DB, error) {
 	}
 
 	// Run migrations
-	if migrateErr := migrate(migrateDSN(base), newUpgradeCopier(cfg.Path)); migrateErr != nil {
+	if migrateErr := migrate(migrateDSN(base), newUpgradeCopier(cfg.Path), cfg.Progress); migrateErr != nil {
 		_ = db.closeHandles()
 		return nil, fmt.Errorf("failed to run migrations: %w", migrateErr)
 	}

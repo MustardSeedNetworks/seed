@@ -5,6 +5,7 @@ package support
 
 import (
 	"regexp"
+	"slices"
 
 	"github.com/MustardSeedNetworks/roots/pkg/redact"
 )
@@ -39,5 +40,14 @@ func IsSensitiveKey(key string) bool {
 // document plus the removed values, so free text elsewhere (log lines) can be
 // scrubbed of the same strings.
 func RedactJSON(data []byte) ([]byte, []string, error) {
-	return configKeys().JSON(data, IsSensitiveKey)
+	return RedactJSONExcept(data)
+}
+
+// RedactJSONExcept is [RedactJSON] for a document in which the keys in harmless
+// hold no credential, whatever they are called. What stands under a credential's
+// name further up is still removed.
+func RedactJSONExcept(data []byte, harmless ...string) ([]byte, []string, error) {
+	return configKeys().JSON(data, func(key string) bool {
+		return IsSensitiveKey(key) && !slices.Contains(harmless, key)
+	})
 }

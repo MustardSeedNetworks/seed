@@ -48,7 +48,7 @@ var errStalledLog = errors.New("the disk does not answer")
 // as long as stall, the read is left behind, and nothing may open the database
 // after it: Seed ends, without the function. Any other failure is for the caller's own connection to
 // report.
-func readLargeLog(path, uriPath string, stall time.Duration) (func(), error) {
+func readLargeLog(path, uriPath string, stall time.Duration, p Progress) (func(), error) {
 	nothing := func() {}
 	size, err := fileSize(path + walSuffix)
 	if err != nil || size < largeLog {
@@ -65,12 +65,13 @@ func readLargeLog(path, uriPath string, stall time.Duration) (func(), error) {
 	log := logging.GetLogger()
 	log.Info("Reading the database's log after an unclean stop",
 		"file", path+walSuffix, "megabytes", size/megabyte)
+	beginStep(context.Background(), p, "reading the database's log after an unclean stop")
 	read := make(chan error, 1)
 	go func() {
 		var tables int
 		read <- conn.QueryRowContext(context.Background(), "SELECT COUNT(*) FROM sqlite_schema").Scan(&tables)
 	}()
-	err = followLogRead(read, path+shmSuffix, size, stall)
+	err = followLogRead(read, path+shmSuffix, size, stall, p)
 	if errors.Is(err, errStalledLog) {
 		closeLater := func() {
 			if readErr := <-read; readErr != nil {
@@ -91,7 +92,7 @@ func readLargeLog(path, uriPath string, stall time.Duration) (func(), error) {
 // SQLite extends the log's index for every 4096 pages that it has read, and
 // reports nothing else until it has read all of them. A limit on the whole
 // would fail every start alike, since each reads the log from its beginning.
-func followLogRead(read <-chan error, index string, logged int64, stall time.Duration) error {
+func followLogRead(read <-chan error, index string, logged int64, stall time.Duration, p Progress) error {
 	look := time.NewTicker(min(stall, time.Second))
 	defer look.Stop()
 	var known int64
@@ -103,6 +104,9 @@ func followLogRead(read <-chan error, index string, logged int64, stall time.Dur
 		case <-look.C:
 		}
 		if size, err := fileSize(index); err == nil && size != known {
+			if size > known {
+				advance(p)
+			}
 			known, grown = size, time.Now()
 		}
 		if time.Since(grown) >= stall {

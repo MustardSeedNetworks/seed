@@ -157,3 +157,15 @@ func TestUpdateStatusTellsAnUnfinishedUpdate(t *testing.T) {
 		}
 	}
 }
+
+// The update waits for a release only if it is told that it is starting.
+func TestUpdateHealthSaysThatTheServiceIsStarting(t *testing.T) {
+	in := newOpsInstall(t, nil)
+	in.holdLockStarting("updating the database, step 1 of 1")
+	l := layout{ConfigPath: in.configPath}
+	err := l.updateHealth(t.Context(), "0.300.0")
+	starting, ok := errors.AsType[*update.StartingError](err)
+	if !ok || starting.Step != "updating the database, step 1 of 1" || starting.Beat == 0 {
+		t.Fatalf("updateHealth = %#v, want the step and its sign of life", err)
+	}
+}

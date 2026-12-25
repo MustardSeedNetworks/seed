@@ -14,6 +14,10 @@ import (
 // auditedAsSet stands for a value of which an entry says only that there is one.
 const auditedAsSet = "set"
 
+// revokedCount is the field of [AccessChanges] and [ForwardChanges] that counts
+// API tokens. Its name alone would have the number hidden like a token.
+const revokedCount = "apiTokensRevoked"
+
 var (
 	addressStart = regexp.MustCompile(`[a-zA-Z][a-zA-Z0-9+.-]*://`)
 
@@ -155,6 +159,22 @@ func cleanAuditJSON(value, field string) string {
 		copied = end
 	}
 	return out.String() + value[copied:]
+}
+
+// onlyNumbersUnder reports whether every field called name in a decoded value
+// holds a number, so that none of them can hold a token.
+func onlyNumbersUnder(name string, value any) bool {
+	switch v := value.(type) {
+	case map[string]any:
+		for key, inner := range v {
+			if _, isNumber := inner.(json.Number); key == name && !isNumber || !onlyNumbersUnder(name, inner) {
+				return false
+			}
+		}
+	case []any:
+		return !slices.ContainsFunc(v, func(inner any) bool { return !onlyNumbersUnder(name, inner) })
+	}
+	return true
 }
 
 func cleanJSONText(written, text, cleaned string) string {

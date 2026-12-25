@@ -43,6 +43,14 @@ func TestStatusExitCodes(t *testing.T) {
 			wantStderr: []string{"did not answer"},
 		},
 		{
+			name: "still starting is 2, with the step",
+			setup: func(_ *testing.T, in *opsInstall) {
+				in.holdLockStarting("updating the database, step 2 of 3")
+			},
+			wantCode:   2,
+			wantStdout: []string{"Status: starting: updating the database, step 2 of 3", "PID: "},
+		},
+		{
 			name: "running with no readable certificate is 2",
 			setup: func(t *testing.T, in *opsInstall) {
 				in.holdLock(freePort(t))
@@ -116,6 +124,16 @@ func TestStatusJSON(t *testing.T) {
 			check: func(t *testing.T, got map[string]any) {
 				if got["running"] != false {
 					t.Errorf("running = %v, want false", got["running"])
+				}
+			},
+		},
+		{
+			name:     "starting",
+			setup:    func(in *opsInstall) { in.holdLockStarting("copying") },
+			wantCode: 2,
+			check: func(t *testing.T, got map[string]any) {
+				if got["running"] != true || got["starting"] != "copying" || got["error"] != nil {
+					t.Errorf("unexpected status: %v", got)
 				}
 			},
 		},

@@ -1,8 +1,6 @@
 package database
 
 import (
-	"context"
-	"database/sql"
 	"fmt"
 	"io/fs"
 	"path"
@@ -24,7 +22,18 @@ var (
 	// onlyReads is the line in which a migration states the tables that it names
 	// and does not write to, so that they need no room.
 	onlyReads = regexp.MustCompile(`(?m)^-- reads: (.+)$`)
+	// unreported is the line of a migration that runs without reporting its
+	// rows. SQLite empties a table at once then, and row by row otherwise.
+	unreported = regexp.MustCompile(`(?m)^-- unreported: \S.*$`)
 )
+
+func migrationText(source *goose.Source) (string, error) {
+	data, err := fs.ReadFile(migrationsFS, path.Join("migrations", path.Base(source.Path)))
+	if err != nil {
+		return "", fmt.Errorf("read a migration: %w", err)
+	}
+	return string(data), nil
+}
 
 // upHalf is what a migration runs to go up.
 func upHalf(migration string) string {
@@ -50,62 +59,23 @@ func namesWritten(migration string) map[string]bool {
 }
 
 // roomForMigrations is the disk space the migrations after version from can
-// take: what each of them names, as often as it may write it.
-func roomForMigrations(ctx context.Context, conn *sql.DB, provider *goose.Provider, from int64) (uint64, error) {
-	tx, err := conn.BeginTx(ctx, &sql.TxOptions{ReadOnly: true})
-	if err != nil {
-		return 0, fmt.Errorf("read the schema: %w", err)
-	}
-	defer func() { _ = tx.Rollback() }()
-	objects, err := schemaObjects(ctx, tx, ownObjects)
-	if err != nil {
-		return 0, err
-	}
+// take: what each of them names among objects, as often as it may write it.
+func roomForMigrations(
+	provider *goose.Provider, from int64, objects []schemaObject, sizes storedSizes,
+) (uint64, error) {
 	var room uint64
-	measured := map[string]uint64{}
 	for _, source := range provider.ListSources() {
 		if source.Version <= from {
 			continue
 		}
-		data, readErr := fs.ReadFile(migrationsFS, path.Join("migrations", path.Base(source.Path)))
-		if readErr != nil {
-			return 0, fmt.Errorf("read a migration: %w", readErr)
+		text, err := migrationText(source)
+		if err != nil {
+			return 0, err
 		}
-		written := namesWritten(string(data))
-		for _, o := range objects {
-			if !written[o.name] && !written[o.table] {
-				continue
-			}
-			if _, known := measured[o.name]; !known {
-				if measured[o.name], err = storedSize(ctx, tx, "main", []schemaObject{o}); err != nil {
-					return 0, err
-				}
-			}
-			room += measured[o.name] * migrationWrites
-		}
+		written := namesWritten(text)
+		room += migrationWrites * sizes.of(objects, func(o schemaObject) bool {
+			return written[o.name] || written[o.table]
+		})
 	}
 	return room, nil
-}
-
-// storedSize is the size of the tables and indexes among objects. It reads
-// every page of them.
-func storedSize(ctx context.Context, tx *sql.Tx, schema string, objects []schemaObject) (uint64, error) {
-	var size uint64
-	for _, o := range objects {
-		if o.kind != "table" && o.kind != "index" {
-			continue
-		}
-		var stored sql.NullInt64
-		row := tx.QueryRowContext(
-			ctx,
-			"SELECT SUM(pgsize) FROM dbstat(?) WHERE aggregate = 1 AND name = ?",
-			schema,
-			o.name,
-		)
-		if err := row.Scan(&stored); err != nil {
-			return 0, fmt.Errorf("measure %s: %w", o.name, err)
-		}
-		size += uint64(max(stored.Int64, 0))
-	}
-	return size, nil
 }

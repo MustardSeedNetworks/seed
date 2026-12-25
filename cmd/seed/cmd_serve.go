@@ -161,7 +161,7 @@ func runServe(_ *cobra.Command, _ []string, state *cliState) error {
 	}
 
 	// Initialize database
-	persist, err := initializeDatabase(cfg)
+	persist, err := initializeDatabase(cfg, lock)
 	if err != nil {
 		return err
 	}
@@ -223,10 +223,13 @@ func refuseMixedStart(cfg *config.Config) error {
 // and erases TOTP secrets that are not sealed, or fails the start. Seed does not run
 // without it: signing in would fall back to the admin in the config file, whose
 // password the database may have replaced and whose second factor only the
-// database holds.
-func initializeDatabase(cfg *config.Config) (*app.Persistence, error) {
+// database holds. An update waits for the start for as long as progress is told
+// that a migration gets on.
+func initializeDatabase(cfg *config.Config, progress database.Progress) (*app.Persistence, error) {
 	dbPath := databasePath(cfg)
-	db, err := database.Open(dbPath)
+	dbConfig := database.DefaultConfig(dbPath)
+	dbConfig.Progress = progress
+	db, err := database.OpenWithConfig(dbConfig)
 	if err != nil {
 		logging.GetLogger().Error("Refusing to start: the database could not be opened",
 			"event", "database.open_failed", "path", dbPath, "error", err)

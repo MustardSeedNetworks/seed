@@ -187,7 +187,8 @@ func updateCLI(l layout, out, logTo io.Writer) update.CLI {
 }
 
 // updateHealth asks the restarted service what it is: it must answer
-// /__version with the expected version and its web UI embedded.
+// /__version with the expected version and its web UI embedded. While it says that
+// it is still starting, the update waits for it.
 func (l layout) updateHealth(ctx context.Context, want string) error {
 	status, err := l.queryDaemon(ctx)
 	if err != nil {
@@ -200,6 +201,8 @@ func checkDaemonBuild(status daemonStatus, want string) error {
 	switch {
 	case !status.Running:
 		return errors.New("the service is not running")
+	case status.Starting != "":
+		return &update.StartingError{Starting: status.starting}
 	case status.Error != "":
 		return errors.New(status.Error)
 	}

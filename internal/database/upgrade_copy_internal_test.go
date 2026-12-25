@@ -151,7 +151,7 @@ func TestUpgradeRefusesWithoutRoomForTheCopy(t *testing.T) {
 	copier := newUpgradeCopier(path)
 	copier.free = func(string) (uint64, error) { return diskReserve, nil }
 
-	err := migrate("file:"+sqliteURIPath(path)+"?_pragma=foreign_keys(0)", copier)
+	err := migrate("file:"+sqliteURIPath(path)+"?_pragma=foreign_keys(0)", copier, nil)
 	var noRoom *copySpaceError
 	require.ErrorAs(t, err, &noRoom)
 	require.Greater(t, noRoom.need, uint64(diskReserve))
@@ -161,7 +161,7 @@ func TestUpgradeRefusesWithoutRoomForTheCopy(t *testing.T) {
 	require.Equal(t, previousSchema, scalar[int](t, openRaw(t, path), "SELECT MAX(version_id) FROM goose_db_version"))
 
 	copier.free = func(string) (uint64, error) { return noRoom.need, nil }
-	require.NoError(t, migrate("file:"+sqliteURIPath(path)+"?_pragma=foreign_keys(0)", copier),
+	require.NoError(t, migrate("file:"+sqliteURIPath(path)+"?_pragma=foreign_keys(0)", copier, nil),
 		"the space the refusal names is enough")
 }
 
@@ -229,7 +229,7 @@ func TestUpgradeAfterGoingBackCopiesWhatWasWrittenSince(t *testing.T) {
 	fails := func(at time.Time) string {
 		t.Helper()
 		copier.now = at
-		err := migrate("file:"+sqliteURIPath(path)+"?_pragma=foreign_keys(0)", copier)
+		err := migrate("file:"+sqliteURIPath(path)+"?_pragma=foreign_keys(0)", copier, nil)
 		require.ErrorContains(t, err, "refused")
 		return err.Error()
 	}
@@ -250,6 +250,11 @@ func TestUpgradeAfterGoingBackCopiesWhatWasWrittenSince(t *testing.T) {
 	require.Equal(t, []string{first}, copies(t, path), "nothing has run since the first copy")
 
 	runsAndAdds("second", after(2))
+	full := copier
+	full.free = func(string) (uint64, error) { return 0, nil }
+	var noRoom *copySpaceError
+	require.ErrorAs(t, migrate("file:"+sqliteURIPath(path)+"?_pragma=foreign_keys(0)", full, nil), &noRoom)
+	require.Empty(t, noRoom.copied, "room is needed for a second copy, not only to finish")
 	said := fails(after(3))
 	second := copies(t, path)
 	require.Len(t, second, 2)
@@ -353,4 +358,52 @@ func TestEveryTableIsDecidedForTheUpgradeCopy(t *testing.T) {
 	tables := strings.Fields(scalar[string](t, conn, `SELECT group_concat(name, ' ') FROM
 		(SELECT name FROM sqlite_schema WHERE type = 'table' AND name NOT LIKE 'sqlite_%' ORDER BY name)`))
 	require.Equal(t, decided, tables)
+}
+
+func TestTheCopyHasExactlyTheRowsOfTheDatabase(t *testing.T) {
+	t.Parallel()
+	path := previousDatabase(t)
+	conn := openRaw(t, path)
+	for _, sql := range []string{
+		"CREATE TABLE a (id INTEGER PRIMARY KEY, x TEXT) STRICT",
+		"CREATE UNIQUE INDEX a_x ON a(x)",
+		"CREATE TABLE kept (x TEXT PRIMARY KEY) STRICT, WITHOUT ROWID",
+		"CREATE TRIGGER a_kept AFTER INSERT ON a BEGIN INSERT INTO kept VALUES (NEW.x); END",
+		`WITH RECURSIVE c(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM c WHERE i < 100001)
+			INSERT INTO a SELECT i - 50, i FROM c`, // several portions, and row numbers below 0
+		"DELETE FROM kept WHERE x > '5'",
+	} {
+		_, err := conn.ExecContext(t.Context(), sql)
+		require.NoError(t, err, sql)
+	}
+	archive, err := newUpgradeCopier(path).copyBefore(t.Context(), previousSchema, 48)
+	require.NoError(t, err)
+	copied := openRaw(t, restoreCopy(t, archive))
+	for _, sql := range []string{
+		"SELECT count(*) || ' ' || sum(id) || ' ' || sum(x) FROM a", "SELECT count(*) || ' ' || max(x) FROM kept",
+	} {
+		require.Equal(t, scalar[string](t, conn, sql), scalar[string](t, copied, sql), sql)
+	}
+
+	_, err = conn.ExecContext(t.Context(), "ATTACH DATABASE ? AS src", path)
+	require.NoError(t, err)
+	inTx(t, conn, func(tx *sql.Tx) {
+		count, countErr := countRows(t.Context(), tx, "main", "a", nil)
+		require.NoError(t, countErr)
+		require.Equal(t, int64(100001), count)
+		objects, readErr := schemaObjects(t.Context(), tx, srcObjects)
+		require.NoError(t, readErr)
+		require.NoError(t, checkCopy(t.Context(), tx, objects, nil))
+		_, deleteErr := tx.ExecContext(t.Context(), "DELETE FROM main.a WHERE id = 7")
+		require.NoError(t, deleteErr)
+		require.EqualError(t, checkCopy(t.Context(), tx, objects, nil), "a has 100001 rows and its copy has 100000")
+	})
+}
+
+func TestTheCopyLeavesMemoryToASmallMachine(t *testing.T) {
+	t.Parallel()
+	require.Equal(t, uint64(leastCopyMemory), copyMemory(0), "the system does not say")
+	require.Equal(t, uint64(64*megabyte), copyMemory(512*megabyte))
+	require.Equal(t, uint64(mostCopyMemory), copyMemory(64<<30))
+	require.NotZero(t, availableMemory(t.Context()))
 }

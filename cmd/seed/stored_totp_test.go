@@ -37,7 +37,7 @@ func configWithPlaintextTOTP(t *testing.T) *config.Config {
 
 func TestStartErasesUnsealedTOTPSecrets(t *testing.T) {
 	cfg := configWithPlaintextTOTP(t)
-	persist, err := initializeDatabase(cfg)
+	persist, err := initializeDatabase(cfg, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -62,7 +62,7 @@ func TestStartRefusesWhenATOTPSecretCannotBeErased(t *testing.T) {
 	cfg := configWithPlaintextTOTP(t)
 	refuseUserWrites(t, cfg.Database.Path)
 
-	persist, err := initializeDatabase(cfg)
+	persist, err := initializeDatabase(cfg, nil)
 	if err == nil {
 		_ = persist.Close()
 		t.Fatal("Seed would start with a TOTP secret still in plaintext")

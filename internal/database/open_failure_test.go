@@ -7,6 +7,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"regexp"
 	"runtime"
 	"strings"
 	"testing"
@@ -249,6 +250,13 @@ func TestOpenFailureLeavesTheDatabaseAlone(t *testing.T) {
 		if openErr.Corrupt() {
 			t.Error("a failed migration is reported as corruption")
 		}
+		if strings.Contains(openErr.Error(), "seed restore") ||
+			!strings.Contains(
+				openErr.Error(),
+				"The database is unchanged, so you can also install the previous version",
+			) {
+			t.Errorf("%q does not say that the previous version still opens it", openErr)
+		}
 		requireUnchanged(t, path, before)
 		requireKeptAccount(t, path)
 	})
@@ -297,6 +305,21 @@ func TestOpenFailureLeavesTheDatabaseAlone(t *testing.T) {
 		requireUnchanged(t, path, before)
 		requireKeptAccount(t, path)
 	})
+}
+
+func TestAFailedUpdateSaysHowToGoBack(t *testing.T) {
+	path := liveDatabase(t, rewindMigrations("46"))
+	// The second start finds what the first one left.
+	for range 2 {
+		openErr := requireOpenError(t, path, sqlite3.SQLITE_ERROR, "previous version")
+		way := regexp.MustCompile(
+			`\.before-upgrade-\S+\.tar\.gz holds the database .* run 'seed restore' with that copy`,
+		)
+		if !way.MatchString(openErr.Error()) {
+			t.Errorf("%q does not say how to go back", openErr)
+		}
+	}
+	requireKeptAccount(t, path)
 }
 
 func TestDamagedDatabaseIsRefusedAndKept(t *testing.T) {

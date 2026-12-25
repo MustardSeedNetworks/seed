@@ -79,6 +79,16 @@ func (e *OpenError) nextStep() string {
 	case sqlite3.SQLITE_CANTOPEN, sqlite3.SQLITE_PERM, sqlite3.SQLITE_READONLY:
 		return "Check that Seed's account can read and write the file and its directory, then start Seed again."
 	default:
+		failed, ok := errors.AsType[*migrationError](e.err)
+		if ok && failed.unchanged {
+			return "Fix the cause, then start Seed again. The database is unchanged, so you can also " +
+				"install the previous version again."
+		}
+		if ok && failed.copied != "" {
+			return "Fix the cause, then start Seed again. To go back to the previous version instead, leave Seed " +
+				"stopped, run 'seed restore' with that copy, which has no raw measurements, and only then " +
+				"install the previous version."
+		}
 		return "Fix the cause, then start Seed again. If this followed an update, " +
 			"reinstall the previous version and send 'seed support-bundle' to support."
 	}

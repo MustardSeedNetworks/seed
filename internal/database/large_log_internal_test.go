@@ -20,7 +20,14 @@ func TestRoomIsForWhatTheMigrationsWrite(t *testing.T) {
 	provider, err := gooseProvider(conn)
 	require.NoError(t, err)
 	room := func(from int64) uint64 {
-		need, roomErr := roomForMigrations(t.Context(), conn, provider, from)
+		tx, roomErr := conn.BeginTx(t.Context(), nil)
+		require.NoError(t, roomErr)
+		defer func() { _ = tx.Rollback() }()
+		objects, roomErr := schemaObjects(t.Context(), tx, ownObjects)
+		require.NoError(t, roomErr)
+		sizes, roomErr := countPages(t.Context(), tx, 0, nil)
+		require.NoError(t, roomErr)
+		need, roomErr := roomForMigrations(provider, from, objects, sizes)
 		require.NoError(t, roomErr)
 		return need
 	}
@@ -337,7 +344,7 @@ func TestReadingALogGoesOnWhileItGetsOn(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		read := make(chan error, 1)
 		result := make(chan error, 1)
-		go func() { result <- followLogRead(read, index, 1<<30, readLogStall) }()
+		go func() { result <- followLogRead(read, index, 1<<30, readLogStall, nil) }()
 		for part := 1; part <= 10; part++ {
 			require.NoError(t, os.WriteFile(index, make([]byte, part*32768), 0o600))
 			time.Sleep(readLogStall - time.Minute)
@@ -348,7 +355,7 @@ func TestReadingALogGoesOnWhileItGetsOn(t *testing.T) {
 		require.Len(t, result, 1, "it stands still")
 		require.ErrorIs(t, <-result, errStalledLog)
 
-		go func() { result <- followLogRead(read, index, 1<<30, readLogStall) }()
+		go func() { result <- followLogRead(read, index, 1<<30, readLogStall, nil) }()
 		read <- nil
 		require.NoError(t, <-result)
 	})
@@ -357,7 +364,7 @@ func TestReadingALogGoesOnWhileItGetsOn(t *testing.T) {
 func TestAStalledReadNamesTheLog(t *testing.T) {
 	t.Parallel()
 	path := crashedWithLargeLog(t)
-	end, err := readLargeLog(path, sqliteURIPath(path), time.Microsecond)
+	end, err := readLargeLog(path, sqliteURIPath(path), time.Microsecond, nil)
 	t.Cleanup(end)
 	require.ErrorIs(t, err, errStalledLog)
 	require.ErrorContains(t, err, path+walSuffix)
