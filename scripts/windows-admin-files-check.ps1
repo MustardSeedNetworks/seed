@@ -11,12 +11,12 @@ $service = "SeedNetworkDiagnostics"
 # into Seed's own folder, where Seed keeps the copy an update makes.
 $data = "$dir/data".Replace("\", "/") # Git Bash takes a backslash for an escape
 $backup = "$data/by-hand.tar.gz"
-$adapter = (Get-NetAdapter | Where-Object { $_.Status -eq "Up" -and $_.Name -notmatch " " } | Select-Object -First 1).Name
+$adapter = (Get-NetAdapter | Where-Object Status -eq "Up" | Select-Object -First 1).Name
 $commands = @(
     "setup --generate-password --updates off", "update --mode check", "license trial",
     "token create --name check", "support-bundle -o $data/bundle.tar.gz", "backup -o $backup",
     "backup -o $($data.ToUpper())/other-case.tar.gz", "restore --yes $backup", "compact-database",
-    "export-config -o $data/exported.json", "interface approve $adapter",
+    "export-config -o $data/exported.json", "interface approve ADAPTER",
     "setup reset", "license deactivate", "reset-config --force"
 )
 $me = [Security.Principal.WindowsIdentity]::GetCurrent()
@@ -54,9 +54,9 @@ foreach ($shell in "PowerShell", "Git Bash") {
     foreach ($command in $commands) {
         # Setup prints the generated password once; it stays out of the log.
         if ($shell -eq "PowerShell") {
-            & $exe @($command.Split(" ")) *> $null
+            & $exe @($command.Split(" ").Replace("ADAPTER", $adapter)) *> $null
         } else {
-            & "$env:ProgramFiles\Git\bin\bash.exe" -c "`"`$PROGRAMFILES/Seed/$name.exe`" $command >/dev/null 2>&1"
+            & "$env:ProgramFiles\Git\bin\bash.exe" -c "`"`$PROGRAMFILES/Seed/$name.exe`" $($command.Replace("ADAPTER", "'$adapter'")) >/dev/null 2>&1"
         }
         if ($LASTEXITCODE -ne 0) { throw "${shell}: $name $command exited $LASTEXITCODE" }
         $ok = (Test-Files "$shell, $name $command") -and $ok
