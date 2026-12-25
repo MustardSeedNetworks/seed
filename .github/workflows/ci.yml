@@ -355,7 +355,8 @@ jobs:
         env:
           CGO_ENABLED: "0"
         run: |
-          go test -count=1 ./internal/paths ./internal/license ./internal/netif/... ./internal/validation ./internal/platform/winnet ./internal/platform/neterr
+          go test -count=1 ./internal/paths ./internal/license ./internal/netif/... ./internal/validation ./internal/platform/winnet
+          go test -count=1 -v ./internal/platform/neterr ./internal/platform/tcpprobe
           go test -count=1 -run "TestCommand|TestEveryAdapterHasALine" ./internal/ifapproval
           go test -count=1 -v -run 'TestCheckServiceExecutable|TestAnchorServicePaths|TestPrepareServiceDirs|TestVerifyDataDir|TestSavePrivateConfig|TestCheckElevation|TestCheckSystemTree|TestSetupInstallerVerbsExitCodes|TestSetupComplete|TestRestoreBringsTheCertificateBack|TestUpdateVerifiesWhatTheServiceDoes' ./cmd/seed
 
