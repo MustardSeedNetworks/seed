@@ -3,6 +3,8 @@ Description=Seed - install an update
 Documentation=https://github.com/MustardSeedNetworks/seed/blob/main/docs/DISTRIBUTION.md#5-updating
 After=network-online.target
 Wants=network-online.target
+# Not while the disk that this data is on is missing.
+RequiresMountsFor=/var/lib/seed /etc/seed
 
 # Runs as root because it replaces the installed package; seed.service itself
 # stays unprivileged. seed-update.timer (automatic install) and

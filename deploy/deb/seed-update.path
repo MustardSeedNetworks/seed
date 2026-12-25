@@ -1,6 +1,13 @@
 [Unit]
 Description=Seed - install an update when an administrator asks
 Documentation=https://github.com/MustardSeedNetworks/seed/blob/main/docs/DISTRIBUTION.md#5-updating
+# paths.target holds up the start of the whole system, and this unit waits for
+# the disk its directory is on. So it starts and stops with the service instead.
+DefaultDependencies=no
+PartOf=seed.service
+After=sysinit.target
+Conflicts=shutdown.target
+Before=shutdown.target
 
 # The web UI's Install button writes update-request.json into the directory
 # that holds the database; seed-update.service takes it. The service account
@@ -11,4 +18,4 @@ PathChanged=/var/lib/seed/data/update-request.json
 Unit=seed-update.service
 
 [Install]
-WantedBy=paths.target
+WantedBy=seed.service

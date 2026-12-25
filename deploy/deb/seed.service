@@ -3,6 +3,9 @@ Description=Seed - Network Diagnostic Tool
 Documentation=https://github.com/MustardSeedNetworks/seed
 After=network-online.target seed-interface-approve.socket
 Wants=network-online.target seed-interface-approve.socket
+# The settings can be on a disk of their own. Without it, do not start with new
+# ones. WorkingDirectory= below does the same for the data.
+RequiresMountsFor=/etc/seed
 
 [Service]
 Type=simple

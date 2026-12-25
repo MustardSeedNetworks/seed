@@ -1,6 +1,8 @@
 [Unit]
 Description=Seed - finish an update that a power failure cut off
 Documentation=https://github.com/MustardSeedNetworks/seed/blob/main/docs/DISTRIBUTION.md#5-updating
+# Not while the disk that this data is on is missing.
+RequiresMountsFor=/var/lib/seed /etc/seed
 
 # Runs as root, as seed-update.service does. It needs no network, installs no
 # release that was not under way, and exits at once when there is nothing to
