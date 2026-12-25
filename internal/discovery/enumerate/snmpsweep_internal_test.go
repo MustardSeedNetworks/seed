@@ -185,8 +185,8 @@ func TestSNMPProbeStopsWhenTheSweepIsCancelled(t *testing.T) {
 func TestMergeARPResultsRecordsSNMPOnlyHostsAsFoundBySNMP(t *testing.T) {
 	scanner := NewARPScanner("lo", nil)
 	scanner.entries = map[string]*ARPEntry{
-		"10.51.0.7": {IP: "10.51.0.7", Hostname: "core-sw-07", State: stateSNMPOnly},
-		"10.51.0.9": {IP: "10.51.0.9", State: "PING_ONLY"},
+		"10.51.0.7": {IP: "10.51.0.7", Hostname: "core-sw-07", State: stateSNMPOnly, LastSeen: time.Now()},
+		"10.51.0.9": {IP: "10.51.0.9", State: "PING_ONLY", LastSeen: time.Now()},
 	}
 	d := &DeviceDiscovery{devices: map[string]*DiscoveredDevice{}, arpScanner: scanner}
 

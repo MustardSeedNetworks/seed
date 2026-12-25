@@ -23,7 +23,7 @@ func TestIsInSubnet_UnconfiguredScannerAcceptsEverything(t *testing.T) {
 	scanner := &ARPScanner{}
 
 	for _, ip := range []string{"10.44.20.5", "8.8.8.8", "192.168.5.9"} {
-		if !scanner.isInSubnet(ip) {
+		if !scanner.scope().contains(ip) {
 			t.Errorf("isInSubnet(%q) = false; an unscoped scanner must accept all", ip)
 		}
 	}
@@ -32,10 +32,10 @@ func TestIsInSubnet_UnconfiguredScannerAcceptsEverything(t *testing.T) {
 func TestIsInSubnet_PrimarySubnetExcludesOutsiders(t *testing.T) {
 	scanner := &ARPScanner{subnet: mustCIDR(t, "10.44.20.0/24")}
 
-	if !scanner.isInSubnet("10.44.20.5") {
+	if !scanner.scope().contains("10.44.20.5") {
 		t.Error("an address inside the primary subnet was rejected")
 	}
-	if scanner.isInSubnet("8.8.8.8") {
+	if scanner.scope().contains("8.8.8.8") {
 		t.Error("an address outside every configured subnet was accepted")
 	}
 }
@@ -46,11 +46,11 @@ func TestIsInSubnet_TargetNetworksWidenTheScope(t *testing.T) {
 		targetNetworks: []*net.IPNet{mustCIDR(t, "192.168.5.0/24")},
 	}
 
-	if !scanner.isInSubnet("192.168.5.9") {
+	if !scanner.scope().contains("192.168.5.9") {
 		t.Error("an address in a target network was rejected")
 	}
 	// The fallback must not fire once any subnet is configured.
-	if scanner.isInSubnet("8.8.8.8") {
+	if scanner.scope().contains("8.8.8.8") {
 		t.Error("the accept-all fallback fired despite configured subnets")
 	}
 }
@@ -58,16 +58,16 @@ func TestIsInSubnet_TargetNetworksWidenTheScope(t *testing.T) {
 func TestIsInSubnet_TargetNetworksAloneDisableTheFallback(t *testing.T) {
 	scanner := &ARPScanner{targetNetworks: []*net.IPNet{mustCIDR(t, "192.168.5.0/24")}}
 
-	if !scanner.isInSubnet("192.168.5.9") {
+	if !scanner.scope().contains("192.168.5.9") {
 		t.Error("an address in the only configured subnet was rejected")
 	}
-	if scanner.isInSubnet("8.8.8.8") {
+	if scanner.scope().contains("8.8.8.8") {
 		t.Error("accepted an outside address although a subnet is configured")
 	}
 }
 
 func TestIsInSubnet_MalformedAddressIsNeverInScope(t *testing.T) {
-	if (&ARPScanner{}).isInSubnet("not-an-ip") {
+	if (&ARPScanner{}).scope().contains("not-an-ip") {
 		t.Error("a malformed address was accepted by the accept-all fallback")
 	}
 }

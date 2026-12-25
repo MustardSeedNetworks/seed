@@ -18,19 +18,27 @@ import (
 // same read *without* it. Discovery's behaviour is unchanged: it called this,
 // and this still filters.
 func (s *ARPScanner) readARPTable() ([]*ARPEntry, error) {
-	entries, err := s.readARPTablePlatform()
+	entries, err := s.readNeighbours()
 	if err != nil {
 		return nil, err
 	}
 
+	scope := s.scope()
 	filtered := make([]*ARPEntry, 0, len(entries))
 	for _, entry := range entries {
-		if s.isInSubnet(entry.IP) {
+		if scope.contains(entry.IP) && !isGroupMAC(entry.MAC) {
 			filtered = append(filtered, entry)
 		}
 	}
 
 	return filtered, nil
+}
+
+// isGroupMAC reports whether mac is a broadcast or multicast address. Windows lists
+// the subnet's broadcast address among the neighbours.
+func isGroupMAC(mac string) bool {
+	hw, err := net.ParseMAC(mac)
+	return err == nil && hw[0]&1 != 0
 }
 
 // ReadNeighbourCache returns this device's own neighbour cache as the kernel
@@ -42,7 +50,7 @@ func (s *ARPScanner) readARPTable() ([]*ARPEntry, error) {
 // front of it", which is what an operator needs when an IP is not resolving to
 // a MAC on the segment they are plugged into (#328).
 func (s *ARPScanner) ReadNeighbourCache() ([]*ARPEntry, error) {
-	entries, err := s.readARPTablePlatform()
+	entries, err := s.readNeighbours()
 	if err != nil {
 		return nil, err
 	}
@@ -78,27 +86,40 @@ func vendorFor(db *resolve.OUIDatabase, mac string) string {
 	return db.LookupWithDefault(mac, "Unknown")
 }
 
-// isInSubnet checks if an IP is in the current subnet or any target networks.
-func (s *ARPScanner) isInSubnet(ipStr string) bool {
+// sweepScope is the primary subnet and the target networks at one time. The table is
+// read while a sweep runs, and the settings can change them meanwhile.
+type sweepScope struct {
+	subnet  *net.IPNet
+	targets []*net.IPNet
+}
+
+func (s *ARPScanner) scope() sweepScope {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	return sweepScope{s.subnet, s.targetNetworks}
+}
+
+// contains checks if an IP is in the current subnet or any target networks.
+func (c sweepScope) contains(ipStr string) bool {
 	ip := net.ParseIP(ipStr)
 	if ip == nil {
 		return false
 	}
 
 	// Check primary subnet
-	if s.subnet != nil && s.subnet.Contains(ip) {
+	if c.subnet != nil && c.subnet.Contains(ip) {
 		return true
 	}
 
 	// Check target networks
-	for _, subnet := range s.targetNetworks {
+	for _, subnet := range c.targets {
 		if subnet.Contains(ip) {
 			return true
 		}
 	}
 
 	// If no subnets configured, accept all (fallback)
-	return s.subnet == nil && len(s.targetNetworks) == 0
+	return c.subnet == nil && len(c.targets) == 0
 }
 
 // isInLocalSubnet checks if an IP is in the PRIMARY subnet only (not target networks).

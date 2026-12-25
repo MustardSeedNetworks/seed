@@ -151,6 +151,9 @@ func (d *DeviceDiscovery) expireStaleDevices() {
 // mergeARPResults merges ARP scan entries into devices. Must be called with mu held.
 func (d *DeviceDiscovery) mergeARPResults() {
 	for _, arp := range d.arpScanner.GetEntries() {
+		if arp.LastSeen.IsZero() {
+			continue // a neighbour of before; the device may be gone
+		}
 		mac := arp.MAC
 		// Use IP as key for PING_ONLY entries (no MAC available)
 		key := mac

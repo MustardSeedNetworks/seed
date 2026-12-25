@@ -3,9 +3,14 @@
 package enumerate
 
 import (
+	"maps"
 	"net"
+	"os"
+	"os/exec"
+	"strings"
 	"syscall"
 	"testing"
+	"time"
 
 	"golang.org/x/net/route"
 )
@@ -34,7 +39,7 @@ func TestARPEntryFromRoute(t *testing.T) {
 		{
 			name: "resolved neighbour",
 			msg:  linkRoute([4]byte{192, 0, 2, 1}, mac, "en0"),
-			want: &ARPEntry{IP: "192.0.2.1", MAC: "00:00:5E:00:53:01", Interface: "en0", State: "REACHABLE"},
+			want: &ARPEntry{IP: "192.0.2.1", MAC: "00:00:5E:00:53:01", Interface: "en0"},
 		},
 		{
 			// `arp -an` prints this as "(incomplete)": an unanswered probe, not
@@ -86,9 +91,6 @@ func TestARPEntryFromRoute(t *testing.T) {
 				got.Interface != tt.want.Interface || got.State != tt.want.State {
 				t.Errorf("arpEntryFromRoute() = %+v, want %+v", got, tt.want)
 			}
-			if got.LastSeen.IsZero() {
-				t.Error("LastSeen is zero; the caller ages entries by it")
-			}
 		})
 	}
 }
@@ -130,7 +132,7 @@ func TestReadARPTablePlatformSeesTheGateway(t *testing.T) {
 		t.Skip("this process cannot see the IPv4 neighbour cache; run the test binary directly, see the doc comment")
 	}
 
-	entries, err := (&ARPScanner{}).readARPTablePlatform()
+	entries, err := readARPTablePlatform()
 	if err != nil {
 		t.Fatalf("readARPTablePlatform() error: %v", err)
 	}
@@ -180,4 +182,61 @@ func defaultGatewayForTest(t *testing.T) string {
 	}
 
 	return ""
+}
+
+// TestTheStatesMatchArp compares the reader with "arp -anl", Apple's own reading of
+// the same table: the call behind the times is not in the public headers, so a new
+// macOS may change it. macOS may hide the table from either of the two, see above; in
+// CI it does not, so SEED_NEIGHBOURS_VISIBLE makes that a failure there.
+func TestTheStatesMatchArp(t *testing.T) {
+	var got, want map[string]string
+	for range 5 { // a time may run out between the two
+		out, err := exec.CommandContext(t.Context(), "/usr/sbin/arp", "-anl").Output()
+		if err != nil {
+			t.Fatalf("arp: %v", err)
+		}
+		want = statesFromArp(string(out))
+		entries, err := readARPTablePlatform()
+		if err != nil {
+			t.Fatalf("readARPTablePlatform() error: %v", err)
+		}
+		got = make(map[string]string, len(entries))
+		for _, entry := range entries {
+			got[entry.IP+" "+entry.Interface] = entry.State
+		}
+		if (len(got) == 0 || len(want) == 0) && os.Getenv("SEED_NEIGHBOURS_VISIBLE") == "" {
+			t.Skipf("macOS hides the neighbour cache; states read: %v", got)
+		}
+		if len(got) > 0 && maps.Equal(got, want) {
+			return
+		}
+		time.Sleep(time.Second)
+	}
+	t.Fatalf("states = %v, arp has %v", got, want)
+}
+
+// statesFromArp has the state of each address on each interface.
+func statesFromArp(out string) map[string]string {
+	states := make(map[string]string)
+	for line := range strings.Lines(out) {
+		// Neighbor, Linklayer Address, Expire(O), Expire(I), Netif, ...
+		fields := strings.Fields(line)
+		if len(fields) < 5 || strings.HasPrefix(fields[1], "(") {
+			continue
+		}
+		ip := net.ParseIP(fields[0])
+		if ip == nil || ip.IsMulticast() {
+			continue
+		}
+		neighbour := fields[0] + " " + fields[4]
+		switch fields[3] {
+		case "expired":
+			states[neighbour] = neighStale
+		case "(none)":
+			states[neighbour] = neighPermanent
+		default:
+			states[neighbour] = neighReachable
+		}
+	}
+	return states
 }
