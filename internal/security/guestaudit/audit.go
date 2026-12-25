@@ -12,10 +12,10 @@ import (
 	"fmt"
 	"net"
 	"strconv"
-	"strings"
 	"sync"
 	"time"
 
+	"github.com/MustardSeedNetworks/seed/internal/platform/neterr"
 	"github.com/MustardSeedNetworks/seed/internal/validation"
 )
 
@@ -211,11 +211,10 @@ func probeTCP(ctx context.Context, ip string, port int, timeout time.Duration) P
 		// Distinguish "connection refused" (host responded but port closed)
 		// from "timeout" (filtered) only in the error message; we still
 		// treat both as not-open for the purposes of this audit.
-		msg := err.Error()
-		if strings.Contains(msg, "connection refused") {
+		if neterr.Refused(err) {
 			return PortResult{Port: port, Open: false}
 		}
-		return PortResult{Port: port, Open: false, Error: msg}
+		return PortResult{Port: port, Open: false, Error: err.Error()}
 	}
 	_ = conn.Close()
 	return PortResult{Port: port, Open: true}

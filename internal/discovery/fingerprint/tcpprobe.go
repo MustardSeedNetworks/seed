@@ -7,12 +7,12 @@ import (
 	"errors"
 	"fmt"
 	"net"
-	"strings"
 	"sync"
 	"syscall"
 	"time"
 
 	"github.com/MustardSeedNetworks/seed/internal/logging"
+	"github.com/MustardSeedNetworks/seed/internal/platform/neterr"
 )
 
 // TCPProbeResult contains the result of a TCP probe. PortState (and its
@@ -105,27 +105,8 @@ func (p *TCPProber) Close() error {
 // ProbeTCP sends a TCP SYN packet to the specified IP:port and analyzes the response.
 // analyzeDialError determines port state from a connection error.
 func analyzeDialError(err error, result *TCPProbeResult) {
-	var netErr net.Error
-	if errors.As(err, &netErr) && netErr.Timeout() {
-		result.State = PortFiltered
-		return
-	}
-	var opErr *net.OpError
-	if !errors.As(err, &opErr) {
-		return
-	}
-	if syscallErr, ok := errors.AsType[*syscall.Errno](opErr.Err); ok {
-		//nolint:exhaustive // syscall.Errno has too many cases, default handles the rest
-		switch *syscallErr {
-		case syscall.ECONNREFUSED:
-			result.State = PortClosed
-			result.Flags = tcpRST
-		case syscall.EHOSTUNREACH, syscall.ENETUNREACH:
-			result.State = PortFiltered
-		default:
-			result.State = PortFiltered
-		}
-	} else if opErr.Err != nil && strings.Contains(opErr.Err.Error(), "refused") {
+	result.State = PortFiltered
+	if neterr.Refused(err) {
 		result.State = PortClosed
 		result.Flags = tcpRST
 	}
