@@ -432,13 +432,17 @@ func TestSetAsideKeepsEveryFile(t *testing.T) {
 func TestSetAsideNeverReplacesAnEarlierCopy(t *testing.T) {
 	for _, suffix := range []string{"", "-wal"} {
 		path := crashedDatabase(t)
-		writeFile(t, path+asideSuffix+suffix, []byte("earlier copy"))
-		before := snapshot(t, path)
+		earlier := path + asideSuffix + suffix
+		writeFile(t, earlier, []byte("earlier copy"))
 
-		if _, err := database.SetAside(path, asideTime()); err == nil {
-			t.Errorf("replaced an earlier copy's %q file", suffix)
+		aside, err := database.SetAside(path, asideTime())
+		if err != nil || aside != path+asideSuffix+"-2" {
+			t.Fatalf("set aside to %s, %v; want %s-2", aside, err, path+asideSuffix)
 		}
-		requireUnchanged(t, path, before)
+		if got := readFile(t, earlier); string(got) != "earlier copy" {
+			t.Errorf("the earlier copy's %q file holds %q", suffix, got)
+		}
+		requireKeptAccount(t, aside)
 	}
 }
 

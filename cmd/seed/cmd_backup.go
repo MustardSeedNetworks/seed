@@ -26,6 +26,7 @@ const (
 	insteadOfRestore = "Stop seed serve and run restore again: restoring under a live daemon " +
 		"replaces files it holds open."
 	archiveSuffix = ".tar.gz"
+	archiveTime   = "20060102T150405Z"
 )
 
 // errNothingToBackUp marks an install with no files yet.
@@ -90,10 +91,7 @@ func runBackup(cmd *cobra.Command, state *cliState) error {
 		return err
 	}
 	now := time.Now().UTC()
-	if output == "" {
-		output = "seed-backup-" + now.Format("20060102T150405Z") + archiveSuffix
-	}
-	members, err := writeBackup(l, output, now)
+	output, members, err := writeBackup(l, output, "seed-backup-"+now.Format(archiveTime), now)
 	if err != nil {
 		return err
 	}
@@ -131,20 +129,21 @@ func secretsIn(members []support.Member) string {
 	return strings.Join(held, " and ")
 }
 
-// writeBackup archives the install's existing files to output and returns them.
-func writeBackup(l layout, output string, now time.Time) ([]support.Member, error) {
+// writeBackup archives the install's existing files to output, or without one to
+// a new archive named stem. It returns the archive's path and those files.
+func writeBackup(l layout, output, stem string, now time.Time) (string, []support.Member, error) {
 	members, err := l.stateMembers()
 	if err != nil {
-		return nil, err
+		return "", nil, err
 	}
 	if len(members) == 0 {
-		return nil, fmt.Errorf("%w: no config, database or certificate under %s or %s",
+		return "", nil, fmt.Errorf("%w: no config, database or certificate under %s or %s",
 			errNothingToBackUp, filepath.Dir(l.ConfigPath), l.WorkDir)
 	}
-	writeErr := writeArchive(output, func(w io.Writer) error {
+	output, err = writeArchive(output, stem, func(w io.Writer) error {
 		return support.Backup(w, members, support.Origin{SeedVersion: version.GetVersion()}, now)
 	})
-	return members, writeErr
+	return output, members, err
 }
 
 func initRestoreCmd(state *cliState) {

@@ -47,7 +47,7 @@ func TestRestoreRefusesALaterVersionsBackup(t *testing.T) {
 	later, _ := backedUp(t, nil)
 	later.exec(changedByALaterSeed)
 	l := layout{ConfigPath: later.configPath, DBPath: later.dbPath, CertFile: later.certFile, KeyFile: later.keyFile}
-	_, err := writeBackup(l, archive, time.Now())
+	_, _, err := writeBackup(l, archive, "", time.Now())
 	require.NoError(t, err)
 
 	code, _, stderr := in.run("restore", "--yes", "--paths", "machine", archive)

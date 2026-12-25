@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -75,18 +76,15 @@ func runSupportBundle(cmd *cobra.Command, state *cliState) error {
 		return err
 	}
 	now := time.Now().UTC()
-	if output == "" {
-		output = "seed-support-" + now.Format("20060102T150405Z") + ".tar.gz"
-	}
-
 	files, secrets, err := collectBundle(cmd, l, now)
 	if err != nil {
 		return err
 	}
-	if writeErr := writeArchive(output, func(w io.Writer) error {
+	output, err = writeArchive(output, "seed-support-"+now.Format(archiveTime), func(w io.Writer) error {
 		return support.WriteBundle(w, files, secrets)
-	}); writeErr != nil {
-		return writeErr
+	})
+	if err != nil {
+		return err
 	}
 	_, err = fmt.Fprintf(cmd.OutOrStdout(),
 		"Support bundle written to %s (%d files). Read it before you send it: it is redacted, not anonymised.\n",
@@ -274,20 +272,41 @@ func osRelease() string {
 	return ""
 }
 
-// writeArchive creates output, which must not exist, so that only the operator
-// and the system's administrators can open it: a bundle describes the host and
-// a backup holds its keys. It is removed again if the write fails, because an
-// operator must never mail a truncated bundle believing it complete.
-func writeArchive(output string, write func(io.Writer) error) error {
-	file, err := paths.CreateArchive(output)
+// writeArchive creates the archive that createArchive names, so that only the
+// operator and the system's administrators can open it: a bundle describes the
+// host and a backup holds its keys. It returns the archive's path. The archive
+// is removed again if the write fails, because an operator must never mail a
+// truncated bundle believing it complete.
+func writeArchive(output, stem string, write func(io.Writer) error) (string, error) {
+	file, output, err := createArchive(output, stem)
 	if err != nil {
-		return fmt.Errorf("create %s: %w", output, err)
+		return "", err
 	}
 	writeErr := write(file)
 	closeErr := file.Close()
 	if failed := errors.Join(writeErr, closeErr); failed != nil {
 		_ = os.Remove(output)
-		return fmt.Errorf("write %s: %w", output, failed)
+		return "", fmt.Errorf("write %s: %w", output, failed)
 	}
-	return nil
+	return output, nil
+}
+
+// createArchive creates the archive at output, which must not exist. Without an
+// output it is named stem, or the first of stem-2, stem-3 and so on that is
+// free: two can be made within the second that stem names.
+func createArchive(output, stem string) (*os.File, string, error) {
+	name := output
+	if output == "" {
+		name = stem + archiveSuffix
+	}
+	for number := 2; ; number++ {
+		file, err := paths.CreateArchive(name)
+		if err == nil {
+			return file, name, nil
+		}
+		if output != "" || !errors.Is(err, fs.ErrExist) {
+			return nil, "", fmt.Errorf("create %s: %w", name, err)
+		}
+		name = fmt.Sprintf("%s-%d%s", stem, number, archiveSuffix)
+	}
 }

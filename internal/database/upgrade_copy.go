@@ -26,7 +26,8 @@ import (
 )
 
 // upgradeCopyMark sits between a database's name and the schema versions in
-// the name of its copy: seed.db.before-upgrade-46-to-48-<timestamp>.tar.gz.
+// the name of its copy: seed.db.before-upgrade-46-to-48-<timestamp>.tar.gz. A
+// second copy with that name has -2 after the timestamp.
 const (
 	upgradeCopyMark   = ".before-upgrade-"
 	upgradeCopySuffix = ".tar.gz"
@@ -242,8 +243,9 @@ func (c upgradeCopier) copyBefore(ctx context.Context, from, to int64) (string, 
 	if err = c.copyRows(ctx); err != nil {
 		return "", err
 	}
-	archive := fmt.Sprintf("%s%s%d-to-%d-%s%s",
-		c.path, upgradeCopyMark, from, to, c.now.UTC().Format(upgradeCopyTime), upgradeCopySuffix)
+	archive := freeName(
+		fmt.Sprintf("%s%s%d-to-%d-%s", c.path, upgradeCopyMark, from, to, c.now.UTC().Format(upgradeCopyTime)),
+		upgradeCopySuffix, []string{""})
 	beginStep(ctx, c.progress, "packing the copy of the database")
 	if err = c.writeArchive(ctx, archive); err != nil {
 		return "", err
@@ -253,7 +255,7 @@ func (c upgradeCopier) copyBefore(ctx context.Context, from, to int64) (string, 
 
 	c.remove(
 		ctx,
-		slices.DeleteFunc(earlier, func(made upgradeCopy) bool { return made.name == archive || made.name == first }),
+		slices.DeleteFunc(earlier, func(made upgradeCopy) bool { return made.name == first }),
 	)
 	return archive, nil
 }
@@ -264,6 +266,12 @@ type upgradeCopy struct {
 	name     string
 	from, to int64
 	at       time.Time
+	// number is above 1 for a copy whose name was taken.
+	number int
+}
+
+func byAge(a, b upgradeCopy) int {
+	return cmp.Or(a.at.Compare(b.at), cmp.Compare(a.number, b.number))
 }
 
 // interrupted finds the copies of an upgrade that stopped at schema version
@@ -281,7 +289,7 @@ func interrupted(copies []upgradeCopy, from int64, reached time.Time) (string, u
 		if made.from < lowest {
 			first, lowest = made.name, made.from
 		}
-		if made.at.After(newest.at) {
+		if byAge(made, newest) > 0 {
 			newest = made
 		}
 	}
@@ -326,7 +334,7 @@ func (c upgradeCopier) remove(ctx context.Context, copies []upgradeCopy) {
 	}
 }
 
-// existing lists the finished copies beside the database.
+// existing lists the finished copies beside the database, the oldest first.
 func (c upgradeCopier) existing() ([]upgradeCopy, error) {
 	dir := filepath.Dir(c.path)
 	entries, err := os.ReadDir(dir)
@@ -339,6 +347,7 @@ func (c upgradeCopier) existing() ([]upgradeCopy, error) {
 			copies = append(copies, made)
 		}
 	}
+	slices.SortFunc(copies, byAge)
 	return copies, nil
 }
 
@@ -346,14 +355,18 @@ func (c upgradeCopier) existing() ([]upgradeCopy, error) {
 func (c upgradeCopier) parse(name string) (upgradeCopy, bool) {
 	rest, isCopy := strings.CutPrefix(filepath.Base(name), filepath.Base(c.path)+upgradeCopyMark)
 	rest, isArchive := strings.CutSuffix(rest, upgradeCopySuffix)
-	fields := strings.Split(rest, "-") // from, "to", to, timestamp
-	if !isCopy || !isArchive || len(fields) != 4 || fields[1] != "to" {
+	// from, "to", to, timestamp and the number, which is 1 for a name without one.
+	// A name with more is one that a person gave a copy to keep it.
+	fields := append(strings.Split(rest, "-"), "1")
+	if !isCopy || !isArchive || len(fields) < 5 || len(fields) > 6 || fields[1] != "to" {
 		return upgradeCopy{}, false
 	}
 	from, fromErr := strconv.ParseInt(fields[0], 10, 64)
 	to, toErr := strconv.ParseInt(fields[2], 10, 64)
 	at, atErr := time.Parse(upgradeCopyTime, fields[3])
-	return upgradeCopy{name: name, from: from, to: to, at: at}, errors.Join(fromErr, toErr, atErr) == nil
+	number, numberErr := strconv.Atoi(fields[4])
+	return upgradeCopy{name: name, from: from, to: to, at: at, number: number},
+		errors.Join(fromErr, toErr, atErr, numberErr) == nil
 }
 
 func (c upgradeCopier) removeParts() error {

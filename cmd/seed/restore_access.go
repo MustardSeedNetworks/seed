@@ -220,13 +220,8 @@ func (p *restorePlan) install(archive string, file io.ReadSeeker, out io.Writer)
 // for a new machine with nothing to keep.
 func saveCurrentState(l layout, archive string) (string, error) {
 	now := time.Now().UTC()
-	path := strings.TrimSuffix(
-		archive,
-		archiveSuffix,
-	) + ".pre-restore-" + now.Format(
-		"20060102T150405Z",
-	) + archiveSuffix
-	_, err := writeBackup(l, path, now)
+	stem := strings.TrimSuffix(archive, archiveSuffix) + ".pre-restore-" + now.Format(archiveTime)
+	path, _, err := writeBackup(l, "", stem, now)
 	switch {
 	case errors.Is(err, errNothingToBackUp):
 		return "", nil

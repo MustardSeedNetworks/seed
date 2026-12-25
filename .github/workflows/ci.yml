@@ -270,7 +270,7 @@ jobs:
       timeout-minutes: 20
       windows-vet-command: GOOS=windows CGO_ENABLED=0 go vet ./internal/api/...
       darwin-test-command: go test -race ./internal/netif/ ./internal/system/ ./internal/wifi/... && SEED_NEIGHBOURS_VISIBLE=1 go test ./internal/discovery/enumerate/ -run 'StatesMatchArp|ReadARPTablePlatform' -v
-      windows-test-command: go test ./internal/api/ ./internal/discovery/enumerate/ ./internal/system/ ./internal/wifi/ -run 'IsAddrInUse|BindWithFallback|ChooseName|NamedByItsFile|Netsh|WindowsWritesMAC|WindowsReadsTheNeighbourTable' -v
+      windows-test-command: go test ./internal/api/ ./internal/discovery/enumerate/ ./internal/system/ ./internal/wifi/ ./cmd/seed/ -run 'SameSecond|IsAddrInUse|BindWithFallback|ChooseName|NamedByItsFile|Netsh|WindowsWritesMAC|WindowsReadsTheNeighbourTable' -v
       extra-command: |
         node --test scripts/check-ui-file-reachability.test.ts
         node scripts/check-ui-file-reachability.ts

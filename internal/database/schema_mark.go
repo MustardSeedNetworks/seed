@@ -110,7 +110,7 @@ func (e *NewerSchemaError) wayBack(path string) string {
 	copies = slices.DeleteFunc(copies, func(made upgradeCopy) bool { return made.from > e.known })
 	if len(copies) > 0 {
 		newest := slices.MaxFunc(copies, func(a, b upgradeCopy) int {
-			return cmp.Or(cmp.Compare(a.from, b.from), a.at.Compare(b.at))
+			return cmp.Or(cmp.Compare(a.from, b.from), byAge(a, b))
 		})
 		return later + "Or, to stay on this version, leave Seed stopped and run 'seed restore' with " + newest.name +
 			". That copy is from before the update: it has no raw measurements, and nothing stored since."
