@@ -32,6 +32,16 @@ func (s *GeneratorService) ExportGeneratePDF(report *Report, data *AggregatedDat
 	return s.generatePDF(report, data)
 }
 
+// ExportGenerateSummaryPDF exposes the generateSummaryPDF method for testing.
+func (s *GeneratorService) ExportGenerateSummaryPDF(report *Report, sum *NetworkSummary) ([]byte, error) {
+	return s.generateSummaryPDF(report, sum)
+}
+
+// ExportGenerateCapacityPDF exposes the generateCapacityPDF method for testing.
+func (s *GeneratorService) ExportGenerateCapacityPDF(report *Report, fc *CapacityForecast) ([]byte, error) {
+	return s.generateCapacityPDF(report, fc)
+}
+
 // ExportSaveReportFile exposes the saveReportFile method for testing.
 func (s *GeneratorService) ExportSaveReportFile(report *Report, content []byte) error {
 	return s.saveReportFile(report, content)

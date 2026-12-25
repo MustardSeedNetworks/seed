@@ -17,7 +17,8 @@ import (
 	"time"
 
 	"github.com/MustardSeedNetworks/roots/pkg/apierr"
-	"github.com/go-pdf/fpdf"
+
+	"github.com/MustardSeedNetworks/seed/internal/pdfdoc"
 )
 
 const (
@@ -287,11 +288,11 @@ func marshalWindowedJSON(report *Report, key string, body any) ([]byte, error) {
 }
 
 func (s *GeneratorService) generateSummaryPDF(report *Report, sum *NetworkSummary) ([]byte, error) {
-	pdf := fpdf.New("P", "mm", "A4", "")
+	pdf, err := pdfdoc.New()
+	if err != nil {
+		return nil, err
+	}
 	pdf.SetAutoPageBreak(true, pdfPageMarginBottom)
-	// Device, interface and probe names are the operator's and may be any
-	// UTF-8; the core fonts take cp1252.
-	tr := pdf.UnicodeTranslatorFromDescriptor("")
 
 	pdf.AddPage()
 	s.addPDFCover(pdf, report)
@@ -302,7 +303,7 @@ func (s *GeneratorService) generateSummaryPDF(report *Report, sum *NetworkSummar
 		{"Window", sum.Window.Start.Format(summaryTimeLayout) + " to " + sum.Window.End.Format(summaryTimeLayout)},
 	}
 	if sum.Group != "" {
-		metrics = append(metrics, pdfMetric{"Device group", tr(sum.Group)})
+		metrics = append(metrics, pdfMetric{"Device group", sum.Group})
 	}
 	metrics = append(metrics,
 		pdfMetric{"Interfaces rated", strconv.Itoa(sum.Interfaces.Rated)},
@@ -316,7 +317,7 @@ func (s *GeneratorService) generateSummaryPDF(report *Report, sum *NetworkSummar
 
 	pdf.Ln(pdfSectionSpacingMed)
 	s.addPDFSectionHeader(pdf, "Interface Health")
-	addSummaryInterfaces(pdf, tr, &sum.Interfaces)
+	addSummaryInterfaces(pdf, &sum.Interfaces)
 
 	pdf.Ln(pdfSectionSpacingMed)
 	s.addPDFSectionHeader(pdf, "Alerts")
@@ -330,14 +331,14 @@ func (s *GeneratorService) generateSummaryPDF(report *Report, sum *NetworkSummar
 
 	pdf.Ln(pdfSectionSpacingMed)
 	s.addPDFSectionHeader(pdf, "Topology Changes")
-	addSummaryTopology(pdf, tr, &sum.Topology)
+	addSummaryTopology(pdf, &sum.Topology)
 
 	pdf.Ln(pdfSectionSpacingMed)
 	s.addPDFSectionHeader(pdf, "Probe Results")
-	addSummaryProbes(pdf, tr, &sum.Probes)
+	addSummaryProbes(pdf, &sum.Probes)
 
 	var buf bytes.Buffer
-	if err := pdf.Output(&buf); err != nil {
+	if err = pdf.Output(&buf); err != nil {
 		return nil, fmt.Errorf("pdf output: %w", err)
 	}
 	return buf.Bytes(), nil
@@ -346,12 +347,12 @@ func (s *GeneratorService) generateSummaryPDF(report *Report, sum *NetworkSummar
 // The summary tables' column widths are in mm, and each table's add up to the
 // 190 mm between the margins.
 
-func addSummaryInterfaces(pdf *fpdf.Fpdf, tr func(string) string, sum *InterfaceSummary) {
+func addSummaryInterfaces(pdf *pdfdoc.Document, sum *InterfaceSummary) {
 	addPDFSubsection(pdf, "Busiest interfaces (utilization of line rate)")
 	rows := make([][]string, 0, len(sum.Busiest))
 	for _, h := range sum.Busiest {
 		rows = append(rows, []string{
-			tr(h.label()), percent(h.PeakUtilization), percent(h.AvgInUtilization), percent(h.AvgOutUtilization),
+			h.label(), percent(h.PeakUtilization), percent(h.AvgInUtilization), percent(h.AvgOutUtilization),
 		})
 	}
 	addPDFTable(pdf, []float64{100, 30, 30, 30}, []string{"Interface", "Peak", "Mean in", "Mean out"}, rows,
@@ -361,9 +362,7 @@ func addSummaryInterfaces(pdf *fpdf.Fpdf, tr func(string) string, sum *Interface
 	rows = make([][]string, 0, len(sum.Faulted))
 	for _, h := range sum.Faulted {
 		rows = append(rows, []string{
-			tr(
-				h.label(),
-			),
+			h.label(),
 			perSecond(h.InErrors),
 			perSecond(h.OutErrors),
 			perSecond(h.InDiscards),
@@ -375,13 +374,13 @@ func addSummaryInterfaces(pdf *fpdf.Fpdf, tr func(string) string, sum *Interface
 		rows, "No interface counted an error or discard in this window.")
 }
 
-func addSummaryTopology(pdf *fpdf.Fpdf, tr func(string) string, changes *TopologyChanges) {
+func addSummaryTopology(pdf *pdfdoc.Document, changes *TopologyChanges) {
 	addPDFSubsection(pdf, "New devices")
 	rows := make([][]string, 0, summaryListLimit)
 	for _, n := range changes.NewNodes[:min(len(changes.NewNodes), summaryListLimit)] {
-		rows = append(rows, []string{tr(n.Name), n.Address, n.FirstSeen.UTC().Format(summaryTimeLayout)})
+		rows = append(rows, []string{n.Name, n.Address, n.FirstSeen.UTC().Format(summaryTimeLayout)})
 	}
-	addPDFTable(pdf, []float64{90, 50, 50}, []string{"Device", "Address", "First seen"}, rows,
+	addPDFTable(pdf, []float64{88, 64, 38}, []string{"Device", "Address", "First seen"}, rows,
 		"No new device appeared in this window.")
 	addPDFMore(pdf, len(changes.NewNodes))
 
@@ -389,16 +388,16 @@ func addSummaryTopology(pdf *fpdf.Fpdf, tr func(string) string, changes *Topolog
 	rows = make([][]string, 0, summaryListLimit)
 	for _, l := range changes.NewLinks[:min(len(changes.NewLinks), summaryListLimit)] {
 		rows = append(rows, []string{
-			tr(endpoint(l.Source, l.SourceInterface)), tr(endpoint(l.Target, l.TargetInterface)),
+			endpoint(l.Source, l.SourceInterface), endpoint(l.Target, l.TargetInterface),
 			l.Type, l.FirstSeen.UTC().Format(summaryTimeLayout),
 		})
 	}
-	addPDFTable(pdf, []float64{70, 70, 20, 30}, []string{"From", "To", "Type", "First seen"}, rows,
+	addPDFTable(pdf, []float64{66, 66, 20, 38}, []string{"From", "To", "Type", "First seen"}, rows,
 		"No new link appeared in this window.")
 	addPDFMore(pdf, len(changes.NewLinks))
 }
 
-func addSummaryProbes(pdf *fpdf.Fpdf, tr func(string) string, probes *ProbeSummary) {
+func addSummaryProbes(pdf *pdfdoc.Document, probes *ProbeSummary) {
 	rows := make([][]string, 0, summaryListLimit)
 	for _, p := range probes.Outcomes[:min(len(probes.Outcomes), summaryListLimit)] {
 		latency := "-"
@@ -406,7 +405,7 @@ func addSummaryProbes(pdf *fpdf.Fpdf, tr func(string) string, probes *ProbeSumma
 			latency = fmt.Sprintf("%.1f ms", p.AvgLatencyMs)
 		}
 		rows = append(rows, []string{
-			tr(p.Name), p.Kind, strconv.Itoa(p.Checks), strconv.Itoa(p.Failures), percent(p.availability()), latency,
+			p.Name, p.Kind, strconv.Itoa(p.Checks), strconv.Itoa(p.Failures), percent(p.availability()), latency,
 		})
 	}
 	addPDFTable(pdf, []float64{60, 30, 20, 20, 30, 30},
@@ -420,47 +419,59 @@ type pdfMetric struct {
 	value string
 }
 
-func addPDFMetrics(pdf *fpdf.Fpdf, metrics []pdfMetric) {
-	pdf.SetFont("Arial", "", pdfFontSizeBody)
+func addPDFMetrics(pdf *pdfdoc.Document, metrics []pdfMetric) {
+	pdf.SetFont("", pdfFontSizeBody)
 	for _, m := range metrics {
 		pdf.SetTextColor(pdfColorGrayDark, pdfColorGrayDark, pdfColorGrayDark)
 		pdf.CellFormat(pdfLabelColumnWidth, pdfCellHeightMetric, m.label+":", "", 0, "L", false, 0, "")
 		pdf.SetTextColor(0, 0, 0)
-		pdf.CellFormat(0, pdfCellHeightMetric, m.value, "", 1, "L", false, 0, "")
+		pdf.MultiCell(0, pdfCellHeightMetric, m.value, "", "L", false)
 	}
 }
 
-func addPDFSubsection(pdf *fpdf.Fpdf, title string) {
+func addPDFSubsection(pdf *pdfdoc.Document, title string) {
 	pdf.Ln(pdfSectionSpacingSmall)
-	pdf.SetFont("Arial", "B", pdfFontSizeSubsection)
+	pdf.SetFont("B", pdfFontSizeSubsection)
 	pdf.SetTextColor(0, 0, 0)
 	pdf.CellFormat(0, pdfCellHeightBody, title, "", 1, "L", false, 0, "")
 }
 
 // addPDFTable prints a header row and rows, or empty when there are no rows.
-// The first column is left-aligned and the rest right-aligned.
-func addPDFTable(pdf *fpdf.Fpdf, widths []float64, header []string, rows [][]string, empty string) {
+// The first column is left-aligned and the rest right-aligned. A long name takes
+// several lines, because an interface is told from its neighbours at the end.
+func addPDFTable(pdf *pdfdoc.Document, widths []float64, header []string, rows [][]string, empty string) {
 	if len(rows) == 0 {
-		pdf.SetFont("Arial", "", pdfFontSizeBody)
+		pdf.SetFont("", pdfFontSizeBody)
 		pdf.SetTextColor(pdfColorGrayMid, pdfColorGrayMid, pdfColorGrayMid)
 		pdf.CellFormat(0, pdfCellHeightSeverity, empty, "", 1, "L", false, 0, "")
 		pdf.SetTextColor(0, 0, 0)
 		return
 	}
 	row := func(cells []string) {
+		lines := make([][]string, len(cells))
+		height := 1
 		for i, cell := range cells {
-			align := "R"
-			if i == 0 {
-				align = "L"
-			}
-			pdf.CellFormat(widths[i], pdfCellHeightSeverity, cell, "", 0, align, false, 0, "")
+			lines[i] = pdf.Lines(cell, widths[i])
+			height = max(height, len(lines[i]))
 		}
-		pdf.Ln(-1)
+		for n := range height {
+			for i := range cells {
+				text, align := "", "R"
+				if n < len(lines[i]) {
+					text = lines[i][n]
+				}
+				if i == 0 {
+					align = "L"
+				}
+				pdf.CellFormat(widths[i], pdfCellHeightSeverity, text, "", 0, align, false, 0, "")
+			}
+			pdf.Ln(-1)
+		}
 	}
-	pdf.SetFont("Arial", "B", pdfFontSizeSmall)
+	pdf.SetFont("B", pdfFontSizeSmall)
 	pdf.SetTextColor(pdfColorGrayDark, pdfColorGrayDark, pdfColorGrayDark)
 	row(header)
-	pdf.SetFont("Arial", "", pdfFontSizeSmall)
+	pdf.SetFont("", pdfFontSizeSmall)
 	pdf.SetTextColor(0, 0, 0)
 	for _, cells := range rows {
 		row(cells)
@@ -468,11 +479,11 @@ func addPDFTable(pdf *fpdf.Fpdf, widths []float64, header []string, rows [][]str
 }
 
 // addPDFMore notes how many of total a capped list left out.
-func addPDFMore(pdf *fpdf.Fpdf, total int) {
+func addPDFMore(pdf *pdfdoc.Document, total int) {
 	if total <= summaryListLimit {
 		return
 	}
-	pdf.SetFont("Arial", "I", pdfFontSizeSmall)
+	pdf.SetFont("I", pdfFontSizeSmall)
 	pdf.SetTextColor(pdfColorGrayMid, pdfColorGrayMid, pdfColorGrayMid)
 	pdf.CellFormat(0, pdfCellHeightSeverity,
 		fmt.Sprintf("and %d more; the JSON summary lists every one.", total-summaryListLimit),

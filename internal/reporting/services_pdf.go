@@ -10,12 +10,15 @@ import (
 	"strconv"
 	"time"
 
-	"github.com/go-pdf/fpdf"
+	"github.com/MustardSeedNetworks/seed/internal/pdfdoc"
 )
 
 // generatePDF creates a PDF report.
 func (s *GeneratorService) generatePDF(report *Report, data *AggregatedData) ([]byte, error) {
-	pdf := fpdf.New("P", "mm", "A4", "")
+	pdf, err := pdfdoc.New()
+	if err != nil {
+		return nil, err
+	}
 	pdf.SetAutoPageBreak(true, pdfPageMarginBottom)
 
 	// Cover page
@@ -45,23 +48,23 @@ func (s *GeneratorService) generatePDF(report *Report, data *AggregatedData) ([]
 	}
 
 	var buf bytes.Buffer
-	if err := pdf.Output(&buf); err != nil {
+	if err = pdf.Output(&buf); err != nil {
 		return nil, fmt.Errorf("pdf output: %w", err)
 	}
 
 	return buf.Bytes(), nil
 }
 
-func (s *GeneratorService) addPDFCover(pdf *fpdf.Fpdf, report *Report) {
-	pdf.SetFont("Arial", "B", pdfFontSizeCoverTitle)
+func (s *GeneratorService) addPDFCover(pdf *pdfdoc.Document, report *Report) {
+	pdf.SetFont("B", pdfFontSizeCoverTitle)
 	pdf.Ln(pdfCoverTopMargin)
 	pdf.CellFormat(0, pdfCellHeightTitle, "Network Report", "", 1, "C", false, 0, "")
 
-	pdf.SetFont("Arial", "", pdfFontSizeCoverName)
+	pdf.SetFont("", pdfFontSizeCoverName)
 	pdf.Ln(pdfSectionSpacingMed)
-	pdf.CellFormat(0, pdfCellHeightSubtitle, report.Name, "", 1, "C", false, 0, "")
+	pdf.MultiCell(0, pdfCellHeightSubtitle, report.Name, "", "C", false)
 
-	pdf.SetFont("Arial", "", pdfFontSizeCoverMeta)
+	pdf.SetFont("", pdfFontSizeCoverMeta)
 	pdf.Ln(pdfSectionSpacingLarge)
 	pdf.SetTextColor(pdfColorGrayMid, pdfColorGrayMid, pdfColorGrayMid)
 	pdf.CellFormat(
@@ -78,10 +81,10 @@ func (s *GeneratorService) addPDFCover(pdf *fpdf.Fpdf, report *Report) {
 	pdf.CellFormat(0, pdfCellHeightBody, fmt.Sprintf("Type: %s", report.Type), "", 1, "C", false, 0, "")
 }
 
-func (s *GeneratorService) addPDFExecutiveSummary(pdf *fpdf.Fpdf, data *AggregatedData) {
+func (s *GeneratorService) addPDFExecutiveSummary(pdf *pdfdoc.Document, data *AggregatedData) {
 	s.addPDFSectionHeader(pdf, "Executive Summary")
 
-	pdf.SetFont("Arial", "", pdfFontSizeBody)
+	pdf.SetFont("", pdfFontSizeBody)
 	pdf.SetTextColor(0, 0, 0)
 
 	metrics := []struct {
@@ -111,10 +114,10 @@ func (s *GeneratorService) addPDFExecutiveSummary(pdf *fpdf.Fpdf, data *Aggregat
 	}
 }
 
-func (s *GeneratorService) addPDFDeviceSection(pdf *fpdf.Fpdf, data *AggregatedData) {
+func (s *GeneratorService) addPDFDeviceSection(pdf *pdfdoc.Document, data *AggregatedData) {
 	s.addPDFSectionHeader(pdf, "Device Inventory")
 
-	pdf.SetFont("Arial", "", pdfFontSizeBody)
+	pdf.SetFont("", pdfFontSizeBody)
 	pdf.SetTextColor(0, 0, 0)
 	pdf.CellFormat(
 		0,
@@ -129,14 +132,14 @@ func (s *GeneratorService) addPDFDeviceSection(pdf *fpdf.Fpdf, data *AggregatedD
 	)
 }
 
-func (s *GeneratorService) addPDFVulnerabilitySection(pdf *fpdf.Fpdf, data *AggregatedData) {
+func (s *GeneratorService) addPDFVulnerabilitySection(pdf *pdfdoc.Document, data *AggregatedData) {
 	s.addPDFSectionHeader(pdf, "Vulnerability Assessment")
 
 	// Severity breakdown
-	pdf.SetFont("Arial", "B", pdfFontSizeSubsection)
+	pdf.SetFont("B", pdfFontSizeSubsection)
 	pdf.CellFormat(0, pdfCellHeightBody, "Severity Distribution", "", 1, "L", false, 0, "")
 
-	pdf.SetFont("Arial", "", pdfFontSizeBody)
+	pdf.SetFont("", pdfFontSizeBody)
 	severities := []struct {
 		label string
 		count int
@@ -158,34 +161,25 @@ func (s *GeneratorService) addPDFVulnerabilitySection(pdf *fpdf.Fpdf, data *Aggr
 	// Top issues
 	if len(data.TopIssues) > 0 {
 		pdf.Ln(pdfSectionSpacingSmall)
-		pdf.SetFont("Arial", "B", pdfFontSizeSubsection)
+		pdf.SetFont("B", pdfFontSizeSubsection)
 		pdf.SetTextColor(0, 0, 0)
 		pdf.CellFormat(0, pdfCellHeightBody, "Top Issues", "", 1, "L", false, 0, "")
 
-		pdf.SetFont("Arial", "", pdfFontSizeSmall)
+		pdf.SetFont("", pdfFontSizeSmall)
 		for i, issue := range data.TopIssues {
 			if i >= topIssuesDisplayLimit {
 				break
 			}
-			pdf.CellFormat(
-				0,
-				pdfCellHeightSeverity,
-				fmt.Sprintf("%d. %s (devices: %d)", i+1, issue.Description, issue.Count),
-				"",
-				1,
-				"L",
-				false,
-				0,
-				"",
-			)
+			pdf.MultiCell(0, pdfCellHeightSeverity,
+				fmt.Sprintf("%d. %s (devices: %d)", i+1, issue.Description, issue.Count), "", "L", false)
 		}
 	}
 }
 
-func (s *GeneratorService) addPDFPerformanceSection(pdf *fpdf.Fpdf, data *AggregatedData) {
+func (s *GeneratorService) addPDFPerformanceSection(pdf *pdfdoc.Document, data *AggregatedData) {
 	s.addPDFSectionHeader(pdf, "Performance Metrics")
 
-	pdf.SetFont("Arial", "", pdfFontSizeBody)
+	pdf.SetFont("", pdfFontSizeBody)
 	pdf.SetTextColor(0, 0, 0)
 
 	metrics := []struct {
@@ -206,8 +200,8 @@ func (s *GeneratorService) addPDFPerformanceSection(pdf *fpdf.Fpdf, data *Aggreg
 	}
 }
 
-func (s *GeneratorService) addPDFSectionHeader(pdf *fpdf.Fpdf, title string) {
-	pdf.SetFont("Arial", "B", pdfFontSizeSection)
+func (s *GeneratorService) addPDFSectionHeader(pdf *pdfdoc.Document, title string) {
+	pdf.SetFont("B", pdfFontSizeSection)
 	pdf.SetTextColor(0, 0, 0)
 	pdf.CellFormat(0, pdfCellHeightSubtitle, title, "", 1, "L", false, 0, "")
 
