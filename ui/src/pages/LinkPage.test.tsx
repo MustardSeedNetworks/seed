@@ -111,6 +111,15 @@ describe('LinkPage', () => {
     expect(rollup()).toHaveAttribute('data-state', 'ok');
   });
 
+  it('says that the MTU is unknown for an interface without one', () => {
+    useAppContext.mockReturnValue(
+      context({ cards: { link: link({ mtu: 0 }), cable: null, wifi: null } }),
+    );
+    render(<LinkPage />);
+
+    expect(screen.getByText('MTU').parentElement).toHaveTextContent('—');
+  });
+
   it('refuses to read as healthy while nothing has arrived', () => {
     useAppContext.mockReturnValue(context({ cards: { link: null, cable: null, wifi: null } }));
     render(<LinkPage />);

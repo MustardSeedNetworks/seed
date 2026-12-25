@@ -247,55 +247,6 @@ func TestValidateServerAddress(t *testing.T) {
 	}
 }
 
-func TestIsValidInterface(t *testing.T) {
-	tests := []struct {
-		name     string
-		iface    string
-		expected bool
-	}{
-		{"eth0", "eth0", true},
-		{"enp0s3", "enp0s3", true},
-		{"wlan0", "wlan0", true},
-		{"lo", "lo", true},
-		{"en0", "en0", true},
-		{"empty", "", false},
-		{"too long", "verylonginterfacename", false},
-		{"starts with number", "0eth", false},
-	}
-
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			got := validation.IsValidInterface(tt.iface)
-			if got != tt.expected {
-				t.Errorf("IsValidInterface(%q) = %v, want %v", tt.iface, got, tt.expected)
-			}
-		})
-	}
-}
-
-func TestValidateInterface(t *testing.T) {
-	tests := []struct {
-		name    string
-		iface   string
-		wantErr bool
-	}{
-		{"valid eth0", "eth0", false},
-		{"valid en0", "en0", false},
-		{"empty", "", true},
-		{"too long", "verylonginterfacename", true},
-		{"invalid", "0invalid", true},
-	}
-
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			err := validation.ValidateInterface(tt.iface)
-			if (err != nil) != tt.wantErr {
-				t.Errorf("ValidateInterface(%q) error = %v, wantErr %v", tt.iface, err, tt.wantErr)
-			}
-		})
-	}
-}
-
 func TestIsValidURL(t *testing.T) {
 	tests := []struct {
 		name     string

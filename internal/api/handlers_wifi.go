@@ -172,6 +172,12 @@ func (s *Server) updateWiFiSettings(
 		return
 	}
 
+	if req.Interface != "" && !validation.IsValidInterface(req.Interface) {
+		writeErr(w, r, localErr(r, apierr.InvalidInput, "errors.network.invalidInterface",
+			"errors.network.invalidInterfaceHint").WithField("interface"))
+		return
+	}
+
 	before := s.wifiSettingsResponse()
 	if err := s.wifiManagement.UpdateInterface(req.Interface); err != nil {
 		writeErr(w, r, osErr(r, err, "errors.settings.saveFailed"))
@@ -201,7 +207,10 @@ func (s *Server) handleWiFi(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	// Get interface from query param or use current/default
+	// The radio chosen here stays chosen, so a wrong name must not choose another.
+	if _, ok := wifiScanInterface(w, r); !ok {
+		return
+	}
 	wlanIface := s.resolveWiFiInterface(r)
 
 	// Update WiFi manager to use the requested interface
@@ -258,16 +267,7 @@ func wifiScanInterface(w http.ResponseWriter, r *http.Request) (string, bool) {
 		logger := logging.FromContext(r.Context())
 		// Log err, not the name, which arrives straight from the query (CWE-117).
 		logger.WarnContext(r.Context(), "Invalid interface", "error", err)
-		writeErr(
-			w,
-			r,
-			localErr(
-				r,
-				apierr.InvalidInput,
-				"errors.network.invalidInterface",
-				"errors.network.invalidInterfaceHint",
-			).WithField("interface"),
-		)
+		writeErr(w, r, interfaceNameErr(r, err, "interface"))
 		return "", false
 	}
 	return iface, true

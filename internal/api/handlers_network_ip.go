@@ -15,6 +15,7 @@ import (
 	"github.com/MustardSeedNetworks/seed/internal/i18n"
 	"github.com/MustardSeedNetworks/seed/internal/logging"
 	"github.com/MustardSeedNetworks/seed/internal/network/ipconfig"
+	"github.com/MustardSeedNetworks/seed/internal/validation"
 )
 
 // IP configuration mode constants.
@@ -216,7 +217,16 @@ func (s *Server) handleIPSettingsPut(
 		return
 	}
 
-	iface := s.getInterfaceFromRequest(r)
+	// A name that is given and wrong is refused: the change must not go to
+	// another interface than the one that was asked for.
+	iface := r.URL.Query().Get("interface")
+	if iface == "" {
+		iface = s.netManager().GetCurrentInterface()
+	}
+	if err := validation.ValidateInterface(iface); err != nil {
+		writeErr(w, r, interfaceNameErr(r, err, "interface"))
+		return
+	}
 	before := s.ipSettingsResponse()
 	err := s.networkIP.Apply(iface, req.Mode, ipconfig.StaticIP{
 		Address: req.Address, Netmask: req.Netmask, Gateway: req.Gateway, DNS: req.DNS,

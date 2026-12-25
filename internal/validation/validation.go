@@ -9,8 +9,12 @@ import (
 	"net/http"
 	"net/url"
 	"regexp"
+	"runtime"
+	"slices"
 	"strings"
 	"time"
+	"unicode"
+	"unicode/utf8"
 )
 
 // Validation limits for network-related fields.
@@ -22,6 +26,9 @@ const (
 	// Linux uses 16 characters (IFNAMSIZ), macOS is similar.
 	MaxInterfaceNameLength = 16
 
+	// maxWindowsInterfaceNameLength is what the field of Windows holds.
+	maxWindowsInterfaceNameLength = 256
+
 	// MaxFilenameLength is the maximum length of a filename on most filesystems.
 	MaxFilenameLength = 255
 
@@ -31,6 +38,8 @@ const (
 	// DialerKeepAlive is the keep-alive interval for connections.
 	DialerKeepAlive = 30 * time.Second
 )
+
+const goosWindows = "windows"
 
 // validHostnameRegex matches valid hostnames (letters, numbers, dots, hyphens).
 var validHostnameRegex = regexp.MustCompile(
@@ -87,18 +96,52 @@ func ValidateServerAddress(server string) error {
 	return nil
 }
 
-// IsValidInterface checks if the string is a valid network interface name.
+// ErrInterfaceNotFound is the name of an interface this computer does not have.
+var ErrInterfaceNotFound = errors.New("no interface has this name")
+
+// ErrInterfacesUnreadable is a name that could not be checked, because the
+// interfaces of this computer could not be read.
+var ErrInterfacesUnreadable = errors.New("could not read the network interfaces")
+
+// IsValidInterface checks if the string can be the name of a network interface,
+// which is what a setting needs: its interface may be unplugged.
 func IsValidInterface(iface string) bool {
-	if iface == "" || len(iface) > MaxInterfaceNameLength {
-		return false
-	}
-	return validInterfaceRegex.MatchString(iface)
+	return checkInterfaceName(runtime.GOOS, iface) == nil
 }
 
-// ValidateInterface validates a network interface name.
+// ValidateInterface validates the name of an interface to act on. A Windows name
+// is free text, such as "Conexión de red 2", so there it must be the name of an
+// interface that exists; a missing one is ErrInterfaceNotFound.
 func ValidateInterface(iface string) error {
+	return validateInterfaceOn(runtime.GOOS, iface, net.Interfaces)
+}
+
+func validateInterfaceOn(goos, iface string, list func() ([]net.Interface, error)) error {
+	if err := checkInterfaceName(goos, iface); err != nil || goos != goosWindows {
+		return err
+	}
+	interfaces, err := list()
+	if err != nil {
+		return fmt.Errorf("%w: %w", ErrInterfacesUnreadable, err)
+	}
+	if !slices.ContainsFunc(interfaces, func(i net.Interface) bool { return i.Name == iface }) {
+		return ErrInterfaceNotFound
+	}
+	return nil
+}
+
+func checkInterfaceName(goos, iface string) error {
 	if iface == "" {
 		return errors.New("interface name is required")
+	}
+	if goos == goosWindows {
+		if utf8.RuneCountInString(iface) > maxWindowsInterfaceNameLength {
+			return errors.New("interface name too long (max 256 characters)")
+		}
+		if !utf8.ValidString(iface) || strings.ContainsFunc(iface, controlOrQuote) {
+			return errors.New("invalid interface name: must not contain quotation marks or control characters")
+		}
+		return nil
 	}
 	if len(iface) > MaxInterfaceNameLength {
 		return errors.New("interface name too long (max 16 characters)")
@@ -110,6 +153,8 @@ func ValidateInterface(iface string) error {
 	}
 	return nil
 }
+
+func controlOrQuote(r rune) bool { return r == '"' || unicode.IsControl(r) }
 
 // IsValidURL checks if the string is a valid HTTP/HTTPS URL.
 func IsValidURL(s string) bool {

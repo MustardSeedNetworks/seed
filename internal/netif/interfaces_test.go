@@ -4,6 +4,7 @@ package netif_test
 // Tests cover interface enumeration, property detection, IP configuration, and DNS setup.
 
 import (
+	"runtime"
 	"testing"
 
 	"github.com/MustardSeedNetworks/seed/internal/netif"
@@ -100,10 +101,15 @@ func TestGetInterfaces(t *testing.T) {
 			t.Error("Interface has empty type")
 		}
 
-		if iface.MTU <= 0 {
+		if iface.MTU <= 0 && !hasNoMTU(iface) {
 			t.Errorf("Interface %s has invalid MTU: %d", iface.Name, iface.MTU)
 		}
 	}
+}
+
+// hasNoMTU is the loopback of Windows, whose MTU is unknown.
+func hasNoMTU(iface *netif.InterfaceInfo) bool {
+	return runtime.GOOS == "windows" && iface.Type == netif.InterfaceTypeLoopback && iface.MTU == 0
 }
 
 // findLoopbackInterface returns the name of the loopback interface from the manager.
@@ -704,7 +710,7 @@ func TestInterfaceInfo(t *testing.T) {
 				t.Error("Type is empty")
 			}
 
-			if iface.MTU <= 0 {
+			if iface.MTU <= 0 && !hasNoMTU(iface) {
 				t.Errorf("MTU = %d, want > 0", iface.MTU)
 			}
 

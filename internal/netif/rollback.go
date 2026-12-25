@@ -65,22 +65,23 @@ func (s systemSnapshotter) Snapshot(iface string) (*StaticIPConfig, error) {
 	}, nil
 }
 
-// platformApplier is the production configApplier.
-type platformApplier struct{}
+// platformApplier is the production configApplier, for the one interface it was
+// made for: a change and putting it back reach the same one.
+type platformApplier struct{ to target }
 
 // Apply calls the platform implementation.
-func (platformApplier) Apply(iface string, cfg *StaticIPConfig) error {
-	return configureStaticIPPlatform(iface, cfg)
+func (p platformApplier) Apply(_ string, cfg *StaticIPConfig) error {
+	return configureStaticIPPlatform(p.to, cfg)
 }
 
 // DHCP calls the platform implementation.
-func (platformApplier) DHCP(iface string) error {
-	return configureDHCPPlatform(iface)
+func (p platformApplier) DHCP(_ string) error {
+	return configureDHCPPlatform(p.to)
 }
 
 // SetMTU calls the platform implementation.
-func (platformApplier) SetMTU(iface string, mtu int) error {
-	return setMTUPlatform(iface, mtu)
+func (p platformApplier) SetMTU(_ string, mtu int) error {
+	return setMTUPlatform(p.to, mtu)
 }
 
 // applyWithRollback applies cfg and restores prev if the apply fails.

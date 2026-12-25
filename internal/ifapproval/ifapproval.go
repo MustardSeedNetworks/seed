@@ -16,6 +16,8 @@ import (
 	"runtime"
 	"slices"
 	"strconv"
+	"strings"
+	"unicode"
 
 	"github.com/MustardSeedNetworks/roots/pkg/ifpolicy"
 
@@ -117,9 +119,25 @@ func RecordFromSocket(stdin, stdout *os.File, logger *slog.Logger) error {
 	return nil
 }
 
-// Command is the terminal command that approves name on this host.
-func Command(name string) string {
-	return AdminCommand("interface approve " + name)
+// Command is the terminal command that does action ("approve" or "remove") for
+// the interface called name. It is empty for a name that a terminal could read
+// as something else than a name; the operator is then told in words.
+func Command(action, name string) string {
+	if name == "" || name[0] == '-' || strings.ContainsFunc(name, func(r rune) bool {
+		return !plain(r) && !strings.ContainsRune(" ()#:@", r)
+	}) {
+		return ""
+	}
+	if strings.ContainsFunc(name, func(r rune) bool { return !plain(r) }) {
+		// These are ordinary characters inside double quotes in a Unix shell, in
+		// PowerShell and in the command prompt of Windows.
+		name = `"` + name + `"`
+	}
+	return AdminCommand("interface " + action + " " + name)
+}
+
+func plain(r rune) bool {
+	return unicode.IsLetter(r) || unicode.IsDigit(r) || strings.ContainsRune("-_.", r)
 }
 
 // ReplaceUpdateSettings tells the operator how to write a fresh update.json.

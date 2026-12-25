@@ -114,7 +114,7 @@ function describeLink({ link, loading, isWifi, t }: LinkRollupInput): LinkRollup
   const figures: RollupFigure[] = [
     { label: t('link.figureSpeed'), value: link.speed || '—' },
     { label: t('link.figureDuplex'), value: link.duplex || '—' },
-    { label: t('link.figureMtu'), value: link.mtu === undefined ? '—' : String(link.mtu) },
+    { label: t('link.figureMtu'), value: link.mtu ? String(link.mtu) : '—' },
     {
       label: t('link.figureFlaps'),
       value: link.flapCount24h === undefined ? '—' : String(link.flapCount24h),

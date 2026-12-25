@@ -1,6 +1,7 @@
 package api
 
 import (
+	"errors"
 	"net/http"
 	"strings"
 
@@ -9,6 +10,7 @@ import (
 
 	"github.com/MustardSeedNetworks/seed/internal/i18n"
 	"github.com/MustardSeedNetworks/seed/internal/logging"
+	"github.com/MustardSeedNetworks/seed/internal/validation"
 )
 
 // internalHintKey is the next step for a fault the operator cannot correct
@@ -89,6 +91,21 @@ func osErrMsg(r *http.Request, cause error, message string) *apierr.Error {
 func writeMethodNotAllowed(w http.ResponseWriter, r *http.Request) {
 	apierr.ErrorFunc(logging.GetLogger())(w, r, http.StatusMethodNotAllowed, "method_not_allowed",
 		i18n.FromRequest(r).T("errors.api.methodNotAllowed"))
+}
+
+// interfaceNameErr answers a name that validation.ValidateInterface refused in
+// field: an interface that is not there, which may be unplugged, a name that is
+// none, or interfaces that Seed could not read.
+func interfaceNameErr(r *http.Request, cause error, field string) *apierr.Error {
+	if errors.Is(cause, validation.ErrInterfaceNotFound) {
+		return localErr(r, apierr.InterfaceNotFound, "errors.network.interfaceNotFound",
+			"errors.network.interfaceNotFoundHint").WithField(field)
+	}
+	if errors.Is(cause, validation.ErrInterfacesUnreadable) {
+		return internalErr(r, cause, "errors.network.refreshFailed")
+	}
+	return localErr(r, apierr.InvalidInput, "errors.network.invalidInterface",
+		"errors.network.invalidInterfaceHint").WithField(field)
 }
 
 // withReason is a refusal's message: what was refused (messageKey) and why,

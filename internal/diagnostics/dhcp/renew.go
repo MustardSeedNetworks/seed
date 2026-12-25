@@ -6,6 +6,11 @@ import (
 	"time"
 )
 
+// ErrRenewAmbiguous means the name would reach more than one adapter: ipconfig
+// takes "*" and "?" for wildcards, and Windows gives its own virtual adapters
+// names with a "*".
+var ErrRenewAmbiguous = errors.New("dhcp: the interface name has a wildcard in it")
+
 // ErrRenewUnsupported means this platform cannot force a lease renewal.
 // Callers should decline the request rather than attempt it and report a
 // runtime failure, the way vlan.ErrUnsupported is handled.

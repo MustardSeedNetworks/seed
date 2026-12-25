@@ -137,18 +137,27 @@ func parseWindowsDate(s string) time.Time {
 }
 
 // RenewDHCP renews the DHCP lease for an interface.
-func RenewDHCP(iface string) error {
+func RenewDHCP(iface string) error { return ipconfigLease("/renew", iface) }
+
+// ReleaseDHCP gives the DHCP lease of an interface back.
+func ReleaseDHCP(iface string) error { return ipconfigLease("/release", iface) }
+
+func ipconfigLease(action, iface string) error {
+	if strings.ContainsAny(iface, "*?") {
+		return ErrRenewAmbiguous
+	}
+
 	ctx, cancel := context.WithTimeout(context.Background(), dhcpTimeoutSeconds*time.Second)
 	defer cancel()
 
-	args := []string{"/renew"}
+	args := []string{action}
 	if iface != "" {
 		args = append(args, iface)
 	}
 
 	output, err := exec.CommandContext(ctx, "ipconfig", args...).CombinedOutput()
 	if err != nil {
-		return fmt.Errorf("ipconfig /renew failed: %s", strings.TrimSpace(string(output)))
+		return fmt.Errorf("ipconfig %s failed: %s", action, strings.TrimSpace(string(output)))
 	}
 
 	return nil

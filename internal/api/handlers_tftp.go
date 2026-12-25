@@ -118,12 +118,7 @@ func (s *Server) startTFTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if err := validation.ValidateInterface(in.Interface); err != nil {
-		writeErr(
-			w,
-			r,
-			apierr.New(apierr.InvalidInput, "The interface name is not valid: "+err.Error(), "Name an interface from the interface list.").
-				WithField("interface"),
-		)
+		writeErr(w, r, interfaceNameErr(r, err, "interface"))
 		return
 	}
 	allowFrom, err := parseTFTPAllowFrom(in.AllowFrom)

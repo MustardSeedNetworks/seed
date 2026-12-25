@@ -72,18 +72,21 @@ func (s *Server) interfaceRefusal(loc *i18n.Localizer, name string, action hostA
 	if approved {
 		return nil
 	}
-	if host, hostErr := ifpolicy.HostInterfaces(); hostErr == nil && !slices.Contains(host, name) {
+	host, hostErr := ifpolicy.HostInterfaces()
+	if hostErr == nil && !slices.Contains(host, name) {
 		return apierr.New(apierr.InterfaceNotFound, loc.T("errors.network.interfaceNotFound"),
 			loc.T("errors.network.interfaceNotFoundHint")).WithField("interface")
 	}
-	data := map[string]any{
-		"interface": name,
-		"action":    loc.T(string(action)),
-		"command":   ifapproval.Command(name),
+	data := map[string]any{"interface": name, "action": loc.T(string(action))}
+	hintKey := "errors.interfaceApproval.notApprovedOnPageHint"
+	// Without the host's list the name is only the request's own.
+	if command := ifapproval.Command("approve", name); command != "" && hostErr == nil {
+		data["command"] = command
+		hintKey = "errors.interfaceApproval.notApprovedHint"
 	}
 	return apierr.New(apierr.InterfaceNotApproved,
 		loc.TWithData("errors.interfaceApproval.notApproved", data),
-		loc.TWithData("errors.interfaceApproval.notApprovedHint", data),
+		loc.TWithData(hintKey, data),
 	).WithField("interface")
 }
 
@@ -236,8 +239,7 @@ func (s *Server) handleInterfaceApproval(w http.ResponseWriter, r *http.Request)
 		return
 	}
 	if err := validation.ValidateInterface(req.Name); err != nil {
-		writeErr(w, r, apierr.Invalid("name",
-			loc.T("errors.network.invalidInterface"), loc.T("errors.network.invalidInterfaceHint")))
+		writeErr(w, r, interfaceNameErr(r, err, "name"))
 		return
 	}
 	// From here on the name is the host's own, not the request's.
@@ -275,14 +277,22 @@ func (s *Server) handleInterfaceApproval(w http.ResponseWriter, r *http.Request)
 // approvalFailure turns a failed approval into the next step: the exact
 // command when this daemon cannot record approvals itself.
 func (s *Server) approvalFailure(loc *i18n.Localizer, name string, err error) *apierr.Error {
-	data := map[string]any{"command": ifapproval.Command(name), "helper": ifapproval.HelperHint()}
+	data := map[string]any{"command": ifapproval.Command("approve", name), "helper": ifapproval.HelperHint()}
+	// hint is the text that names the command, or renamed for a name without one.
+	hint := func(key, renamed string) string {
+		if data["command"] == "" {
+			key = renamed
+		}
+		return loc.TWithData(key, data)
+	}
 	if errors.Is(err, ifpolicy.ErrNeedsOperator) {
-		hintKey := "errors.interfaceApproval.cannotRecordHint"
+		next := hint("errors.interfaceApproval.cannotRecordHint", "errors.interfaceApproval.cannotRecordHintRename")
 		if ifapproval.HelperHint() != "" {
-			hintKey = "errors.interfaceApproval.cannotRecordHelperHint"
+			next = hint("errors.interfaceApproval.cannotRecordHelperHint",
+				"errors.interfaceApproval.cannotRecordHelperHintRename")
 		}
 		return apierr.Wrap(err, apierr.PermissionDenied,
-			loc.T("errors.interfaceApproval.cannotRecord"), loc.TWithData(hintKey, data))
+			loc.T("errors.interfaceApproval.cannotRecord"), next)
 	}
 	if refused, ok := errors.AsType[*ifpolicy.RefusedError](err); ok {
 		if refused.Reply.Verdict == ifpolicy.VerdictNotFound {
@@ -295,7 +305,7 @@ func (s *Server) approvalFailure(loc *i18n.Localizer, name string, err error) *a
 		data["reason"] = refused.Reply.Message
 		return apierr.Wrap(err, apierr.Internal,
 			loc.TWithData("errors.interfaceApproval.helperRefused", data),
-			loc.TWithData("errors.interfaceApproval.helperRefusedHint", data))
+			hint("errors.interfaceApproval.helperRefusedHint", "errors.interfaceApproval.helperRefusedHintRename"))
 	}
 	switch {
 	case errors.Is(err, ifpolicy.ErrUntrusted), errors.Is(err, ifpolicy.ErrMalformed):

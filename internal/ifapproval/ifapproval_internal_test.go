@@ -57,7 +57,7 @@ func TestCommandIsTheExactCommand(t *testing.T) {
 	if runtime.GOOS == "windows" {
 		want = "seed interface approve eth1"
 	}
-	if got := Command("eth1"); got != want {
+	if got := Command("approve", "eth1"); got != want {
 		t.Fatalf("Command = %q, want %q", got, want)
 	}
 	if hint := HelperHint(); (runtime.GOOS == "linux") != strings.Contains(hint, SocketUnit) {
@@ -75,5 +75,38 @@ func TestDefaultPathIsTheOperatorsDirectory(t *testing.T) {
 	}
 	if Installed().Path() != DefaultPath() {
 		t.Fatal("the installed store does not read DefaultPath")
+	}
+}
+
+func TestCommandOnlyForNamesATerminalReadsAsNames(t *testing.T) {
+	names := map[string]string{
+		"br.100":                   `br.100`,
+		"Büro":                     `Büro`,
+		"Ethernet 2":               `"Ethernet 2"`,
+		"vEthernet (nat)":          `"vEthernet (nat)"`,
+		"LAN #2":                   `"LAN #2"`,
+		"eth0:1":                   `"eth0:1"`,
+		"@eth":                     `"@eth"`,
+		"":                         "",
+		"-h":                       "",
+		"Kris's LAN":               "",
+		"Kris’s LAN":               "",
+		"$(whoami)":                "",
+		"a`b":                      "",
+		"a;b":                      "",
+		"a$&b&c":                   "",
+		"%PATH%":                   "",
+		`LAN \`:                    "",
+		"Ethernet* 1":              "",
+		"a\u202eb":                 "",
+		"no\u00a0plain\u200bspace": "",
+	}
+	for name, want := range names {
+		if want != "" {
+			want = AdminCommand("interface remove " + want)
+		}
+		if got := Command("remove", name); got != want {
+			t.Errorf("Command(%q) = %s, want %s", name, got, want)
+		}
 	}
 }

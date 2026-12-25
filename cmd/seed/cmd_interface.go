@@ -129,8 +129,15 @@ func requireWritable(store ifapproval.Store, action, name string) error {
 	if store.Writable() {
 		return nil
 	}
-	return withExitCode(exitRefused, fmt.Errorf("only the administrator account may change %s; run `%s`",
-		store.Path(), ifapproval.AdminCommand("interface "+action+" "+name)))
+	// Without a command for this name, it is said in words.
+	next := "run this again as the administrator"
+	if action == "approve" {
+		next = "approve the interface on Seed's page, or rename it first"
+	}
+	if command := ifapproval.Command(action, name); command != "" {
+		next = "run `" + command + "`"
+	}
+	return withExitCode(exitRefused, fmt.Errorf("only the administrator account may change %s; %s", store.Path(), next))
 }
 
 func listApprovals(store ifapproval.Store, out io.Writer) error {

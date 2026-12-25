@@ -155,16 +155,8 @@ func (s *Server) parseVLANRequest(
 
 	// Validate interface name
 	if err := validation.ValidateInterface(iface); err != nil {
-		logger.WarnContext(r.Context(), "Invalid interface", "error", err, "interface", iface)
-		writeErr(
-			w,
-			r,
-			apierr.Invalid(
-				"interface",
-				localizer.T("errors.network.invalidInterface"),
-				localizer.T("errors.network.invalidInterfaceHint"),
-			),
-		)
+		logger.WarnContext(r.Context(), "Invalid interface", "error", err)
+		writeErr(w, r, interfaceNameErr(r, err, "interface"))
 		return "", 0, false
 	}
 

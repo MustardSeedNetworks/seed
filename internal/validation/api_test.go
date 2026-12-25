@@ -397,14 +397,14 @@ func TestValidateInterfaceSettings(t *testing.T) {
 		},
 		{
 			name:      "invalid default",
-			iface:     validation.InterfaceRequest{Default: "invalid interface name!"},
+			iface:     validation.InterfaceRequest{Default: `bad"name`},
 			wantCount: 1,
 		},
 		{
 			name: "invalid fallback",
 			iface: validation.InterfaceRequest{
 				Default:   "eth0",
-				Fallbacks: []string{"valid0", "inv@lid!"},
+				Fallbacks: []string{"valid0", `bad"name`},
 			},
 			wantCount: 1,
 		},

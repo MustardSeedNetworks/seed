@@ -69,22 +69,14 @@ func (s *Server) handleRenewDHCPLease(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	// The name is logged on both the success and failure paths below, and it
-	// arrives straight from the request body. validInterfaceRegex admits only
-	// alphanumerics, hyphens and underscores within 16 characters, so a caller
-	// cannot smuggle a newline through and forge a second log entry (CWE-117).
+	// arrives straight from the request body. ValidateInterface admits no control
+	// character, so a caller cannot smuggle a newline through and forge a second
+	// log entry (CWE-117).
 	// The rejection itself deliberately logs err and not the value, which would
 	// reintroduce exactly what this guards against.
 	if err := validation.ValidateInterface(req.Interface); err != nil {
 		logger.WarnContext(r.Context(), "Invalid interface", "error", err)
-		writeErr(
-			w,
-			r,
-			apierr.Invalid(
-				"interface",
-				localizer.T("errors.network.invalidInterface"),
-				localizer.T("errors.network.invalidInterfaceHint"),
-			),
-		)
+		writeErr(w, r, interfaceNameErr(r, err, "interface"))
 
 		return
 	}
@@ -99,6 +91,11 @@ func (s *Server) handleRenewDHCPLease(w http.ResponseWriter, r *http.Request) {
 		if errors.Is(err, dhcp.ErrRenewUnsupported) {
 			writeErr(w, r, localErr(r, apierr.Precondition,
 				"errors.dhcp.renewNotSupported", "errors.dhcp.renewNotSupportedHint").WithCause(err))
+			return
+		}
+		if errors.Is(err, dhcp.ErrRenewAmbiguous) {
+			writeErr(w, r, localErr(r, apierr.Precondition, "errors.dhcp.renewAmbiguous",
+				"errors.dhcp.renewAmbiguousHint").WithField("interface").WithCause(err))
 			return
 		}
 		writeErr(w, r, osErr(r, err, "errors.dhcp.renewFailed"))

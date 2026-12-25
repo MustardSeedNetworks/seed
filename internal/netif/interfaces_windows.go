@@ -11,8 +11,10 @@ import (
 	"fmt"
 	"net"
 	"os/exec"
+	"strconv"
 	"time"
 
+	"github.com/MustardSeedNetworks/seed/internal/diagnostics/dhcp"
 	"github.com/MustardSeedNetworks/seed/internal/validation"
 )
 
@@ -21,19 +23,29 @@ const (
 	// netshTimeoutSeconds is the timeout for netsh commands (static IP, DHCP, DNS).
 	// 30 seconds allows for slow network reconfiguration operations.
 	netshTimeoutSeconds = 30
-
-	// ipconfigTimeoutSeconds is the timeout for ipconfig commands (DHCP release/renew).
-	// 60 seconds required as DHCP renewal can be slow.
-	ipconfigTimeoutSeconds = 60
 )
 
-// configureStaticIPPlatform applies static IP on Windows using netsh.
-func configureStaticIPPlatform(iface string, cfg *StaticIPConfig) error {
-	// Validate interface name to prevent command injection
-	if err := validation.ValidateInterface(iface); err != nil {
-		return fmt.Errorf("invalid interface: %w", err)
-	}
+// target is the interface a change goes to. netsh takes a name or an index in
+// the same place, and a name may be a number, so it gets the index only: looked
+// up once, it also stays the same adapter when somebody renames one meanwhile.
+type target struct {
+	name  string
+	index string
+}
 
+func resolveTarget(iface string) (target, error) {
+	if err := validation.ValidateInterface(iface); err != nil {
+		return target{}, fmt.Errorf("interface %q: %w", iface, err)
+	}
+	found, err := net.InterfaceByName(iface)
+	if err != nil {
+		return target{}, fmt.Errorf("interface %q: %w", iface, err)
+	}
+	return target{name: iface, index: strconv.Itoa(found.Index)}, nil
+}
+
+// configureStaticIPPlatform applies static IP on Windows using netsh.
+func configureStaticIPPlatform(to target, cfg *StaticIPConfig) error {
 	// Validate IP address
 	if !validation.IsValidIPv4(cfg.Address) {
 		return fmt.Errorf("invalid IP address: %s", cfg.Address)
@@ -55,10 +67,10 @@ func configureStaticIPPlatform(iface string, cfg *StaticIPConfig) error {
 	defer cancel()
 
 	// Set static IP using netsh
-	// Example: netsh interface ip set address "Ethernet" static 192.168.1.100 255.255.255.0 192.168.1.1
+	// Example: netsh interface ip set address name=12 static 192.168.1.100 255.255.255.0 192.168.1.1
 	args := []string{
 		"interface", "ip", "set", "address",
-		iface, "static", cfg.Address, netmask,
+		"name=" + to.index, "static", cfg.Address, netmask,
 	}
 	if cfg.Gateway != "" {
 		args = append(args, cfg.Gateway)
@@ -71,7 +83,7 @@ func configureStaticIPPlatform(iface string, cfg *StaticIPConfig) error {
 
 	// Configure DNS if provided
 	if len(cfg.DNS) > 0 {
-		if err := configureWindowsDNS(ctx, iface, cfg.DNS); err != nil {
+		if err := configureWindowsDNS(ctx, to, cfg.DNS); err != nil {
 			return fmt.Errorf("failed to configure DNS: %w", err)
 		}
 	}
@@ -80,17 +92,17 @@ func configureStaticIPPlatform(iface string, cfg *StaticIPConfig) error {
 }
 
 // configureWindowsDNS sets DNS servers on Windows using netsh.
-func configureWindowsDNS(ctx context.Context, iface string, dnsServers []string) error {
+func configureWindowsDNS(ctx context.Context, to target, dnsServers []string) error {
 	// Validate DNS servers
 	if err := validation.ValidateDNSServers(dnsServers); err != nil {
 		return err
 	}
 
 	// Set primary DNS
-	// Example: netsh interface ip set dns "Ethernet" static 8.8.8.8
+	// Example: netsh interface ip set dns name=12 static 8.8.8.8
 	args := []string{
 		"interface", "ip", "set", "dns",
-		iface, "static", dnsServers[0],
+		"name=" + to.index, "static", dnsServers[0],
 	}
 
 	// netsh is a known Windows system binary, args are validated
@@ -100,10 +112,10 @@ func configureWindowsDNS(ctx context.Context, iface string, dnsServers []string)
 
 	// Add additional DNS servers
 	for i := 1; i < len(dnsServers); i++ {
-		// Example: netsh interface ip add dns "Ethernet" 8.8.4.4 index=2
+		// Example: netsh interface ip add dns name=12 8.8.4.4 index=2
 		addArgs := []string{
 			"interface", "ip", "add", "dns",
-			iface, dnsServers[i], fmt.Sprintf("index=%d", i+1),
+			"name=" + to.index, dnsServers[i], fmt.Sprintf("index=%d", i+1),
 		}
 
 		// netsh is a known Windows system binary, args are validated
@@ -116,63 +128,41 @@ func configureWindowsDNS(ctx context.Context, iface string, dnsServers []string)
 }
 
 // configureDHCPPlatform switches to DHCP on Windows.
-func configureDHCPPlatform(iface string) error {
-	// Validate interface name to prevent command injection
-	if err := validation.ValidateInterface(iface); err != nil {
-		return fmt.Errorf("invalid interface: %w", err)
-	}
-
-	ctx, cancel := context.WithTimeout(context.Background(), ipconfigTimeoutSeconds*time.Second)
+func configureDHCPPlatform(to target) error {
+	ctx, cancel := context.WithTimeout(context.Background(), netshTimeoutSeconds*time.Second)
 	defer cancel()
 
-	// Enable DHCP for IP address
-	// Example: netsh interface ip set address "Ethernet" dhcp
+	// Example: netsh interface ip set address name=12 dhcp
 	// netsh is a known Windows system binary, args are validated
-	if err := exec.CommandContext(ctx, "netsh", "interface", "ip", "set", "address", iface, "dhcp").Run(); err != nil {
+	if err := exec.CommandContext(ctx, "netsh", "interface", "ip", "set", "address", "name="+to.index, "dhcp").
+		Run(); err != nil {
 		return fmt.Errorf("failed to enable DHCP for IP: %w", err)
 	}
 
-	// Enable DHCP for DNS
-	// Example: netsh interface ip set dns "Ethernet" dhcp
+	// Example: netsh interface ip set dns name=12 dhcp
 	// netsh is a known Windows system binary, args are validated
-	if err := exec.CommandContext(ctx, "netsh", "interface", "ip", "set", "dns", iface, "dhcp").Run(); err != nil {
+	if err := exec.CommandContext(ctx, "netsh", "interface", "ip", "set", "dns", "name="+to.index, "dhcp").
+		Run(); err != nil {
 		return fmt.Errorf("failed to enable DHCP for DNS: %w", err)
 	}
 
-	// Force DHCP renewal using ipconfig
-	// ipconfig is a known Windows system binary
-	_ = exec.CommandContext(ctx, "ipconfig", "/release", iface).Run()
-
-	// ipconfig is a known Windows system binary
-	if err := exec.CommandContext(ctx, "ipconfig", "/renew", iface).Run(); err != nil {
-		// Non-fatal: DHCP renewal may fail if network is not connected
-		// The interface is already configured for DHCP
-		return nil
-	}
-
+	// The interface is on DHCP now. Asking for a lease at once can fail, for
+	// example without a link; Windows then goes on asking.
+	_ = dhcp.ReleaseDHCP(to.name)
+	_ = dhcp.RenewDHCP(to.name)
 	return nil
 }
 
 // setMTUPlatform sets the MTU on Windows using netsh.
-func setMTUPlatform(iface string, mtu int) error {
-	// Validate interface name to prevent command injection
-	if err := validation.ValidateInterface(iface); err != nil {
-		return fmt.Errorf("invalid interface: %w", err)
-	}
-
-	// Validate interface exists
-	if _, err := net.InterfaceByName(iface); err != nil {
-		return fmt.Errorf("interface not found: %w", err)
-	}
-
+func setMTUPlatform(to target, mtu int) error {
 	ctx, cancel := context.WithTimeout(context.Background(), netshTimeoutSeconds*time.Second)
 	defer cancel()
 
 	// Set MTU using netsh
-	// Example: netsh interface ipv4 set subinterface "Ethernet" mtu=1500 store=persistent
+	// Example: netsh interface ipv4 set subinterface interface=12 mtu=1500 store=persistent
 	// netsh is a known Windows system binary, args are validated
 	if err := exec.CommandContext(ctx, "netsh", "interface", "ipv4", "set", "subinterface",
-		iface, fmt.Sprintf("mtu=%d", mtu), "store=persistent").Run(); err != nil {
+		"interface="+to.index, fmt.Sprintf("mtu=%d", mtu), "store=persistent").Run(); err != nil {
 		return fmt.Errorf("failed to set MTU: %w", err)
 	}
 

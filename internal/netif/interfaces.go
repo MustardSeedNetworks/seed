@@ -143,7 +143,7 @@ func (m *Manager) RefreshInterfaces() error {
 			Up:           iface.Flags&net.FlagUp != 0,
 			Running:      carrier.Present(iface),
 			HardwareAddr: iface.HardwareAddr.String(),
-			MTU:          iface.MTU,
+			MTU:          max(iface.MTU, 0), // Windows says -1 for loopback, which has none
 			Addresses:    []string{},
 		}
 
@@ -336,12 +336,17 @@ func (m *Manager) ConfigureStaticIP(iface string, cfg *StaticIPConfig) error {
 		return err
 	}
 
+	applier, err := m.applierFor(iface)
+	if err != nil {
+		return err
+	}
+
 	previous, err := m.snapshotFor().Snapshot(iface)
 	if err != nil {
 		previous = nil
 	}
 
-	return applyWithRollback(m.applierFor(), iface, cfg, previous)
+	return applyWithRollback(applier, iface, cfg, previous)
 }
 
 // snapshotFor returns the configured snapshotter, defaulting to the real one.
@@ -352,19 +357,28 @@ func (m *Manager) snapshotFor() configSnapshotter {
 	return systemSnapshotter{manager: m}
 }
 
-// applierFor returns the configured applier, defaulting to the platform one.
-func (m *Manager) applierFor() configApplier {
+// applierFor returns the configured applier, defaulting to the platform one for
+// iface.
+func (m *Manager) applierFor(iface string) (configApplier, error) {
 	if m.applier != nil {
-		return m.applier
+		return m.applier, nil
 	}
-	return platformApplier{}
+	to, err := resolveTarget(iface)
+	if err != nil {
+		return nil, err
+	}
+	return platformApplier{to: to}, nil
 }
 
 // ConfigureDHCP switches an interface to DHCP mode.
 // Requires root/administrator privileges.
 // Implementation is platform-specific (interfaces_linux.go, interfaces_darwin.go).
 func (m *Manager) ConfigureDHCP(iface string) error {
-	return m.applierFor().DHCP(iface)
+	applier, err := m.applierFor(iface)
+	if err != nil {
+		return err
+	}
+	return applier.DHCP(iface)
 }
 
 // SetMTU sets the MTU (Maximum Transmission Unit) for an interface.
@@ -377,7 +391,11 @@ func (m *Manager) SetMTU(iface string, mtu int) error {
 		return fmt.Errorf("invalid MTU %d: must be between 68 and 9000", mtu)
 	}
 
-	return m.applierFor().SetMTU(iface, mtu)
+	applier, err := m.applierFor(iface)
+	if err != nil {
+		return err
+	}
+	return applier.SetMTU(iface, mtu)
 }
 
 // validateIPConfig validates the static IP configuration.
