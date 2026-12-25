@@ -16,6 +16,7 @@ import (
 	"time"
 
 	"github.com/MustardSeedNetworks/seed/internal/platform/neterr"
+	"github.com/MustardSeedNetworks/seed/internal/platform/tcpprobe"
 	"github.com/MustardSeedNetworks/seed/internal/validation"
 )
 
@@ -203,10 +204,7 @@ func Run(ctx context.Context, opts Options) (*Report, error) {
 // "Open" means the dial completed within the timeout. Anything else (refused,
 // reset, filtered, timed out) counts as closed for isolation-audit purposes.
 func probeTCP(ctx context.Context, ip string, port int, timeout time.Duration) PortResult {
-	dctx, cancel := context.WithTimeout(ctx, timeout)
-	defer cancel()
-	dialer := &net.Dialer{Timeout: timeout}
-	conn, err := dialer.DialContext(dctx, "tcp", net.JoinHostPort(ip, strconv.Itoa(port)))
+	conn, err := tcpprobe.Dial(ctx, net.JoinHostPort(ip, strconv.Itoa(port)), timeout)
 	if err != nil {
 		// Distinguish "connection refused" (host responded but port closed)
 		// from "timeout" (filtered) only in the error message; we still

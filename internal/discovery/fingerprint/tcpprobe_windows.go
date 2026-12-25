@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/MustardSeedNetworks/seed/internal/platform/neterr"
+	"github.com/MustardSeedNetworks/seed/internal/platform/tcpprobe"
 )
 
 // TCPProbeResult contains the result of a TCP probe. PortState (and its
@@ -136,9 +137,7 @@ func (p *TCPProber) ProbeTCP(ctx context.Context, ipStr string, port int) TCPPro
 
 	start := time.Now()
 	addr := fmt.Sprintf("%s:%d", ipStr, port)
-	dialer := net.Dialer{Timeout: timeout}
-
-	conn, err := dialer.DialContext(ctx, "tcp", addr)
+	conn, err := tcpprobe.Dial(ctx, addr, timeout)
 	result.RTT = time.Since(start)
 
 	if err != nil {
