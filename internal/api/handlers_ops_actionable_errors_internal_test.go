@@ -132,6 +132,11 @@ func TestIPApplyErrorMapping(t *testing.T) {
 			errors.Join(ipconfig.ErrDHCPConfig, ipconfig.ErrNoLink),
 			opsWantErr{http.StatusUnprocessableEntity, apierr.Precondition, ""},
 		},
+		{
+			"not possible",
+			errors.Join(ipconfig.ErrDHCPConfig, ipconfig.ErrNotPossible),
+			opsWantErr{http.StatusUnprocessableEntity, apierr.Precondition, ""},
+		},
 		{"static fault", ipconfig.ErrStaticConfig, opsWantErr{http.StatusInternalServerError, apierr.Internal, ""}},
 		{"dhcp fault", ipconfig.ErrDHCPConfig, opsWantErr{http.StatusInternalServerError, apierr.Internal, ""}},
 		{"save fault", ipconfig.ErrSave, opsWantErr{http.StatusInternalServerError, apierr.Internal, ""}},
@@ -265,7 +270,7 @@ func TestAFailedIPChangeSaysWhatBecameOfTheInterface(t *testing.T) {
 	}{
 		{ipconfig.ErrPutBack, "en", "The earlier settings are back."},
 		{ipconfig.ErrPutBack, "es", "Se ha restaurado la configuración anterior."},
-		{ipconfig.ErrAddressPutBack, "en", "If this interface used DHCP, switch it to DHCP again."},
+		{ipconfig.ErrAddressPutBack, "en", "If this interface used DHCP, switch it back to DHCP"},
 		{ipconfig.ErrAddressPutBack, "es", "Si esta interfaz usaba DHCP"},
 		{ipconfig.ErrNotPutBack, "en", "may now have other settings than before"},
 		{ipconfig.ErrNotPutBack, "es", "una configuración distinta de la anterior"},

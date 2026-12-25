@@ -55,6 +55,8 @@ func outcomeOf(err error) error {
 	switch {
 	case errors.Is(err, netif.ErrNoLink):
 		return fmt.Errorf("%w: %w", ipconfig.ErrNoLink, err)
+	case errors.Is(err, netif.ErrNotPossible):
+		return fmt.Errorf("%w: %w", ipconfig.ErrNotPossible, err)
 	case errors.Is(err, netif.ErrPutBack):
 		return fmt.Errorf("%w: %w", ipconfig.ErrPutBack, err)
 	case errors.Is(err, netif.ErrAddressPutBack):

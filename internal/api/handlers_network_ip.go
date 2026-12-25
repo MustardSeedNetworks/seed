@@ -282,6 +282,9 @@ func (s *Server) writeIPApplyError(
 		)
 	case errors.Is(err, ipconfig.ErrNoLink):
 		writeErr(w, r, localErr(r, apierr.Precondition, "errors.network.noLink", "errors.network.noLinkHint"))
+	case errors.Is(err, ipconfig.ErrNotPossible):
+		writeErr(w, r, localErr(r, apierr.Precondition,
+			"errors.network.notPossible", "errors.network.notPossibleHint").WithCause(err))
 	case errors.Is(err, ipconfig.ErrStaticConfig):
 		writeErr(w, r, ipChangeErr(r, localizer, err, "errors.network.staticConfigFailed"))
 	case errors.Is(err, ipconfig.ErrDHCPConfig):

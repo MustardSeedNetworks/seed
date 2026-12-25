@@ -50,6 +50,10 @@ var errNothingToRestore = errors.New("interface has no IPv4 address")
 // was changed.
 var ErrNoLink = errors.New("the interface has no link")
 
+// ErrNotPossible refuses a change that Seed cannot make on this system, or not
+// with its rights. Nothing was changed.
+var ErrNotPossible = errors.New("not possible on this system")
+
 // UnreadableError refuses a change because the present settings could not be
 // read, so that a failure could not be undone. Nothing was changed.
 type UnreadableError struct{ Cause error }
@@ -97,6 +101,9 @@ func (p platformApplier) Snapshot(iface string) (*savedConfig, error) {
 
 // Apply calls the platform implementation.
 func (p platformApplier) Apply(_ string, cfg *StaticIPConfig) error {
+	if err := canSetDNS(cfg.DNS); err != nil {
+		return err
+	}
 	return configureStaticIPPlatform(p.to, cfg)
 }
 
@@ -131,8 +138,8 @@ var (
 // fails.
 func changeOrPutBack(applier configApplier, iface string, prev *savedConfig, change func() error) error {
 	err := change()
-	if err == nil {
-		return nil
+	if err == nil || errors.Is(err, ErrNotPossible) {
+		return err
 	}
 	if prev == nil {
 		return fmt.Errorf("%w: %w", ErrNotPutBack, err)

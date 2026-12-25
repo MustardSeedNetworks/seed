@@ -16,6 +16,7 @@ func TestOutcomeOfAFailedChange(t *testing.T) {
 	cause := errors.New("netsh")
 	for from, want := range map[error]error{
 		netif.ErrNoLink:         ipconfig.ErrNoLink,
+		netif.ErrNotPossible:    ipconfig.ErrNotPossible,
 		netif.ErrPutBack:        ipconfig.ErrPutBack,
 		netif.ErrAddressPutBack: ipconfig.ErrAddressPutBack,
 		netif.ErrNotPutBack:     ipconfig.ErrNotPutBack,

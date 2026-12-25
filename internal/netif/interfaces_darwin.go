@@ -28,6 +28,9 @@ const (
 	ifconfigTimeoutSeconds = 10
 )
 
+// canSetDNS has nothing to ask here: see interfaces_linux.go.
+func canSetDNS([]string) error { return nil }
+
 // configureStaticIPPlatform applies static IP on macOS using networksetup.
 func configureStaticIPPlatform(iface string, cfg *StaticIPConfig) error {
 	// Get the network service name for the interface

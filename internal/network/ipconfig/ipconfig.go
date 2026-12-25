@@ -36,6 +36,10 @@ var (
 	// has no link and was left alone for it.
 	ErrNoLink = errors.New("the interface has no link")
 
+	// ErrNotPossible is beside them when Seed cannot make the change on this
+	// system, or not with its rights, and changed nothing.
+	ErrNotPossible = errors.New("not possible on this system")
+
 	// ErrPutBack, ErrAddressPutBack and ErrNotPutBack say what became of the
 	// interface, beside ErrStaticConfig or ErrDHCPConfig.
 	// Without one of them the change never began.
