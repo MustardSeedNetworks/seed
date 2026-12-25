@@ -199,6 +199,7 @@ describe('hook effects do not re-run on an unrelated re-render', () => {
     const load = vi.fn(() => Promise.resolve());
     const args = {
       isOpen: true,
+      currentInterface: 'eth0',
       setThresholds: set,
       setIpSettings: set,
       setDnsInput: set,

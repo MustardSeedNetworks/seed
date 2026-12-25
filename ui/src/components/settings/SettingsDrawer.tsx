@@ -188,6 +188,7 @@ export function SettingsDrawer({
     },
   });
   const [ipSettings, setIpSettings] = useState<IpSettings>({
+    interface: '',
     mode: 'dhcp',
     address: '',
     netmask: '24',
@@ -219,6 +220,7 @@ export function SettingsDrawer({
 
   const [wifiSettings, setWifiSettings] = useState<WiFiSettingsType>({
     interface: '',
+    savedInterface: '',
     availableWifi: [],
     isWireless: false,
   });
@@ -318,6 +320,7 @@ export function SettingsDrawer({
   // Per-section fetch callbacks + open-time orchestration live in their hook
   const { fetchIperfSuggestions, fetchLogPreview } = useSettingsDrawerLoaders({
     isOpen,
+    currentInterface,
     setThresholds,
     setIpSettings,
     setDnsInput,
@@ -353,6 +356,7 @@ export function SettingsDrawer({
     setTestsStatus,
     testsSettingsChangedRef,
     wifiSettings,
+    setWifiSettings,
     setWifiStatus,
     cableTestSettings,
     setCableTestStatus,
@@ -374,7 +378,7 @@ export function SettingsDrawer({
 
     const result = await ipAction.run(() =>
       api.put('/api/v1/telemetry/ipconfig/settings', {
-        interface: currentInterface,
+        interface: ipSettings.interface,
         mode: ipSettings.mode,
         address: ipSettings.address,
         netmask: ipSettings.netmask,
@@ -461,7 +465,6 @@ export function SettingsDrawer({
             <ApiActionError error={saveErrors.cable} data-testid="cable-action-error" />
 
             <SettingsDrawerNetworkSection
-              currentInterface={currentInterface}
               ipSettings={ipSettings}
               setIpSettings={setIpSettings}
               dnsInput={dnsInput}

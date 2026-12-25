@@ -80,9 +80,15 @@ type networkConfigStore struct {
 	path string
 }
 
-func (c networkConfigStore) IPSettings() ipconfig.Settings {
+// IPSettings are those made for iface: an address set on another interface is
+// not offered for this one.
+func (c networkConfigStore) IPSettings(iface string) ipconfig.Settings {
 	c.cfg.RLock()
 	defer c.cfg.RUnlock()
+
+	if c.cfg.IP.Interface != iface {
+		return ipconfig.Settings{Mode: ipconfig.ModeDHCP}
+	}
 
 	s := ipconfig.Settings{Mode: c.cfg.IP.Mode}
 	if c.cfg.IP.Static != nil {
@@ -94,10 +100,11 @@ func (c networkConfigStore) IPSettings() ipconfig.Settings {
 	return s
 }
 
-func (c networkConfigStore) PersistStatic(ip ipconfig.StaticIP) error {
+func (c networkConfigStore) PersistStatic(iface string, ip ipconfig.StaticIP) error {
 	// Lock for the in-memory mutation only; Save acquires its own RLock and so
 	// must run unlocked to avoid the historic deadlock (fixes #783).
 	c.cfg.Lock()
+	c.cfg.IP.Interface = iface
 	c.cfg.IP.Mode = ipconfig.ModeStatic
 	c.cfg.IP.Static = &config.StaticIP{
 		Address: ip.Address,
@@ -109,8 +116,9 @@ func (c networkConfigStore) PersistStatic(ip ipconfig.StaticIP) error {
 	return c.cfg.Save(c.path)
 }
 
-func (c networkConfigStore) PersistDHCP() error {
+func (c networkConfigStore) PersistDHCP(iface string) error {
 	c.cfg.Lock()
+	c.cfg.IP.Interface = iface
 	c.cfg.IP.Mode = ipconfig.ModeDHCP
 	c.cfg.IP.Static = nil
 	c.cfg.Unlock()

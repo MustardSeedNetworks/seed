@@ -251,8 +251,10 @@ joining or leaving a Wi-Fi network.
 - `requireChangeTarget` in `internal/api/handlers_interface_approval.go` checks
   this before anything is changed. Putting the earlier settings back after a
   failed change is part of that change and is never refused.
-- Seed changes no interface by itself, and no command of `seed` does. An API
-  token reaches only leaving a Wi-Fi network, with the same check; the other
-  routes need the password step-up, which a token cannot give.
-- Forgetting a saved Wi-Fi network is not covered: it belongs to the computer,
-  not to an interface.
+- An address that Seed stored belongs to the interface it was set on and is not
+  offered for another one.
+- All these changes need the password step-up, which an API token cannot give.
+  Leaving a Wi-Fi network and forgetting a saved one now do too, because they
+  can end the connection just the same. A saved network belongs to the computer,
+  not to an interface, so forgetting it needs no approval.
+- Seed changes no interface by itself, and no command of `seed` does.

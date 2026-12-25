@@ -320,9 +320,9 @@ func (*recordingHardware) RefreshInterfaces() error { return nil }
 
 type noSettings struct{}
 
-func (noSettings) IPSettings() ipconfig.Settings         { return ipconfig.Settings{} }
-func (noSettings) PersistStatic(ipconfig.StaticIP) error { return nil }
-func (noSettings) PersistDHCP() error                    { return nil }
+func (noSettings) IPSettings(string) ipconfig.Settings           { return ipconfig.Settings{} }
+func (noSettings) PersistStatic(string, ipconfig.StaticIP) error { return nil }
+func (noSettings) PersistDHCP(string) error                      { return nil }
 
 // changingRadio records the interfaces it is told to connect and disconnect.
 type changingRadio struct {

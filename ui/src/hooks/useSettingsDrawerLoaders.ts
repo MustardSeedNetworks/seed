@@ -36,8 +36,10 @@ const API_BASE: string = import.meta.env.VITE_API_BASE || '';
 
 interface UseSettingsDrawerLoadersArgs {
   isOpen: boolean;
+  /** The selected interface: another one has other address settings. */
+  currentInterface: string;
   setThresholds: React.Dispatch<React.SetStateAction<ThresholdSettings>>;
-  setIpSettings: (s: IpSettings) => void;
+  setIpSettings: React.Dispatch<React.SetStateAction<IpSettings>>;
   setDnsInput: (value: string) => void;
   setTestsSettings: (s: TestsSettings) => void;
   setIperfSuggestions: (list: IperfSuggestion[]) => void;
@@ -61,6 +63,7 @@ interface UseSettingsDrawerLoadersResult {
 
 export function useSettingsDrawerLoaders({
   isOpen,
+  currentInterface,
   setThresholds,
   setIpSettings,
   setDnsInput,
@@ -91,12 +94,16 @@ export function useSettingsDrawerLoaders({
       });
   };
 
-  const fetchIpSettings = async (): Promise<void> => {
+  const fetchIpSettings = async (isCurrent: () => boolean): Promise<void> => {
     await fetch(`${API_BASE}/api/v1/telemetry/ipconfig/settings`, { credentials: 'include' })
       .then(async (response) => {
         if (response.ok) {
           const data = await (response.json() as Promise<Partial<IpSettings>>);
+          if (!isCurrent()) {
+            return;
+          }
           setIpSettings({
+            interface: data.interface || '',
             mode: data.mode || 'dhcp',
             address: data.address || '',
             netmask: data.netmask || '24',
@@ -197,6 +204,7 @@ export function useSettingsDrawerLoaders({
           const data = await (response.json() as Promise<Partial<WiFiSettingsType>>);
           setWifiSettings({
             interface: data.interface || '',
+            savedInterface: data.interface || '',
             availableWifi: data.availableWifi || [],
             isWireless: data.isWireless ?? false,
           });
@@ -301,7 +309,6 @@ export function useSettingsDrawerLoaders({
       return;
     }
     fetchThresholds().catch(logLoadFailure('Thresholds'));
-    fetchIpSettings().catch(logLoadFailure('IpSettings'));
     fetchTestsSettings().catch(logLoadFailure('TestsSettings'));
     fetchWifiSettings().catch(logLoadFailure('WifiSettings'));
     fetchNetworkDiscoverySettings().catch(logLoadFailure('NetworkDiscoverySettings'));
@@ -312,7 +319,6 @@ export function useSettingsDrawerLoaders({
   }, [
     isOpen,
     fetchThresholds,
-    fetchIpSettings,
     fetchTestsSettings,
     fetchWifiSettings,
     fetchNetworkDiscoverySettings,
@@ -321,6 +327,20 @@ export function useSettingsDrawerLoaders({
     fetchCableTestSettings,
     fetchSubnets,
   ]);
+
+  // The address belongs to one interface, so another selection loads it again.
+  // Until then the form belongs to none and cannot be sent.
+  useEffect(() => {
+    if (!isOpen) {
+      return;
+    }
+    let current = true;
+    setIpSettings((prev) => ({ ...prev, interface: '' }));
+    fetchIpSettings(() => current).catch(logLoadFailure('IpSettings'));
+    return (): void => {
+      current = false;
+    };
+  }, [isOpen, currentInterface, fetchIpSettings, setIpSettings]);
 
   return { fetchIperfSuggestions, fetchLogPreview };
 }

@@ -101,11 +101,12 @@ type IPSettingsRequest struct {
 
 // IPSettingsResponse represents the current IP configuration settings.
 type IPSettingsResponse struct {
-	Mode    string   `json:"mode"`
-	Address string   `json:"address,omitempty"`
-	Netmask string   `json:"netmask,omitempty"`
-	Gateway string   `json:"gateway,omitempty"`
-	DNS     []string `json:"dns,omitempty"`
+	Interface string   `json:"interface"` // the interface they belong to
+	Mode      string   `json:"mode"`
+	Address   string   `json:"address,omitempty"`
+	Netmask   string   `json:"netmask,omitempty"`
+	Gateway   string   `json:"gateway,omitempty"`
+	DNS       []string `json:"dns,omitempty"`
 }
 
 // handleIPConfig returns IP configuration for the specified or current interface.
@@ -191,17 +192,24 @@ func (s *Server) handleIPSettings(w http.ResponseWriter, r *http.Request) {
 
 // handleIPSettingsGet returns the current IP configuration settings.
 func (s *Server) handleIPSettingsGet(w http.ResponseWriter, r *http.Request) {
-	apierr.WriteJSON(w, r, logging.FromContext(r.Context()), http.StatusOK, s.ipSettingsResponse())
+	apierr.WriteJSON(
+		w,
+		r,
+		logging.FromContext(r.Context()),
+		http.StatusOK,
+		s.ipSettingsResponse(s.netManager().GetCurrentInterface()),
+	)
 }
 
-func (s *Server) ipSettingsResponse() IPSettingsResponse {
-	st := s.networkIP.Settings()
+func (s *Server) ipSettingsResponse(iface string) IPSettingsResponse {
+	st := s.networkIP.Settings(iface)
 	return IPSettingsResponse{
-		Mode:    st.Mode,
-		Address: st.Address,
-		Netmask: st.Netmask,
-		Gateway: st.Gateway,
-		DNS:     st.DNS,
+		Interface: iface,
+		Mode:      st.Mode,
+		Address:   st.Address,
+		Netmask:   st.Netmask,
+		Gateway:   st.Gateway,
+		DNS:       st.DNS,
 	}
 }
 
@@ -220,7 +228,7 @@ func (s *Server) handleIPSettingsPut(
 	if !s.requireChangeTarget(w, r, req.Interface, s.netManager().GetCurrentInterface(), actionSettings) {
 		return
 	}
-	before := s.ipSettingsResponse()
+	before := s.ipSettingsResponse(req.Interface)
 	err := s.networkIP.Apply(req.Interface, req.Mode, ipconfig.StaticIP{
 		Address: req.Address, Netmask: req.Netmask, Gateway: req.Gateway, DNS: req.DNS,
 	})
@@ -228,7 +236,7 @@ func (s *Server) handleIPSettingsPut(
 		s.writeIPApplyError(w, r, localizer, err)
 		return
 	}
-	recordSettingsAudit(s, r, auditIPUpdated, "ip", before, s.ipSettingsResponse())
+	recordSettingsAudit(s, r, auditIPUpdated, "ip", before, s.ipSettingsResponse(req.Interface))
 
 	apierr.WriteJSON(w, r, logger, http.StatusOK, StatusMessageResponse{
 		Status:  statusSuccess,

@@ -52,6 +52,7 @@ export interface VLANConfig {
   id: number;
 }
 export interface IPConfig {
+  interface?: string;
   mode: string;
   static?: StaticIP;
 }

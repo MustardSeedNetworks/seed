@@ -63,6 +63,7 @@ export interface MixedSectionFixture extends SectionFixture {
 
 export const noop = (): void => undefined;
 const ipSettings: IpSettings = {
+  interface: 'eth0',
   mode: 'dhcp',
   address: '',
   netmask: '',
@@ -86,7 +87,6 @@ export const SECTIONS: SectionFixture[] = [
     header: /network/i,
     render: () => (
       <SettingsDrawerNetworkSection
-        currentInterface="eth0"
         ipSettings={ipSettings}
         setIpSettings={noop}
         dnsInput=""
@@ -297,7 +297,12 @@ export const COPY_ONLY_SECTIONS: SectionFixture[] = [
     header: /wi-?fi/i,
     render: () => (
       <WiFiSettings
-        wifiSettings={{ interface: 'wlan0', availableWifi: ['wlan0'], isWireless: true }}
+        wifiSettings={{
+          interface: 'wlan0',
+          savedInterface: 'wlan0',
+          availableWifi: ['wlan0'],
+          isWireless: true,
+        }}
         setWifiSettings={noop}
         wifiStatus="idle"
       />

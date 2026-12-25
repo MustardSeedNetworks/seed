@@ -34,12 +34,12 @@ type fakeStore struct {
 	persistedIP ipconfig.StaticIP
 }
 
-func (s *fakeStore) IPSettings() ipconfig.Settings { return s.settings }
-func (s *fakeStore) PersistStatic(ip ipconfig.StaticIP) error {
+func (s *fakeStore) IPSettings(string) ipconfig.Settings { return s.settings }
+func (s *fakeStore) PersistStatic(_ string, ip ipconfig.StaticIP) error {
 	s.persisted, s.persistedIP = "static", ip
 	return s.persistErr
 }
-func (s *fakeStore) PersistDHCP() error { s.persisted = "dhcp"; return s.persistErr }
+func (s *fakeStore) PersistDHCP(string) error { s.persisted = "dhcp"; return s.persistErr }
 
 func TestApplyStaticHappyPath(t *testing.T) {
 	hw, store := &fakeHW{}, &fakeStore{}

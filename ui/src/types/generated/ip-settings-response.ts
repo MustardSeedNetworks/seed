@@ -6,6 +6,7 @@
  * docs/schemas/api/; the Go DTO source lives at internal/api/.
  */
 export interface IPSettingsResponse {
+  interface: string;
   mode: string;
   address?: string;
   netmask?: string;

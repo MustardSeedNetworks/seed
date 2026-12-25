@@ -125,6 +125,9 @@ export function WiFiSettings({ wifiSettings, setWifiSettings, wifiStatus }: WiFi
   // API-tokens section beside it.
   const { canWrite } = useRole();
   const [connecting, setConnecting] = useState(false);
+  // The server changes the saved adapter only, so a new choice is saved first.
+  const choiceSaved =
+    wifiSettings.interface !== '' && wifiSettings.interface === wifiSettings.savedInterface;
   const [connectionMessage, setConnectionMessage] = useState<string | null>(null);
   /** Shown on every Wi-Fi action a viewer cannot perform (#1254). */
   const readOnlyReason = t('wifi.readOnlyReason');
@@ -177,7 +180,7 @@ export function WiFiSettings({ wifiSettings, setWifiSettings, wifiStatus }: WiFi
 
   // Connect to a network
   const connectToNetwork = async () => {
-    if (!selectedNetwork) {
+    if (!selectedNetwork || !choiceSaved) {
       return;
     }
 
@@ -471,6 +474,7 @@ export function WiFiSettings({ wifiSettings, setWifiSettings, wifiStatus }: WiFi
                       disabled={
                         !canWrite ||
                         connecting ||
+                        !choiceSaved ||
                         (selectedNetwork.security !== 'Open' && !password)
                       }
                     >
@@ -503,7 +507,7 @@ export function WiFiSettings({ wifiSettings, setWifiSettings, wifiStatus }: WiFi
                     variant="destructive"
                     size="sm"
                     onClick={disconnectNetwork}
-                    disabled={!canWrite || connecting}
+                    disabled={!canWrite || connecting || !choiceSaved}
                   >
                     {t('wifi.disconnect')}
                   </Button>

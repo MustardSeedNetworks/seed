@@ -4636,6 +4636,8 @@ components:
         IPConfig:
             additionalProperties: false
             properties:
+                interface:
+                    type: string
                 mode:
                     type: string
                 static:
@@ -4897,11 +4899,14 @@ components:
                     type: array
                 gateway:
                     type: string
+                interface:
+                    type: string
                 mode:
                     type: string
                 netmask:
                     type: string
             required:
+                - interface
                 - mode
             type: object
         IPv4Info:

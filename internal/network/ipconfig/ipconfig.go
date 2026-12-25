@@ -87,9 +87,9 @@ type Hardware interface {
 // ConfigStore reads and persists the IP block. The adapter owns the config
 // locking and on-disk save.
 type ConfigStore interface {
-	IPSettings() Settings
-	PersistStatic(ip StaticIP) error
-	PersistDHCP() error
+	IPSettings(iface string) Settings
+	PersistStatic(iface string, ip StaticIP) error
+	PersistDHCP(iface string) error
 }
 
 // Service is the IP-configuration + MTU use-case.
@@ -103,9 +103,9 @@ func NewService(hw Hardware, store ConfigStore) *Service {
 	return &Service{hw: hw, store: store}
 }
 
-// Settings returns the current IP configuration.
-func (s *Service) Settings() Settings {
-	return s.store.IPSettings()
+// Settings returns what was last set on iface.
+func (s *Service) Settings(iface string) Settings {
+	return s.store.IPSettings(iface)
 }
 
 // Apply configures the interface for the requested mode, persists the resulting
@@ -128,7 +128,7 @@ func (s *Service) Apply(iface, mode string, ip StaticIP) error {
 
 			return fmt.Errorf("%w: %w", ErrStaticConfig, err)
 		}
-		if err := s.store.PersistStatic(ip); err != nil {
+		if err := s.store.PersistStatic(iface, ip); err != nil {
 			return ErrSave
 		}
 	case ModeDHCP:
@@ -138,7 +138,7 @@ func (s *Service) Apply(iface, mode string, ip StaticIP) error {
 			}
 			return fmt.Errorf("%w: %w", ErrDHCPConfig, err)
 		}
-		if err := s.store.PersistDHCP(); err != nil {
+		if err := s.store.PersistDHCP(iface); err != nil {
 			return ErrSave
 		}
 	default:

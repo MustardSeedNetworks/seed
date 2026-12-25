@@ -25,8 +25,6 @@ import { MtuControl } from './sections/MtuControl';
 import { VlanControl } from './sections/VlanControl';
 
 interface SettingsDrawerNetworkSectionProps {
-  /** The interface every change in this section goes to. */
-  currentInterface: string;
   ipSettings: IpSettings;
   setIpSettings: React.Dispatch<React.SetStateAction<IpSettings>>;
   dnsInput: string;
@@ -41,7 +39,6 @@ interface SettingsDrawerNetworkSectionProps {
 }
 
 export function SettingsDrawerNetworkSection({
-  currentInterface,
   ipSettings,
   setIpSettings,
   dnsInput,
@@ -73,8 +70,8 @@ export function SettingsDrawerNetworkSection({
       <div className="stack">
         <p className="section-title">{t('network.title')}</p>
         <p className="body-small" data-testid="network-change-target">
-          {currentInterface
-            ? t('network.changes', { interface: currentInterface })
+          {ipSettings.interface
+            ? t('network.changes', { interface: ipSettings.interface })
             : t('network.noInterface')}
         </p>
         {/* Mode Toggle */}
@@ -161,7 +158,9 @@ export function SettingsDrawerNetworkSection({
           className="w-full"
           onClick={saveIpSettings}
           disabled={
-            !currentInterface || savingIp || (ipSettings.mode === 'static' && !ipSettings.address)
+            !ipSettings.interface ||
+            savingIp ||
+            (ipSettings.mode === 'static' && !ipSettings.address)
           }
         >
           {savingIp ? t('network.applying') : t('network.applyIpSettings')}
@@ -218,7 +217,7 @@ export function SettingsDrawerNetworkSection({
         )}
       >
         <p className={cn('section-title', spacing.margin.bottom.inline)}>{t('network.vlanTag')}</p>
-        <VlanControl currentInterface={currentInterface} />
+        <VlanControl currentInterface={ipSettings.interface} />
       </div>
       {/* MTU Configuration */}
       <div
@@ -231,7 +230,7 @@ export function SettingsDrawerNetworkSection({
         <p className={cn('section-title', spacing.margin.bottom.inline)}>
           {t('network.mtuSetting')}
         </p>
-        <MtuControl currentInterface={currentInterface} />
+        <MtuControl currentInterface={ipSettings.interface} />
       </div>
     </CollapsibleSection>
   );

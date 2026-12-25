@@ -992,6 +992,9 @@
     },
     "IPConfig": {
       "properties": {
+        "interface": {
+          "type": "string"
+        },
         "mode": {
           "type": "string"
         },
