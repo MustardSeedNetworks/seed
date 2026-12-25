@@ -391,6 +391,7 @@
       "expired": "Your license expired on {{date}}, so its features are off. The features of the Free edition still work.",
       "expiredNoDate": "Your license has expired, so its features are off. The features of the Free edition still work.",
       "trialExpired": "Your trial has ended, so its features are off.",
+      "trialStart": "Your trial has no valid start date, so its features are off. This is usually because the clock of the computer Seed runs on is wrong.",
       "unavailable": "Seed could not start licensing on this computer, so it runs on the Free edition.",
       "missing": "Seed found no license, so the features of the last run are off."
     }

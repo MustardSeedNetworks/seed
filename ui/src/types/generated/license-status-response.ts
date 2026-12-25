@@ -24,6 +24,7 @@ export interface LicenseStatusResponse {
     | 'withdrawn'
     | 'expired'
     | 'trialExpired'
+    | 'trialStart'
     | 'otherDevice'
     | 'misplaced'
     | 'missing'

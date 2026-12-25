@@ -151,12 +151,14 @@
     "keyHint": "Escriba una clave {{tier}} en Configuración > Cuenta > Licencia.",
     "renewHint": "Para renovar la licencia, contacte con Mustard Seed Networks y escriba la clave nueva en Configuración > Cuenta > Licencia.",
     "newKeyHint": "Contacte con Mustard Seed Networks para obtener una clave nueva y escríbala en Configuración > Cuenta > Licencia.",
+    "clockHint": "Ajuste la fecha y la hora del equipo en el que funciona Seed y reinicie Seed. Si eso no lo resuelve, escriba una clave de licencia en Configuración > Cuenta > Licencia.",
     "restartFor": "Guardado: {{edition}}. Reinicie Seed para usarla.",
     "askAdmin": {
       "trialHint": "Pida a un administrador que inicie una prueba de Pro de 14 días o que escriba una clave {{tier}}.",
       "keyHint": "Pida a un administrador que escriba una clave {{tier}}.",
       "renewHint": "Pida a un administrador que renueve la licencia.",
       "newKeyHint": "Pida a un administrador que obtenga una clave de licencia nueva.",
+      "clockHint": "Pida a un administrador que ajuste la fecha y la hora del equipo en el que funciona Seed y reinicie Seed.",
       "restartFor": "Guardado: {{edition}}. Pida a un administrador que reinicie Seed."
     },
     "tierGateTooltip": "Requiere el nivel {{tier}}",

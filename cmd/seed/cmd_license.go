@@ -179,6 +179,11 @@ func writeWithdrawnLicense(w io.Writer) {
 	_, _ = fmt.Fprintln(w, "then run `seed license activate -k <KEY>` and restart Seed.")
 }
 
+const trialNoStart = "the trial has no valid start date on this computer, usually because its clock is wrong"
+
+const trialNoStartStep = "Set the date and time of this computer, then restart Seed.\n" +
+	"If that does not help, run `seed license activate -k <KEY>`."
+
 // writeMisplacedLicense reports a license Seed no longer reads (seed#4408).
 func writeMisplacedLicense(w io.Writer, problem *license.Problem) {
 	_, _ = fmt.Fprintln(w, "Tier:        Free (the license is where Seed no longer reads it)")
@@ -239,8 +244,13 @@ func writeTrialStatus(w io.Writer, mgr *license.Manager) {
 
 // writeUnusableLicense reports a license file that is there and not in use.
 func writeUnusableLicense(w io.Writer, mgr *license.Manager) {
-	if license.InactiveReason(mgr) == license.ReasonWithdrawn {
+	switch license.InactiveReason(mgr) {
+	case license.ReasonWithdrawn:
 		writeWithdrawnLicense(w)
+		return
+	case license.ReasonTrialStart:
+		_, _ = fmt.Fprintln(w, "Tier:        Free (the trial is not in force)")
+		_, _ = fmt.Fprintf(w, "Reason:      %s\n%s\n", trialNoStart, trialNoStartStep)
 		return
 	}
 	status := mgr.LoadStatus()
@@ -371,6 +381,9 @@ func runLicenseTrial(_ *cliState) {
 	}
 	res := mgr.StartTrial()
 	if !res.Success {
+		if license.InactiveReason(mgr) == license.ReasonTrialStart {
+			res.Message, res.Hint = trialNoStart, trialNoStartStep
+		}
 		fmt.Fprintln(os.Stderr, activationFailure("Trial", mgr, res))
 		os.Exit(1)
 	}

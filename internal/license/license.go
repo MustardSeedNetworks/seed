@@ -119,7 +119,10 @@ func Known(m *Manager) bool {
 const (
 	ReasonExpired      = "expired"
 	ReasonTrialExpired = "trialExpired"
-	ReasonOtherDevice  = "otherDevice"
+	// ReasonTrialStart is a trial whose start is missing or in the future, as
+	// when the clock was set back.
+	ReasonTrialStart  = "trialStart"
+	ReasonOtherDevice = "otherDevice"
 	// ReasonWithdrawn is a saved key that is no longer accepted.
 	ReasonWithdrawn = string(fnd.ReasonWithdrawn)
 	// ReasonMisplaced is a license file where Seed used to keep it, with none
@@ -136,10 +139,13 @@ const (
 // honour, in the order the manager refuses it. It is empty when there is no
 // state, which is a fresh install, or when the state is live.
 func InactiveReason(m *Manager) string {
+	st := m.GetState()
 	if status := m.LoadStatus(); !status.Usable() {
+		if st != nil && st.IsTrialMode {
+			return ReasonTrialStart
+		}
 		return unusableReason(status, m.LoadError())
 	}
-	st := m.GetState()
 	switch {
 	case st == nil || m.IsActivated():
 		return ""

@@ -33,6 +33,13 @@ const NEWS_ONCE: ReadonlySet<LicenseStatus['reason']> = new Set<LicenseStatus['r
   'unavailable',
 ]);
 
+/** Reasons whose next step is a sentence and not a command on the host. */
+const WITHOUT_COMMAND: ReadonlySet<LicenseStatus['reason']> = new Set<LicenseStatus['reason']>([
+  'expired',
+  'withdrawn',
+  'trialStart',
+]);
+
 export function hasLicenseProblem(status: LicenseStatus): boolean {
   return Boolean(status.reason ?? status.previousTier);
 }
@@ -86,7 +93,10 @@ export function LicenseProblem({ status }: { status: LicenseStatus }): JSX.Eleme
       {reason === 'withdrawn' && !status.restartFor ? (
         <p data-testid="license-new-key">{step('newKeyHint')}</p>
       ) : null}
-      {status.fix && reason !== 'expired' && reason !== 'withdrawn' && !status.restartFor ? (
+      {reason === 'trialStart' && !status.restartFor ? (
+        <p data-testid="license-clock">{step('clockHint')}</p>
+      ) : null}
+      {status.fix && !WITHOUT_COMMAND.has(reason) && !status.restartFor ? (
         <>
           {status.fix.file ? (
             <p className="caption break-all">

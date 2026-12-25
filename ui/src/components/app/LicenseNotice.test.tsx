@@ -279,6 +279,23 @@ describe('LicenseSettings', () => {
     expect(screen.queryByTestId('license-fix-command')).toBeNull();
   });
 
+  it.each([
+    [true, 'Set the date and time of the computer Seed runs on, then restart Seed.'],
+    [false, 'Ask an administrator to set the date and time of the computer Seed runs on'],
+  ])('sends a trial without a valid start to the clock (administrator: %s)', (admin, step) => {
+    isAdmin = admin;
+    status = {
+      ...free,
+      reason: 'trialStart',
+      fix: { file: '/etc/seed/.license', command: 'sudo seed license activate', shell: 'posix' },
+    };
+    render(<LicenseNotice />);
+    const notice = screen.getByTestId('license-notice');
+    expect(notice).toHaveTextContent('Your trial has no valid start date');
+    expect(notice).toHaveTextContent(step);
+    expect(screen.queryByTestId('license-fix-command')).toBeNull();
+  });
+
   it('opens on a problem and shows its fix', () => {
     status = misplaced;
     render(<LicenseSettings />);

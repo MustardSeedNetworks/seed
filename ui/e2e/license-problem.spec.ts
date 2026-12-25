@@ -52,6 +52,12 @@ const PROBLEMS = [
     es: 'ya no es válida',
     next: { en: 'Settings > Account > License', es: 'Configuración > Cuenta > Licencia' },
   },
+  {
+    reason: 'trialStart',
+    en: 'no valid start date',
+    es: 'no tiene una fecha de inicio válida',
+    next: { en: 'Set the date and time', es: 'Ajuste la fecha y la hora' },
+  },
   // These are on every page only after a run on a higher edition.
   { reason: 'missing', previousTier: 'Pro', en: 'found no license', es: 'no encontró ninguna' },
   { reason: 'unavailable', previousTier: 'Pro', en: 'could not start', es: 'no pudo iniciar' },

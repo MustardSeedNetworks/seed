@@ -322,6 +322,26 @@ func TestStatusSaysWhyLicensingCouldNotStart(t *testing.T) {
 	}
 }
 
+// A wrong clock is named as such, and not with a request for a key alone.
+func TestLicenseStatusOfATrialThatHasNotBegun(t *testing.T) {
+	t.Parallel()
+	dir := t.TempDir()
+	licensetest.WriteState(t, dir, license.ActivationState{
+		TrialStartedAt: time.Now().Add(24 * time.Hour), IsTrialMode: true,
+	})
+	mgr, err := license.NewManagerWithDir(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var out strings.Builder
+	writeLicenseStatus(&out, &out, mgr, false)
+	for _, want := range []string{"Tier:        Free", "no valid start date", "Set the date and time", "restart Seed"} {
+		if !strings.Contains(out.String(), want) {
+			t.Errorf("the status lacks %q:\n%s", want, out.String())
+		}
+	}
+}
+
 func TestLicenseStatusOfAWithdrawnKey(t *testing.T) {
 	t.Parallel()
 	var out strings.Builder

@@ -59,7 +59,8 @@ func TestEveryLicenseReasonHasItsSentences(t *testing.T) {
 func TestEveryStatusReasonIsInTheSchemaAndOnThePage(t *testing.T) {
 	t.Parallel()
 	given := []string{
-		license.ReasonExpired, license.ReasonTrialExpired, license.ReasonOtherDevice, license.ReasonWithdrawn,
+		license.ReasonExpired, license.ReasonTrialExpired, license.ReasonTrialStart, license.ReasonOtherDevice,
+		license.ReasonWithdrawn,
 		license.ReasonMisplaced, license.ReasonMissing, license.ReasonUnavailable,
 	}
 	for status := fnd.StatusLoaded; status <= fnd.StatusUnverified; status++ {

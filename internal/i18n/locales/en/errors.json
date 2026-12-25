@@ -151,12 +151,14 @@
     "keyHint": "Enter a {{tier}} key in Settings > Account > License.",
     "renewHint": "To renew, contact Mustard Seed Networks, then enter the new key in Settings > Account > License.",
     "newKeyHint": "Contact Mustard Seed Networks for a new key, then enter it in Settings > Account > License.",
+    "clockHint": "Set the date and time of the computer Seed runs on, then restart Seed. If that does not help, enter a license key in Settings > Account > License.",
     "restartFor": "Saved: {{edition}}. Restart Seed to use it.",
     "askAdmin": {
       "trialHint": "Ask an administrator to start a 14-day Pro trial or to enter a {{tier}} key.",
       "keyHint": "Ask an administrator to enter a {{tier}} key.",
       "renewHint": "Ask an administrator to renew the license.",
       "newKeyHint": "Ask an administrator to get a new license key.",
+      "clockHint": "Ask an administrator to set the date and time of the computer Seed runs on and restart Seed.",
       "restartFor": "Saved: {{edition}}. Ask an administrator to restart Seed."
     },
     "tierGateTooltip": "Requires the {{tier}} tier",
