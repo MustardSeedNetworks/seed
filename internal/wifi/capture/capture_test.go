@@ -2,6 +2,7 @@ package wificapture_test
 
 import (
 	"context"
+	"errors"
 	"io"
 	"log/slog"
 	"net"
@@ -34,8 +35,11 @@ type fakeHandle struct {
 func (h *fakeHandle) ReadPacketData() ([]byte, gopacket.CaptureInfo, error) {
 	h.mu.Lock()
 	defer h.mu.Unlock()
-	if h.closed || h.idx >= len(h.frames) {
+	if h.closed {
 		return nil, gopacket.CaptureInfo{}, io.EOF
+	}
+	if h.idx >= len(h.frames) {
+		return nil, gopacket.CaptureInfo{}, capture.ErrTimeout
 	}
 	d := h.frames[h.idx]
 	h.idx++
@@ -109,22 +113,26 @@ func waitFor(t *testing.T, cond func() bool) {
 	t.Fatal("condition not met within deadline")
 }
 
-// runCapture starts c.Run on its own goroutine and returns the stop function
-// the supervisor's Stop stands in for: cancel, then wait for Run to return. A
-// Run that ignored its context would hang here rather than leak silently.
+// runCapture opens a session on wlan1 and runs it on its own goroutine. The
+// returned stop cancels it and waits for Run to return.
 func runCapture(t *testing.T, c *wificapture.Capture) func() {
 	t.Helper()
 	ctx, cancel := context.WithCancel(t.Context())
+	session, err := c.Open(ctx, "wlan1")
+	if err != nil {
+		cancel()
+		t.Fatalf("Open: %v", err)
+	}
 	done := make(chan error, 1)
-	go func() { done <- c.Run(ctx) }()
+	go func() { done <- session.Run(ctx, func() error { return nil }) }()
 	var once sync.Once
 	stop := func() {
 		once.Do(func() {
 			cancel()
 			select {
-			case err := <-done:
-				if err != nil {
-					t.Errorf("Run returned %v, want nil", err)
+			case runErr := <-done:
+				if runErr != nil {
+					t.Errorf("Run returned %v, want nil", runErr)
 				}
 			case <-time.After(5 * time.Second):
 				t.Error("Run did not return after its context was cancelled")
@@ -153,7 +161,7 @@ func TestCaptureIngestsDecodedFramesAndSkipsGarbage(t *testing.T) {
 		linkType: layers.LinkTypeIEEE80211Radio,
 	}
 	sink := &fakeSink{}
-	c := wificapture.New(&fakeOpener{handle: h}, sink, "mon0")
+	c := wificapture.New(&fakeOpener{handle: h}, sink, &fakeEnabler{})
 
 	stop := runCapture(t, c)
 	waitFor(t, func() bool { return sink.frameCount() == 2 })
@@ -185,58 +193,45 @@ func TestCaptureStopsOnQuietChannel(t *testing.T) {
 		Frames:   [][]byte{beaconBytes("corp")},
 	}
 	sink := &fakeSink{}
-	c := wificapture.New(opener, sink, "mon0")
-
-	ctx, cancel := context.WithCancel(t.Context())
-	done := make(chan error, 1)
-	go func() { done <- c.Run(ctx) }()
-	waitFor(t, func() bool { return sink.frameCount() == 1 })
-
-	cancel()
-	select {
-	case <-done:
-	case <-time.After(time.Second):
-		t.Fatal("Run did not return within one second of cancellation on a quiet channel")
-	}
-}
-
-func TestCaptureRejectsNonMonitorInterface(t *testing.T) {
-	h := &fakeHandle{frames: [][]byte{beaconBytes("corp")}, linkType: layers.LinkTypeEthernet}
-	sink := &fakeSink{}
-	c := wificapture.New(&fakeOpener{handle: h}, sink, "eth0")
+	c := wificapture.New(opener, sink, &fakeEnabler{})
 
 	stop := runCapture(t, c)
-	stop() // a non-monitor interface returns immediately; wait for that
-
-	if sink.frameCount() != 0 {
-		t.Error("non-monitor interface must not ingest frames")
-	}
-	if sink.setCalls != 0 {
-		t.Error("non-monitor interface must not set a capture source")
-	}
-	h.mu.Lock()
-	closed := h.closed
-	h.mu.Unlock()
-	if !closed {
-		t.Error("the non-monitor handle should be closed")
+	waitFor(t, func() bool { return sink.frameCount() == 1 })
+	asked := time.Now()
+	stop()
+	if took := time.Since(asked); took > time.Second {
+		t.Fatalf("Run took %v to return on a quiet channel", took)
 	}
 }
 
-func TestCaptureGracefulWhenOpenFails(t *testing.T) {
-	sink := &fakeSink{}
-	c := wificapture.New(&fakeOpener{err: io.ErrUnexpectedEOF}, sink, "mon0")
-	runCapture(t, c)()
-	if sink.setCalls != 0 || sink.frameCount() != 0 {
-		t.Error("a failed open must not set a source or ingest frames")
-	}
-}
-
-func TestCaptureDisabledWithoutInterface(t *testing.T) {
-	op := &fakeOpener{}
-	c := wificapture.New(op, &fakeSink{}, "")
-	runCapture(t, c)()
-	if op.calls != 0 {
-		t.Error("an empty interface must not attempt to open a handle")
+func TestOpenGivesTheCardBackWhenItCannotCapture(t *testing.T) {
+	broken := errors.New("broken")
+	for _, tt := range []struct {
+		name   string
+		opener *fakeOpener
+		back   error
+	}{
+		{"the interface does not open", &fakeOpener{err: broken}, nil},
+		{"no radiotap", &fakeOpener{handle: &fakeHandle{linkType: layers.LinkTypeEthernet}}, nil},
+		{"nor does the card come back", &fakeOpener{err: broken}, wificapture.ErrNotGivenBack},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			en := &fakeEnabler{restoreErr: tt.back}
+			sink := &fakeSink{}
+			_, err := wificapture.New(tt.opener, sink, en).Open(t.Context(), "wlan1")
+			if err == nil || errors.Is(err, wificapture.ErrNotGivenBack) != (tt.back != nil) {
+				t.Errorf("Open = %v", err)
+			}
+			if !errors.Is(err, wificapture.ErrCutOff) {
+				t.Errorf("Open does not say that the card was off its network: %v", err)
+			}
+			if _, restored := en.counts(); restored != 1 || sink.setCalls != 0 {
+				t.Errorf("restored %d times, %d sources set", restored, sink.setCalls)
+			}
+			if h, ok := tt.opener.handle.(*fakeHandle); ok && !h.closed {
+				t.Error("the handle was left open")
+			}
+		})
 	}
 }
 
@@ -244,7 +239,7 @@ func TestOptionsApplied(t *testing.T) {
 	h := &fakeHandle{frames: [][]byte{beaconBytes("corp")}, linkType: layers.LinkTypeIEEE80211Radio}
 	sink := &fakeSink{}
 	fixed := time.Unix(1700000000, 0).UTC()
-	c := wificapture.New(&fakeOpener{handle: h}, sink, "mon0",
+	c := wificapture.New(&fakeOpener{handle: h}, sink, &fakeEnabler{},
 		wificapture.WithClock(func() time.Time { return fixed }),
 		wificapture.WithLogger(slog.New(slog.DiscardHandler)),
 		wificapture.WithSnapLen(2048),
@@ -265,6 +260,7 @@ type fakeEnabler struct {
 	raises      int // how often the card is switched on again
 	onRaise     func()
 	taken       int // how often it was switched off again
+	removed     bool
 }
 
 func (e *fakeEnabler) Enable(context.Context, string) (wificapture.Monitor, error) {
@@ -282,6 +278,9 @@ func (*fakeEnabler) Name() string { return "mon-wlan1" }
 func (e *fakeEnabler) NextChannel(context.Context) error {
 	e.mu.Lock()
 	defer e.mu.Unlock()
+	if e.removed {
+		return io.ErrClosedPipe
+	}
 	if e.raises > e.taken {
 		if e.onRaise != nil {
 			e.onRaise()
@@ -297,6 +296,25 @@ func (e *fakeEnabler) TakeAgain(context.Context) error {
 	defer e.mu.Unlock()
 	e.taken++
 	return nil
+}
+
+func (e *fakeEnabler) Removed(context.Context) bool {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	return e.removed
+}
+
+// remove is someone else removing the monitor interface.
+func (e *fakeEnabler) remove() {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	e.removed = true
+}
+
+func (e *fakeEnabler) switchOn() {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	e.raises++
 }
 
 func (e *fakeEnabler) takenAgain() int {
@@ -328,7 +346,7 @@ func TestCaptureEnablesMonitorAndRestores(t *testing.T) {
 	h := &fakeHandle{frames: [][]byte{beaconBytes("corp")}, linkType: layers.LinkTypeIEEE80211Radio}
 	en := &fakeEnabler{}
 	opener := &fakeOpener{handle: h}
-	c := wificapture.New(opener, &fakeSink{}, "wlan1", wificapture.WithEnabler(en))
+	c := wificapture.New(opener, &fakeSink{}, en)
 
 	stop := runCapture(t, c)
 	waitFor(t, func() bool { enabled, _ := en.counts(); return enabled == 1 })
@@ -346,46 +364,9 @@ func TestCaptureEnablesMonitorAndRestores(t *testing.T) {
 func TestCaptureChangesChannelInSilence(t *testing.T) {
 	en := &fakeEnabler{}
 	opener := &capturetest.QuietOpener{LinkType: layers.LinkTypeIEEE80211Radio}
-	stop := runCapture(t, wificapture.New(opener, &fakeSink{}, "wlan1", wificapture.WithEnabler(en)))
+	stop := runCapture(t, wificapture.New(opener, &fakeSink{}, en))
 	waitFor(t, func() bool { return en.hopCount() >= 3 })
 	stop()
-}
-
-func TestCaptureSwitchesACardOffAgain(t *testing.T) {
-	frozen := func() time.Time { return time.Unix(1_700_000_000, 0) }
-	var moved time.Duration
-	spread := func() time.Time { moved += 21 * time.Second; return time.Unix(1_700_000_000, 0).Add(moved) }
-	for name, tt := range map[string]struct {
-		raises int
-		clock  func() time.Time
-	}{
-		"six times at once":                    {6, frozen},
-		"never seven times within two minutes": {30, spread},
-	} {
-		t.Run(name, func(t *testing.T) {
-			en := &fakeEnabler{raises: tt.raises}
-			opener := &capturetest.QuietOpener{LinkType: layers.LinkTypeIEEE80211Radio}
-			stop := runCapture(t, wificapture.New(opener, &fakeSink{}, "wlan1",
-				wificapture.WithEnabler(en), wificapture.WithClock(tt.clock)))
-			waitFor(t, func() bool { return en.hopCount() >= 1 })
-			stop()
-			if got := en.takenAgain(); got != tt.raises {
-				t.Errorf("switched off again %d times, want %d", got, tt.raises)
-			}
-		})
-	}
-}
-
-// Whoever keeps switching the card on gets it.
-func TestCaptureLeavesACardThatIsSwitchedOnOnceMore(t *testing.T) {
-	en := &fakeEnabler{raises: 7}
-	opener := &capturetest.QuietOpener{LinkType: layers.LinkTypeIEEE80211Radio}
-	if err := wificapture.New(opener, &fakeSink{}, "wlan1", wificapture.WithEnabler(en)).Run(t.Context()); err != nil {
-		t.Fatalf("Run: %v", err)
-	}
-	if _, back := en.counts(); back != 1 || en.takenAgain() != 6 {
-		t.Errorf("given back %d times, switched off again %d times, want 1 and 6", back, en.takenAgain())
-	}
 }
 
 func TestAStopLeavesACardThatJustCameUp(t *testing.T) {
@@ -393,8 +374,12 @@ func TestAStopLeavesACardThatJustCameUp(t *testing.T) {
 	defer cancel()
 	en := &fakeEnabler{raises: 1, onRaise: cancel}
 	opener := &capturetest.QuietOpener{LinkType: layers.LinkTypeIEEE80211Radio}
-	if err := wificapture.New(opener, &fakeSink{}, "wlan1", wificapture.WithEnabler(en)).Run(ctx); err != nil {
-		t.Fatalf("Run: %v", err)
+	session, err := wificapture.New(opener, &fakeSink{}, en).Open(ctx, "wlan1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err = session.Run(ctx, func() error { return nil }); err != nil {
+		t.Errorf("Run: %v", err)
 	}
 	if _, back := en.counts(); back != 1 || en.takenAgain() != 0 {
 		t.Errorf("given back %d times, switched off again %d times, want 1 and 0", back, en.takenAgain())
@@ -405,19 +390,39 @@ func TestCaptureEndsWhenTheCardDoesNotChangeChannel(t *testing.T) {
 	en := &fakeEnabler{hopErr: io.ErrClosedPipe}
 	opener := &capturetest.QuietOpener{LinkType: layers.LinkTypeIEEE80211Radio}
 	sink := &fakeSink{}
-	if err := wificapture.New(opener, sink, "wlan1", wificapture.WithEnabler(en)).Run(t.Context()); err != nil {
-		t.Fatalf("Run: %v", err)
+	session, err := wificapture.New(opener, sink, en).Open(t.Context(), "wlan1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err = session.Run(t.Context(), func() error { return nil }); !errors.Is(err, io.ErrClosedPipe) {
+		t.Errorf("Run = %v, want the reason", err)
 	}
 	if _, restored := en.counts(); restored != 1 || !sink.cleared {
 		t.Errorf("restored %d times, source cleared %v", restored, sink.cleared)
 	}
 }
 
+// A check that panics ends the capture, not the daemon.
+func TestCaptureEndsWhenItsCheckPanics(t *testing.T) {
+	en := &fakeEnabler{}
+	opener := &capturetest.QuietOpener{LinkType: layers.LinkTypeIEEE80211Radio}
+	session, err := wificapture.New(opener, &fakeSink{}, en).Open(t.Context(), "wlan1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err = session.Run(t.Context(), func() error { panic("no answer") }); err == nil {
+		t.Error("Run ended without a reason")
+	}
+	if _, restored := en.counts(); restored != 1 {
+		t.Errorf("restored %d times", restored)
+	}
+}
+
 func TestCaptureStopsWhenTheRadioCannotBeTaken(t *testing.T) {
 	opener := &fakeOpener{handle: &fakeHandle{linkType: layers.LinkTypeIEEE80211Radio}}
-	c := wificapture.New(opener, &fakeSink{}, "wlan1", wificapture.WithEnabler(&fakeEnabler{err: io.ErrClosedPipe}))
-	if err := c.Run(t.Context()); err != nil {
-		t.Fatalf("Run: %v", err)
+	c := wificapture.New(opener, &fakeSink{}, &fakeEnabler{err: io.ErrClosedPipe})
+	if _, err := c.Open(t.Context(), "wlan1"); !errors.Is(err, io.ErrClosedPipe) {
+		t.Errorf("Open = %v, want the reason", err)
 	}
 	if opener.calls != 0 {
 		t.Error("capture opened an interface after the radio could not be taken")
@@ -471,10 +476,16 @@ func TestRunReleasesTheInterfaceWhenTheLoopPanics(t *testing.T) {
 	h := &panickingHandle{}
 	en := &fakeEnabler{}
 	sink := &fakeSink{}
-	c := wificapture.New(&fakeOpener{handle: h}, sink, "wlan1", wificapture.WithEnabler(en))
+	c := wificapture.New(&fakeOpener{handle: h}, sink, en)
 
 	group := supervise.New(slog.New(slog.DiscardHandler))
-	group.Add("wifi-capture", supervise.Fatal, c.Run)
+	group.Add("wifi-capture", supervise.Fatal, func(ctx context.Context) error {
+		session, err := c.Open(ctx, "wlan1")
+		if err != nil {
+			return err
+		}
+		return session.Run(ctx, func() error { return nil })
+	})
 	group.Start(t.Context())
 	t.Cleanup(func() { _ = group.Stop(context.Background()) })
 

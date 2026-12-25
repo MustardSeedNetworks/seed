@@ -55,6 +55,7 @@ type fakeHost struct {
 	unread   bool  // the alias cannot be read
 	off      error // why no link or P2P device comes up
 	grouped  bool  // wlan0 is in a bond
+	onLink   func()
 }
 
 var errStep = errors.New("step failed")
@@ -186,6 +187,9 @@ func (f *fakeHost) DeleteMonitor(_ context.Context, gone nl80211.Interface) erro
 }
 
 func (f *fakeHost) Link(index uint32) (link, error) {
+	if f.onLink != nil {
+		defer f.onLink()
+	}
 	name := f.name(index)
 	if name == "" || f.unread && name == MonitorName {
 		return link{}, errStep
@@ -765,6 +769,40 @@ func TestTakeAgainLeavesAStoppedP2PDevice(t *testing.T) {
 	require.NoError(t, f.radio().Restore(t.Context()))
 	require.True(t, f.up["wlan0"] && f.running[7])
 	require.False(t, f.running[9])
+}
+
+func TestWhetherTheMonitorInterfaceWasRemoved(t *testing.T) {
+	for name, tt := range map[string]struct {
+		change func(*fakeHost)
+		want   bool
+	}{
+		"it is there": {func(*fakeHost) {}, false},
+		"restore-wifi": {func(f *fakeHost) {
+			other := f.radio() // a process of its own
+			if err := other.Restore(context.Background()); err != nil {
+				panic(err)
+			}
+		}, true},
+		"off, and gone a moment later": {func(f *fakeHost) {
+			f.up[MonitorName] = false
+			f.onLink = func() { f.ifaces = f.ifaces[:2] }
+		}, true},
+		"off for good":                   {func(f *fakeHost) { f.up[MonitorName] = false }, false},
+		"the card is gone too":           {func(f *fakeHost) { f.ifaces = f.ifaces[1:2] }, false},
+		"nobody answers":                 {func(f *fakeHost) { f.dead = true }, false},
+		"the radio is blocked":           {func(f *fakeHost) { f.up[MonitorName], f.off = false, errStep }, false},
+		"another one has taken its name": {func(f *fakeHost) { f.ifaces[2].Index = 12 }, true},
+	} {
+		t.Run(name, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				f := newFakeHost()
+				lent, err := f.radio().Enable(t.Context(), "wlan0")
+				require.NoError(t, err)
+				tt.change(f)
+				require.Equal(t, tt.want, lent.Removed(t.Context()))
+			})
+		})
+	}
 }
 
 // Busy for another reason is an error like any other: the card stays as it is.

@@ -23,13 +23,14 @@ import (
 // (internal/wifi/capture), and the transactional-outbox relay that drains durable
 // events to the bus (internal/platform/outbox, ADR-0017).
 //
-// The outbox relay is created during server init (it needs the event bus, which
-// is built there) rather than in the cmd-layer constructor, so it is wired onto
-// this struct after construction.
+// The outbox relay and the capture are created during server init (one needs the
+// event bus, the other the license and the interface approvals) rather than in
+// the cmd-layer constructor, so they are wired onto this struct after
+// construction.
 type BackgroundComponents struct {
 	Reporting      *reporting.Service
 	WiFiVisibility *visibility.Service
-	WiFiCapture    *wificapture.Capture
+	WiFiCapture    *wificapture.Controller
 	Outbox         *outbox.Relay
 	// UpdateChecker looks for a newer release while the operator has turned
 	// checking on (ADR-0037). Built during server init, like Outbox.

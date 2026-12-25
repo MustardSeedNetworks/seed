@@ -20,9 +20,7 @@ import (
 	"github.com/MustardSeedNetworks/seed/internal/diagnostics/qos"
 	"github.com/MustardSeedNetworks/seed/internal/i18n"
 	"github.com/MustardSeedNetworks/seed/internal/ifapproval"
-	"github.com/MustardSeedNetworks/seed/internal/netif"
 	"github.com/MustardSeedNetworks/seed/internal/testutil"
-	wificapture "github.com/MustardSeedNetworks/seed/internal/wifi/capture"
 )
 
 const approvalsPath = APIVersionPrefix + "/interfaces/approvals"
@@ -389,36 +387,4 @@ func TestRogueDHCPStartRefusesAnUnapprovedInterface(t *testing.T) {
 	require.Equal(t, apierr.InterfaceNotApproved, got.Code)
 	require.Contains(t, got.Message, "watch for rogue DHCP servers")
 	require.False(t, s.rogueDetector().IsRunning())
-}
-
-// Monitor-mode capture on an interface no administrator approved is dropped
-// before the background components start; an approved one is kept.
-func TestWiFiCaptureNeedsAnApprovedInterface(t *testing.T) {
-	host, err := hostInterfaceNames()
-	require.NoError(t, err)
-	require.NotEmpty(t, host)
-	approved := ifapproval.Own(filepath.Join(t.TempDir(), ifapproval.FileName))
-	_, err = approved.Approve(t.Context(), host[0])
-	require.NoError(t, err)
-
-	for _, tt := range []struct {
-		name  string
-		store ifapproval.Store
-		kept  bool
-	}{
-		{"unapproved", ifapproval.Own(filepath.Join(t.TempDir(), ifapproval.FileName)), false},
-		{"approved", approved, true},
-	} {
-		dir := t.TempDir()
-		bg := &BackgroundComponents{WiFiCapture: wificapture.New(nil, nil, host[0])}
-		s := MustNewServer(t, Deps{
-			Config:     testutil.NewConfigBuilder().WithPort(8080).Build(),
-			ConfigPath: filepath.Join(dir, "seed.json"),
-			NetManager: netif.NewMockManager(netif.DefaultMockConfig()),
-			Background: bg,
-			Interfaces: tt.store,
-		})
-		t.Cleanup(s.Close)
-		require.Equal(t, tt.kept, bg.WiFiCapture != nil, tt.name)
-	}
 }
