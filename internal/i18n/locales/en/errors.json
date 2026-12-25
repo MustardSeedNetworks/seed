@@ -217,7 +217,7 @@
       },
       "bad_signature": {
         "message": "The license key was altered, or it was not issued by Mustard Seed Networks.",
-        "hint": "Copy the key again from your license email. If it still fails, contact support with the key."
+        "hint": "Copy the key again from your license email. If it still fails, contact support and name your order. Do not send the key."
       },
       "unsupported_version": {
         "message": "This version of Seed cannot read the license key.",
@@ -233,7 +233,7 @@
       },
       "code_mismatch": {
         "message": "The license key's product code does not match its tier.",
-        "hint": "Contact support with the key: it was issued incorrectly and needs replacing."
+        "hint": "Contact support and name your order: the key was issued incorrectly and needs replacing. Do not send the key."
       },
       "expired": {
         "message": "The license has expired.",
@@ -253,7 +253,7 @@
       },
       "no_machine_id": {
         "message": "This computer has no valid machine ID in /etc/machine-id, so a license cannot be used on it.",
-        "hint": "Outside a container, run `systemd-machine-id-setup` as root; without systemd, delete /etc/machine-id and run `dbus-uuidgen --ensure=/etc/machine-id`. For a container, keep the output of `systemd-id128 new` in a file of its own and mount it at /etc/machine-id. Then restart Seed."
+        "hint": "Outside a container, run `systemd-machine-id-setup` as root; without systemd, run `dbus-uuidgen --ensure=/etc/machine-id`, and only if that file is empty or not valid, delete it first. For a container, keep the output of `systemd-id128 new` in a file of its own and mount it at /etc/machine-id. Then restart Seed."
       },
       "machine_id_unreadable": {
         "message": "Seed cannot read /etc/machine-id, so a license cannot be used on this computer.",

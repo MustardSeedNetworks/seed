@@ -217,7 +217,7 @@
       },
       "bad_signature": {
         "message": "La clave de licencia se modificó o no la emitió Mustard Seed Networks.",
-        "hint": "Copie de nuevo la clave del correo electrónico en el que la recibió. Si sigue fallando, contacte con soporte e indique la clave."
+        "hint": "Copie de nuevo la clave del correo electrónico en el que la recibió. Si sigue fallando, contacte con soporte e indique su pedido. No envíe la clave."
       },
       "unsupported_version": {
         "message": "Esta versión de Seed no puede leer la clave de licencia.",
@@ -233,7 +233,7 @@
       },
       "code_mismatch": {
         "message": "El código de producto de la clave de licencia no corresponde a su nivel.",
-        "hint": "Contacte con soporte e indique la clave: se emitió con un error y hay que sustituirla."
+        "hint": "Contacte con soporte e indique su pedido: la clave se emitió con un error y hay que sustituirla. No envíe la clave."
       },
       "expired": {
         "message": "La licencia ha caducado.",
@@ -253,7 +253,7 @@
       },
       "no_machine_id": {
         "message": "Este equipo no tiene un identificador de máquina válido en /etc/machine-id, así que no se puede usar una licencia en él.",
-        "hint": "Fuera de un contenedor, ejecute `systemd-machine-id-setup` como root; si no usa systemd, elimine /etc/machine-id y ejecute `dbus-uuidgen --ensure=/etc/machine-id`. Para un contenedor, guarde la salida de `systemd-id128 new` en un archivo aparte y móntelo en /etc/machine-id. Después, reinicie Seed."
+        "hint": "Fuera de un contenedor, ejecute `systemd-machine-id-setup` como root; si no usa systemd, ejecute `dbus-uuidgen --ensure=/etc/machine-id` y, solo si ese archivo está vacío o no es válido, elimínelo antes. Para un contenedor, guarde la salida de `systemd-id128 new` en un archivo aparte y móntelo en /etc/machine-id. Después, reinicie Seed."
       },
       "machine_id_unreadable": {
         "message": "Seed no puede leer /etc/machine-id, así que no se puede usar una licencia en este equipo.",
