@@ -287,19 +287,21 @@ func TestACopyOfAReplacedDatabaseIsNotKept(t *testing.T) {
 }
 
 // Several copies can be left. By name, 9 comes after 10, and the older of two
-// copies of one schema comes first.
+// copies of one schema comes first; of two made in one second, -2 comes before
+// the one without a number, and -10 before -2.
 func TestARefusalNamesTheNewestCopy(t *testing.T) {
 	t.Parallel()
 	dir := t.TempDir()
 	path := filepath.Join(dir, "seed.db")
 	for _, name := range []string{
 		"9-to-10-20261224T000000Z", "10-to-12-20261220T000000Z", "10-to-11-20261222T000000Z",
+		"10-to-11-20261222T000000Z-2", "10-to-11-20261222T000000Z-10",
 		"10-to-13-20261221T000000Z", "11-to-12-20261225T000000Z",
 	} {
 		require.NoError(t, os.WriteFile(path+".before-upgrade-"+name+".tar.gz", nil, 0o600))
 	}
 	said := (&NewerSchemaError{schema: 12, known: 10}).wayBack(path)
-	require.Contains(t, said, "'seed restore' with "+path+".before-upgrade-10-to-11-20261222T000000Z.tar.gz.")
+	require.Contains(t, said, "'seed restore' with "+path+".before-upgrade-10-to-11-20261222T000000Z-10.tar.gz.")
 	require.NotContains(t, said, "20261224", "an older schema, though made later")
 	require.NotContains(t, said, "20261225", "too new for this version")
 }

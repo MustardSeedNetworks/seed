@@ -191,6 +191,21 @@ func TestInterruptedUpgradeKeepsItsFirstCopy(t *testing.T) {
 	require.Equal(t, []string{first}, copies(t, path))
 }
 
+// The earlier copy stays until the new one is complete, so the name is taken.
+func TestASecondCopyInTheSameSecondHasANameOfItsOwn(t *testing.T) {
+	t.Parallel()
+	path := previousDatabase(t)
+	renamed := path + ".before-upgrade-40-to-46-20261101T000000Z-2-old.tar.gz"
+	require.NoError(t, os.WriteFile(renamed, nil, 0o600))
+	copier := newUpgradeCopier(path)
+	first, err := copier.copyBefore(t.Context(), previousSchema, 48)
+	require.NoError(t, err)
+	second, err := copier.copyBefore(t.Context(), previousSchema, 48)
+	require.NoError(t, err)
+	require.Equal(t, strings.TrimSuffix(first, upgradeCopySuffix)+"-2"+upgradeCopySuffix, second)
+	require.Equal(t, []string{renamed, second}, copies(t, path), "the newest, and the one a person renamed")
+}
+
 // A failed upgrade can leave the previous version running on a database that is
 // part way. What it writes there has to be in the copy the next upgrade makes.
 func TestUpgradeAfterGoingBackCopiesWhatWasWrittenSince(t *testing.T) {

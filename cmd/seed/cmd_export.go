@@ -85,10 +85,11 @@ func writeExport(output string, data []byte, secrets bool) error {
 	if !secrets {
 		return os.WriteFile(output, data, 0o600)
 	}
-	return writeArchive(output, func(w io.Writer) error {
-		_, err := w.Write(data)
-		return err
+	_, err := writeArchive(output, "", func(w io.Writer) error {
+		_, writeErr := w.Write(data)
+		return writeErr
 	})
+	return err
 }
 
 // redactSecrets removes every credential by the support bundle's rules, which
