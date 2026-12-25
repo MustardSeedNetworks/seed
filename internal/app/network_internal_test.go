@@ -23,6 +23,7 @@ func TestOutcomeOfAFailedChange(t *testing.T) {
 		netif.ErrFixedBySystem:  ipconfig.ErrFixedBySystem,
 		netif.ErrNoFixedAddress: ipconfig.ErrNoFixedAddress,
 		netif.ErrNotPutBack:     ipconfig.ErrNotPutBack,
+		netif.ErrAddressInUse:   ipconfig.ErrAddressInUse,
 	} {
 		if err := outcomeOf(fmt.Errorf("%w: %w", from, cause)); !errors.Is(err, want) || !errors.Is(err, cause) {
 			t.Errorf("%v became %v", from, err)
@@ -32,6 +33,10 @@ func TestOutcomeOfAFailedChange(t *testing.T) {
 	err := outcomeOf(unfinished)
 	if !errors.Is(err, ipconfig.ErrNotPutBack) || errors.Is(err, ipconfig.ErrNotPossible) {
 		t.Errorf("a change that could not be undone became %v", err)
+	}
+	err = outcomeOf(fmt.Errorf("%w: %w", netif.ErrPutBack, netif.ErrAddressInUse))
+	if !errors.Is(err, ipconfig.ErrPutBack) || !errors.Is(err, ipconfig.ErrAddressInUse) {
+		t.Errorf("an address in use after which the settings are back became %v", err)
 	}
 	if _, ok := errors.AsType[*ipconfig.UnreadableError](outcomeOf(&netif.UnreadableError{Cause: cause})); !ok {
 		t.Error("settings that cannot be read are not told apart")

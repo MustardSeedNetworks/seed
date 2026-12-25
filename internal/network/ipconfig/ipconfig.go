@@ -35,6 +35,10 @@ var (
 	// has no link and was left alone for it.
 	ErrNoLink = errors.New("the interface has no link")
 
+	// ErrAddressInUse is beside ErrStaticConfig when something else on the
+	// network has the address.
+	ErrAddressInUse = errors.New("the address is in use on the network")
+
 	// ErrNotPossible is beside them when Seed cannot make the change on this
 	// system, or not with its rights, and changed nothing.
 	ErrNotPossible = errors.New("not possible on this system")

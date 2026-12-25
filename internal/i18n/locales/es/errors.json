@@ -90,6 +90,8 @@
     "fixedBySystemHint": "Active DHCP para la interfaz en la configuración de systemd-networkd (en Ubuntu, normalmente en `/etc/netplan`). Si ya está activado, compruebe la conexión.",
     "noFixedAddress": "systemd-networkd gestiona esta interfaz y quitaría una dirección estática, así que Seed no puede configurar ninguna.",
     "noFixedAddressHint": "Configure la dirección en systemd-networkd (en Ubuntu, normalmente en `/etc/netplan`).",
+    "addressInUse": "Esta dirección ya está en uso en la red.",
+    "addressInUseHint": "Elija una dirección libre. Si Seed indica que todas las direcciones están en uso, probablemente un router responde por todas ellas (proxy ARP). Eso solo se puede cambiar en el router.",
     "currentUnreadable": "Seed no pudo leer la configuración actual de esta interfaz.",
     "currentUnreadableHint": "Reinicie Seed e inténtelo de nuevo. Si vuelve a fallar, cambie la dirección en la configuración de red del equipo de Seed.",
     "neighbourCacheFailed": "No se pudo leer la caché de vecinos.",

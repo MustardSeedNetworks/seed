@@ -56,6 +56,10 @@ var ErrNoLink = errors.New("the interface has no link")
 // with its rights. Nothing was changed.
 var ErrNotPossible = errors.New("not possible on this system")
 
+// ErrAddressInUse is a fixed address that something else on the network has.
+// Linux learns it before the change and has ErrNotPossible beside it.
+var ErrAddressInUse = errors.New("the address is in use on the network")
+
 // Why Linux refuses a change, each with ErrNotPossible: nothing there undoes a
 // change that fails, Seed may not make it, or systemd-networkd goes by its
 // files, which Seed does not write.

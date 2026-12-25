@@ -28,8 +28,9 @@ const (
 	// 30 seconds allows for slow network reconfiguration operations.
 	netshTimeoutSeconds = 30
 
-	// confirmTimeoutSeconds is how long Windows may take to show a change.
-	confirmTimeoutSeconds = 5
+	// confirmTimeoutSeconds is how long Windows may take to show a change, with
+	// the three seconds in which it asks the network for a fixed address.
+	confirmTimeoutSeconds = 10
 	confirmIntervalMs     = 200
 
 	// firstExtraDNS is netsh's number for the second DNS server.
@@ -184,13 +185,17 @@ func confirm(to target, what string, isSet func(winnet.Adapter) (bool, error)) e
 }
 
 // hasAddress is the check that this is the only fixed address, with this
-// gateway or without one, on an adapter with a link: see savedSettings.
+// gateway or without one, on an adapter with a link, and that Windows found no
+// other device with it: see savedSettings.
 func hasAddress(address netip.Prefix, gateway string) func(winnet.Adapter) (bool, error) {
 	var gateways []string
 	if gateway != "" {
 		gateways = []string{gateway}
 	}
 	return func(adapter winnet.Adapter) (bool, error) {
+		if slices.Contains(adapter.Duplicate, address.Addr()) {
+			return false, ErrAddressInUse
+		}
 		var now []string
 		for _, gw := range adapter.Gateways {
 			if gw.Is4() {
@@ -198,7 +203,7 @@ func hasAddress(address netip.Prefix, gateway string) func(winnet.Adapter) (bool
 			}
 		}
 		return adapter.Up && !adapter.DHCP && slices.Equal(adapter.FixedIPv4, []netip.Prefix{address}) &&
-			slices.Equal(now, gateways), nil
+			!slices.Contains(adapter.Unchecked, address.Addr()) && slices.Equal(now, gateways), nil
 	}
 }
 

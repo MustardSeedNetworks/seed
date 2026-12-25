@@ -90,6 +90,8 @@
     "fixedBySystemHint": "Turn on DHCP for the interface in the configuration of systemd-networkd, on Ubuntu usually in `/etc/netplan`. If it is on, check the connection.",
     "noFixedAddress": "systemd-networkd runs this interface and would remove a static address, so Seed cannot set one.",
     "noFixedAddressHint": "Set the address in the configuration of systemd-networkd, on Ubuntu usually in `/etc/netplan`.",
+    "addressInUse": "This address is already in use on the network.",
+    "addressInUseHint": "Choose a free address. If Seed reports every address as in use, a router is probably answering for all of them (proxy ARP). That can only be changed on the router.",
     "currentUnreadable": "Seed could not read the present settings of this interface.",
     "currentUnreadableHint": "Restart Seed and try again. If it still fails, set the address in the network settings of the computer Seed runs on.",
     "neighbourCacheFailed": "Failed to read the neighbour cache.",

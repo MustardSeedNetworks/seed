@@ -110,10 +110,10 @@ func restoreSteps(to target, saved *savedConfig) []error {
 }
 
 // hasSettings is the check that the adapter has the settings of saved, and a
-// link: see savedSettings.
+// link, see savedSettings, and that Windows is done checking its addresses.
 func hasSettings(saved *savedConfig) func(winnet.Adapter) (bool, error) {
 	return func(adapter winnet.Adapter) (bool, error) {
-		if !adapter.Up {
+		if !adapter.Up || len(adapter.Unchecked) > 0 {
 			return false, nil
 		}
 		now, err := readSettings(adapter)

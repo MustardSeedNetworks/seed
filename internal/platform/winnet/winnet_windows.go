@@ -53,6 +53,10 @@ type Adapter struct {
 	// IPv4 are its IPv4 addresses, those from DHCP first, and FixedIPv4 the ones
 	// of them that someone set by hand.
 	IPv4, FixedIPv4 []netip.Prefix
+	// Unchecked are the IPv4 addresses that Windows does not use yet, because it
+	// still asks the network for them, and Duplicate the ones that another
+	// device has.
+	Unchecked, Duplicate []netip.Addr
 	// Gateways and DNS are in the order Windows uses them. A link-local address
 	// has the adapter's name as its zone.
 	Gateways []netip.Addr
@@ -174,6 +178,8 @@ func adaptersFrom(first *windows.IpAdapterAddresses) []Adapter {
 			a.DHCPServer = netip.Addr{}
 		}
 		a.IPv4, a.FixedIPv4 = ipv4Of(from.FirstUnicastAddress)
+		a.Unchecked = ipv4In(from.FirstUnicastAddress, windows.IpDadStateTentative)
+		a.Duplicate = ipv4In(from.FirstUnicastAddress, windows.IpDadStateDuplicate)
 		for gw := from.FirstGatewayAddress; gw != nil; gw = gw.Next {
 			if addr := socketAddr(gw.Address, a.Name); addr.IsValid() && !addr.IsUnspecified() {
 				a.Gateways = append(a.Gateways, addr)
@@ -207,6 +213,17 @@ func ipv4Of(first *windows.IpAdapterUnicastAddress) ([]netip.Prefix, []netip.Pre
 		}
 	}
 	return append(fromDHCP, others...), fixed
+}
+
+// ipv4In lists the IPv4 addresses in one state of duplicate address detection.
+func ipv4In(first *windows.IpAdapterUnicastAddress, state int32) []netip.Addr {
+	var in []netip.Addr
+	for unicast := first; unicast != nil; unicast = unicast.Next {
+		if addr := socketAddr(unicast.Address, ""); addr.Is4() && unicast.DadState == state {
+			in = append(in, addr)
+		}
+	}
+	return in
 }
 
 // placeholder reports the three site-local addresses that Windows lists as DNS

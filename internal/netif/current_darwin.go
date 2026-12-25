@@ -12,21 +12,28 @@ package netif
 import "C"
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"net"
 	"net/netip"
+	"os/exec"
 	"reflect"
 	"slices"
 	"strings"
 	"time"
 	"unsafe"
+
+	"github.com/MustardSeedNetworks/seed/internal/platform/procrun"
 )
 
 // A new address is in use after macOS has asked whether another device has it.
 const (
 	confirmTimeout  = 15 * time.Second
 	confirmInterval = 250 * time.Millisecond
+	// refusalStands is longer than macOS takes to forget why it did not use the
+	// address before this one.
+	refusalStands = 2 * time.Second
 )
 
 // The ConfigMethods that networksetup can set, and methodOff for a service with
@@ -164,6 +171,7 @@ func restorePlatform(to target, saved *savedConfig) error {
 // that another device has.
 func confirmSettings(iface, service string, want systemSettings) error {
 	deadline := time.Now().Add(confirmTimeout)
+	var refusedSince time.Time
 	for {
 		now, err := readSettings(iface, service)
 		if err != nil {
@@ -175,6 +183,18 @@ func confirmSettings(iface, service string, want systemSettings) error {
 			if used, err = usesAddress(iface, want); err != nil || used {
 				return err
 			}
+			var refused bool
+			if refused, err = refusedAddress(iface); err != nil {
+				return err
+			}
+			switch {
+			case !refused:
+				refusedSince = time.Time{}
+			case refusedSince.IsZero():
+				refusedSince = time.Now()
+			case time.Since(refusedSince) > refusalStands:
+				return ErrAddressInUse
+			}
 		}
 		if time.Now().After(deadline) {
 			if set {
@@ -184,6 +204,17 @@ func confirmSettings(iface, service string, want systemSettings) error {
 		}
 		time.Sleep(confirmInterval)
 	}
+}
+
+// refusedAddress reports whether macOS says that something else has the address.
+func refusedAddress(iface string) (bool, error) {
+	ctx, cancel := context.WithTimeout(context.Background(), ifconfigTimeoutSeconds*time.Second)
+	defer cancel()
+	summary, err := procrun.Output(exec.CommandContext(ctx, "ipconfig", "getsummary", iface))
+	if err != nil {
+		return false, fmt.Errorf("read the state of %s: %w", iface, err)
+	}
+	return strings.Contains(string(summary), "LastFailureStatus : address in use"), nil
 }
 
 func usesAddress(iface string, want systemSettings) (bool, error) {

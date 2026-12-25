@@ -35,6 +35,11 @@ func configureStaticIPPlatform(iface string, cfg *StaticIPConfig) error {
 	if err != nil {
 		return err
 	}
+	if used, usedErr := inUse(iface, fixed.Addresses[0].Addr()); usedErr != nil {
+		return usedErr
+	} else if used {
+		return fmt.Errorf("%w: %w", ErrNotPossible, ErrAddressInUse)
+	}
 	if fixed.Gateway.IsValid() {
 		if fixed.Metric, err = metricFor(iface); err != nil {
 			return err
