@@ -281,7 +281,10 @@ jobs:
       native-fetch-depth: 0
       timeout-minutes: 20
       windows-vet-command: GOOS=windows CGO_ENABLED=0 go vet ./internal/api/...
-      darwin-test-command: go test -race ./internal/netif/ ./internal/system/ ./internal/wifi/... && SEED_NEIGHBOURS_VISIBLE=1 go test ./internal/discovery/enumerate/ -run 'StatesMatchArp|ReadARPTablePlatform' -v
+      darwin-test-command: |
+        go test -race ./internal/netif/ ./internal/system/ ./internal/wifi/...
+        SEED_NEIGHBOURS_VISIBLE=1 go test ./internal/discovery/enumerate/ -run 'StatesMatchArp|ReadARPTablePlatform' -v
+        ./scripts/test-macos-untrust.sh
       windows-test-command: |
         go test ./internal/system/ ./internal/wifi/ ./cmd/seed/ -run 'SameSecond|ChooseName|NamedByItsFile|Netsh' -v
         go test -v ./internal/diagnostics/iperf ./internal/discovery/enumerate ./internal/netif ./internal/support
