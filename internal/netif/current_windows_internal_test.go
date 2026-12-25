@@ -1,0 +1,117 @@
+// SPDX-License-Identifier: BUSL-1.1
+
+//go:build windows
+
+package netif
+
+import (
+	"errors"
+	"net/netip"
+	"reflect"
+	"slices"
+	"testing"
+
+	"github.com/MustardSeedNetworks/seed/internal/platform/winnet"
+)
+
+func TestSettingsOfAnAdapterWithoutAnAddress(t *testing.T) {
+	t.Parallel()
+	// No cable, or no DHCP server answered yet.
+	saved, err := settingsOf(winnet.Adapter{Name: "Ethernet", DHCP: true}, nil, []string{"10.1.0.53"})
+	if err != nil || !saved.DHCP || len(saved.DNS) != 1 {
+		t.Errorf("with DHCP: %+v, %v; want DHCP and the DNS server", saved, err)
+	}
+	if _, err = settingsOf(winnet.Adapter{Name: "Ethernet"}, nil, nil); !errors.Is(err, errNothingToRestore) {
+		t.Errorf("without DHCP: %v, want %v", err, errNothingToRestore)
+	}
+}
+
+// Such an address cannot be put back, so a change that failed is not called
+// undone.
+func TestAFixedAddressBesideDHCPCounts(t *testing.T) {
+	t.Parallel()
+	with := winnet.Adapter{
+		Name:      "Ethernet",
+		DHCP:      true,
+		FixedIPv4: []netip.Prefix{netip.MustParsePrefix("10.1.0.5/24")},
+	}
+	without := with
+	without.FixedIPv4 = nil
+	before, err := settingsOf(with, nil, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	after, err := settingsOf(without, nil, nil)
+	if err != nil || sameSettings(before, after) {
+		t.Errorf("%+v and %+v count as the same, %v", before, after, err)
+	}
+}
+
+func TestNothingIsConfirmedWithoutALink(t *testing.T) {
+	t.Parallel()
+	if done, err := hasSettings(
+		&savedConfig{DHCP: true},
+	)(
+		winnet.Adapter{Name: "Ethernet", DHCP: true},
+	); done ||
+		err != nil {
+		t.Errorf("confirmed %v, %v", done, err)
+	}
+}
+
+func TestSettingsOfAnAdapterKeepEveryGatewayMetric(t *testing.T) {
+	t.Parallel()
+	first, second := netip.MustParseAddr("10.1.0.1"), netip.MustParseAddr("10.2.0.1")
+	every := netip.MustParsePrefix("0.0.0.0/0")
+	saved, err := settingsOf(winnet.Adapter{
+		Name:      "Ethernet",
+		FixedIPv4: []netip.Prefix{netip.MustParsePrefix("10.1.0.5/24"), netip.MustParsePrefix("10.2.0.5/16")},
+	}, []winnet.Route{
+		{Destination: every, Gateway: first, Interface: "Wi-Fi", Metric: 1},
+		{Destination: netip.MustParsePrefix("10.9.0.0/16"), Gateway: second, Interface: "Ethernet", Metric: 2},
+		{Destination: every, Gateway: second, Interface: "Ethernet", Metric: 30},
+		{Destination: every, Gateway: first, Interface: "Ethernet", Metric: 50},
+		{Destination: netip.MustParsePrefix("::/0"), Gateway: netip.MustParseAddr("fe80::1"), Interface: "Ethernet"},
+	}, []string{"10.1.0.53"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := &savedConfig{
+		Address: "10.1.0.5", Netmask: "255.255.255.0", DNS: []string{"10.1.0.53"},
+		MoreAddresses: []netip.Prefix{netip.MustParsePrefix("10.2.0.5/16")},
+		Gateways:      []savedGateway{{second, 30}, {first, 50}},
+	}
+	if !reflect.DeepEqual(saved, want) {
+		t.Errorf("saved = %+v, want %+v", saved, want)
+	}
+}
+
+func TestSameSettings(t *testing.T) {
+	t.Parallel()
+	first, second := netip.MustParseAddr("10.1.0.1"), netip.MustParseAddr("10.2.0.1")
+	saved := func(change func(*savedConfig)) *savedConfig {
+		c := &savedConfig{
+			Address: "10.1.0.5", Netmask: "255.255.255.0", DNS: []string{"10.1.0.53", "10.1.0.54"},
+			Gateways: []savedGateway{{first, 1}, {second, 5}},
+		}
+		change(c)
+		return c
+	}
+	want := saved(func(*savedConfig) {})
+	if !sameSettings(want, saved(func(c *savedConfig) { slices.Reverse(c.Gateways) })) {
+		t.Error("the order of the gateways counts")
+	}
+	for name, change := range map[string]func(*savedConfig){
+		"DHCP":             func(c *savedConfig) { c.DHCP = true },
+		"address":          func(c *savedConfig) { c.Address = "10.1.0.6" },
+		"netmask":          func(c *savedConfig) { c.Netmask = "255.255.0.0" },
+		"order of DNS":     func(c *savedConfig) { slices.Reverse(c.DNS) },
+		"gateway missing":  func(c *savedConfig) { c.Gateways = c.Gateways[:1] },
+		"gateway metric":   func(c *savedConfig) { c.Gateways[0].Metric = 2 },
+		"one address more": func(c *savedConfig) { c.MoreAddresses = []netip.Prefix{netip.MustParsePrefix("10.3.0.5/24")} },
+	} {
+		if sameSettings(want, saved(change)) {
+			t.Errorf("%s: not seen", name)
+		}
+	}
+}

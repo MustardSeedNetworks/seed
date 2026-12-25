@@ -2,212 +2,53 @@
 
 package gateway
 
-// Windows-specific gateway detection implementation.
-// Uses netsh and route commands to detect default IPv4 and IPv6 gateways.
-
 import (
-	"context"
-	"fmt"
-	"net"
-	"os/exec"
-	"strings"
-	"time"
+	"github.com/MustardSeedNetworks/seed/internal/platform/winnet"
 )
 
-// Command timeout for netsh operations.
-const netshTimeoutSeconds = 15
-
-// colonSplitParts caps SplitN at 2 pieces when parsing "key: value"
-// netsh output lines, so a value containing ':' is not split further.
-const colonSplitParts = 2
-
-// detectGatewayPlatform detects the default IPv4 gateway on Windows.
-func detectGatewayPlatform() (string, error) {
-	ctx, cancel := context.WithTimeout(context.Background(), netshTimeoutSeconds*time.Second)
-	defer cancel()
-
-	// Use route print to get routing table
-	output, err := exec.CommandContext(ctx, "route", "print", "-4").Output()
-	if err != nil {
-		// Fallback to netsh
-		return detectGatewayNetsh(ctx)
-	}
-
-	// Parse output for default route (0.0.0.0)
-	lines := strings.SplitSeq(string(output), "\n")
-	for line := range lines {
-		line = strings.TrimSpace(line)
-		// Look for lines starting with "0.0.0.0" (default route)
-		if strings.HasPrefix(line, "0.0.0.0") {
-			fields := strings.Fields(line)
-			// Format: Network Destination    Netmask         Gateway         Interface   Metric
-			if len(fields) > v4FieldGateway {
-				gw := fields[v4FieldGateway]
-				// Validate it's an IP
-				if net.ParseIP(gw) != nil && gw != "0.0.0.0" {
-					return gw, nil
-				}
-			}
-		}
-	}
-
-	return "", ErrNoGateway
-}
-
-// detectGatewayNetsh uses netsh as fallback for gateway detection.
-func detectGatewayNetsh(ctx context.Context) (string, error) {
-	output, err := exec.CommandContext(ctx, "netsh", "interface", "ip", "show", "config").Output()
-	if err != nil {
-		return "", fmt.Errorf("netsh failed: %w", err)
-	}
-
-	// Parse for "Default Gateway" line
-	lines := strings.SplitSeq(string(output), "\n")
-	for line := range lines {
-		line = strings.TrimSpace(line)
-		if strings.Contains(line, "Default Gateway") || strings.Contains(line, "デフォルト ゲートウェイ") {
-			parts := strings.SplitN(line, ":", colonSplitParts)
-			if len(parts) == colonSplitParts {
-				gw := strings.TrimSpace(parts[1])
-				if gw != "" && net.ParseIP(gw) != nil {
-					return gw, nil
-				}
-			}
-		}
-	}
-
-	return "", ErrNoGateway
-}
-
-// detectGatewayIPv6Platform detects the default IPv6 gateway on Windows.
-func detectGatewayIPv6Platform() (string, error) {
-	ctx, cancel := context.WithTimeout(context.Background(), netshTimeoutSeconds*time.Second)
-	defer cancel()
-
-	// Use route print for IPv6
-	output, err := exec.CommandContext(ctx, "route", "print", "-6").Output()
-	if err != nil {
-		// Fallback to netsh
-		return detectGatewayIPv6Netsh(ctx)
-	}
-
-	// Parse output for default route (::/0)
-	lines := strings.SplitSeq(string(output), "\n")
-	for line := range lines {
-		line = strings.TrimSpace(line)
-		// Look for lines with ::/0 (default route) or starting with ::
-		if strings.Contains(line, "::/0") || strings.HasPrefix(line, "::") {
-			if gw, ok := findIPv6GatewayInLine(line); ok {
-				return gw, nil
-			}
-		}
-	}
-
-	return "", ErrNoGateway
-}
-
-// findIPv6GatewayInLine scans a route-print line's whitespace-separated
-// fields for a non-link-local IPv6 address, the gateway column's shape.
-func findIPv6GatewayInLine(line string) (string, bool) {
-	for field := range strings.FieldsSeq(line) {
-		// Find field that looks like an IPv6 address (contains ::)
-		if !strings.Contains(field, ":") || strings.HasPrefix(field, "::") {
-			continue
-		}
-		ip := net.ParseIP(field)
-		if ip == nil || ip.To4() != nil {
-			continue
-		}
-		if !ip.IsLinkLocalUnicast() {
-			continue // route lines list the destination prefix too; only the
-			// link-local address is the gateway's own next-hop
-		}
-		return ip.String(), true
-	}
-	return "", false
-}
-
-// detectGatewayIPv6Netsh uses netsh for IPv6 gateway detection.
-func detectGatewayIPv6Netsh(ctx context.Context) (string, error) {
-	output, err := exec.CommandContext(ctx, "netsh", "interface", "ipv6", "show", "route").Output()
-	if err != nil {
-		return "", fmt.Errorf("netsh ipv6 failed: %w", err)
-	}
-
-	// Parse for default route (::)
-	lines := strings.SplitSeq(string(output), "\n")
-	for line := range lines {
-		line = strings.TrimSpace(line)
-		if strings.Contains(line, "::/0") {
-			fields := strings.FieldsSeq(line)
-			// Look for gateway address in fields
-			for field := range fields {
-				ip := net.ParseIP(field)
-				if ip != nil && ip.To4() == nil {
-					return ip.String(), nil
-				}
-			}
-		}
-	}
-
-	return "", ErrNoGateway
-}
-
-// GetAllRoutes returns all routes using route print (for debugging/display).
+// GetAllRoutes returns the routing table, the route Windows prefers first.
 func GetAllRoutes() ([]RouteInfo, error) {
-	ctx, cancel := context.WithTimeout(context.Background(), netshTimeoutSeconds*time.Second)
-	defer cancel()
-
-	var routes []RouteInfo
-
-	// Get IPv4 routes
-	output, err := exec.CommandContext(ctx, "route", "print", "-4").Output()
-	if err == nil {
-		routes = append(routes, parseRouteOutput(string(output), "inet", systemInterfaceNamer{})...)
+	table, err := winnet.Routes()
+	if err != nil {
+		return nil, err
 	}
-
-	// Get IPv6 routes
-	output, err = exec.CommandContext(ctx, "route", "print", "-6").Output()
-	if err == nil {
-		routes = append(routes, parseRouteOutput(string(output), "inet6", systemInterfaceNamer{})...)
+	routes := make([]RouteInfo, 0, len(table))
+	for _, r := range table {
+		info := RouteInfo{
+			Destination: r.Destination.Masked().Addr().String(),
+			Prefix:      r.Destination.Bits(),
+			Interface:   r.Interface,
+			Family:      familyIPv6,
+		}
+		if r.Destination.Addr().Is4() {
+			info.Family = familyIPv4
+		}
+		if r.Gateway.IsValid() {
+			info.Gateway = r.Gateway.WithZone("").String()
+		}
+		routes = append(routes, info)
 	}
-
 	return routes, nil
 }
 
-// systemInterfaceNamer resolves route print's interface columns against the
-// host's own interfaces. It answers "" rather than echoing the column back:
-// RouteInfo.Interface is a name or nothing, because a caller matching it
-// against net.Interface.Name is what seed#2765 is about.
-type systemInterfaceNamer struct{}
+// detectGatewayPlatform returns the next hop of the IPv4 default route.
+func detectGatewayPlatform() (string, error) { return systemGateway(familyIPv4) }
 
-func (systemInterfaceNamer) nameByAddress(addr string) string {
-	want := net.ParseIP(addr)
-	if want == nil {
-		return ""
-	}
-	ifaces, err := net.Interfaces()
+// detectGatewayIPv6Platform returns the next hop of the IPv6 default route.
+func detectGatewayIPv6Platform() (string, error) { return systemGateway(familyIPv6) }
+
+func systemGateway(family string) (string, error) {
+	routes, err := GetAllRoutes()
 	if err != nil {
-		return ""
+		return "", err
 	}
-	for i := range ifaces {
-		addrs, addrErr := ifaces[i].Addrs()
-		if addrErr != nil {
+	for _, route := range routes {
+		if route.Prefix != 0 {
 			continue
 		}
-		for _, a := range addrs {
-			if ipnet, ok := a.(*net.IPNet); ok && ipnet.IP.Equal(want) {
-				return ifaces[i].Name
-			}
+		if gw := defaultGatewayOn(routes, route.Interface, family); gw != "" {
+			return gw, nil
 		}
 	}
-	return ""
-}
-
-func (systemInterfaceNamer) nameByIndex(index int) string {
-	iface, err := net.InterfaceByIndex(index)
-	if err != nil {
-		return ""
-	}
-	return iface.Name
+	return "", ErrNoGateway
 }

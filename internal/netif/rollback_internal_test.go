@@ -2,6 +2,7 @@ package netif
 
 import (
 	"errors"
+	"reflect"
 	"strings"
 	"testing"
 )
@@ -13,6 +14,12 @@ type fakeApplier struct {
 	failOn   int // 1-based call number to fail, 0 for never
 	failWith error
 	calls    int
+	restored []savedConfig
+}
+
+func (f *fakeApplier) Restore(_ string, saved *savedConfig) error {
+	f.restored = append(f.restored, *saved)
+	return nil
 }
 
 func (f *fakeApplier) Apply(_ string, cfg *StaticIPConfig) error {
@@ -32,16 +39,16 @@ func (*fakeApplier) SetMTU(string, int) error { return errUnexpectedWrite }
 var errUnexpectedWrite = errors.New("unexpected configuration write")
 
 type fakeSnapshotter struct {
-	cfg *StaticIPConfig
+	cfg *savedConfig
 	err error
 }
 
-func (f fakeSnapshotter) Snapshot(string) (*StaticIPConfig, error) {
+func (f fakeSnapshotter) Snapshot(string) (*savedConfig, error) {
 	return f.cfg, f.err
 }
 
-func previousConfig() *StaticIPConfig {
-	return &StaticIPConfig{
+func previousConfig() *savedConfig {
+	return &savedConfig{
 		Address: "192.168.1.10",
 		Netmask: "255.255.255.0",
 		Gateway: "192.168.1.1",
@@ -75,17 +82,12 @@ func TestFailedApplyIsRolledBack(t *testing.T) {
 	if !strings.Contains(err.Error(), "gateway unreachable") {
 		t.Errorf("error %q does not carry the original failure", err)
 	}
-	if !strings.Contains(err.Error(), "rolled eth0 back") {
-		t.Errorf("error %q does not say the interface was rolled back", err)
+	if !errors.Is(err, errRestored) || errors.Is(err, ErrNotPutBack) {
+		t.Errorf("error %q does not say that the settings are back", err)
 	}
 
-	if len(applier.applied) != 1 {
-		t.Fatalf("applied %d configurations, want 1 (the rollback)", len(applier.applied))
-	}
-	if got := applier.applied[0]; got.Address != "192.168.1.10" ||
-		got.Gateway != "192.168.1.1" {
-		t.Errorf("rolled back to %+v, want the previous configuration %+v",
-			got, *previousConfig())
+	if want := []savedConfig{*previousConfig()}; !reflect.DeepEqual(applier.restored, want) {
+		t.Errorf("restored %+v, want %+v", applier.restored, want)
 	}
 }
 
@@ -124,15 +126,15 @@ func TestFailedRollbackIsReportedDistinctly(t *testing.T) {
 	if err == nil {
 		t.Fatal("ConfigureStaticIP reported success")
 	}
-	if !strings.Contains(err.Error(), "indeterminate state") {
-		t.Errorf("error %q does not warn that the interface is in an unknown "+
-			"state after a failed rollback", err)
+	if !errors.Is(err, ErrNotPutBack) || errors.Is(err, errRestored) {
+		t.Errorf("error %q does not warn that the interface may have other settings", err)
 	}
 }
 
 type alwaysFailingApplier struct{ err error }
 
 func (a alwaysFailingApplier) Apply(string, *StaticIPConfig) error { return a.err }
+func (a alwaysFailingApplier) Restore(string, *savedConfig) error  { return a.err }
 func (a alwaysFailingApplier) DHCP(string) error                   { return a.err }
 func (a alwaysFailingApplier) SetMTU(string, int) error            { return a.err }
 
@@ -142,7 +144,7 @@ func (a alwaysFailingApplier) SetMTU(string, int) error            { return a.er
 func TestApplyProceedsWithoutASnapshot(t *testing.T) {
 	applier := &fakeApplier{}
 	m := &Manager{
-		snapshotter: fakeSnapshotter{err: errors.New("interface has no IPv4 address")},
+		snapshotter: fakeSnapshotter{err: errNothingToRestore},
 		applier:     applier,
 	}
 
@@ -154,12 +156,44 @@ func TestApplyProceedsWithoutASnapshot(t *testing.T) {
 	}
 }
 
+// A change that could not be undone is not made.
+func TestUnreadableSettingsRefuseTheChange(t *testing.T) {
+	applier := &fakeApplier{}
+	cause := errors.New("read the routing table: access denied")
+	m := &Manager{snapshotter: fakeSnapshotter{err: cause}, applier: applier}
+
+	err := m.ConfigureStaticIP("eth0", wantedConfig())
+	if unread, ok := errors.AsType[*UnreadableError](err); !ok || !errors.Is(unread.Cause, cause) {
+		t.Errorf("error %v, want an UnreadableError with the cause", err)
+	}
+	if applier.calls != 0 || len(applier.restored) != 0 {
+		t.Errorf("%d writes and %d restores, want none", applier.calls, len(applier.restored))
+	}
+}
+
+func TestAnInterfaceWithoutALinkIsLeftAlone(t *testing.T) {
+	applier := &fakeApplier{}
+	m := &Manager{snapshotter: fakeSnapshotter{err: ErrNoLink}, applier: applier}
+	errs := []error{m.ConfigureStaticIP("eth0", wantedConfig())}
+	if snapshotKnowsDHCP {
+		errs = append(errs, m.ConfigureDHCP("eth0"))
+	}
+	for _, err := range errs {
+		if !errors.Is(err, ErrNoLink) || errors.Is(err, ErrNotPutBack) {
+			t.Errorf("error %v, want ErrNoLink alone", err)
+		}
+	}
+	if applier.calls != 0 {
+		t.Errorf("%d writes, want none", applier.calls)
+	}
+}
+
 // TestFailedApplyWithoutASnapshotReturnsTheApplyError pins that when there is
 // nothing to roll back to, the caller still gets the real failure rather than a
 // rollback message about a rollback that never happened.
 func TestFailedApplyWithoutASnapshotReturnsTheApplyError(t *testing.T) {
 	m := &Manager{
-		snapshotter: fakeSnapshotter{err: errors.New("no address")},
+		snapshotter: fakeSnapshotter{err: errNothingToRestore},
 		applier:     alwaysFailingApplier{err: errors.New("netlink refused")},
 	}
 
@@ -170,8 +204,24 @@ func TestFailedApplyWithoutASnapshotReturnsTheApplyError(t *testing.T) {
 	if !strings.Contains(err.Error(), "netlink refused") {
 		t.Errorf("error %q does not carry the apply failure", err)
 	}
-	if strings.Contains(err.Error(), "rolled") {
+	if !errors.Is(err, ErrNotPutBack) || errors.Is(err, errRestored) {
 		t.Errorf("error %q claims a rollback happened with nothing to roll back to", err)
+	}
+}
+
+// Switching to DHCP is several steps too.
+func TestFailedDHCPIsPutBackWhereItCanBe(t *testing.T) {
+	applier := &fakeApplier{}
+	m := &Manager{snapshotter: fakeSnapshotter{cfg: previousConfig()}, applier: applier}
+	want, restored := ErrNotPutBack, 0
+	if snapshotKnowsDHCP {
+		want, restored = ErrPutBack, 1
+	}
+	if err := m.ConfigureDHCP("eth0"); !errors.Is(err, errUnexpectedWrite) || !errors.Is(err, want) {
+		t.Errorf("error %v, want %v", err, want)
+	}
+	if len(applier.restored) != restored {
+		t.Errorf("%d restores, want %d", len(applier.restored), restored)
 	}
 }
 

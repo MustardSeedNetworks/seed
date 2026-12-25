@@ -7,6 +7,7 @@ import (
 	"errors"
 	"log/slog"
 	"net/http"
+	"strings"
 
 	"github.com/MustardSeedNetworks/roots/pkg/apierr"
 
@@ -251,6 +252,12 @@ func (s *Server) writeIPApplyError(
 	localizer *i18n.Localizer,
 	err error,
 ) {
+	if unread, ok := errors.AsType[*ipconfig.UnreadableError](err); ok {
+		writeErr(w, r, apierr.Wrap(err, apierr.Precondition,
+			withReason(localizer, "errors.network.currentUnreadable", unread.Cause.Error()),
+			localizer.T("errors.network.currentUnreadableHint")))
+		return
+	}
 	switch {
 	case errors.Is(err, ipconfig.ErrInvalidMode):
 		writeErr(
@@ -273,15 +280,31 @@ func (s *Server) writeIPApplyError(
 			apierr.New(apierr.InvalidInput, withReason(localizer, "errors.network.invalidConfig", err.Error()),
 				localizer.T("errors.api.correctAndResendHint")),
 		)
+	case errors.Is(err, ipconfig.ErrNoLink):
+		writeErr(w, r, localErr(r, apierr.Precondition, "errors.network.noLink", "errors.network.noLinkHint"))
 	case errors.Is(err, ipconfig.ErrStaticConfig):
-		writeErr(w, r, osErr(r, err, "errors.network.staticConfigFailed"))
+		writeErr(w, r, ipChangeErr(r, localizer, err, "errors.network.staticConfigFailed"))
 	case errors.Is(err, ipconfig.ErrDHCPConfig):
-		writeErr(w, r, osErr(r, err, "errors.network.dhcpConfigFailed"))
+		writeErr(w, r, ipChangeErr(r, localizer, err, "errors.network.dhcpConfigFailed"))
 	case errors.Is(err, ipconfig.ErrSave):
 		writeErr(w, r, osErr(r, err, "errors.config.failedToSave"))
 	default: // ErrRefresh
 		writeErr(w, r, osErr(r, err, "errors.network.refreshFailed"))
 	}
+}
+
+// ipChangeErr is a change that failed, and what became of the interface.
+func ipChangeErr(r *http.Request, localizer *i18n.Localizer, err error, messageKey string) *apierr.Error {
+	e := osErr(r, err, messageKey)
+	switch {
+	case errors.Is(err, ipconfig.ErrPutBack):
+		e.Message = strings.TrimSuffix(e.Message, ".") + ". " + localizer.T("errors.network.putBack")
+	case errors.Is(err, ipconfig.ErrAddressPutBack):
+		e.Message = strings.TrimSuffix(e.Message, ".") + ". " + localizer.T("errors.network.addressPutBack")
+	case errors.Is(err, ipconfig.ErrNotPutBack):
+		e.Message = strings.TrimSuffix(e.Message, ".") + ". " + localizer.T("errors.network.notPutBack")
+	}
+	return e
 }
 
 // applyDHCPLeaseInfo populates the response with DHCP lease information.

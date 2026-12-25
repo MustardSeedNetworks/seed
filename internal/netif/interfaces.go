@@ -327,58 +327,69 @@ type StaticIPConfig struct {
 // the interface on its new address with its old default route — unreachable,
 // and needing physical access to recover (#50).
 //
-// Snapshotting is best-effort: an interface with no current address has nothing
-// to restore, and the apply proceeds without a rollback rather than being
-// refused, since configuring an unconfigured interface is the ordinary case.
+// An interface with no current address has nothing to restore, and the apply
+// proceeds without a rollback: configuring an unconfigured interface is the
+// ordinary case. Settings that are there and cannot be read refuse the change
+// with UnreadableError, and Windows an interface without a link with ErrNoLink,
+// before anything is touched.
 func (m *Manager) ConfigureStaticIP(iface string, cfg *StaticIPConfig) error {
 	// Validate input
 	if err := validateIPConfig(cfg); err != nil {
 		return err
 	}
 
-	applier, err := m.applierFor(iface)
+	return m.changeInterface(iface, true, func(applier configApplier) error {
+		return applier.Apply(iface, cfg)
+	})
+}
+
+// changeInterface makes a change that is several steps, and puts the previous
+// settings back if it fails and undo says that they can be.
+func (m *Manager) changeInterface(iface string, undo bool, change func(configApplier) error) error {
+	applier, snapshotter, err := m.accessTo(iface)
 	if err != nil {
 		return err
 	}
-
-	previous, err := m.snapshotFor().Snapshot(iface)
-	if err != nil {
-		previous = nil
+	var previous *savedConfig
+	if undo {
+		previous, err = snapshotter.Snapshot(iface)
+		if errors.Is(err, ErrNoLink) {
+			return err
+		}
+		if err != nil && !errors.Is(err, errNothingToRestore) {
+			return &UnreadableError{Cause: err}
+		}
 	}
-
-	return applyWithRollback(applier, iface, cfg, previous)
+	return changeOrPutBack(applier, iface, previous, func() error { return change(applier) })
 }
 
-// snapshotFor returns the configured snapshotter, defaulting to the real one.
-func (m *Manager) snapshotFor() configSnapshotter {
-	if m.snapshotter != nil {
-		return m.snapshotter
-	}
-	return systemSnapshotter{manager: m}
-}
-
-// applierFor returns the configured applier, defaulting to the platform one for
-// iface.
-func (m *Manager) applierFor(iface string) (configApplier, error) {
-	if m.applier != nil {
-		return m.applier, nil
+// accessTo returns what writes and reads the settings of iface: the ones the
+// manager was given, or those of the platform.
+func (m *Manager) accessTo(iface string) (configApplier, configSnapshotter, error) {
+	if m.applier != nil && m.snapshotter != nil {
+		return m.applier, m.snapshotter, nil
 	}
 	to, err := resolveTarget(iface)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
-	return platformApplier{to: to}, nil
+	platform := platformApplier{to: to, manager: m}
+	if m.applier != nil {
+		return m.applier, platform, nil
+	}
+	return platform, platform, nil
 }
 
 // ConfigureDHCP switches an interface to DHCP mode.
 // Requires root/administrator privileges.
 // Implementation is platform-specific (interfaces_linux.go, interfaces_darwin.go).
+//
+// A failure is undone only on Windows. Elsewhere the snapshot does not know
+// DHCP, so that undoing would make an interface static that was not.
 func (m *Manager) ConfigureDHCP(iface string) error {
-	applier, err := m.applierFor(iface)
-	if err != nil {
-		return err
-	}
-	return applier.DHCP(iface)
+	return m.changeInterface(iface, snapshotKnowsDHCP, func(applier configApplier) error {
+		return applier.DHCP(iface)
+	})
 }
 
 // SetMTU sets the MTU (Maximum Transmission Unit) for an interface.
@@ -391,7 +402,7 @@ func (m *Manager) SetMTU(iface string, mtu int) error {
 		return fmt.Errorf("invalid MTU %d: must be between 68 and 9000", mtu)
 	}
 
-	applier, err := m.applierFor(iface)
+	applier, _, err := m.accessTo(iface)
 	if err != nil {
 		return err
 	}

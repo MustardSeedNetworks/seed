@@ -7,6 +7,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/MustardSeedNetworks/seed/internal/diagnostics/dns"
 )
@@ -196,5 +197,25 @@ func TestConfiguredServerLimit(t *testing.T) {
 				t.Errorf("servers = %v, want %v", got, tc.want)
 			}
 		})
+	}
+}
+
+// Every server gets its own result, an IPv6 one and a link-local one too.
+func TestEveryServerIsTested(t *testing.T) {
+	servers := []string{"127.0.0.1", "::1", "fe80::1%seed-no-such-if0"}
+	tester := dns.NewTester("", "localhost", dns.DefaultThresholds())
+	dns.ExportSetResolverSource(tester, dns.ExportResolverSource(
+		func() []string { return servers },
+		func(string) ([]string, bool) { return nil, false },
+	))
+	ctx, cancel := context.WithTimeout(t.Context(), time.Second)
+	defer cancel()
+
+	var tested []string
+	for _, result := range tester.Test(ctx).PerServerResults {
+		tested = append(tested, result.Server)
+	}
+	if !slices.Equal(tested, servers) {
+		t.Errorf("tested %v, want %v", tested, servers)
 	}
 }

@@ -8,13 +8,15 @@ package netif
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"net"
 	"os/exec"
+	"slices"
 	"strconv"
 	"time"
 
-	"github.com/MustardSeedNetworks/seed/internal/diagnostics/dhcp"
+	"github.com/MustardSeedNetworks/seed/internal/platform/winnet"
 	"github.com/MustardSeedNetworks/seed/internal/validation"
 )
 
@@ -23,6 +25,13 @@ const (
 	// netshTimeoutSeconds is the timeout for netsh commands (static IP, DHCP, DNS).
 	// 30 seconds allows for slow network reconfiguration operations.
 	netshTimeoutSeconds = 30
+
+	// confirmTimeoutSeconds is how long Windows may take to show a change.
+	confirmTimeoutSeconds = 5
+	confirmIntervalMs     = 200
+
+	// firstExtraDNS is netsh's number for the second DNS server.
+	firstExtraDNS = 2
 )
 
 // target is the interface a change goes to. netsh takes a name or an index in
@@ -61,96 +70,123 @@ func configureStaticIPPlatform(to target, cfg *StaticIPConfig) error {
 	if !ok {
 		return fmt.Errorf("invalid netmask: %s", cfg.Netmask)
 	}
-	netmask := cidrToNetmask(prefix)
-
-	ctx, cancel := context.WithTimeout(context.Background(), netshTimeoutSeconds*time.Second)
-	defer cancel()
-
-	// Set static IP using netsh
-	// Example: netsh interface ip set address name=12 static 192.168.1.100 255.255.255.0 192.168.1.1
-	args := []string{
-		"interface", "ip", "set", "address",
-		"name=" + to.index, "static", cfg.Address, netmask,
-	}
+	args := []string{"set", "address", "name=" + to.index, "static", cfg.Address, cidrToNetmask(prefix)}
 	if cfg.Gateway != "" {
 		args = append(args, cfg.Gateway)
 	}
-
-	// netsh is a known Windows system binary, args are validated
-	if err := exec.CommandContext(ctx, "netsh", args...).Run(); err != nil {
+	if err := netsh(args...); err != nil {
 		return fmt.Errorf("failed to set static IP: %w", err)
 	}
-
-	// Configure DNS if provided
 	if len(cfg.DNS) > 0 {
-		if err := configureWindowsDNS(ctx, to, cfg.DNS); err != nil {
+		if err := configureWindowsDNS(to, cfg.DNS); err != nil {
 			return fmt.Errorf("failed to configure DNS: %w", err)
 		}
 	}
-
 	return nil
 }
 
-// configureWindowsDNS sets DNS servers on Windows using netsh.
-func configureWindowsDNS(ctx context.Context, to target, dnsServers []string) error {
-	// Validate DNS servers
+// netsh runs one command on the IPv4 settings of an interface, such as
+// netsh interface ip set address name=12 dhcp.
+func netsh(args ...string) error {
+	ctx, cancel := context.WithTimeout(context.Background(), netshTimeoutSeconds*time.Second)
+	defer cancel()
+	// netsh is a known Windows system binary, args are validated or come from
+	// Windows
+	if err := exec.CommandContext(ctx, "netsh", append([]string{"interface", "ip"}, args...)...).Run(); err != nil {
+		return fmt.Errorf("netsh %s %s: %w", args[0], args[1], err)
+	}
+	return nil
+}
+
+// configureWindowsDNS sets the DNS servers, without netsh asking them first:
+// that takes 12 seconds for each one that does not answer.
+func configureWindowsDNS(to target, dnsServers []string) error {
 	if err := validation.ValidateDNSServers(dnsServers); err != nil {
 		return err
 	}
-
-	// Set primary DNS
-	// Example: netsh interface ip set dns name=12 static 8.8.8.8
-	args := []string{
-		"interface", "ip", "set", "dns",
-		"name=" + to.index, "static", dnsServers[0],
+	errs := []error{netsh("set", "dns", "name="+to.index, "static", dnsServers[0], "validate=no")}
+	for i, server := range dnsServers[1:] {
+		errs = append(errs, netsh(
+			"add", "dns", "name="+to.index, server, fmt.Sprintf("index=%d", i+firstExtraDNS), "validate=no"))
 	}
-
-	// netsh is a known Windows system binary, args are validated
-	if err := exec.CommandContext(ctx, "netsh", args...).Run(); err != nil {
-		return fmt.Errorf("failed to set primary DNS: %w", err)
+	if err := errors.Join(errs...); err != nil {
+		return err
 	}
-
-	// Add additional DNS servers
-	for i := 1; i < len(dnsServers); i++ {
-		// Example: netsh interface ip add dns name=12 8.8.4.4 index=2
-		addArgs := []string{
-			"interface", "ip", "add", "dns",
-			"name=" + to.index, dnsServers[i], fmt.Sprintf("index=%d", i+1),
-		}
-
-		// netsh is a known Windows system binary, args are validated
-		if err := exec.CommandContext(ctx, "netsh", addArgs...).Run(); err != nil {
-			return fmt.Errorf("failed to add DNS server %s: %w", dnsServers[i], err)
-		}
-	}
-
-	return nil
+	return confirm(to, "the DNS servers", hasDNS(dnsServers...))
 }
 
 // configureDHCPPlatform switches to DHCP on Windows.
 func configureDHCPPlatform(to target) error {
-	ctx, cancel := context.WithTimeout(context.Background(), netshTimeoutSeconds*time.Second)
-	defer cancel()
+	if err := addressFromDHCP(to); err != nil {
+		return err
+	}
+	return dnsFromDHCP(to)
+}
 
-	// Example: netsh interface ip set address name=12 dhcp
-	// netsh is a known Windows system binary, args are validated
-	if err := exec.CommandContext(ctx, "netsh", "interface", "ip", "set", "address", "name="+to.index, "dhcp").
-		Run(); err != nil {
+func addressFromDHCP(to target) error {
+	adapter, err := currentAdapter(to)
+	if err != nil {
+		return err
+	}
+	// netsh fails on an interface that has DHCP already. Windows asks for the
+	// address by itself.
+	if adapter.DHCP {
+		return nil
+	}
+	if err = netsh("set", "address", "name="+to.index, "dhcp"); err != nil {
 		return fmt.Errorf("failed to enable DHCP for IP: %w", err)
 	}
+	return confirm(to, "DHCP", func(a winnet.Adapter) (bool, error) { return a.DHCP, nil })
+}
 
-	// Example: netsh interface ip set dns name=12 dhcp
-	// netsh is a known Windows system binary, args are validated
-	if err := exec.CommandContext(ctx, "netsh", "interface", "ip", "set", "dns", "name="+to.index, "dhcp").
-		Run(); err != nil {
+func dnsFromDHCP(to target) error {
+	if err := netsh("set", "dns", "name="+to.index, "dhcp"); err != nil {
 		return fmt.Errorf("failed to enable DHCP for DNS: %w", err)
 	}
+	return confirm(to, "the DNS servers from DHCP", hasDNS())
+}
 
-	// The interface is on DHCP now. Asking for a lease at once can fail, for
-	// example without a link; Windows then goes on asking.
-	_ = dhcp.ReleaseDHCP(to.name)
-	_ = dhcp.RenewDHCP(to.name)
-	return nil
+func currentAdapter(to target) (winnet.Adapter, error) {
+	adapters, err := winnet.Adapters()
+	if err != nil {
+		return winnet.Adapter{}, err
+	}
+	for _, adapter := range adapters {
+		if strconv.FormatUint(uint64(adapter.Index), 10) == to.index {
+			return adapter, nil
+		}
+	}
+	return winnet.Adapter{}, fmt.Errorf("%w: %s", winnet.ErrNoAdapter, to.name)
+}
+
+// confirm reads back from Windows what a change has set. netsh returns before
+// Windows shows it.
+func confirm(to target, what string, isSet func(winnet.Adapter) (bool, error)) error {
+	ctx, cancel := context.WithTimeout(context.Background(), confirmTimeoutSeconds*time.Second)
+	defer cancel()
+	for {
+		adapter, err := currentAdapter(to)
+		if err != nil {
+			return err
+		}
+		done, err := isSet(adapter)
+		if err != nil || done {
+			return err
+		}
+		select {
+		case <-ctx.Done():
+			return fmt.Errorf("windows did not take over %s for %s", what, to.name)
+		case <-time.After(confirmIntervalMs * time.Millisecond):
+		}
+	}
+}
+
+// hasDNS is the check that exactly these DNS servers are set by hand.
+func hasDNS(servers ...string) func(winnet.Adapter) (bool, error) {
+	return func(adapter winnet.Adapter) (bool, error) {
+		byHand, err := adapter.StaticDNS()
+		return slices.Equal(byHand, servers), err
+	}
 }
 
 // setMTUPlatform sets the MTU on Windows using netsh.

@@ -246,3 +246,14 @@ func isDefaultRouteMsg(rm *route.RouteMessage, family int) bool {
 
 	return false
 }
+
+// prefixFromMask counts the leading ones of a 4- or 16-byte netmask. The
+// second return is false for a mask that is not contiguous, which is not a
+// prefix length at all and must not be reported as one.
+func prefixFromMask(mask []byte) (int, bool) {
+	ones, bits := net.IPMask(mask).Size()
+	if bits == 0 {
+		return 0, false
+	}
+	return ones, true
+}
