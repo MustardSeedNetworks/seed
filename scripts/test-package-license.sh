@@ -99,7 +99,7 @@ package install "$run_dir/older.deb"
 sudo systemctl stop seed
 (umask 077 && sudo seed setup --generate-password --updates off --json |
   jq '{username, password}' >"$run_dir/signin.json")
-license activate "$(cat "$built/key")" >/dev/null || fail 'the license is refused'
+license activate --key "$(cat "$built/key")" >/dev/null || fail 'the license is refused'
 sudo systemctl start seed
 wait_ready 'installed'
 license_in_force 'installed'
