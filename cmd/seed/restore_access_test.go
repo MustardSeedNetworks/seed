@@ -305,3 +305,18 @@ func TestRestoreRemovesWhatAKilledOneLeft(t *testing.T) {
 	require.Zero(t, code, stderr)
 	assert.NoDirExists(t, left)
 }
+
+func TestSavedStates(t *testing.T) {
+	dir := t.TempDir()
+	for _, name := range []string{
+		"seed.db", "seed-backup.tar.gz", "a.pre-restore-20261224T000000Z.tar.gz", "b.pre-restore-1.txt",
+	} {
+		require.NoError(t, os.WriteFile(filepath.Join(dir, name), nil, 0o600))
+	}
+	names, err := savedStates(dir)
+	require.NoError(t, err)
+	assert.Equal(t, []string{"a.pre-restore-20261224T000000Z.tar.gz"}, names)
+	names, err = savedStates(filepath.Join(dir, "missing"))
+	require.NoError(t, err)
+	assert.Empty(t, names)
+}

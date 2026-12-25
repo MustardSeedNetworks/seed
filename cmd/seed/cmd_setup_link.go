@@ -1,6 +1,7 @@
 package main
 
 import (
+	"errors"
 	"fmt"
 
 	"github.com/MustardSeedNetworks/roots/pkg/securedir"
@@ -40,10 +41,18 @@ func installerSetupCLI() setupcode.CLI {
 		Dir:     func() (string, error) { return api.SetupCodeDir(system.DataDir), nil },
 		Claimed: setupComplete(system.ConfigFile),
 		// `seed license` of an earlier release left its file open to the
-		// administrator who ran it, and the service refuses that.
+		// administrator who ran it, and the service refuses that. So did
+		// `seed restore`, with the state it saved beside an archive in the data
+		// directory.
 		RestoreAccess: func() ([]string, error) {
 			files := []string{license.Policy().LicenseFileName}
-			return securedir.RestoreAccess(system.ConfigDir, files, securedir.Options{})
+			restored, err := securedir.RestoreAccess(system.ConfigDir, files, securedir.Options{})
+			saved, savedErr := savedStates(system.DataDir)
+			if savedErr != nil {
+				return restored, errors.Join(err, savedErr)
+			}
+			more, savedErr := securedir.RestoreAccess(system.DataDir, saved, securedir.Options{})
+			return append(restored, more...), errors.Join(err, savedErr)
 		},
 	}
 }

@@ -14,11 +14,11 @@ import (
 	"strings"
 	"time"
 
-	"github.com/MustardSeedNetworks/roots/pkg/securedir"
 	"github.com/spf13/cobra"
 
 	"github.com/MustardSeedNetworks/seed/internal/fsutil"
 	"github.com/MustardSeedNetworks/seed/internal/license"
+	"github.com/MustardSeedNetworks/seed/internal/paths"
 	"github.com/MustardSeedNetworks/seed/internal/support"
 	"github.com/MustardSeedNetworks/seed/internal/version"
 )
@@ -267,7 +267,7 @@ func osRelease() string {
 // a backup holds its keys. It is removed again if the write fails, because an
 // operator must never mail a truncated bundle believing it complete.
 func writeArchive(output string, write func(io.Writer) error) error {
-	file, err := securedir.CreateFile(output)
+	file, err := paths.CreateArchive(output)
 	if err != nil {
 		return fmt.Errorf("create %s: %w", output, err)
 	}

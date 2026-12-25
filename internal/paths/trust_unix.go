@@ -5,6 +5,7 @@
 package paths
 
 import (
+	"os"
 	"os/user"
 	"strconv"
 
@@ -36,6 +37,10 @@ func ServiceTrust(string) securedir.Options {
 // ProcessTrust is the trust for what the process running over dir keeps there:
 // securedir trusts its account and root implicitly on unix, and nobody else is.
 func ProcessTrust(string) securedir.Options { return securedir.Options{} }
+
+// CreateArchive creates path as [securedir.CreateFile] does: mode 0600, which the
+// service accepts in its own directories too.
+func CreateArchive(path string) (*os.File, error) { return securedir.CreateFile(path) }
 
 // ServiceAccountHome is the service account's home directory, or empty on a
 // host without the account.
