@@ -135,6 +135,8 @@ type ARPScanner struct {
 	snmpProber        *snmpProber     // Asks silent target-network addresses over SNMP (seed#2449)
 	snmpProbe         SNMPProbeReport // What the last sweep's SNMP probe did
 	coverage          []SweepCoverage // How much of each network the last sweep probed (seed#2686)
+	whole             []netip.Prefix  // The ranges that the last sweep pinged whole
+	notAsked          []string        // The silent addresses its SNMP probe did not get to
 	neighbourProblem  string          // Why the last sweep could not use the ARP table
 	readNeighbours    func() ([]*ARPEntry, error)
 }

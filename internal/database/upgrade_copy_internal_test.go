@@ -338,7 +338,8 @@ func TestEveryTableIsDecidedForTheUpgradeCopy(t *testing.T) {
 		api_tokens audit_log autotest_results bluetooth_devices bluetooth_scan_days clients
 		device_authorizations device_config_backups
 		device_config_push_plans device_config_targets device_credentials device_group_members
-		device_groups device_image_stagings device_images device_vulnerabilities devices
+		device_groups device_image_stagings device_images device_networks
+		device_scan_days device_vulnerabilities devices
 		flow_applications_daily flow_applications_hourly flow_conversations_daily
 		flow_conversations_hourly goose_db_version job_idempotency jobs logs metric_series
 		metrics_daily metrics_hourly mib_oid_names microburst_events outbox polling_targets probe_rollups_daily

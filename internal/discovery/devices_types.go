@@ -162,8 +162,29 @@ type NDPDeviceInfo struct {
 // This interface allows the discovery package to persist devices without depending on
 // the database package (avoiding circular imports).
 type DBDeviceWriter interface {
-	// PersistDevices persists a batch of discovered devices to the database.
-	PersistDevices(ctx context.Context, devices []*DiscoveredDevice) error
+	// PersistSweep stores what one sweep found out.
+	PersistSweep(ctx context.Context, sweep DeviceSweep) error
+}
+
+// DeviceNetwork is a network that Seed can tell from others, also at another site
+// with the same addresses.
+type DeviceNetwork struct {
+	Prefix     string // swept at once: a /24 or less
+	GatewayMAC string
+}
+
+// DeviceSweep is what one sweep found out.
+type DeviceSweep struct {
+	At      time.Time
+	Devices []*DiscoveredDevice // all that discovery knows, heard now or not
+	// Heard has the devices of this sweep and where they were heard; the zero
+	// network where Seed cannot tell it.
+	Heard map[*DiscoveredDevice]DeviceNetwork
+	// Covered are the networks whose silence counts: swept whole, with a neighbour
+	// table that can be read, and at least one other device than the gateway heard.
+	Covered []DeviceNetwork
+	// NotAsked are silent addresses that the SNMP probe did not get to.
+	NotAsked []string
 }
 
 // Status represents the current discovery status.

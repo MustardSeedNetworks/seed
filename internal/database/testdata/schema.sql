@@ -791,6 +791,21 @@ CREATE TABLE device_images (
 				UNIQUE (client_id, name)
 			) STRICT;
 
+-- table: device_networks
+CREATE TABLE device_networks (
+	id          INTEGER PRIMARY KEY,
+	prefix      TEXT NOT NULL,
+	gateway_mac TEXT NOT NULL,
+	UNIQUE (prefix, gateway_mac)
+) STRICT;
+
+-- table: device_scan_days
+CREATE TABLE device_scan_days (
+	network_id INTEGER NOT NULL REFERENCES device_networks(id) ON DELETE CASCADE,
+	day        TEXT NOT NULL,
+	PRIMARY KEY (network_id, day)
+) STRICT;
+
 -- table: device_vulnerabilities
 CREATE TABLE "device_vulnerabilities" (
 				id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -825,7 +840,7 @@ CREATE TABLE devices (
 				is_active INTEGER DEFAULT 1 CHECK (is_active IN (0,1)),
 				ports_json TEXT,
 				metadata_json TEXT
-			) STRICT;
+			, network_id INTEGER REFERENCES device_networks(id), missed_days INTEGER NOT NULL DEFAULT 0) STRICT;
 
 -- table: flow_applications_daily
 CREATE TABLE flow_applications_daily (
@@ -1381,4 +1396,9 @@ CREATE TABLE wmi_targets (
 -- trigger: bluetooth_device_heard
 CREATE TRIGGER bluetooth_device_heard AFTER UPDATE OF last_seen ON bluetooth_devices
 BEGIN UPDATE bluetooth_devices SET missed_days = 0 WHERE address = NEW.address; END;
+
+-- trigger: device_heard
+CREATE TRIGGER device_heard AFTER UPDATE OF last_seen ON devices
+WHEN unixepoch(NEW.last_seen) IS NOT unixepoch(OLD.last_seen)
+BEGIN UPDATE devices SET missed_days = 0 WHERE id = NEW.id; END;
 

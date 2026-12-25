@@ -21,7 +21,7 @@ func (s *ARPScanner) Scan(ctx context.Context) error {
 		return errors.New("scan already in progress")
 	}
 	s.scanning = true
-	s.swept = make(map[string]bool)
+	s.swept, s.whole = make(map[string]bool), nil
 	targetNetworks := s.targetNetworks // Copy while holding lock
 	s.mu.Unlock()
 
@@ -58,6 +58,11 @@ func (s *ARPScanner) Scan(ctx context.Context) error {
 	}
 	s.markHeard(entries, time.Now())
 	entries = oneForEachAddress(append(entries, heard...))
+	if errors.Is(ctx.Err(), context.Canceled) {
+		s.mu.Lock()
+		s.whole = nil // nobody waited for the devices that ignore ping
+		s.mu.Unlock()
+	}
 
 	// Mark ARP entries based on whether they're in the primary subnet
 	// Note: ARP can capture entries from target networks if they're routed through us
@@ -209,6 +214,9 @@ func (s *ARPScanner) pingSweep(ctx context.Context, subnet *net.IPNet) ([]PingRe
 
 	s.mu.Lock()
 	turn.commit(target, plan)
+	if !plan.probe {
+		s.whole = append(s.whole, plan.blocks...)
+	}
 	s.mu.Unlock()
 	return results, coverage, nil
 }
@@ -236,6 +244,11 @@ func (s *ARPScanner) pingSweepChunk(ctx context.Context, subnet *net.IPNet) ([]P
 		return nil, coverage, err
 	}
 	coverage.Swept = coverage.Total
+	if prefix, ok := ipv4Prefix(subnet); ok {
+		s.mu.Lock()
+		s.whole = append(s.whole, prefix)
+		s.mu.Unlock()
+	}
 	return results, coverage, nil
 }
 
@@ -298,7 +311,16 @@ func (s *ARPScanner) probeSilentTargets(
 	}
 
 	s.mu.Lock()
-	s.snmpProbe = report
+	s.snmpProbe, s.notAsked = report, nil
+	if prober != nil && report.Skipped != nobodyToAskWith {
+		asked := report.Tried
+		if ctx.Err() != nil {
+			asked = 0 // the end of the scan cut some of the queries short
+		}
+		for _, addr := range silent[asked:] {
+			s.notAsked = append(s.notAsked, addr.String())
+		}
+	}
 	s.mu.Unlock()
 	return found
 }

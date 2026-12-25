@@ -254,6 +254,7 @@ func (s *Server) initSSEAndLogging() {
 	// Wire up database persistence for devices if database is available
 	if db != nil {
 		s.deviceDiscovery().SetDBWriter(app.NewDeviceWriter(db))
+		s.deviceDiscovery().SetGatewayLookup(gateway.DetectGatewayForInterface)
 		logging.GetLogger().Info("Device discovery initialized with database persistence")
 	}
 }

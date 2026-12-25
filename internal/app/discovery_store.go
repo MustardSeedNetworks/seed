@@ -7,7 +7,6 @@ package app
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"strings"
 
@@ -46,23 +45,24 @@ type deviceWriter struct {
 	db *database.DB
 }
 
-// PersistDevices upserts each device by MAC, so a device that comes back on a
+// PersistSweep upserts each device by MAC, so a device that comes back on a
 // new address is updated in place. One failing device does not drop the rest
 // of the flush; every failure is returned together.
-func (w deviceWriter) PersistDevices(ctx context.Context, devices []*discovery.DiscoveredDevice) error {
-	var errs []error
-	for _, d := range devices {
-		if _, err := w.persist(ctx, d); err != nil {
-			errs = append(errs, fmt.Errorf("persisting device %s: %w", d.IP, err))
-		}
+func (w deviceWriter) PersistSweep(ctx context.Context, sweep discovery.DeviceSweep) error {
+	rec := database.DeviceSweep{At: sweep.At, Covered: sweep.Covered, NotAsked: sweep.NotAsked}
+	for _, d := range sweep.Devices {
+		network, heard := sweep.Heard[d]
+		rec.Devices = append(
+			rec.Devices,
+			database.SweptDevice{Device: *deviceRecord(d), Heard: heard, Network: network},
+		)
 	}
-	return errors.Join(errs...)
+	return w.db.Devices().RecordSweep(ctx, rec)
 }
 
-// persist upserts one device and returns its stored id. A device without a MAC
-// falls back to its address.
-func (w deviceWriter) persist(ctx context.Context, d *discovery.DiscoveredDevice) (string, error) {
-	rec := &database.Device{
+// deviceRecord is d as it is stored.
+func deviceRecord(d *discovery.DiscoveredDevice) *database.Device {
+	return &database.Device{
 		ID:         d.MAC,
 		IPAddress:  d.IP,
 		MACAddress: d.MAC,
@@ -71,6 +71,12 @@ func (w deviceWriter) persist(ctx context.Context, d *discovery.DiscoveredDevice
 		DeviceType: d.OSGuess,
 		LastSeen:   d.LastSeen,
 	}
+}
+
+// persist upserts one device and returns its stored id. A device without a MAC
+// falls back to its address.
+func (w deviceWriter) persist(ctx context.Context, d *discovery.DiscoveredDevice) (string, error) {
+	rec := deviceRecord(d)
 	if err := w.db.Devices().UpsertByMAC(ctx, rec); err != nil {
 		return "", err
 	}

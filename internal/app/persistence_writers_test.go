@@ -57,6 +57,10 @@ func TestLogWriterPersistsEntries(t *testing.T) {
 	require.Empty(t, byMsg["batch-1"].Metadata)
 }
 
+func persistDevices(ctx context.Context, w discovery.DBDeviceWriter, devices []*discovery.DiscoveredDevice) error {
+	return w.PersistSweep(ctx, discovery.DeviceSweep{Devices: devices})
+}
+
 // TestDeviceWriterKeysOnMAC pins what discovery's database writer stores: one
 // row per device, its MAC as the id, refreshed in place when the next sweep
 // finds it again, including at a new address (seed#3210).
@@ -68,15 +72,15 @@ func TestDeviceWriterKeysOnMAC(t *testing.T) {
 	seen := time.Date(2026, 10, 8, 2, 30, 0, 0, time.UTC)
 	const mac = "02:00:00:00:00:05"
 
-	require.NoError(t, w.PersistDevices(ctx, nil))
-	require.NoError(t, w.PersistDevices(ctx, []*discovery.DiscoveredDevice{{
+	require.NoError(t, w.PersistSweep(ctx, discovery.DeviceSweep{}))
+	require.NoError(t, persistDevices(ctx, w, []*discovery.DiscoveredDevice{{
 		IP: "10.0.0.5", MAC: mac, Hostname: "printer",
 		Vendor: "HP", OSGuess: "embedded", LastSeen: seen,
 	}}))
 	first, err := db.Devices().GetByIP(ctx, "10.0.0.5")
 	require.NoError(t, err)
 
-	require.NoError(t, w.PersistDevices(ctx, []*discovery.DiscoveredDevice{{
+	require.NoError(t, persistDevices(ctx, w, []*discovery.DiscoveredDevice{{
 		IP: "10.0.0.5", MAC: mac, Hostname: "printer-2",
 		Vendor: "HP", OSGuess: "embedded", LastSeen: seen.Add(time.Minute),
 	}}))
@@ -89,7 +93,7 @@ func TestDeviceWriterKeysOnMAC(t *testing.T) {
 	require.Equal(t, "embedded", got.DeviceType)
 	require.True(t, got.LastSeen.Equal(seen.Add(time.Minute)))
 
-	require.NoError(t, w.PersistDevices(ctx, []*discovery.DiscoveredDevice{{
+	require.NoError(t, persistDevices(ctx, w, []*discovery.DiscoveredDevice{{
 		IP: "10.0.0.6", MAC: mac, Hostname: "printer-2",
 		Vendor: "HP", OSGuess: "embedded", LastSeen: seen.Add(2 * time.Minute),
 	}}))
@@ -102,7 +106,7 @@ func TestDeviceWriterKeysOnMAC(t *testing.T) {
 	require.Equal(t, 1, n)
 
 	// A later sweep still has the device in memory, but did not hear it.
-	require.NoError(t, w.PersistDevices(ctx, []*discovery.DiscoveredDevice{{
+	require.NoError(t, persistDevices(ctx, w, []*discovery.DiscoveredDevice{{
 		IP: "10.0.0.6", MAC: mac, LastSeen: seen.Add(2 * time.Minute),
 	}}))
 	gone, err := db.Devices().GetByIP(ctx, "10.0.0.6")
@@ -119,8 +123,8 @@ func TestAVulnerabilityScanDoesNotHearTheDevice(t *testing.T) {
 	heard := time.Now().Add(-time.Hour).Truncate(time.Second)
 	for name, at := range map[string]time.Time{"no time": {}, "older copy": heard.Add(-time.Hour)} {
 		device.LastSeen = heard
-		require.NoError(t, app.NewDeviceWriter(persistence).PersistDevices(
-			t.Context(), []*discovery.DiscoveredDevice{device}))
+		require.NoError(t, persistDevices(
+			t.Context(), app.NewDeviceWriter(persistence), []*discovery.DiscoveredDevice{device}))
 		device.LastSeen = at
 		require.NoError(t, app.NewVulnStore(persistence).SaveScan(
 			t.Context(), device, &discovery.DeviceVulnerabilities{ScanTime: time.Now()}))
@@ -142,7 +146,7 @@ func TestDeviceWriterFlushSurvivesOneFailure(t *testing.T) {
 		WHEN NEW.ip_address = '10.0.0.8' BEGIN SELECT RAISE(ABORT, 'refused'); END`)
 	require.NoError(t, err)
 
-	err = w.PersistDevices(ctx, []*discovery.DiscoveredDevice{
+	err = persistDevices(ctx, w, []*discovery.DiscoveredDevice{
 		{IP: "10.0.0.8", MAC: "02:00:00:00:00:07"},
 		{IP: "10.0.0.9", MAC: "02:00:00:00:00:09"},
 	})
