@@ -146,6 +146,15 @@ jobs:
         # The Windows installer and the service it registers. Read as
         # fromJSON(needs.changes.outputs.filters).windows_service: the shared
         # workflow only declares an output for its fixed filter names.
+        linux_package:
+          - 'deploy/deb/**'
+          - 'deploy/nfpm/**'
+          - '.goreleaser.yml'
+          - 'cmd/seed/cmd_license*'
+          - 'internal/license/**'
+          - 'scripts/build-test-package.sh'
+          - 'scripts/test-package-license.sh'
+          - 'go.mod'
         windows_service:
           - 'cmd/seed/cmd_service*'
           - 'cmd/seed/cmd_setup*'
@@ -208,6 +217,7 @@ jobs:
       || needs.changes.outputs.frontend == 'true'
       || needs.changes.outputs.ci_infra == 'true'
       || fromJSON(needs.changes.outputs.filters).windows_service == 'true'
+      || fromJSON(needs.changes.outputs.filters).linux_package == 'true'
     timeout-minutes: 10
 
     steps:
@@ -593,7 +603,7 @@ jobs:
         timeout-minutes: 8
         run: ./scripts/windows-admin-files-check.ps1 -Msi "dist\seed-windows-amd64.msi"
 
-      # The checks run as five steps, so a hang is named by its step in the
+      # The checks run as steps of their own, so a hang is named by its step in the
       # jobs API even when the runner uploads no log: two runs (seed#4313,
       # seed#4320) hung here past the old single step's 10-min bound without
       # it firing (G-72). The script bounds every msiexec and seed.exe call.
@@ -631,6 +641,11 @@ jobs:
         timeout-minutes: 8
         run: ./scripts/windows-service-check.ps1 -Stage secret
 
+      - name: A removed trial stays used through an update and an uninstall
+        shell: pwsh
+        timeout-minutes: 8
+        run: ./scripts/windows-service-check.ps1 -Stage license
+
       - name: Uninstall with PURGE
         if: matrix.part == 'install'
         shell: pwsh
@@ -655,6 +670,42 @@ jobs:
           Get-WinEvent -FilterHashtable @{ LogName = "System"; ProviderName = "Service Control Manager"; StartTime = (Get-Date).AddMinutes(-30) } -MaxEvents 20 -ErrorAction SilentlyContinue |
             Format-List TimeCreated, Message | Out-String -Width 200
 
+
+  # ===========================================================================
+  # Linux package — the .deb installed, updated, removed and purged for real
+  # ===========================================================================
+  linux-package:
+    name: Linux Package
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    needs: [changes, build-ui]
+    if: >-
+      !cancelled()
+      && needs.build-ui.result == 'success'
+      && fromJSON(needs.changes.outputs.filters).linux_package == 'true'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up Go
+        uses: MustardSeedNetworks/.github/.github/actions/setup-go@32773218b1b0fb34f37cc375056677ed3f83788c # v1.39.0
+
+      - name: Install libpcap-dev
+        uses: ./.github/actions/setup-libpcap
+        timeout-minutes: 10
+
+      - name: Download frontend build
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: frontend-dist
+          path: internal/api/ui/
+
+      - name: Build seed
+        run: go build -trimpath -buildvcs=false -o dist/seed ./cmd/seed
+
+      - name: Update, remove and purge the package after a trial
+        run: ./scripts/test-package-license.sh dist/seed
 
   # ===========================================================================
   # Go Race Detector — fleet-shared ci-race.yml
@@ -1521,6 +1572,7 @@ jobs:
       - backend
       - windows-package
       - windows-service
+      - linux-package
       - race
       - bench
       - frontend

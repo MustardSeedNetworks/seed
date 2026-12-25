@@ -8,13 +8,14 @@
 # tree printed.
 param(
     [Parameter(Mandatory)]
-    [ValidateSet("install", "data", "console", "backup", "secret", "uninstall")]
+    [ValidateSet("install", "data", "console", "backup", "secret", "license", "uninstall")]
     [string]$Stage
 )
 
 $ErrorActionPreference = "Stop"
 $dataDir = Join-Path ([Environment]::GetFolderPath("CommonApplicationData")) "Seed"
 $msi = Join-Path $env:GITHUB_WORKSPACE "dist\seed-windows-amd64.msi"
+$newer = Join-Path $env:GITHUB_WORKSPACE "dist\seed-newer.msi"
 $seed = "$env:ProgramFiles\Seed\seed.exe"
 # Diagnostics prints everything in here.
 $logs = New-Item -ItemType Directory -Force -Path (Join-Path $env:RUNNER_TEMP "msi-logs")
@@ -158,8 +159,45 @@ switch ($Stage) {
         Write-Host $result
         if ($result -notmatch "--- PASS: TestInstalledServiceKeepsSecrets") { throw "a stored secret did not survive a restart of the service" }
     }
+    "license" {
+        # As scripts/test-package-license.sh does for the .deb: a removed trial
+        # stays used through an update and an uninstall, and a license that
+        # cannot be removed holds up neither the service nor the uninstall that
+        # follows. It leaves the newer package installed.
+        function Assert-TrialUsed([string]$when) {
+            $null = Invoke-Bounded license-refused $seed "license", "trial" 60 @(1)
+            $answer = Get-Content (Join-Path $logs "license-refused.err") -Raw
+            if ($answer -notmatch "already had a license or a trial") { throw "${when}: refused for another reason: $answer" }
+            Write-Host "${when}: no second trial"
+        }
+        $null = Invoke-Bounded license-trial $seed "license", "trial" 60
+        # The administrator wrote the trial and the service opens it, so both
+        # accounts read the same machine identity.
+        Restart-Service SeedNetworkDiagnostics
+        $status = Invoke-Bounded license-status $seed "license", "status" 60
+        if ($status -notmatch "Tier:\s+Trial") { throw "the trial does not work: $status" }
+        $null = Invoke-Bounded license-deactivate $seed "license", "deactivate" 60
+        Assert-TrialUsed "trial removed"
+        Invoke-Msiexec license-update "/i", "`"$newer`"", "/qn"
+        $entry = Get-ItemProperty "HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\*" | Where-Object DisplayName -eq "Seed"
+        if ($entry.DisplayVersion -ne "255.0.0") { throw "the package was not updated: $($entry.DisplayVersion)" }
+        Assert-TrialUsed "updated"
+        Invoke-Msiexec license-uninstall "/x", "`"$newer`"", "/qn"
+        if (Test-Path -LiteralPath $seed) { throw "the program is still there after the uninstall" }
+        Invoke-Msiexec license-install "/i", "`"$newer`"", "/qn"
+        Assert-TrialUsed "removed and installed again"
+
+        $license = Join-Path $dataDir "config\.license"
+        Stop-Service SeedNetworkDiagnostics
+        Remove-Item -LiteralPath $license -Force
+        $null = New-Item -ItemType Directory $license
+        $null = Invoke-Bounded license-damaged $seed "license", "deactivate" 60 @(1)
+        Start-Service SeedNetworkDiagnostics
+        (Get-Service SeedNetworkDiagnostics).WaitForStatus("Running", "00:01:00")
+    }
     "uninstall" {
-        Invoke-Msiexec uninstall "/x", "`"$msi`"", "/qn", "PURGE=1"
+        Invoke-Msiexec uninstall "/x", "`"$newer`"", "/qn", "PURGE=1"
         if (Get-Service SeedNetworkDiagnostics -ErrorAction SilentlyContinue) { throw "service still registered after uninstall" }
+        if (Test-Path -LiteralPath $dataDir) { throw "the purge left $dataDir" }
     }
 }

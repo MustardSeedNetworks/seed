@@ -106,7 +106,8 @@ which installs the file again.
 
 `sudo apt remove seed` and `sudo dnf remove seed` keep the data in
 `/var/lib/seed`, the settings in `/etc/seed` and the logs in `/var/log/seed`,
-and a later install picks them up again. To delete them too:
+and a later install picks them up again. To delete them too (this deletes the
+license with all other data, so keep the license key):
 
 ```bash
 # Debian / Ubuntu
@@ -143,7 +144,8 @@ new version, and one you stopped or disabled stays so. The update jobs you disab
 stay disabled too. After you remove Seed, the next install starts them all again.
 
 To remove Seed, run `sudo /usr/local/seed/uninstall.sh`, which the package puts
-there. It keeps your configuration and data; add `--purge` to delete them.
+there. It keeps your configuration and data; add `--purge` to delete them, the
+license included, so keep the license key.
 An update that was cut off is finished first; if that fails, nothing is removed
 and the script says what to do.
 
