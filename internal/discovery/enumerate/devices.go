@@ -54,6 +54,8 @@ type DeviceDiscovery struct {
 	life     context.Context
 	endLife  context.CancelFunc
 	dbWriter DBDeviceWriter // Database writer for persistence
+	// gatewayOf finds the default gateway of an interface; nil knows none.
+	gatewayOf func(iface string) (string, error)
 	// opener sends and captures the ARP that finds duplicate addresses.
 	opener capture.Opener
 	// conflicts is the last sweep's addresses answered by more than one
@@ -184,6 +186,14 @@ func (d *DeviceDiscovery) SetDBWriter(w DBDeviceWriter) {
 	d.mu.Lock()
 	defer d.mu.Unlock()
 	d.dbWriter = w
+}
+
+// SetGatewayLookup sets how the default gateway of an interface is found. Its MAC
+// address tells the network of a device from one with the same addresses elsewhere.
+func (d *DeviceDiscovery) SetGatewayLookup(gatewayOf func(iface string) (string, error)) {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	d.gatewayOf = gatewayOf
 }
 
 // GetInterfaceName returns the current interface name.

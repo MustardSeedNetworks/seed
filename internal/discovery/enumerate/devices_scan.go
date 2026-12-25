@@ -93,8 +93,20 @@ func untilStopped(ctx, life context.Context) (context.Context, func()) {
 
 // aggregateResults combines ARP scan results with protocol discovery.
 func (d *DeviceDiscovery) aggregateResults() {
+	d.mu.RLock()
+	gatewayOf, iface := d.gatewayOf, d.interfaceName
+	d.mu.RUnlock()
+	gateway := ""
+	if gatewayOf != nil {
+		var err error
+		if gateway, err = gatewayOf(iface); err != nil {
+			logging.GetLogger().Debug("No gateway to tell the network by", "interface", iface, "error", err)
+		}
+	}
+	networks := d.arpScanner.networks(gateway, ownAddresses())
+
 	d.mu.Lock()
-	d.mergeARPResults()
+	heard := d.mergeARPResults()
 	d.mergeLLDPResults()
 	d.mergeCDPResults()
 	d.mergeEDPResults()
@@ -106,23 +118,26 @@ func (d *DeviceDiscovery) aggregateResults() {
 	d.computeDisplayNames()
 
 	// Copy devices for persistence (must be done under lock)
-	var deviceList []*DiscoveredDevice
+	sweep := discovery.DeviceSweep{
+		At: time.Now(), Heard: make(map[*DiscoveredDevice]discovery.DeviceNetwork, len(heard)),
+		Covered: networks.covered, NotAsked: d.arpScanner.addressesNotAsked(),
+	}
 	dbWriter := d.dbWriter
 	if dbWriter != nil {
-		deviceList = make([]*DiscoveredDevice, 0, len(d.devices))
-		for _, device := range d.devices {
-			deviceList = append(deviceList, device)
+		sweep.Devices = slices.Collect(maps.Values(d.devices))
+		for device := range heard {
+			sweep.Heard[device] = networks.of(device.IP)
 		}
 	}
 	d.mu.Unlock()
 
 	// Persist devices outside of lock to avoid holding it during I/O
-	if dbWriter != nil && len(deviceList) > 0 {
+	if dbWriter != nil && len(sweep.Devices) > 0 {
 		ctx, cancel := context.WithTimeout(context.Background(), dbPersistTimeoutSeconds*time.Second)
 		defer cancel()
-		if err := dbWriter.PersistDevices(ctx, deviceList); err != nil {
+		if err := dbWriter.PersistSweep(ctx, sweep); err != nil {
 			logging.GetLogger().
-				Warn("Failed to persist devices to database", "error", err, "count", len(deviceList))
+				Warn("Failed to persist devices to database", "error", err, "count", len(sweep.Devices))
 		}
 	}
 }
@@ -148,8 +163,10 @@ func (d *DeviceDiscovery) expireStaleDevices() {
 	}
 }
 
-// mergeARPResults merges ARP scan entries into devices. Must be called with mu held.
-func (d *DeviceDiscovery) mergeARPResults() {
+// mergeARPResults merges ARP scan entries into devices, and returns the devices that
+// the sweep heard. Must be called with mu held.
+func (d *DeviceDiscovery) mergeARPResults() map[*DiscoveredDevice]bool {
+	heard := make(map[*DiscoveredDevice]bool)
 	for _, arp := range d.arpScanner.GetEntries() {
 		if arp.LastSeen.IsZero() {
 			continue // a neighbour of before; the device may be gone
@@ -191,7 +208,9 @@ func (d *DeviceDiscovery) mergeARPResults() {
 		if !containsMethod(device.DiscoveryMethod, method) {
 			device.DiscoveryMethod = append(device.DiscoveryMethod, method)
 		}
+		heard[device] = true
 	}
+	return heard
 }
 
 // mergeLLDPResults merges LLDP neighbor data into devices. Must be called with mu held.

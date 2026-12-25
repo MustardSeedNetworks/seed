@@ -401,6 +401,12 @@ func routerOfLease(lease *dhcp.LeaseInfo, err error, now time.Time) (string, err
 	return lease.Gateway, nil
 }
 
+// DetectGatewayForInterface returns the IPv4 gateway reachable over iface.
+func DetectGatewayForInterface(iface string) (string, error) {
+	gw, _, err := systemRouting().gatewayForInterface(iface)
+	return gw, err
+}
+
 // DetectGatewayIPv6ForInterface returns the IPv6 gateway reachable over iface,
 // or the system default when iface is empty; ErrNoGateway when there is none.
 func DetectGatewayIPv6ForInterface(iface string) (string, error) {

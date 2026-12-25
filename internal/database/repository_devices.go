@@ -71,38 +71,40 @@ func (r *DeviceRepository) GetByIP(ctx context.Context, ip string) (*Device, err
 // that never had one: at another site, or missing from the ARP table, it would
 // take over the record of a device that has.
 func (r *DeviceRepository) UpsertByMAC(ctx context.Context, device *Device) error {
+	return r.db.WithTx(ctx, func(tx *sql.Tx) error { return r.upsertByMAC(ctx, tx, device) })
+}
+
+func (r *DeviceRepository) upsertByMAC(ctx context.Context, tx *sql.Tx, device *Device) error {
 	mac := strings.ToUpper(device.MACAddress)
 	if device.ID == device.MACAddress {
 		device.ID = mac
 	}
 	device.MACAddress = mac
-	return r.db.WithTx(ctx, func(tx *sql.Tx) error {
-		query, key := deviceForMAC, mac
-		if mac == "" {
-			query, key = deviceWithoutMAC, device.IPAddress
+	query, key := deviceForMAC, mac
+	if mac == "" {
+		query, key = deviceWithoutMAC, device.IPAddress
+	}
+	existing, err := r.scanDevice(tx.QueryRowContext(ctx, query, key))
+	if errors.Is(err, ErrDeviceNotFound) {
+		// Before 0.240.0 the record of an IP address went on to the next device
+		// there, under the ID of the first.
+		var taken bool
+		row := tx.QueryRowContext(ctx, "SELECT EXISTS (SELECT 1 FROM devices WHERE id = ?)", device.ID)
+		if err = row.Scan(&taken); err != nil {
+			return fmt.Errorf("failed to check the device's ID: %w", err)
 		}
-		existing, err := r.scanDevice(tx.QueryRowContext(ctx, query, key))
-		if errors.Is(err, ErrDeviceNotFound) {
-			// Before 0.240.0 the record of an IP address went on to the next device
-			// there, under the ID of the first.
-			var taken bool
-			row := tx.QueryRowContext(ctx, "SELECT EXISTS (SELECT 1 FROM devices WHERE id = ?)", device.ID)
-			if err = row.Scan(&taken); err != nil {
-				return fmt.Errorf("failed to check the device's ID: %w", err)
-			}
-			if taken {
-				device.ID = ""
-			}
-			return createDevice(ctx, tx, device)
+		if taken {
+			device.ID = ""
 		}
-		if err != nil {
-			return fmt.Errorf("failed to check existing device: %w", err)
-		}
-		device.ID = existing.ID
-		device.FirstSeen = existing.FirstSeen
-		device.LastSeen = discovery.LastHeard(existing.LastSeen, device.LastSeen, time.Now())
-		return updateDevice(ctx, tx, device)
-	})
+		return createDevice(ctx, tx, device)
+	}
+	if err != nil {
+		return fmt.Errorf("failed to check existing device: %w", err)
+	}
+	device.ID = existing.ID
+	device.FirstSeen = existing.FirstSeen
+	device.LastSeen = discovery.LastHeard(existing.LastSeen, device.LastSeen, time.Now())
+	return updateDevice(ctx, tx, device)
 }
 
 func updateDevice(ctx context.Context, tx *sql.Tx, device *Device) error {

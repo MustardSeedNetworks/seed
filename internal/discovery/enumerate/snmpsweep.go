@@ -43,6 +43,9 @@ const (
 // of PING_ONLY.
 const stateSNMPOnly = "SNMP_ONLY"
 
+// nobodyToAskWith is the reason when nobody can be asked, now or next time.
+const nobodyToAskWith = "the credential vault holds no SNMP credential"
+
 // SNMPProbeReport says what the last sweep's SNMP probe of silent addresses
 // did, so an operator can tell "nothing answered" from "nothing was asked".
 type SNMPProbeReport struct {
@@ -82,7 +85,7 @@ func (p *snmpProber) probe(ctx context.Context, silent []netip.Addr) ([]*ARPEntr
 		return nil, report
 	}
 	if len(session.Communities) == 0 && len(session.V3Credentials) == 0 {
-		report.Skipped = "the credential vault holds no SNMP credential"
+		report.Skipped = nobodyToAskWith
 		return nil, report
 	}
 	session.Timeout = snmpProbeTimeout
