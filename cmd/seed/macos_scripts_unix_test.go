@@ -27,7 +27,7 @@ type macHost struct {
 // that is named by its path, in a script where the folder's own name is cut out.
 var hostReach = regexp.MustCompile(
 	`(?m)(^|[^\w.}*])/(usr/local|Library|Applications|System|Users|var|etc|opt|private|tmp)\b.*` +
-		`|PATH=["']?/.*|(^|[\s(])/(usr/)?s?bin/\w.*`)
+		`|PATH=["']?/.*|(^|[;(]|\bdo)\s*kill\s.*|(^|[\s(])/(usr/)?s?bin/\w.*`)
 
 func newMacHost(t *testing.T) macHost {
 	t.Helper()
@@ -50,8 +50,10 @@ func newMacHost(t *testing.T) macHost {
 		"pkill":     "exit 0",
 		"sleep":     "exit 0",
 		"ps":        "exit 0",
-		// The service runs after an upgrade, and no update does.
-		"pgrep": `case "$*" in *"seed update"*|*"-f ^"*) exit 1 ;; *) echo 1 ;; esac`,
+		"lsof":      "exit 0",
+		"security":  "exit 0",
+		// The service runs after an upgrade; no update and no installer does.
+		"pgrep": `case "$*" in "-f "*/usr/local/seed/seed) echo 1 ;; *) exit 1 ;; esac`,
 	} {
 		h.program(t, filepath.Join("bin", name), body)
 	}
@@ -80,7 +82,11 @@ func (h macHost) installSeed(t *testing.T, version string) {
 		`case "$1" in license) echo "a script changes the license" >&2; exit 1 ;; version) echo `+version+` ;; esac`)
 }
 
-func (h macHost) run(t *testing.T, script string, args ...string) {
+// path has the stand-ins before the host's own commands.
+func (h macHost) path() string { return filepath.Join(h.root, "bin") + ":/usr/bin:/bin" }
+
+// place copies a script into the folder, and refuses one that would reach this host.
+func (h macHost) place(t *testing.T, script string) {
 	t.Helper()
 	body, err := os.ReadFile(filepath.Join("../../deploy/launchd", script))
 	if err != nil {
@@ -88,15 +94,23 @@ func (h macHost) run(t *testing.T, script string, args ...string) {
 	}
 	inRoot := strings.NewReplacer(
 		"/usr/local", h.root+"/usr/local", "/Library", h.root+"/Library", "/Applications", h.root+"/Applications",
-		"/etc/seed", h.root+"/etc/seed", "/var/cache", h.root+"/var/cache", "$EUID", "0",
+		"/etc/seed", h.root+"/etc/seed", "/var/cache", h.root+"/var/cache", "/var/db", h.root+"/var/db",
+		"$EUID", "0",
+		"PATH=/usr/bin:/bin:/usr/sbin:/sbin", "PATH="+h.path(), "do kill ", "do echo kill ",
 	).Replace(string(body))
 	if left := hostReach.FindString(strings.ReplaceAll(inRoot, h.root+"/", "")); left != "" {
 		t.Fatalf("%s would reach this host, so it was not run: %q", script, left)
 	}
 	h.put(t, "scripts/"+script, inRoot, 0o700)
+}
+
+func (h macHost) run(t *testing.T, script string, args ...string) {
+	t.Helper()
+	h.place(t, "launchd-jobs.sh")
+	h.place(t, script)
 	args = append([]string{filepath.Join(h.root, "scripts", script)}, args...)
 	cmd := exec.CommandContext(t.Context(), "bash", args...)
-	cmd.Env = []string{"PATH=" + filepath.Join(h.root, "bin") + ":/usr/bin:/bin"}
+	cmd.Env = []string{"PATH=" + h.path()}
 	if out, runErr := cmd.CombinedOutput(); runErr != nil || strings.Contains(string(out), "changes the license") {
 		t.Fatalf("%v: %v\n%s", args, runErr, out)
 	}
