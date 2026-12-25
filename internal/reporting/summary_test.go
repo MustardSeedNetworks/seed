@@ -14,12 +14,13 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/MustardSeedNetworks/roots/pkg/pdfdoc/pdfdoctest"
+
 	"github.com/MustardSeedNetworks/seed/internal/alerts"
 	"github.com/MustardSeedNetworks/seed/internal/database"
 	"github.com/MustardSeedNetworks/seed/internal/database/dbtest"
 	"github.com/MustardSeedNetworks/seed/internal/polling"
 	"github.com/MustardSeedNetworks/seed/internal/reporting"
-	"github.com/MustardSeedNetworks/seed/internal/testutil"
 	"github.com/MustardSeedNetworks/seed/internal/timeseries/ifrate"
 	"github.com/MustardSeedNetworks/seed/internal/topology"
 )
@@ -471,5 +472,5 @@ func pdfText(t *testing.T, path string) []string {
 	t.Helper()
 	raw, err := os.ReadFile(path)
 	require.NoError(t, err)
-	return testutil.PDFText(t, raw)
+	return pdfdoctest.Text(t, raw)
 }

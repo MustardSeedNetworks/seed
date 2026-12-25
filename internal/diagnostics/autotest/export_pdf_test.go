@@ -8,8 +8,9 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/MustardSeedNetworks/roots/pkg/pdfdoc/pdfdoctest"
+
 	"github.com/MustardSeedNetworks/seed/internal/diagnostics/autotest"
-	"github.com/MustardSeedNetworks/seed/internal/testutil"
 )
 
 func TestPDFPrintsNamesAsTheyAreWritten(t *testing.T) {
@@ -34,7 +35,7 @@ func TestPDFPrintsNamesAsTheyAreWritten(t *testing.T) {
 			}
 			pdf, err := autotest.PDF(run, run)
 			require.NoError(t, err)
-			text := testutil.PDFText(t, pdf)
+			text := pdfdoctest.Text(t, pdf)
 
 			// Interface, jack label, asset tag and message on lines of their
 			// own, and one reading; a long name takes several lines.
@@ -61,7 +62,7 @@ func TestPDFSurvivesAnEmojiInEveryText(t *testing.T) {
 	}
 	pdf, err := autotest.PDF(run, run)
 	require.NoError(t, err)
-	text := strings.Join(testutil.PDFText(t, pdf), "\n")
+	text := strings.Join(pdfdoctest.Text(t, pdf), "\n")
 	assert.NotContains(t, text, emoji)
 	assert.Equal(t, 14, strings.Count(text, `\u{1f4f6}`), "%s", text)
 }

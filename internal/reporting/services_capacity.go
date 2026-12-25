@@ -15,7 +15,8 @@ import (
 	"strconv"
 	"time"
 
-	"github.com/MustardSeedNetworks/seed/internal/pdfdoc"
+	"github.com/MustardSeedNetworks/roots/pkg/pdfdoc"
+
 	"github.com/MustardSeedNetworks/seed/internal/timeseries/forecast"
 )
 

@@ -1,6 +1,7 @@
 package reporting_test
 
 import (
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -8,8 +9,9 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/MustardSeedNetworks/roots/pkg/pdfdoc/pdfdoctest"
+
 	"github.com/MustardSeedNetworks/seed/internal/reporting"
-	"github.com/MustardSeedNetworks/seed/internal/testutil"
 	"github.com/MustardSeedNetworks/seed/internal/timeseries/forecast"
 )
 
@@ -58,9 +60,9 @@ func namedPDFs(t *testing.T, name string) map[string][]string {
 	require.NoError(t, err)
 
 	return map[string][]string{
-		"network":  testutil.PDFText(t, network),
-		"summary":  testutil.PDFText(t, summary),
-		"capacity": testutil.PDFText(t, capacity),
+		"network":  pdfdoctest.Text(t, network),
+		"summary":  pdfdoctest.Text(t, summary),
+		"capacity": pdfdoctest.Text(t, capacity),
 	}
 }
 
@@ -77,7 +79,7 @@ func TestPDFsPrintNamesAsTheyAreWritten(t *testing.T) {
 			pdfs := namedPDFs(t, name)
 			pair := want + " " + want
 			for kind, texts := range map[string][]string{
-				"network":  {want, "1. " + want + " (2 occurrences)"},
+				"network":  {want, "1. " + want + " (devices: 2)"},
 				"summary":  {want, pair},
 				"capacity": {want, pair},
 			} {
@@ -155,8 +157,45 @@ func TestPDFsSurviveAnEmojiInEveryText(t *testing.T) {
 		pdf   []byte
 		codes int
 	}{"network": {network, 2}, "summary": {summary, 16}, "capacity": {capacity, 5}} {
-		text := strings.Join(testutil.PDFText(t, want.pdf), "\n")
+		text := strings.Join(pdfdoctest.Text(t, want.pdf), "\n")
 		assert.NotContains(t, text, emoji, "the %s report", kind)
 		assert.Equal(t, want.codes, strings.Count(text, `\u{1f4f6}`), "the %s report:\n%s", kind, text)
+	}
+}
+
+// A heading is on the page of the lines it is about, wherever the table above
+// it ends.
+func TestSummaryLeavesNoHeadingAlone(t *testing.T) {
+	t.Parallel()
+	headings := []string{
+		"Network Summary", "Interface Health", "Alerts", "Topology Changes", "Probe Results",
+		"Busiest interfaces (utilization of line rate)", "Interfaces with errors or discards (mean per second)",
+		"New devices", "New links",
+		// The last cell of each table's header.
+		"Mean out", "Out discards", "First seen", "Mean latency",
+	}
+	at := time.Date(2026, 12, 1, 9, 0, 0, 0, time.UTC)
+	name := strings.Repeat("Conmutador del Edificio Núñez, planta 1, ", 3)
+	moved := map[string]bool{}
+	for rows := range 40 {
+		health := slices.Repeat([]reporting.InterfaceHealth{{Target: "switch", IfName: "Gi1/0/1", InErrors: 1}}, rows)
+		sum := &reporting.NetworkSummary{
+			Window:     reporting.DateRange{Start: at, End: at},
+			Interfaces: reporting.InterfaceSummary{Busiest: health, Faulted: health[:min(rows, 1)]},
+			Topology: reporting.TopologyChanges{
+				NewNodes: []reporting.TopologyNode{{Name: name, Address: "192.0.2.1", FirstSeen: at}},
+				NewLinks: []reporting.TopologyLink{{Source: name, Target: "switch", Type: "lldp", FirstSeen: at}},
+			},
+			Probes: reporting.ProbeSummary{Outcomes: []reporting.ProbeOutcome{{Name: name, Kind: "http", Checks: 1}}},
+		}
+		pdf, err := (&reporting.GeneratorService{}).ExportGenerateSummaryPDF(&reporting.Report{Name: "Pages"}, sum)
+		require.NoError(t, err)
+		for _, page := range pdfdoctest.Pages(t, pdf) {
+			assert.NotContains(t, headings, page[len(page)-1], "with %d rows a page ends with a heading", rows)
+			moved[page[0]] = true
+		}
+	}
+	for _, heading := range []string{"Topology Changes", "New links", "Probe Results"} {
+		assert.True(t, moved[heading], "%q never had to move, so this proves nothing for it", heading)
 	}
 }

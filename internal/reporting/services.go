@@ -71,6 +71,10 @@ const (
 	pdfLabelColumnWidth   = 60 // Width for label columns in metric tables
 	pdfSeverityLabelWidth = 30 // Width for severity labels
 
+	// pdfSubsectionStart is a subsection's heading with the first lines below
+	// it: a table's header and a name that takes three lines.
+	pdfSubsectionStart = pdfSectionSpacingSmall + pdfCellHeightBody + 4*pdfCellHeightSeverity
+
 	// Colors (RGB components).
 	pdfColorGrayLight = 200 // Light gray for divider lines
 	pdfColorGrayMid   = 100 // Medium gray for metadata text

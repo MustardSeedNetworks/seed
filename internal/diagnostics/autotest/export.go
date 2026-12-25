@@ -12,7 +12,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/MustardSeedNetworks/seed/internal/pdfdoc"
+	"github.com/MustardSeedNetworks/roots/pkg/pdfdoc"
 )
 
 // CSV renders r with one row per stage, each carrying the record's fields so

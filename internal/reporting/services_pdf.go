@@ -10,7 +10,7 @@ import (
 	"strconv"
 	"time"
 
-	"github.com/MustardSeedNetworks/seed/internal/pdfdoc"
+	"github.com/MustardSeedNetworks/roots/pkg/pdfdoc"
 )
 
 // generatePDF creates a PDF report.
@@ -160,11 +160,7 @@ func (s *GeneratorService) addPDFVulnerabilitySection(pdf *pdfdoc.Document, data
 
 	// Top issues
 	if len(data.TopIssues) > 0 {
-		pdf.Ln(pdfSectionSpacingSmall)
-		pdf.SetFont("B", pdfFontSizeSubsection)
-		pdf.SetTextColor(0, 0, 0)
-		pdf.CellFormat(0, pdfCellHeightBody, "Top Issues", "", 1, "L", false, 0, "")
-
+		addPDFSubsection(pdf, "Top Issues")
 		pdf.SetFont("", pdfFontSizeSmall)
 		for i, issue := range data.TopIssues {
 			if i >= topIssuesDisplayLimit {
@@ -200,7 +196,10 @@ func (s *GeneratorService) addPDFPerformanceSection(pdf *pdfdoc.Document, data *
 	}
 }
 
+// addPDFSectionHeader prints title with room below it for the start of a
+// subsection.
 func (s *GeneratorService) addPDFSectionHeader(pdf *pdfdoc.Document, title string) {
+	pdf.KeepTogether(pdfCellHeightSubtitle + pdfSectionSpacingSmall + pdfSubsectionStart)
 	pdf.SetFont("B", pdfFontSizeSection)
 	pdf.SetTextColor(0, 0, 0)
 	pdf.CellFormat(0, pdfCellHeightSubtitle, title, "", 1, "L", false, 0, "")

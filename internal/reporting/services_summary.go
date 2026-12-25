@@ -18,7 +18,7 @@ import (
 
 	"github.com/MustardSeedNetworks/roots/pkg/apierr"
 
-	"github.com/MustardSeedNetworks/seed/internal/pdfdoc"
+	"github.com/MustardSeedNetworks/roots/pkg/pdfdoc"
 )
 
 const (
@@ -429,7 +429,9 @@ func addPDFMetrics(pdf *pdfdoc.Document, metrics []pdfMetric) {
 	}
 }
 
+// addPDFSubsection prints title with room below it for the lines it is about.
 func addPDFSubsection(pdf *pdfdoc.Document, title string) {
+	pdf.KeepTogether(pdfSubsectionStart)
 	pdf.Ln(pdfSectionSpacingSmall)
 	pdf.SetFont("B", pdfFontSizeSubsection)
 	pdf.SetTextColor(0, 0, 0)
@@ -454,6 +456,7 @@ func addPDFTable(pdf *pdfdoc.Document, widths []float64, header []string, rows [
 			lines[i] = pdf.Lines(cell, widths[i])
 			height = max(height, len(lines[i]))
 		}
+		pdf.KeepTogether(float64(height * pdfCellHeightSeverity))
 		for n := range height {
 			for i := range cells {
 				text, align := "", "R"
