@@ -32,6 +32,7 @@ export interface SweepCoverage {
   subnet: string;
   swept: number;
   total: number;
+  unfinished: boolean;
 }
 export interface ProfilingStatus {
   totalProfiled: number;

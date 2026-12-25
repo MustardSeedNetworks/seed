@@ -160,6 +160,8 @@
       "autoInterface": "auto",
       "sweepCoverage": "Addresses probed in the last sweep",
       "sweepCoverageSubnet": "{{subnet}}: {{swept, number}} of {{total, number}}",
+      "sweepUnfinishedSubnet": "{{subnet}}: not finished, time ran out",
+      "sweepUnfinished": "The scan ran out of time. The devices it found are saved. The next scan starts with the target networks that are left. To finish them all in one scan, raise the scan time limit under Advanced.",
       "sweepPartial": "Some addresses were not probed, so devices may be missing. To cover them, add the rest of the subnet as smaller target networks.",
       "neighbourTableUnreadable": "Seed cannot read this computer's ARP table, so devices that ignore ping may be missing."
     },

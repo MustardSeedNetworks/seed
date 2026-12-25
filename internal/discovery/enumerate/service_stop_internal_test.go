@@ -3,11 +3,14 @@ package enumerate
 import (
 	"context"
 	"testing"
+	"testing/synctest"
 	"time"
+
+	"github.com/stretchr/testify/require"
 )
 
 // A stop used to wait for the name lookups of a sweep that was still at work:
-// they ended with the sweep's own deadline, not with the service. launchd
+// they ended with a deadline of their own, not with the service. launchd
 // kills a daemon that takes 20 seconds.
 func TestStopDuringASweepEndsItsNameLookups(t *testing.T) {
 	svc := observedService(t)
@@ -21,8 +24,8 @@ func TestStopDuringASweepEndsItsNameLookups(t *testing.T) {
 	// open. The loopback interface has nothing to sweep, so this stands in.
 	checks := make(chan struct{})
 	defer close(checks)
-	svc.scanFunc = func(ctx context.Context) error {
-		svc.deviceDiscovery.startNameLookups(ctx, svc.deviceDiscovery.life)
+	svc.scanFunc = func(context.Context) error {
+		svc.deviceDiscovery.startNameLookups(svc.deviceDiscovery.life)
 		<-checks
 		return nil
 	}
@@ -51,7 +54,7 @@ func TestNameLookupsRunAgainAfterAStop(t *testing.T) {
 
 	got := make(chan error, 1)
 	d.nameLookups = []func(context.Context){func(ctx context.Context) { got <- ctx.Err() }}
-	d.startNameLookups(t.Context(), d.life)
+	d.startNameLookups(d.life)
 	d.nameResWg.Wait()
 
 	select {
@@ -62,4 +65,47 @@ func TestNameLookupsRunAgainAfterAStop(t *testing.T) {
 	default:
 		t.Error("no lookup ran")
 	}
+}
+
+// The limit is their own: every caller ends the context of its scan as soon as the
+// scan returns.
+func TestNameLookupsHaveALimit(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		d := NewDeviceDiscovery("test0")
+		defer d.Stop()
+		d.nameLookups = []func(context.Context){func(ctx context.Context) { <-ctx.Done() }}
+		start := time.Now()
+		d.startNameLookups(d.life)
+		d.nameResWg.Wait()
+		require.Equal(t, nameLookupTime, time.Since(start))
+	})
+}
+
+// Devices are kept by MAC address, names are found by IP address.
+func TestANameGoesToTheDevicesAtItsAddress(t *testing.T) {
+	const mac, other = "02:00:00:00:00:05", "02:00:00:00:00:06"
+	d := NewDeviceDiscovery("test0")
+	d.devices[mac] = &DiscoveredDevice{MAC: mac, IP: "192.0.2.5"}
+	d.devices["ip:192.0.2.5"] = &DiscoveredDevice{IP: "192.0.2.5"}
+	d.devices[other] = &DiscoveredDevice{MAC: other, IP: "192.0.2.6"}
+
+	d.storeNames(map[string]string{"192.0.2.5": "PRINTER"},
+		func(device *DiscoveredDevice, name string) { device.NetBIOSName = name })
+
+	for _, key := range []string{mac, "ip:192.0.2.5"} {
+		require.Equal(t, "PRINTER", d.devices[key].NetBIOSName)
+		require.Equal(t, "PRINTER", d.devices[key].DisplayName)
+	}
+	require.Empty(t, d.devices[other].NetBIOSName)
+}
+
+func TestANewDeviceDoesNotGetTheNameOfTheOneBefore(t *testing.T) {
+	const mac = "02:00:00:00:00:05"
+	d := NewDeviceDiscovery("test0")
+	d.mdnsResolver.SetName("192.0.2.5", "printer.local")
+	d.devices[mac] = &DiscoveredDevice{MAC: mac, IP: "192.0.2.5"}
+	ctx, cancel := context.WithCancel(t.Context())
+	cancel() // it is asked and does not answer
+	d.ResolveMDNSNames(ctx)
+	require.Empty(t, d.devices[mac].MDNSName)
 }

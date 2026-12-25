@@ -160,6 +160,8 @@
       "autoInterface": "automática",
       "sweepCoverage": "Direcciones sondeadas en el último recorrido",
       "sweepCoverageSubnet": "{{subnet}}: {{swept, number}} de {{total, number}}",
+      "sweepUnfinishedSubnet": "{{subnet}}: sin terminar, se agotó el tiempo",
+      "sweepUnfinished": "Se agotó el tiempo del escaneo. Los dispositivos encontrados se guardaron. El próximo escaneo empieza por las redes objetivo que faltan. Para terminarlas todas en un solo escaneo, aumente el tiempo máximo del escaneo en Avanzado.",
       "sweepPartial": "Algunas direcciones no se sondearon, así que pueden faltar dispositivos. Para cubrirlas, agregue el resto de la subred como redes objetivo más pequeñas.",
       "neighbourTableUnreadable": "Seed no puede leer la tabla ARP de este equipo, así que pueden faltar dispositivos que ignoran el ping."
     },

@@ -20,7 +20,10 @@ type stubSNMPCreds struct {
 	err     error
 }
 
-func (c stubSNMPCreds) SNMPSession(context.Context) (*snmp.Session, error) {
+func (c stubSNMPCreds) SNMPSession(ctx context.Context) (*snmp.Session, error) {
+	if ctx.Err() != nil {
+		return nil, ctx.Err()
+	}
 	if c.err != nil {
 		return nil, c.err
 	}

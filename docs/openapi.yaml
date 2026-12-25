@@ -10483,10 +10483,13 @@ components:
                     type: integer
                 total:
                     type: integer
+                unfinished:
+                    type: boolean
             required:
                 - subnet
                 - swept
                 - total
+                - unfinished
             type: object
         SwitchCard:
             additionalProperties: false

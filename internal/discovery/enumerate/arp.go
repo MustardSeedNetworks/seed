@@ -48,6 +48,7 @@ package enumerate
 //   - Should be rate-limited in production environments
 
 import (
+	"context"
 	"fmt"
 	"net"
 	"net/netip"
@@ -139,11 +140,13 @@ type ARPScanner struct {
 	notAsked          []string        // The silent addresses its SNMP probe did not get to
 	neighbourProblem  string          // Why the last sweep could not use the ARP table
 	readNeighbours    func() ([]*ARPEntry, error)
+	echo              func(context.Context, []net.IP) ([]PingResult, error)
+	turns             []string // The target networks in the order the next sweep takes them
 }
 
 // NewARPScanner creates a new ARP scanner for the given interface.
 func NewARPScanner(interfaceName string, oui *resolve.OUIDatabase) *ARPScanner {
-	return &ARPScanner{
+	s := &ARPScanner{
 		interfaceName:     interfaceName,
 		oui:               oui,
 		entries:           make(map[string]*ARPEntry),
@@ -151,6 +154,8 @@ func NewARPScanner(interfaceName string, oui *resolve.OUIDatabase) *ARPScanner {
 		swept:             make(map[string]bool),
 		readNeighbours:    readARPTablePlatform,
 	}
+	s.echo = s.echoAll
+	return s
 }
 
 // SetMaxHostsPerSubnet configures the maximum hosts to scan per subnet.

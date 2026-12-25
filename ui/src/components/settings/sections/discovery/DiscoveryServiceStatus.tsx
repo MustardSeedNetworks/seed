@@ -100,13 +100,24 @@ export function DiscoveryServiceStatus({
         <div className={cn(spacing.margin.top.inline, 'caption text-text-muted')}>
           <span className="font-medium">{t('discovery.serviceStatus.sweepCoverage')}:</span>
           <ul data-testid="sweep-coverage">
-            {coverage.map(({ subnet, swept, total }) => (
-              <li key={subnet} className={swept < total ? 'text-status-warning' : undefined}>
-                {t('discovery.serviceStatus.sweepCoverageSubnet', { subnet, swept, total })}
+            {coverage.map(({ subnet, swept, total, unfinished }) => (
+              <li
+                key={subnet}
+                className={unfinished || swept < total ? 'text-status-warning' : undefined}
+              >
+                {t(
+                  unfinished
+                    ? 'discovery.serviceStatus.sweepUnfinishedSubnet'
+                    : 'discovery.serviceStatus.sweepCoverageSubnet',
+                  { subnet, swept, total },
+                )}
               </li>
             ))}
           </ul>
-          {coverage.some(({ swept, total }) => swept < total) ? (
+          {coverage.some(({ unfinished }) => unfinished) ? (
+            <p>{t('discovery.serviceStatus.sweepUnfinished')}</p>
+          ) : null}
+          {coverage.some(({ swept, total, unfinished }) => swept < total && !unfinished) ? (
             <p>{t('discovery.serviceStatus.sweepPartial')}</p>
           ) : null}
         </div>

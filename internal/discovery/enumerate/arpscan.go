@@ -1,6 +1,7 @@
 package enumerate
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -37,13 +38,22 @@ func (s *ARPScanner) Scan(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
+	return s.scanNetworks(ctx, subnet, localIP, targetNetworks)
+}
 
+// scanNetworks sweeps subnet, in which this computer has localIP, and the target
+// networks, and keeps what it heard. If ctx's time runs out, it keeps what it heard
+// until then.
+func (s *ARPScanner) scanNetworks(
+	ctx context.Context, subnet *net.IPNet, localIP net.IP, targetNetworks []*net.IPNet,
+) error {
 	s.mu.Lock()
 	s.subnet = subnet
 	s.localIP = localIP
 	s.mu.Unlock()
 
 	var targetSwept []PingResult
+	var err error
 	heard := s.neighboursHeardDuring(func() {
 		targetSwept, err = s.sweepNetworks(ctx, subnet, targetNetworks)
 	})
@@ -111,53 +121,86 @@ func (s *ARPScanner) Scan(ctx context.Context) error {
 // sweepNetworks ping-sweeps the primary subnet and then each target network,
 // records how much of each it covered, and returns the target networks'
 // results. A sweep that fails after its retries is logged and skipped: the
-// ARP table still answers for the primary subnet.
+// ARP table still answers for the primary subnet. Once ctx's time has run out,
+// the networks that are left are recorded as unfinished and the next sweep starts
+// with them. Only a stop is an error.
 func (s *ARPScanner) sweepNetworks(
 	ctx context.Context, subnet *net.IPNet, targetNetworks []*net.IPNet,
 ) ([]PingResult, error) {
+	covered := make(map[*net.IPNet]SweepCoverage, len(targetNetworks)+1)
 	// Note: ping sweep may fail without CAP_NET_RAW - continue with ARP table
-	var primary SweepCoverage
-	result := discovery.RetryWithBackoff(ctx, discovery.NetworkRetryConfig(), func() error {
-		var sweepErr error
-		_, primary, sweepErr = s.pingSweep(ctx, subnet)
-		return sweepErr
-	})
-	coverage := []SweepCoverage{primary}
-	if !result.Successful {
-		logging.GetLogger().WarnContext(ctx, "Ping sweep failed after retries (continuing with ARP table only)",
-			"subnet", subnet,
-			"attempts", result.Attempts,
-			"duration", result.TotalTime,
-			"error", result.LastError)
-	}
+	_, covered[subnet] = s.sweepNetwork(ctx, subnet)
 
 	var targetSwept []PingResult
-	for _, additionalSubnet := range targetNetworks {
-		if ctx.Err() != nil {
+	var finished, cut, notStarted []*net.IPNet
+	for _, target := range s.inTurn(targetNetworks) {
+		if errors.Is(ctx.Err(), context.Canceled) {
 			return nil, fmt.Errorf("ping sweep cancelled: %w", ctx.Err())
 		}
+		if ctx.Err() != nil {
+			covered[target] = SweepCoverage{Subnet: target.String(), Total: hostsIn(target), Unfinished: true}
+			notStarted = append(notStarted, target)
+			continue
+		}
 		var swept []PingResult
-		var covered SweepCoverage
-		subnetResult := discovery.RetryWithBackoff(ctx, discovery.NetworkRetryConfig(), func() error {
-			var sweepErr error
-			swept, covered, sweepErr = s.pingSweep(ctx, additionalSubnet)
-			return sweepErr
-		})
+		swept, covered[target] = s.sweepNetwork(ctx, target)
 		targetSwept = append(targetSwept, swept...)
-		coverage = append(coverage, covered)
-		if !subnetResult.Successful {
-			logging.GetLogger().WarnContext(ctx, "Ping sweep failed for target network after retries",
-				"subnet", additionalSubnet,
-				"attempts", subnetResult.Attempts,
-				"duration", subnetResult.TotalTime,
-				"error", subnetResult.LastError)
+		if covered[target].Unfinished {
+			cut = append(cut, target)
+		} else {
+			finished = append(finished, target)
 		}
 	}
 
+	coverage := []SweepCoverage{covered[subnet]}
+	for _, target := range targetNetworks {
+		coverage = append(coverage, covered[target])
+	}
 	s.mu.Lock()
 	s.coverage = coverage
+	s.turns = nil
+	// The one that was cut short gets the most time next. If it was the first, it had
+	// that already and does not fit: the others come before it.
+	order := slices.Concat(cut, notStarted, finished)
+	if len(finished) == 0 {
+		order = slices.Concat(notStarted, cut)
+	}
+	for _, target := range order {
+		s.turns = append(s.turns, target.String())
+	}
 	s.mu.Unlock()
 	return targetSwept, nil
+}
+
+// sweepNetwork ping-sweeps one network, with retries.
+func (s *ARPScanner) sweepNetwork(ctx context.Context, subnet *net.IPNet) ([]PingResult, SweepCoverage) {
+	var swept []PingResult
+	covered := SweepCoverage{Subnet: subnet.String(), Total: hostsIn(subnet)}
+	result := discovery.RetryWithBackoff(ctx, discovery.NetworkRetryConfig(), func() error {
+		var sweepErr error
+		swept, covered, sweepErr = s.pingSweep(ctx, subnet)
+		return sweepErr
+	})
+	if result.Successful {
+		return swept, covered
+	}
+	covered.Unfinished = ctx.Err() != nil
+	logging.GetLogger().WarnContext(ctx, "Ping sweep of a network did not finish",
+		"subnet", subnet,
+		"attempts", result.Attempts,
+		"duration", result.TotalTime,
+		"error", result.LastError)
+	return swept, covered
+}
+
+// inTurn is targets in the order to sweep them: those the last sweep had no time for
+// first. A network that is new since then has had no turn either.
+func (s *ARPScanner) inTurn(targets []*net.IPNet) []*net.IPNet {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	return slices.SortedStableFunc(slices.Values(targets), func(a, b *net.IPNet) int {
+		return cmp.Compare(slices.Index(s.turns, a.String()), slices.Index(s.turns, b.String()))
+	})
 }
 
 // pingSweep sends ICMP echo requests to the hosts of subnet using raw sockets,
@@ -257,24 +300,10 @@ func (s *ARPScanner) pingSweepChunk(ctx context.Context, subnet *net.IPNet) ([]P
 func (s *ARPScanner) pingHosts(ctx context.Context, ips []net.IP) ([]PingResult, error) {
 	ips = slices.DeleteFunc(ips, func(ip net.IP) bool { return ip.Equal(s.localIP) })
 
-	// Initialize pinger if needed (fixes #822 - check under lock)
-	s.mu.Lock()
-	if s.pinger == nil {
-		pinger, err := NewICMPPinger(time.Second)
-		if err != nil {
-			s.pingerErr = err
-			s.mu.Unlock()
-			logging.GetLogger().WarnContext(ctx, "Failed to create ICMP pinger", "error", err)
-			return nil, err
-		}
-		s.pinger = pinger
+	results, err := s.echo(ctx, ips)
+	if err != nil {
+		return nil, err
 	}
-	s.pingerErr = nil
-	pinger := s.pinger // Copy reference under lock
-	s.mu.Unlock()
-
-	// Perform ping sweep using raw ICMP sockets
-	results := pinger.PingSweep(ctx, ips, pingSweepWorkers)
 	stopped := ctx.Err() // some were not asked, so the subnet was not swept
 
 	// Store results and track responders
@@ -292,6 +321,26 @@ func (s *ARPScanner) pingHosts(ctx context.Context, ips []net.IP) ([]PingResult,
 	s.mu.Unlock()
 
 	return results, stopped
+}
+
+// echoAll pings ips over the scanner's socket, which it opens the first time. The
+// result of an address that was not asked is empty.
+func (s *ARPScanner) echoAll(ctx context.Context, ips []net.IP) ([]PingResult, error) {
+	s.mu.Lock() // fixes #822 - check under lock
+	if s.pinger == nil {
+		pinger, err := NewICMPPinger(time.Second)
+		if err != nil {
+			s.pingerErr = err
+			s.mu.Unlock()
+			logging.GetLogger().WarnContext(ctx, "Failed to create ICMP pinger", "error", err)
+			return nil, err
+		}
+		s.pinger = pinger
+	}
+	s.pingerErr = nil
+	pinger := s.pinger
+	s.mu.Unlock()
+	return pinger.PingSweep(ctx, ips, pingSweepWorkers), nil
 }
 
 // probeSilentTargets asks the swept target-network addresses that answered no

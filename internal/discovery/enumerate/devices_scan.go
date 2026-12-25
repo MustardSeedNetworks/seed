@@ -57,15 +57,19 @@ func (d *DeviceDiscovery) Scan(ctx context.Context) error {
 	d.aggregateResults()
 
 	// Trigger name resolution in background (NetBIOS for Windows, mDNS for Apple/Linux)
-	d.startNameLookups(ctx, life)
+	d.startNameLookups(life)
 
 	return nil
 }
 
-// startNameLookups looks the found devices' names up in the background, until
-// ctx or life ends. Stop waits for the lookups (fixes #836), and ends life
+// nameLookupTime bounds the name lookups of one scan. What is left is looked up after
+// the next, in another order.
+const nameLookupTime = 2 * time.Minute
+
+// startNameLookups looks the found devices' names up in the background, until life
+// ends. They outlast the scan, whose caller ends its context when it returns. Stop waits for the lookups (fixes #836), and ends life
 // under d.mu, so none starts once it waits.
-func (d *DeviceDiscovery) startNameLookups(ctx, life context.Context) {
+func (d *DeviceDiscovery) startNameLookups(life context.Context) {
 	d.mu.Lock()
 	defer d.mu.Unlock()
 	if !d.nameResolution || life.Err() != nil {
@@ -73,7 +77,7 @@ func (d *DeviceDiscovery) startNameLookups(ctx, life context.Context) {
 	}
 	for _, resolveNames := range d.nameLookups {
 		d.nameResWg.Go(func() {
-			lookupCtx, end := untilStopped(ctx, life)
+			lookupCtx, end := context.WithTimeout(life, nameLookupTime)
 			defer end()
 			resolveNames(lookupCtx)
 		})

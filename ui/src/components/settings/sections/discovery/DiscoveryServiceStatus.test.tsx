@@ -34,8 +34,8 @@ const partialNote = /some addresses were not probed/i;
 describe('DiscoveryServiceStatus sweep coverage', () => {
   it('says how much of each subnet was probed and warns about a partial one', () => {
     show([
-      { subnet: '192.168.20.0/22', swept: 254, total: 1016 },
-      { subnet: '10.0.0.0/24', swept: 254, total: 254 },
+      { subnet: '192.168.20.0/22', swept: 254, total: 1016, unfinished: false },
+      { subnet: '10.0.0.0/24', swept: 254, total: 254, unfinished: false },
     ]);
     const lines = within(screen.getByTestId('sweep-coverage')).getAllByRole('listitem');
     expect(lines.map((l) => l.textContent)).toEqual([
@@ -46,7 +46,17 @@ describe('DiscoveryServiceStatus sweep coverage', () => {
   });
 
   it('does not warn when every address was probed', () => {
-    show([{ subnet: '10.0.0.0/24', swept: 254, total: 254 }]);
+    show([{ subnet: '10.0.0.0/24', swept: 254, total: 254, unfinished: false }]);
+    expect(screen.queryByText(partialNote)).not.toBeInTheDocument();
+  });
+
+  it('names the networks for which the time ran out', () => {
+    show([
+      { subnet: '10.0.0.0/24', swept: 254, total: 254, unfinished: false },
+      { subnet: '10.0.1.0/24', swept: 0, total: 254, unfinished: true },
+    ]);
+    expect(screen.getByText('10.0.1.0/24: not finished, time ran out')).toBeInTheDocument();
+    expect(screen.getByText(/the next scan starts with/i)).toBeInTheDocument();
     expect(screen.queryByText(partialNote)).not.toBeInTheDocument();
   });
 
