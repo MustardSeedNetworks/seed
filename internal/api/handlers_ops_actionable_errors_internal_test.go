@@ -3,10 +3,14 @@
 package api
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
+	"strings"
 	"testing"
 
 	"github.com/MustardSeedNetworks/roots/pkg/apierr"
@@ -15,8 +19,10 @@ import (
 	"github.com/MustardSeedNetworks/seed/internal/diagnostics/autotest"
 	"github.com/MustardSeedNetworks/seed/internal/i18n"
 	"github.com/MustardSeedNetworks/seed/internal/identity/users"
+	"github.com/MustardSeedNetworks/seed/internal/netif"
 	"github.com/MustardSeedNetworks/seed/internal/network/ipconfig"
 	"github.com/MustardSeedNetworks/seed/internal/profiles/catalog"
+	"github.com/MustardSeedNetworks/seed/internal/validation"
 )
 
 type opsWantErr struct {
@@ -211,5 +217,95 @@ func TestInternalFaultHelpers(t *testing.T) {
 			fn(w, r, errors.New("disk"))
 			requireOpsActionable(t, w, opsWantErr{http.StatusInternalServerError, apierr.Internal, ""})
 		})
+	}
+}
+
+// An interface that is gone and text that is no name are different mistakes.
+func TestInterfaceNameErrors(t *testing.T) {
+	r := httptest.NewRequest(http.MethodPost, "/", http.NoBody)
+	missing := interfaceNameErr(r, fmt.Errorf("vlan: %w", validation.ErrInterfaceNotFound), "interface")
+	invalid := interfaceNameErr(r, validation.ValidateInterface("a\"b"), "name")
+	unread := interfaceNameErr(r, fmt.Errorf("%w: denied", validation.ErrInterfacesUnreadable), "interface")
+	if unread.Code != apierr.Internal || unread.Field != "" {
+		t.Errorf("interfaces that cannot be read = %+v", unread)
+	}
+	if missing.Code != apierr.InterfaceNotFound || missing.Field != "interface" {
+		t.Errorf("missing interface = %+v", missing)
+	}
+	if invalid.Code != apierr.InvalidInput || invalid.Field != "name" {
+		t.Errorf("invalid name = %+v", invalid)
+	}
+}
+
+type recordingHardware struct{ writes []string }
+
+func (h *recordingHardware) ConfigureStaticIP(iface string, _ ipconfig.StaticIP) error {
+	h.writes = append(h.writes, iface)
+	return nil
+}
+
+func (h *recordingHardware) ConfigureDHCP(iface string) error {
+	h.writes = append(h.writes, iface)
+	return nil
+}
+
+func (h *recordingHardware) SetMTU(iface string, _ int) error {
+	h.writes = append(h.writes, iface)
+	return nil
+}
+func (*recordingHardware) CurrentInterface() string { return "eth0" }
+func (*recordingHardware) RefreshInterfaces() error { return nil }
+
+type noSettings struct{}
+
+func (noSettings) IPSettings() ipconfig.Settings         { return ipconfig.Settings{} }
+func (noSettings) PersistStatic(ipconfig.StaticIP) error { return nil }
+func (noSettings) PersistDHCP() error                    { return nil }
+
+// A change for a name that is wrong is refused, not made to the current interface.
+func TestAChangeNeverGoesToAnotherInterface(t *testing.T) {
+	const bad = "not a\"name"
+	hardware := &recordingHardware{}
+	s := &Server{
+		netMgr:    netif.NewMockManager(netif.DefaultMockConfig()),
+		networkIP: ipconfig.NewService(hardware, noSettings{}),
+	}
+	renew := func(_ context.Context, iface string) error {
+		hardware.writes = append(hardware.writes, iface)
+		return nil
+	}
+	s.renewSupportedFn, s.renewLeaseFn = func() bool { return true }, renew
+	inBody, err := json.Marshal(map[string]any{"interface": bad, "mtu": 1400})
+	if err != nil {
+		t.Fatal(err)
+	}
+	vlan, err := json.Marshal(map[string]any{"interface": bad, "vlanId": 10})
+	if err != nil {
+		t.Fatal(err)
+	}
+	onlyInterface, err := json.Marshal(map[string]string{"interface": bad})
+	if err != nil {
+		t.Fatal(err)
+	}
+	changes := []struct {
+		name, method, query, body string
+		handler                   http.HandlerFunc
+	}{
+		{"address", http.MethodPut, "?interface=" + url.QueryEscape(bad), `{"mode":"dhcp"}`, s.handleIPSettings},
+		{"MTU", http.MethodPost, "", string(inBody), s.handleSetMTU},
+		{"DHCP renewal", http.MethodPost, "", string(onlyInterface), s.handleRenewDHCPLease},
+		{"new VLAN", http.MethodPost, "", string(vlan), s.handleVLANInterface},
+		{"removed VLAN", http.MethodDelete, "", string(vlan), s.handleVLANInterface},
+	}
+	for _, change := range changes {
+		r := httptest.NewRequest(change.method, "/"+change.query, strings.NewReader(change.body))
+		w := httptest.NewRecorder()
+		change.handler(w, r)
+		if w.Code != http.StatusBadRequest {
+			t.Errorf("%s: status %d, want 400: %s", change.name, w.Code, w.Body.String())
+		}
+	}
+	if len(hardware.writes) != 0 {
+		t.Errorf("changed %q", hardware.writes)
 	}
 }

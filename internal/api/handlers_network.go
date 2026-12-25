@@ -506,14 +506,17 @@ func (s *Server) handleSetMTU(w http.ResponseWriter, r *http.Request) {
 	if iface == "" {
 		iface = s.netManager().GetCurrentInterface()
 	}
+	if err := validation.ValidateInterface(iface); err != nil {
+		writeErr(w, r, interfaceNameErr(r, err, "interface"))
+		return
+	}
 	beforeMTU := 0
 	if info, infoErr := s.netManager().GetInterface(iface); infoErr == nil {
 		beforeMTU = info.MTU
 	}
 
-	// Set the MTU (the use-case resolves the current interface when unset and
-	// refreshes best-effort).
-	iface, err := s.networkIP.SetMTU(req.Interface, req.MTU)
+	// Set the MTU (the use-case refreshes best-effort).
+	_, err := s.networkIP.SetMTU(iface, req.MTU)
 	if err != nil {
 		writeErr(w, r, osErr(r, err, "errors.mtu.setFailed"))
 		return
@@ -535,13 +538,13 @@ func (s *Server) handleSetMTU(w http.ResponseWriter, r *http.Request) {
 
 // getInterfaceFromRequest extracts the interface name from request query params.
 // Falls back to the netManager's current interface if not specified.
-// Validates the interface name to prevent injection attacks.
+// A malformed name falls back too, so only reads use it: a change must not reach
+// another interface than the one that was asked for.
 func (s *Server) getInterfaceFromRequest(r *http.Request) string {
 	if iface := r.URL.Query().Get("interface"); iface != "" {
 		// Validate interface name to prevent path traversal/injection
-		if err := validation.ValidateInterface(iface); err != nil {
-			logging.GetLogger().
-				WarnContext(r.Context(), "Invalid interface name in request", "interface", iface, "error", err)
+		if !validation.IsValidInterface(iface) {
+			logging.GetLogger().WarnContext(r.Context(), "Invalid interface name in request")
 			// Fall back to current interface instead of returning invalid input
 			if s.netManager() != nil {
 				return s.netManager().GetCurrentInterface()

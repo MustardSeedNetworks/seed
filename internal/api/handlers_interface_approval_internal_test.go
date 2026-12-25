@@ -176,7 +176,7 @@ func TestGatedOperationsRefuseAnUnapprovedInterface(t *testing.T) {
 			require.Equal(t, apierr.InterfaceNotApproved, got.Code)
 			require.Equal(t, "interface", got.Field)
 			require.Contains(t, got.Message, tt.action)
-			require.Contains(t, got.Hint, ifapproval.Command(iface))
+			require.Contains(t, got.Hint, ifapproval.Command("approve", iface))
 		})
 	}
 	require.Empty(t, renewed, "a renewal ran on an unapproved interface")
@@ -264,7 +264,7 @@ func TestApprovalFailureNamesTheNextStep(t *testing.T) {
 		wantCode apierr.Code
 		wantHint string
 	}{
-		{"no helper", ifpolicy.ErrNeedsOperator, apierr.PermissionDenied, ifapproval.Command("eth1")},
+		{"no helper", ifpolicy.ErrNeedsOperator, apierr.PermissionDenied, ifapproval.Command("approve", "eth1")},
 		{
 			"helper: no such interface",
 			&ifpolicy.RefusedError{Reply: ifpolicy.Reply{Verdict: ifpolicy.VerdictNotFound}},
@@ -288,6 +288,24 @@ func TestApprovalFailureNamesTheNextStep(t *testing.T) {
 		got := s.approvalFailure(loc, "eth1", tt.err)
 		require.Equal(t, tt.wantCode, got.Code, tt.name)
 		require.Contains(t, got.Hint, tt.wantHint, tt.name)
+	}
+}
+
+// A name that has no command gets a hint without one, in both languages.
+func TestApprovalFailureForANameWithoutCommand(t *testing.T) {
+	s := &Server{interfaces: ifapproval.Own(filepath.Join(t.TempDir(), ifapproval.FileName))}
+	for _, lang := range []string{"en", "es"} {
+		loc := i18n.NewLocalizer(lang)
+		for _, err := range []error{
+			ifpolicy.ErrNeedsOperator,
+			&ifpolicy.RefusedError{Reply: ifpolicy.Reply{Verdict: ifpolicy.VerdictFailed, Message: "disk full"}},
+		} {
+			hint := s.approvalFailure(loc, "LAN & more", err).Hint
+			require.NotEmpty(t, hint)
+			require.NotContains(t, hint, "errors.")
+			require.NotContains(t, hint, "LAN & more")
+			require.NotContains(t, hint, "``")
+		}
 	}
 }
 

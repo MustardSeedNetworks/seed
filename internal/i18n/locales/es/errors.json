@@ -373,6 +373,8 @@
   },
   "dhcp": {
     "renewNotSupported": "La renovación forzada de la concesión DHCP no es compatible con este sistema operativo",
+    "renewAmbiguous": "Seed no puede renovar la concesión de un adaptador cuyo nombre contiene * o ?, porque Windows renovaría también otros adaptadores.",
+    "renewAmbiguousHint": "Cambie el nombre del adaptador en las conexiones de red de Windows e inténtelo de nuevo.",
     "renewFailed": "No se pudo renovar la concesión DHCP",
     "interfaceRequired": "Se requiere un nombre de interfaz para renovar una concesión DHCP",
     "renewNotSupportedHint": "Renueve la concesión con las herramientas de red del sistema operativo, o ejecute Seed en Linux, donde puede forzar la renovación."
@@ -541,6 +543,10 @@
     "cannotRecordHelperHint": "Ejecute `{{command}}` en este equipo, o active el asistente de aprobación con `{{helper}}`, y vuelva a elegir la interfaz.",
     "helperRefused": "El asistente de aprobación no registró la aprobación: {{reason}}.",
     "helperRefusedHint": "Revise su registro (`journalctl -u 'seed-interface-approve@*'`) o ejecute `{{command}}`.",
+    "notApprovedOnPageHint": "Un administrador la aprueba una sola vez: elija {{interface}} en la lista de interfaces y confirme con la contraseña. Después vuelva a {{action}}.",
+    "cannotRecordHintRename": "Dé a la interfaz un nombre con letras, números, espacios y guiones, y vuelva a elegirla: Seed mostrará entonces el comando que la aprueba.",
+    "cannotRecordHelperHintRename": "Active el asistente de aprobación con `{{helper}}`, o dé a la interfaz un nombre con letras, números y guiones. Después vuelva a elegirla.",
+    "helperRefusedHintRename": "Revise su registro (`journalctl -u 'seed-interface-approve@*'`) y vuelva a elegir la interfaz.",
     "busy": "Hay otro cambio en curso en el archivo de aprobaciones de interfaces.",
     "busyHint": "Espere unos segundos y vuelva a elegir la interfaz.",
     "recordFailed": "No se pudo registrar la aprobación de la interfaz.",

@@ -1,0 +1,58 @@
+// SPDX-License-Identifier: BUSL-1.1
+
+//go:build windows
+
+package winnet_test
+
+import (
+	"encoding/json"
+	"errors"
+	"net"
+	"os/exec"
+	"testing"
+
+	"github.com/MustardSeedNetworks/seed/internal/platform/winnet"
+)
+
+// The adapters of this computer, compared with what PowerShell says of them.
+func TestAdaptersAgreeWithPowerShell(t *testing.T) {
+	out, err := exec.CommandContext(t.Context(), "powershell", "-NoProfile", "-Command",
+		"ConvertTo-Json @(Get-NetAdapter | Where-Object Status -eq Up | "+
+			"Select-Object Name,InterfaceDescription,TransmitLinkSpeed)").Output()
+	if err != nil {
+		t.Fatal(err)
+	}
+	var want []struct {
+		Name                 string
+		InterfaceDescription string
+		TransmitLinkSpeed    uint64
+	}
+	if err = json.Unmarshal(out, &want); err != nil {
+		t.Fatalf("%v\n%s", err, out)
+	}
+	compared := 0
+	for _, w := range want {
+		// PowerShell also lists adapters without TCP/IP, such as those of a switch.
+		if _, netErr := net.InterfaceByName(w.Name); netErr != nil {
+			continue
+		}
+		compared++
+		got, readErr := winnet.AdapterByName(w.Name)
+		if readErr != nil {
+			t.Errorf("%s: %v", w.Name, readErr)
+			continue
+		}
+		if got.Description != w.InterfaceDescription || got.LinkSpeed != w.TransmitLinkSpeed {
+			t.Errorf("got %+v, PowerShell says %+v", got, w)
+		}
+	}
+	if compared == 0 {
+		t.Error("no adapter was compared")
+	}
+}
+
+func TestAnUnknownAdapter(t *testing.T) {
+	if _, err := winnet.AdapterByName("no such adapter"); !errors.Is(err, winnet.ErrNoAdapter) {
+		t.Errorf("error = %v, want ErrNoAdapter", err)
+	}
+}

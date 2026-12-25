@@ -254,7 +254,7 @@ chipsets:
     oui_prefix: ["00:d0:c5", "3c:7c:3f"]
     pci_vendor: "1d6a"
     pci_device: ["07b1", "d107"]
-    keywords: ["aqc107", "atlantic"]
+    keywords: ["aqc107", "atlantic", "aqtion 10gbit"]
 
   - vendor: Aquantia
     model: AQC113

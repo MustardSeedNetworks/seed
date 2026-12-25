@@ -671,7 +671,7 @@ func TestValidateInterfaceSettingsI18n(t *testing.T) {
 		{
 			name: "invalid default",
 			iface: validation.InterfaceRequest{
-				Default:   "0invalid",
+				Default:   `bad"name`,
 				Fallbacks: []string{},
 			},
 			wantCount: 1,
@@ -680,7 +680,7 @@ func TestValidateInterfaceSettingsI18n(t *testing.T) {
 			name: "invalid fallback",
 			iface: validation.InterfaceRequest{
 				Default:   "eth0",
-				Fallbacks: []string{"valid0", "0invalid"},
+				Fallbacks: []string{"valid0", `bad"name`},
 			},
 			wantCount: 1,
 		},

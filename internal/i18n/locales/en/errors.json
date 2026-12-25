@@ -373,6 +373,8 @@
   },
   "dhcp": {
     "renewNotSupported": "Forcing a DHCP lease renewal is not supported on this operating system",
+    "renewAmbiguous": "Seed cannot renew the lease of an adapter whose name has * or ? in it, because Windows would renew other adapters too.",
+    "renewAmbiguousHint": "Rename the adapter in the network connections of Windows and try again.",
     "renewFailed": "Failed to renew the DHCP lease",
     "interfaceRequired": "An interface name is required to renew a DHCP lease",
     "renewNotSupportedHint": "Renew the lease with the operating system's own network tools, or run Seed on Linux, where it can force a renewal."
@@ -541,6 +543,10 @@
     "cannotRecordHelperHint": "Run `{{command}}` on this host, or turn the approval helper on with `{{helper}}`, then choose the interface again.",
     "helperRefused": "The approval helper did not record the approval: {{reason}}.",
     "helperRefusedHint": "Check its journal (`journalctl -u 'seed-interface-approve@*'`), or run `{{command}}`.",
+    "notApprovedOnPageHint": "An administrator approves it once: choose {{interface}} in the interface list and confirm with the password. Then {{action}} again.",
+    "cannotRecordHintRename": "Give the interface a name of letters, digits, spaces and hyphens, then choose it again: Seed then shows the command that approves it.",
+    "cannotRecordHelperHintRename": "Turn the approval helper on with `{{helper}}`, or give the interface a name of letters, digits and hyphens. Then choose it again.",
+    "helperRefusedHintRename": "Check its journal (`journalctl -u 'seed-interface-approve@*'`), then choose the interface again.",
     "busy": "Another change to the interface approvals file is in progress.",
     "busyHint": "Wait a few seconds, then choose the interface again.",
     "recordFailed": "The interface approval could not be recorded.",

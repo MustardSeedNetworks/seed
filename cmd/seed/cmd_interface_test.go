@@ -80,3 +80,20 @@ func TestInterfaceCommandNamesSudoWhenNotTheOwner(t *testing.T) {
 		}
 	}
 }
+
+// A name a terminal could read as something else is never put into a command.
+func TestInterfaceCommandLeavesOddNamesOut(t *testing.T) {
+	store := ifapproval.Installed()
+	if store.Writable() {
+		t.Skip("running as root: the installed file is writable")
+	}
+	const name = "LAN & more"
+	for _, err := range []error{
+		approveInterface(t.Context(), store, name, io.Discard),
+		removeInterface(store, name, io.Discard),
+	} {
+		if err == nil || strings.Contains(err.Error(), "more`") || strings.Contains(err.Error(), "interface approve") {
+			t.Errorf("err = %v, want words and no command", err)
+		}
+	}
+}
