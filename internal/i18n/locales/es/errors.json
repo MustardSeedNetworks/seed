@@ -150,11 +150,13 @@
     "trialHint": "Inicie una prueba de Pro de 14 días o escriba una clave {{tier}} en Configuración > Cuenta > Licencia.",
     "keyHint": "Escriba una clave {{tier}} en Configuración > Cuenta > Licencia.",
     "renewHint": "Para renovar la licencia, contacte con Mustard Seed Networks y escriba la clave nueva en Configuración > Cuenta > Licencia.",
+    "newKeyHint": "Contacte con Mustard Seed Networks para obtener una clave nueva y escríbala en Configuración > Cuenta > Licencia.",
     "restartFor": "Guardado: {{edition}}. Reinicie Seed para usarla.",
     "askAdmin": {
       "trialHint": "Pida a un administrador que inicie una prueba de Pro de 14 días o que escriba una clave {{tier}}.",
       "keyHint": "Pida a un administrador que escriba una clave {{tier}}.",
       "renewHint": "Pida a un administrador que renueve la licencia.",
+      "newKeyHint": "Pida a un administrador que obtenga una clave de licencia nueva.",
       "restartFor": "Guardado: {{edition}}. Pida a un administrador que reinicie Seed."
     },
     "tierGateTooltip": "Requiere el nivel {{tier}}",
@@ -198,8 +200,8 @@
     "alreadyActiveHint": "Si la página sigue mostrando la edición Free, reinicie Seed.",
     "trialUnusable": "En este equipo hay una licencia que Seed no puede usar. Una prueba no la reemplaza.",
     "trialUnusableHint": "Escriba de nuevo su clave de licencia o ejecute `seed license status` en ese equipo para ver el motivo.",
-    "trialOtherDevice": "En este equipo hay una licencia que se activó en otro. Una prueba no la reemplaza.",
-    "trialOtherDeviceHint": "Escriba de nuevo su clave de licencia en este equipo.",
+    "trialOtherDevice": "Este archivo de licencia no se puede abrir en este equipo. Una prueba no lo reemplaza.",
+    "trialOtherDeviceHint": "Escriba de nuevo su clave de licencia.",
     "trialEnded": "La licencia de este equipo ha terminado. Una prueba no la reemplaza.",
     "trialEndedHint": "Para renovarla, contacte con Mustard Seed Networks y escriba aquí la clave nueva.",
     "trialUsed": "La prueba de este equipo ya se ha usado.",
@@ -207,7 +209,65 @@
     "notSaved": "Seed no pudo guardar la licencia.",
     "notSavedHint": "Compruebe que el disco no está lleno y que la cuenta de Seed puede escribir en su carpeta de configuración, y vuelva a intentarlo.",
     "unavailable": "Seed no puede leer ni escribir su licencia en este equipo.",
-    "unavailableHint": "Ejecute `seed license status` en él para ver el motivo."
+    "unavailableHint": "Ejecute `seed license status` en él para ver el motivo.",
+    "reason": {
+      "malformed": {
+        "message": "Esta no es una clave de licencia completa.",
+        "hint": "Pegue la clave completa tal como la recibió: empieza por MSN1. y contiene en total dos signos de punto (.), sin espacios ni saltos de línea."
+      },
+      "bad_signature": {
+        "message": "La clave de licencia se modificó o no la emitió Mustard Seed Networks.",
+        "hint": "Copie de nuevo la clave del correo electrónico en el que la recibió. Si sigue fallando, contacte con soporte e indique la clave."
+      },
+      "unsupported_version": {
+        "message": "Esta versión de Seed no puede leer la clave de licencia.",
+        "hint": "Actualice a la versión más reciente y active la clave de nuevo."
+      },
+      "wrong_product": {
+        "message": "Esta clave de licencia es de otro producto.",
+        "hint": "Use la clave emitida para Seed; cada producto tiene la suya."
+      },
+      "unknown_tier": {
+        "message": "Esta versión de Seed no reconoce el nivel de la clave de licencia.",
+        "hint": "Actualice a la versión más reciente y active la clave de nuevo."
+      },
+      "code_mismatch": {
+        "message": "El código de producto de la clave de licencia no corresponde a su nivel.",
+        "hint": "Contacte con soporte e indique la clave: se emitió con un error y hay que sustituirla."
+      },
+      "expired": {
+        "message": "La licencia ha caducado.",
+        "hint": "Para renovarla, contacte con Mustard Seed Networks y escriba aquí la clave nueva."
+      },
+      "withdrawn": {
+        "message": "Esta clave de licencia ya no es válida.",
+        "hint": "Contacte con Mustard Seed Networks para obtener una clave nueva y escríbala aquí."
+      },
+      "trial_used": {
+        "message": "Este equipo ya tuvo una licencia o una prueba, así que no se puede iniciar una prueba nueva.",
+        "hint": "Escriba una clave de licencia para usar las funciones de pago."
+      },
+      "wrong_device": {
+        "message": "Este archivo de licencia no se puede abrir en este equipo.",
+        "hint": "Escriba de nuevo la clave de licencia."
+      },
+      "no_machine_id": {
+        "message": "Este equipo no tiene un identificador de máquina válido en /etc/machine-id, así que no se puede usar una licencia en él.",
+        "hint": "Fuera de un contenedor, ejecute `systemd-machine-id-setup` como root; si no usa systemd, elimine /etc/machine-id y ejecute `dbus-uuidgen --ensure=/etc/machine-id`. Para un contenedor, guarde la salida de `systemd-id128 new` en un archivo aparte y móntelo en /etc/machine-id. Después, reinicie Seed."
+      },
+      "machine_id_unreadable": {
+        "message": "Seed no puede leer /etc/machine-id, así que no se puede usar una licencia en este equipo.",
+        "hint": "Ejecute `chmod 444 /etc/machine-id` como root y reinicie Seed."
+      },
+      "no_machine_guid": {
+        "message": "Windows no proporciona un MachineGuid válido, así que no se puede usar una licencia en este equipo.",
+        "hint": "En PowerShell de 64 bits como administrador, ejecute `Get-ItemProperty HKLM:\\SOFTWARE\\Microsoft\\Cryptography MachineGuid`. Si no muestra un GUID, ejecute `New-ItemProperty HKLM:\\SOFTWARE\\Microsoft\\Cryptography MachineGuid -Value (New-Guid).Guid -Force`. Después, reinicie Seed."
+      },
+      "no_platform_uuid": {
+        "message": "macOS no proporcionó el UUID de hardware de este Mac, así que no se puede usar una licencia en él.",
+        "hint": "Reinicie el Mac. Si el problema continúa, contacte con soporte."
+      }
+    }
   },
   "validation": {
     "failed": "Validación fallida",

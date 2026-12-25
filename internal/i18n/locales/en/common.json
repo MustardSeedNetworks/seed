@@ -384,9 +384,10 @@
     "reason": {
       "misplaced": "Your license is in a place Seed no longer reads, so its features are off.",
       "unreadable": "Seed cannot read your license file, so its features are off.",
-      "malformed": "Your license file is damaged or was activated on another device, so its features are off.",
+      "malformed": "This license file cannot be opened on this computer. Enter the license key again.",
       "unverified": "Seed could not verify your license, so its features are off.",
-      "otherDevice": "Your license was activated on another device, so its features are off here.",
+      "otherDevice": "This license file cannot be opened on this computer. Enter the license key again.",
+      "withdrawn": "This license key is no longer valid.",
       "expired": "Your license expired on {{date}}, so its features are off. The features of the Free edition still work.",
       "expiredNoDate": "Your license has expired, so its features are off. The features of the Free edition still work.",
       "trialExpired": "Your trial has ended, so its features are off.",

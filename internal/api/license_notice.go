@@ -68,7 +68,7 @@ func (s *Server) reportLicense(ctx context.Context, store license.Store, problem
 	}
 	if !lower {
 		if start.problem != nil {
-			log.ErrorContext(ctx, "the stored license is not in use", attrs...)
+			log.WarnContext(ctx, "the stored license is not in use", attrs...)
 		}
 		return
 	}
@@ -76,7 +76,7 @@ func (s *Server) reportLicense(ctx context.Context, store license.Store, problem
 	if !hold.Until.IsZero() {
 		attrs = append(attrs, "history_kept_until", hold.Until)
 	}
-	log.ErrorContext(ctx, "Seed started on a lower edition than the last run", attrs...)
+	log.WarnContext(ctx, "Seed started on a lower edition than the last run", attrs...)
 	after := map[string]string{"edition": tier.String()}
 	if p := start.problem; p != nil {
 		after["reason"], after["file"] = p.Reason, p.File

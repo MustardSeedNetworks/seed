@@ -82,7 +82,7 @@ func (s *Server) handleLicenseActivate(w http.ResponseWriter, r *http.Request) {
 	s.saveLicense(w, r, auditLicenseActivated, func(m *license.Manager) (string, *licenseRefusal) {
 		key := s.keyVerifier().Validate(req.LicenseKey)
 		if !key.Valid {
-			return "", keyRefused(key.Reason, key.ErrorMsg, key.Hint)
+			return "", keyRefused(r, key.Reason)
 		}
 		if m.IsActivated() {
 			if !req.Replace {
@@ -126,6 +126,10 @@ func (s *Server) saveLicense(
 	mgr, err := s.newLicenseManager()
 	if err != nil {
 		logging.FromContext(r.Context()).ErrorContext(r.Context(), "license manager init failed", "error", err)
+		if reason := license.RejectedFor(err); reason != "" {
+			writeErr(w, r, reasonErr(r, apierr.Unavailable, reason))
+			return
+		}
 		writeErr(w, r, localErr(r, apierr.Unavailable, "errors.license.unavailable", "errors.license.unavailableHint"))
 		return
 	}
@@ -168,26 +172,43 @@ func errReplacesLicense(r *http.Request, m *license.Manager, next license.Tier) 
 }
 
 // keyRefused is why a key was not accepted.
-func keyRefused(reason fnd.Reason, message, hint string) *licenseRefusal {
-	return &licenseRefusal{reason: string(reason), err: apierr.Invalid("licenseKey", message, hint)}
+func keyRefused(r *http.Request, reason fnd.Reason) *licenseRefusal {
+	return &licenseRefusal{
+		reason: string(reason),
+		err:    reasonErr(r, apierr.InvalidInput, reason).WithField("licenseKey"),
+	}
+}
+
+// reasonErr is a refusal for a reason of roots, in the caller's language.
+func reasonErr(r *http.Request, code apierr.Code, reason fnd.Reason) *apierr.Error {
+	key := "errors.license.reason." + string(reason)
+	return localErr(r, code, key+".message", key+".hint")
 }
 
 // keyNotSaved is a key that passed the check and was not saved: refused after
 // all, such as one that ended in between, or not written.
 func keyNotSaved(r *http.Request, res *license.ActivationResult) *licenseRefusal {
 	if res.Reason != "" {
-		return keyRefused(res.Reason, res.Message, res.Hint)
+		return keyRefused(r, res.Reason)
 	}
 	return errLicenseNotSaved(r, res)
 }
 
 // trialRefused is why a trial was not started.
 func trialRefused(r *http.Request, m *license.Manager, res *license.ActivationResult) *licenseRefusal {
+	return trialRefusal(r, license.InactiveReason(m), m.LoadStatus().Usable(), res)
+}
+
+func trialRefusal(r *http.Request, saved string, usable bool, res *license.ActivationResult) *licenseRefusal {
 	switch {
-	case !m.LoadStatus().Usable():
-		return trialConflict(r, m.LoadStatus().String(), "errors.license.trialUnusable")
-	case license.InactiveReason(m) == license.ReasonOtherDevice:
-		return trialConflict(r, license.ReasonOtherDevice, "errors.license.trialOtherDevice")
+	case saved == license.ReasonWithdrawn:
+		return &licenseRefusal{reason: saved, err: reasonErr(r, apierr.Conflict, fnd.ReasonWithdrawn)}
+	case !usable:
+		return trialConflict(r, saved, "errors.license.trialUnusable")
+	case saved == license.ReasonOtherDevice:
+		return trialConflict(r, saved, "errors.license.trialOtherDevice")
+	case res.Reason == fnd.ReasonTrialUsed:
+		return &licenseRefusal{reason: string(res.Reason), err: reasonErr(r, apierr.Conflict, res.Reason)}
 	case res.Reason != "":
 		return trialConflict(r, string(res.Reason), "errors.license.trialEnded")
 	case res.IsTrialMode:

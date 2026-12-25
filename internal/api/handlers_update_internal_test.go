@@ -25,6 +25,7 @@ import (
 	"github.com/MustardSeedNetworks/seed/internal/identity/roles"
 	"github.com/MustardSeedNetworks/seed/internal/identity/users"
 	"github.com/MustardSeedNetworks/seed/internal/ifapproval"
+	"github.com/MustardSeedNetworks/seed/internal/paths"
 	"github.com/MustardSeedNetworks/seed/internal/platform/jobs"
 )
 
@@ -876,6 +877,19 @@ func TestReleaseWorkflowNamesTheProvenance(t *testing.T) {
 	for _, name := range names {
 		if name != want {
 			t.Errorf("release.yml has the provenance as %s, and the updater looks for %s", name, want)
+		}
+	}
+}
+
+// Going back a version restores the update's data directory, and the license is
+// not in it: a removed trial stays used, and a key entered since stays.
+func TestGoingBackAVersionLeavesTheLicenseAlone(t *testing.T) {
+	t.Parallel()
+	system := paths.Resolve(paths.ModeSystem)
+	for _, workDir := range []string{system.DataDir, system.Root} {
+		data := UpdateDir("", workDir)
+		if rel, err := filepath.Rel(data, system.ConfigDir); err == nil && filepath.IsLocal(rel) {
+			t.Errorf("the license directory %s is inside %s, which an update restores", system.ConfigDir, data)
 		}
 	}
 }

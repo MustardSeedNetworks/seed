@@ -22,25 +22,16 @@ const LAST_DAYS = 7;
 /** Holds the end of the license whose notice was closed: another one gets its own. */
 const CLOSED_KEY = 'seed-license-notice-closed';
 
-const REASONS = [
-  'misplaced',
-  'unreadable',
-  'malformed',
-  'unverified',
-  'otherDevice',
-  'expired',
-  'trialExpired',
-  'unavailable',
-  'missing',
-] as const;
-
 /** Date and time in the browser's zone: a license ends at that moment, not with the day. */
 export function licenseDate(iso: string, language: string): string {
   return new Date(iso).toLocaleString(language, { dateStyle: 'medium', timeStyle: 'short' });
 }
 
 /** Reasons that are on every page only after a run on a higher edition. */
-const NEWS_ONCE: ReadonlySet<string> = new Set(['trialExpired', 'unavailable']);
+const NEWS_ONCE: ReadonlySet<LicenseStatus['reason']> = new Set<LicenseStatus['reason']>([
+  'trialExpired',
+  'unavailable',
+]);
 
 export function hasLicenseProblem(status: LicenseStatus): boolean {
   return Boolean(status.reason ?? status.previousTier);
@@ -72,7 +63,7 @@ export function KeptHistory({ status }: { status: LicenseStatus }): JSX.Element 
 export function LicenseProblem({ status }: { status: LicenseStatus }): JSX.Element {
   const { t, i18n } = useTranslation('common');
   const step = useLicenseStep();
-  const reason = REASONS.find((known) => known === status.reason);
+  const { reason } = status;
   return (
     <div data-testid="license-problem" className="stack-sm">
       {status.previousTier ? (
@@ -92,7 +83,10 @@ export function LicenseProblem({ status }: { status: LicenseStatus }): JSX.Eleme
       {reason === 'expired' && !status.restartFor ? (
         <p data-testid="license-renew">{step('renewHint')}</p>
       ) : null}
-      {status.fix && reason !== 'expired' && !status.restartFor ? (
+      {reason === 'withdrawn' && !status.restartFor ? (
+        <p data-testid="license-new-key">{step('newKeyHint')}</p>
+      ) : null}
+      {status.fix && reason !== 'expired' && reason !== 'withdrawn' && !status.restartFor ? (
         <>
           {status.fix.file ? (
             <p className="caption break-all">
@@ -146,8 +140,7 @@ export function LicenseNotice(): JSX.Element | null {
     return null;
   }
   const problem =
-    hasLicenseProblem(status) &&
-    (!NEWS_ONCE.has(status.reason ?? '') || Boolean(status.previousTier));
+    hasLicenseProblem(status) && (!NEWS_ONCE.has(status.reason) || Boolean(status.previousTier));
   if (!(problem || status.daysLeft)) {
     return null;
   }

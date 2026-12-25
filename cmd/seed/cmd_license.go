@@ -1,6 +1,7 @@
 package main
 
 import (
+	"cmp"
 	"crypto/sha256"
 	"encoding/hex"
 	"fmt"
@@ -91,7 +92,8 @@ to this device's hash and unlocks the tier features encoded in the key.`,
 		Short: "Remove the current license from this device",
 		Long: `Remove the activated license from this device. After deactivation
 Seed reverts to the Free tier. The license key itself remains valid and can
-be activated on another device.`,
+be entered again, here or on another device. A trial cannot be started here
+afterwards.`,
 		Example: `  # Deactivate the current license (revert to Free tier)
   seed license deactivate`,
 		PreRunE: licenseWriteGuard("deactivate"),
@@ -101,10 +103,9 @@ be activated on another device.`,
 	licenseCmd.AddCommand(&cobra.Command{
 		Use:   "trial",
 		Short: "Start the 14-day Pro trial",
-		Long: `Begin a one-time 14-day trial of the full Pro tier. The trial is
-tied to this device's hash and cannot be reset after expiry — activate a
-real key with ` + "`seed license activate -k ...`" + ` to continue using Pro
-features.`,
+		Long: `Begin a 14-day trial of the full Pro tier. It can be used once per
+installation: removing a license or a trial does not bring it back. To keep
+the Pro features, enter a key with ` + "`seed license activate -k <KEY>`" + `.`,
 		Example: `  # Start the 14-day Pro trial
   seed license trial`,
 		PreRunE: licenseWriteGuard("trial"),
@@ -166,7 +167,16 @@ func runLicenseStatus(showToken bool) {
 func writeNoLicensing(w io.Writer, cause error) {
 	_, _ = fmt.Fprintln(w, "Tier:        Free (licensing could not start on this computer)")
 	_, _ = fmt.Fprintf(w, "Reason:      %v\n", cause)
-	_, _ = fmt.Fprintln(w, "Next step:   fix the error above, then restart Seed")
+	_, _ = fmt.Fprintf(w, "Next step:   %s\n",
+		cmp.Or(license.RejectedFor(cause).Hint(), "fix the error above, then restart Seed"))
+}
+
+// writeWithdrawnLicense reports a saved key that is no longer accepted.
+func writeWithdrawnLicense(w io.Writer) {
+	_, _ = fmt.Fprintln(w, "Tier:        Free (the license is not in force)")
+	_, _ = fmt.Fprintln(w, "Reason:      this license key is no longer valid")
+	_, _ = fmt.Fprintln(w, "Contact Mustard Seed Networks for a new key,")
+	_, _ = fmt.Fprintln(w, "then run `seed license activate -k <KEY>` and restart Seed.")
 }
 
 // writeMisplacedLicense reports a license Seed no longer reads (seed#4408).
@@ -227,19 +237,29 @@ func writeTrialStatus(w io.Writer, mgr *license.Manager) {
 	}
 }
 
+// writeUnusableLicense reports a license file that is there and not in use.
+func writeUnusableLicense(w io.Writer, mgr *license.Manager) {
+	if license.InactiveReason(mgr) == license.ReasonWithdrawn {
+		writeWithdrawnLicense(w)
+		return
+	}
+	status := mgr.LoadStatus()
+	_, _ = fmt.Fprintf(w, "Tier:        Free (license state is %s)\n", status)
+	_, _ = fmt.Fprintf(w, "Reason:      %v\n", mgr.LoadError())
+	if status == fnd.StatusUnreadable {
+		_, _ = fmt.Fprintf(w, "Next step:   %s\n", license.UnreadableStep(mgr.LoadError()))
+		_, _ = fmt.Fprintln(w, "Neither a trial nor a new key replaces state that cannot be read.")
+		return
+	}
+	_, _ = fmt.Fprintln(w, "Re-enter the key with `seed license activate -k <KEY>`;")
+	_, _ = fmt.Fprintln(w, "a trial will not replace it.")
+}
+
 // writeLicenseStatus prints the status to w. The key is printed only when
 // showToken is set, with a warning to warn, because it is a credential.
 func writeLicenseStatus(w, warn io.Writer, mgr *license.Manager, showToken bool) {
-	if status := mgr.LoadStatus(); !status.Usable() {
-		_, _ = fmt.Fprintf(w, "Tier:        Free (license state is %s)\n", status)
-		_, _ = fmt.Fprintf(w, "Reason:      %v\n", mgr.LoadError())
-		if status == fnd.StatusUnreadable {
-			_, _ = fmt.Fprintf(w, "Next step:   %s\n", license.UnreadableStep(mgr.LoadError()))
-			_, _ = fmt.Fprintln(w, "Neither a trial nor a new key replaces state that cannot be read.")
-			return
-		}
-		_, _ = fmt.Fprintln(w, "Re-enter the key with `seed license activate -k <KEY>`;")
-		_, _ = fmt.Fprintln(w, "a trial will not replace it.")
+	if !mgr.LoadStatus().Usable() {
+		writeUnusableLicense(w, mgr)
 		return
 	}
 
@@ -268,9 +288,9 @@ func writeLicenseStatus(w, warn io.Writer, mgr *license.Manager, showToken bool)
 			_, _ = fmt.Fprint(w, "The features of the Free edition still work.\n", renewLicense)
 			return
 		default:
-			_, _ = fmt.Fprintln(w, "Reason:      it was activated on another device")
+			_, _ = fmt.Fprintln(w, "Reason:      this license file cannot be opened on this computer")
 		}
-		_, _ = fmt.Fprintln(w, "Run `seed license activate -k <KEY>` with a current key for this device.")
+		_, _ = fmt.Fprintln(w, "Run `seed license activate -k <KEY>` to enter the license key again.")
 		return
 	}
 

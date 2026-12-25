@@ -75,7 +75,10 @@ func TestLicenseStatusNamesOnlyTheLiveTier(t *testing.T) {
 		{
 			name:       "Pro licence for another device",
 			deviceHash: "another-device",
-			want:       []string{"Tier:        Free (the Pro license is not in force)\n", "another device"},
+			want: []string{
+				"Tier:        Free (the Pro license is not in force)\n",
+				"cannot be opened on this computer",
+			},
 		},
 	}
 
@@ -300,5 +303,27 @@ func TestStatusSaysWhyLicensingCouldNotStart(t *testing.T) {
 		if !strings.Contains(out.String(), want) {
 			t.Errorf("the status lacks %q:\n%s", want, out.String())
 		}
+	}
+}
+
+func TestLicenseStatusOfAWithdrawnKey(t *testing.T) {
+	t.Parallel()
+	var out strings.Builder
+	writeWithdrawnLicense(&out)
+	for _, want := range []string{"Tier:        Free", "no longer valid", "new key", "seed license activate"} {
+		if !strings.Contains(out.String(), want) {
+			t.Errorf("the status lacks %q:\n%s", want, out.String())
+		}
+	}
+}
+
+// On a host without an identity to bind a license to, the status says how to
+// give it one.
+func TestStatusSaysHowToGiveTheHostAnIdentity(t *testing.T) {
+	t.Parallel()
+	var out strings.Builder
+	writeNoLicensing(&out, &fnd.RejectError{Reason: fnd.ReasonNoMachineID, Message: "no machine ID"})
+	if !strings.Contains(out.String(), "systemd-machine-id-setup") {
+		t.Errorf("the status has no fix:\n%s", out.String())
 	}
 }

@@ -17,7 +17,17 @@ export interface LicenseStatusResponse {
   daysLeft?: number;
   trialAvailable?: boolean;
   features: string[];
-  reason?: string;
+  reason?:
+    | 'unreadable'
+    | 'malformed'
+    | 'unverified'
+    | 'withdrawn'
+    | 'expired'
+    | 'trialExpired'
+    | 'otherDevice'
+    | 'misplaced'
+    | 'missing'
+    | 'unavailable';
   fix?: HostStep;
   previousTier?: string;
   historyTier?: string;

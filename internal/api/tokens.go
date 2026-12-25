@@ -106,12 +106,12 @@ type LicenseStatusResponse struct {
 	// mistaken for "no features".
 	Features []string `json:"features"`
 	// Reason says why a licence that is present grants nothing: "expired",
-	// "trialExpired", "otherDevice", or the load status of a file that could
-	// not be used. "misplaced" is a file where Seed used to keep it, and
-	// "missing" none on a host whose last run had one. "unavailable" is a host
-	// on which licensing could not start. Absent when the licence
-	// is live or there never was one.
-	Reason string `json:"reason,omitempty"`
+	// "trialExpired", "otherDevice", "withdrawn", or the load status of a file
+	// that could not be used. "misplaced" is a file where Seed used to keep it,
+	// "missing" none on a host whose last run had one, and "unavailable" a host
+	// on which licensing could not start. Absent when the licence is live or
+	// there never was one.
+	Reason string `json:"reason,omitempty" jsonschema:"enum=unreadable,enum=malformed,enum=unverified,enum=withdrawn,enum=expired,enum=trialExpired,enum=otherDevice,enum=misplaced,enum=missing,enum=unavailable"`
 	// Fix is the file Reason is about and the command to run on the host.
 	Fix *securedir.HostStep `json:"fix,omitempty"`
 	// PreviousTier is the last run's edition when this run started below it.

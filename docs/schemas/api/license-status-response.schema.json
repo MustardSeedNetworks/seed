@@ -63,7 +63,19 @@
           "type": "array"
         },
         "reason": {
-          "type": "string"
+          "type": "string",
+          "enum": [
+            "unreadable",
+            "malformed",
+            "unverified",
+            "withdrawn",
+            "expired",
+            "trialExpired",
+            "otherDevice",
+            "misplaced",
+            "missing",
+            "unavailable"
+          ]
         },
         "fix": {
           "$ref": "#/$defs/HostStep"

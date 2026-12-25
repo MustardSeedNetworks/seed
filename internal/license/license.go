@@ -3,6 +3,7 @@
 package license
 
 import (
+	"errors"
 	"os"
 	"time"
 
@@ -119,6 +120,8 @@ const (
 	ReasonExpired      = "expired"
 	ReasonTrialExpired = "trialExpired"
 	ReasonOtherDevice  = "otherDevice"
+	// ReasonWithdrawn is a saved key that is no longer accepted.
+	ReasonWithdrawn = string(fnd.ReasonWithdrawn)
 	// ReasonMisplaced is a license file where Seed used to keep it, with none
 	// where Seed reads it now (seed#4408).
 	ReasonMisplaced = "misplaced"
@@ -134,7 +137,7 @@ const (
 // state, which is a fresh install, or when the state is live.
 func InactiveReason(m *Manager) string {
 	if status := m.LoadStatus(); !status.Usable() {
-		return status.String()
+		return unusableReason(status, m.LoadError())
 	}
 	st := m.GetState()
 	switch {
@@ -147,6 +150,21 @@ func InactiveReason(m *Manager) string {
 	default:
 		return ReasonOtherDevice
 	}
+}
+
+func unusableReason(status fnd.LoadStatus, cause error) string {
+	if RejectedFor(cause) == fnd.ReasonWithdrawn {
+		return ReasonWithdrawn
+	}
+	return status.String()
+}
+
+// RejectedFor is the reason roots gave for err, or empty when it gave none.
+func RejectedFor(err error) fnd.Reason {
+	if rejected, ok := errors.AsType[*fnd.RejectError](err); ok {
+		return rejected.Reason
+	}
+	return ""
 }
 
 // FormatKey returns a signed token trimmed for display.

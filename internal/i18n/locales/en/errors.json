@@ -150,11 +150,13 @@
     "trialHint": "Start a 14-day Pro trial, or enter a {{tier}} key, in Settings > Account > License.",
     "keyHint": "Enter a {{tier}} key in Settings > Account > License.",
     "renewHint": "To renew, contact Mustard Seed Networks, then enter the new key in Settings > Account > License.",
+    "newKeyHint": "Contact Mustard Seed Networks for a new key, then enter it in Settings > Account > License.",
     "restartFor": "Saved: {{edition}}. Restart Seed to use it.",
     "askAdmin": {
       "trialHint": "Ask an administrator to start a 14-day Pro trial or to enter a {{tier}} key.",
       "keyHint": "Ask an administrator to enter a {{tier}} key.",
       "renewHint": "Ask an administrator to renew the license.",
+      "newKeyHint": "Ask an administrator to get a new license key.",
       "restartFor": "Saved: {{edition}}. Ask an administrator to restart Seed."
     },
     "tierGateTooltip": "Requires the {{tier}} tier",
@@ -198,8 +200,8 @@
     "alreadyActiveHint": "If the page still shows the Free edition, restart Seed.",
     "trialUnusable": "There is a license on this computer that Seed cannot use. A trial does not replace it.",
     "trialUnusableHint": "Enter your license key again, or run `seed license status` on that computer to see why.",
-    "trialOtherDevice": "There is a license on this computer that was activated on another one. A trial does not replace it.",
-    "trialOtherDeviceHint": "Enter your license key again on this computer.",
+    "trialOtherDevice": "This license file cannot be opened on this computer. A trial does not replace it.",
+    "trialOtherDeviceHint": "Enter the license key again.",
     "trialEnded": "The license on this computer has ended. A trial does not replace it.",
     "trialEndedHint": "To renew, contact Mustard Seed Networks, then enter the new key here.",
     "trialUsed": "The trial on this computer has already been used.",
@@ -207,7 +209,65 @@
     "notSaved": "Seed could not save the license.",
     "notSavedHint": "Check that the disk is not full and that Seed's account can write its settings directory, then try again.",
     "unavailable": "Seed cannot read or write its license on this computer.",
-    "unavailableHint": "Run `seed license status` on it to see why."
+    "unavailableHint": "Run `seed license status` on it to see why.",
+    "reason": {
+      "malformed": {
+        "message": "This is not a complete license key.",
+        "hint": "Paste the whole key exactly as issued: it starts with MSN1. and contains two dots, with no spaces or line breaks."
+      },
+      "bad_signature": {
+        "message": "The license key was altered, or it was not issued by Mustard Seed Networks.",
+        "hint": "Copy the key again from your license email. If it still fails, contact support with the key."
+      },
+      "unsupported_version": {
+        "message": "This version of Seed cannot read the license key.",
+        "hint": "Upgrade to the current release, then activate the key again."
+      },
+      "wrong_product": {
+        "message": "This license key is for another product.",
+        "hint": "Use the key issued for Seed; each product has its own key."
+      },
+      "unknown_tier": {
+        "message": "This version of Seed does not recognize the license key's tier.",
+        "hint": "Upgrade to the current release, then activate the key again."
+      },
+      "code_mismatch": {
+        "message": "The license key's product code does not match its tier.",
+        "hint": "Contact support with the key: it was issued incorrectly and needs replacing."
+      },
+      "expired": {
+        "message": "The license has expired.",
+        "hint": "To renew, contact Mustard Seed Networks, then enter the new key here."
+      },
+      "withdrawn": {
+        "message": "This license key is no longer valid.",
+        "hint": "Contact Mustard Seed Networks for a new key, then enter it here."
+      },
+      "trial_used": {
+        "message": "This computer has already had a license or a trial, so it cannot start a new trial.",
+        "hint": "Enter a license key to use the paid features."
+      },
+      "wrong_device": {
+        "message": "This license file cannot be opened on this computer.",
+        "hint": "Enter the license key again."
+      },
+      "no_machine_id": {
+        "message": "This computer has no valid machine ID in /etc/machine-id, so a license cannot be used on it.",
+        "hint": "Outside a container, run `systemd-machine-id-setup` as root; without systemd, delete /etc/machine-id and run `dbus-uuidgen --ensure=/etc/machine-id`. For a container, keep the output of `systemd-id128 new` in a file of its own and mount it at /etc/machine-id. Then restart Seed."
+      },
+      "machine_id_unreadable": {
+        "message": "Seed cannot read /etc/machine-id, so a license cannot be used on this computer.",
+        "hint": "Run `chmod 444 /etc/machine-id` as root, then restart Seed."
+      },
+      "no_machine_guid": {
+        "message": "Windows gives no valid MachineGuid, so a license cannot be used on this computer.",
+        "hint": "In 64-bit PowerShell as an administrator, run `Get-ItemProperty HKLM:\\SOFTWARE\\Microsoft\\Cryptography MachineGuid`. If it shows no GUID, run `New-ItemProperty HKLM:\\SOFTWARE\\Microsoft\\Cryptography MachineGuid -Value (New-Guid).Guid -Force`. Then restart Seed."
+      },
+      "no_platform_uuid": {
+        "message": "macOS did not give this Mac's hardware UUID, so a license cannot be used on it.",
+        "hint": "Restart the Mac. If the problem continues, contact support."
+      }
+    }
   },
   "validation": {
     "failed": "Validation failed",

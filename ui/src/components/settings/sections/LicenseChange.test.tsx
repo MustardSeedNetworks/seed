@@ -87,7 +87,7 @@ describe('LicenseChange', () => {
     expect(refresh).not.toHaveBeenCalled();
   });
 
-  it.each([
+  it.each<[string, LicenseStatus, boolean]>([
     ['on Free', free, true],
     ['on a license', { ...free, tier: 'Pro', activated: true, trialAvailable: false }, false],
     ['after a license ended', { ...free, reason: 'expired', trialAvailable: false }, false],

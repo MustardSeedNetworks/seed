@@ -65,7 +65,7 @@ describe('LicenseNotice', () => {
     await i18n.changeLanguage('en');
   });
 
-  it.each([
+  it.each<[string, LicenseStatus | null]>([
     ['still loading', null],
     ['Free with no license', free],
     ['a live license', pro],
@@ -252,6 +252,21 @@ describe('LicenseSettings', () => {
     expect(screen.queryByTestId('license-notice')).toBeNull();
     render(<LicenseSettings />);
     expect(screen.getByTestId('license-history')).toHaveTextContent('Jan 21, 2027');
+  });
+
+  it('sends the holder of a withdrawn key for a new one, and offers no command', () => {
+    status = {
+      ...free,
+      reason: 'withdrawn',
+      fix: { file: '/etc/seed/.license', command: 'sudo seed license activate', shell: 'posix' },
+    };
+    render(<LicenseSettings />);
+    const problem = screen.getByTestId('license-problem');
+    expect(problem).toHaveTextContent('This license key is no longer valid.');
+    expect(screen.getByTestId('license-new-key')).toHaveTextContent(
+      'Contact Mustard Seed Networks for a new key, then enter it in Settings > Account > License.',
+    );
+    expect(screen.queryByTestId('license-fix-command')).toBeNull();
   });
 
   it('opens on a problem and shows its fix', () => {
