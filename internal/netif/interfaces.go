@@ -353,7 +353,7 @@ func (m *Manager) changeInterface(iface string, undo bool, change func(configApp
 	var previous *savedConfig
 	if undo {
 		previous, err = snapshotter.Snapshot(iface)
-		if errors.Is(err, ErrNoLink) {
+		if errors.Is(err, ErrNoLink) || errors.Is(err, ErrNotPossible) {
 			return err
 		}
 		if err != nil && !errors.Is(err, errNothingToRestore) {
@@ -384,7 +384,7 @@ func (m *Manager) accessTo(iface string) (configApplier, configSnapshotter, erro
 // Requires root/administrator privileges.
 // Implementation is platform-specific (interfaces_linux.go, interfaces_darwin.go).
 //
-// A failure is undone only on Windows. Elsewhere the snapshot does not know
+// A failure is undone on Windows and macOS. On Linux the snapshot does not know
 // DHCP, so that undoing would make an interface static that was not.
 func (m *Manager) ConfigureDHCP(iface string) error {
 	return m.changeInterface(iface, snapshotKnowsDHCP, func(applier configApplier) error {
