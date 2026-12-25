@@ -46,9 +46,10 @@ function Uninstall-Seed([string]$purge) {
     if ($removal.ExitCode -ne 0) { throw "the uninstall ended with $($removal.ExitCode)" }
 }
 
+# The listing of a folder can show an old time for a folder in it, so each is asked itself.
 function Get-DataTree {
     (Get-ChildItem -LiteralPath $dir -Recurse -Force | Sort-Object FullName | ForEach-Object {
-        "$($_.FullName) $($_.Length) $($_.LastWriteTimeUtc.Ticks) $((Get-Acl -LiteralPath $_.FullName).Sddl)"
+        "$($_.FullName) $($_.Length) $([IO.File]::GetLastWriteTimeUtc($_.FullName).Ticks) $((Get-Acl -LiteralPath $_.FullName).Sddl)"
     }) -join "`n"
 }
 
@@ -65,18 +66,23 @@ function Test-Refused([string]$case, [string]$from, [string[]]$arguments) {
 
 # Run by hand on the service's directories, Seed would leave files there that
 # the service refuses. setup reset, which the MSI runs, repairs what an earlier
-# release left, and keeps the certificate. The service is stopped before and after.
+# release left, and keeps the certificate. The service is stopped after it.
 function Test-ByHand {
     $certs = Join-Path $dir "certs"
     $certificate = Join-Path $certs "server.crt"
     $own = Join-Path $env:RUNNER_TEMP "seed-own"
     New-Item -ItemType Directory $own | Out-Null
     $apart = @("--config", "$own\seed.json", "--cert-dir", "$own\certs")
+    # The first start makes the certificate a moment after the service runs.
+    foreach ($i in 1..60) { if (Test-Path $certificate) { break }; Start-Sleep -Milliseconds 500 }
+    if (-not (Test-Path $certificate)) { throw "the installed service made no certificate" }
+    Stop-Service $service
     $before = Get-DataTree
     Test-Refused "no settings" $own @()
     Test-Refused "started in the service's directory" $dir ($apart + @("--data-dir", "$own\data"))
     Test-Refused "the service's data directory" $own ($apart + @("--data-dir", "$dir\data"))
-    if ((Get-DataTree) -cne $before) { throw "a refused start changed $dir" }
+    $after = Get-DataTree
+    if ($after -cne $before) { Compare-Object ($before -split "`n") ($after -split "`n") -CaseSensitive | Format-Table -Wrap | Out-Host; throw "a refused start changed $dir" }
     if (Get-ChildItem $own -Force) { throw "a refused start left files in $own" }
 
     $served = (Get-FileHash $certificate).Hash
@@ -132,12 +138,17 @@ foreach ($shell in "PowerShell", "Git Bash") {
     if ($LASTEXITCODE -eq 0) { throw "${shell}: setup reset accepted $refused" }
     Remove-Item $refused
     $ok = (Test-Files "$shell, what an earlier release left") -and $ok
-    if ($shell -eq "PowerShell") { Test-ByHand }
     # Going back to an older release: uninstall, with the data kept.
     Uninstall-Seed "PURGE=0"
     if (-not (Test-Path $backup)) { throw "the uninstall removed the data" }
     Start-Process msiexec.exe -Wait -ArgumentList "/i", "`"$Msi`"", "/qn", "/norestart", "FIREWALL=0", "TRUSTCERT=0"
     Uninstall-Seed "PURGE=1"
 }
+# On an install of its own. The purge before it can leave files that a service
+# which had just started still made, and a new install does not start on those.
+if (Test-Path $dir) { Remove-Item $dir -Recurse -Force }
+Start-Process msiexec.exe -Wait -ArgumentList "/i", "`"$Msi`"", "/qn", "/norestart", "FIREWALL=0", "TRUSTCERT=0"
+Test-ByHand
+Uninstall-Seed "PURGE=1"
 if (-not $ok) { throw "the service would refuse files an administrator's command left" }
 exit 0
