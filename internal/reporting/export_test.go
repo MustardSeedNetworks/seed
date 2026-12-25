@@ -32,27 +32,6 @@ func (s *GeneratorService) ExportGeneratePDF(report *Report, data *AggregatedDat
 	return s.generatePDF(report, data)
 }
 
-// ExportDataToCSV exposes the dataToCSV method for testing.
-func (s *GeneratorService) ExportDataToCSV(data any) ([]byte, error) {
-	return s.dataToCSV(data)
-}
-
-// ExportExportDevices exposes the exportDevices method for testing.
-func (s *GeneratorService) ExportExportDevices(
-	ctx context.Context,
-	req *ExportRequest,
-) (any, int, error) {
-	return s.exportDevices(ctx, req)
-}
-
-// ExportExportVulnerabilities exposes the exportVulnerabilities method for testing.
-func (s *GeneratorService) ExportExportVulnerabilities(
-	ctx context.Context,
-	req *ExportRequest,
-) (any, int, error) {
-	return s.exportVulnerabilities(ctx, req)
-}
-
 // ExportSaveReportFile exposes the saveReportFile method for testing.
 func (s *GeneratorService) ExportSaveReportFile(report *Report, content []byte) error {
 	return s.saveReportFile(report, content)

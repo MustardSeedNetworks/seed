@@ -18,6 +18,5 @@ func NewReporting(cfg *config.Config, persist *Persistence) *reporting.Service {
 		Reports:  database.NewReportRepository(db),
 		Schedule: database.NewReportScheduleRepository(db),
 		Metrics:  database.NewReportMetricsRepository(db),
-		Export:   database.NewReportExportRepository(db),
 	})
 }

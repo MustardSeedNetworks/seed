@@ -86,7 +86,7 @@ const (
 )
 
 // Reporting entity-name constants used as switch discriminators across
-// export types, GetTrends metrics, and template section IDs.
+// template section IDs.
 const (
 	entityDevices = "devices"
 )
@@ -102,12 +102,10 @@ const (
 )
 
 // GeneratorService generates reports in various formats. It is persistence-free:
-// report records go through the ReportRepo port and bulk export through the
-// ExportRepo port.
+// report records go through the ReportRepo port.
 type GeneratorService struct {
 	cfg         *config.Config
 	reports     ReportRepo
-	export      ExportRepo
 	templates   *TemplateService
 	aggregator  *AggregatorService
 	reportsPath string
@@ -131,7 +129,6 @@ func WithReportTimeLimit(d time.Duration) GeneratorOption {
 func NewGeneratorService(
 	cfg *config.Config,
 	reports ReportRepo,
-	export ExportRepo,
 	templates *TemplateService,
 	aggregator *AggregatorService,
 	opts ...GeneratorOption,
@@ -139,7 +136,6 @@ func NewGeneratorService(
 	s := &GeneratorService{
 		cfg:         cfg,
 		reports:     reports,
-		export:      export,
 		templates:   templates,
 		aggregator:  aggregator,
 		reportsPath: DefaultReportsPath,

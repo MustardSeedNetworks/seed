@@ -59,8 +59,6 @@ type MetricsRepo interface {
 	// TopIssues returns the highest-impact open vulnerability issues, and on how
 	// many of the devices heard since the given time each is.
 	TopIssues(ctx context.Context, since time.Time) ([]IssueSummary, error)
-	// Trends returns time-series points for a metric over a period.
-	Trends(ctx context.Context, metric, period string) ([]DataPoint, error)
 
 	// The network summary reads. Each counts only what happened in
 	// [window.Start, window.End), and only what group's members did when group
@@ -84,13 +82,4 @@ type MetricsRepo interface {
 	// InterfaceUtilizationHistory returns one entry per interface rated in
 	// [window.Start, window.End), with its hourly utilization in time order.
 	InterfaceUtilizationHistory(ctx context.Context, window DateRange) ([]InterfaceUtilization, error)
-}
-
-// ExportRepo reads raw rows for bulk data export. Rows are returned as generic
-// maps because the export serializers (JSON/CSV) are schema-agnostic.
-type ExportRepo interface {
-	// ExportDevices returns all device rows, newest-seen first.
-	ExportDevices(ctx context.Context) ([]map[string]any, error)
-	// ExportVulnerabilities returns all vulnerability rows joined to device IPs.
-	ExportVulnerabilities(ctx context.Context) ([]map[string]any, error)
 }

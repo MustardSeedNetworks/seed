@@ -1,4 +1,4 @@
-// Package reporting provides report generation and data export capabilities.
+// Package reporting generates reports.
 package reporting
 
 import (
@@ -25,7 +25,6 @@ type Deps struct {
 	Reports  ReportRepo
 	Schedule ScheduleRepo
 	Metrics  MetricsRepo
-	Export   ExportRepo
 }
 
 // New creates a new reporting component instance from its port dependencies.
@@ -35,11 +34,11 @@ func New(cfg *config.Config, deps Deps) *Service {
 	// Create services in dependency order:
 	// 1. Templates (no dependencies)
 	// 2. Aggregator (needs the metrics repo)
-	// 3. Generator (needs report + export repos + templates + aggregator)
+	// 3. Generator (needs the report repo + templates + aggregator)
 	// 4. Scheduler (needs the schedule repo + generator)
 	m.templates = NewTemplateService(cfg)
 	m.aggregator = NewAggregatorService(cfg, deps.Metrics)
-	m.generator = NewGeneratorService(cfg, deps.Reports, deps.Export, m.templates, m.aggregator)
+	m.generator = NewGeneratorService(cfg, deps.Reports, m.templates, m.aggregator)
 	m.scheduler = NewSchedulerService(cfg, deps.Schedule, m.generator)
 
 	return m

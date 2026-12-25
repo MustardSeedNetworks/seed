@@ -76,7 +76,7 @@ func (f *fakeReportRepo) DeleteReport(_ context.Context, id string) error {
 // touches none of them, which is the whole point of the port.
 func TestGeneratorService_ReportCRUD_NoDB(t *testing.T) {
 	repo := newFakeReportRepo()
-	gs := reporting.NewGeneratorService(testConfig(), repo, nil, nil, nil)
+	gs := reporting.NewGeneratorService(testConfig(), repo, nil, nil)
 	ctx := context.Background()
 
 	rep := &reporting.Report{
@@ -107,7 +107,7 @@ func TestGeneratorService_ReportCRUD_NoDB(t *testing.T) {
 func TestGeneratorService_SaveReportError(t *testing.T) {
 	repo := newFakeReportRepo()
 	repo.saveErr = errors.New("disk full")
-	gs := reporting.NewGeneratorService(testConfig(), repo, nil, nil, nil)
+	gs := reporting.NewGeneratorService(testConfig(), repo, nil, nil)
 
 	err := gs.ExportSaveReport(context.Background(), &reporting.Report{ID: "r1", CreatedAt: time.Now()})
 	require.ErrorContains(t, err, "disk full")
@@ -122,7 +122,7 @@ func TestGeneratorService_SaveReportError(t *testing.T) {
 // still generating came back with whatever status the goroutine wrote next.
 func TestGeneratorService_DeletedReportIsNotResurrected(t *testing.T) {
 	repo := newFakeReportRepo()
-	gs := reporting.NewGeneratorService(testConfig(), repo, nil, nil, nil)
+	gs := reporting.NewGeneratorService(testConfig(), repo, nil, nil)
 	ctx := context.Background()
 
 	rep := &reporting.Report{

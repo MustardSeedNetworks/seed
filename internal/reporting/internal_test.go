@@ -312,72 +312,6 @@ func TestGeneratePDF_Internal(t *testing.T) {
 	}
 }
 
-func TestDataToCSV_Internal(t *testing.T) {
-	db, cleanup := testDBHelper(t)
-	defer cleanup()
-
-	cfg := testConfigHelper()
-	ts := reporting.NewTemplateService(cfg)
-	require.NoError(t, ts.Load())
-
-	as := reporting.NewAggregatorService(cfg, database.NewReportMetricsRepository(db))
-	gs := newGenerator(cfg, db, ts, as)
-
-	tests := []struct {
-		name      string
-		data      any
-		wantEmpty bool
-	}{
-		{
-			name: "slice of maps with data",
-			data: []map[string]any{
-				{"id": "1", "name": "Device1", "ip": "192.168.1.1"},
-				{"id": "2", "name": "Device2", "ip": "192.168.1.2"},
-				{"id": "3", "name": "Device3", "ip": "192.168.1.3"},
-			},
-			wantEmpty: false,
-		},
-		{
-			name:      "empty slice",
-			data:      []map[string]any{},
-			wantEmpty: true,
-		},
-		{
-			name:      "nil data",
-			data:      nil,
-			wantEmpty: true,
-		},
-		{
-			name:      "non-slice data",
-			data:      "not a slice",
-			wantEmpty: true,
-		},
-		{
-			name: "single record",
-			data: []map[string]any{
-				{"field1": "value1", "field2": "value2"},
-			},
-			wantEmpty: false,
-		},
-	}
-
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			content, err := gs.ExportDataToCSV(tt.data)
-			require.NoError(t, err)
-
-			if tt.wantEmpty {
-				// Empty or very small output for empty/invalid data
-				assert.LessOrEqual(t, len(content), 2, "expected empty or minimal output")
-			} else {
-				assert.NotEmpty(t, content)
-				csv := string(content)
-				assert.Contains(t, csv, ",") // CSV should have commas
-			}
-		})
-	}
-}
-
 func TestSaveReportFile_Internal(t *testing.T) {
 	db, cleanup := testDBHelper(t)
 	defer cleanup()
@@ -682,76 +616,6 @@ func TestSaveSchedule_Internal(t *testing.T) {
 	assert.Equal(t, schedule2.Name, retrieved.Name)
 }
 
-func TestExportDevices_Internal(t *testing.T) {
-	db, cleanup := testDBHelper(t)
-	defer cleanup()
-
-	ctx := context.Background()
-
-	// Setup device data
-	wantHostnames := setupDeviceData(t, ctx, db)
-
-	cfg := testConfigHelper()
-	ts := reporting.NewTemplateService(cfg)
-	require.NoError(t, ts.Load())
-
-	as := reporting.NewAggregatorService(cfg, database.NewReportMetricsRepository(db))
-	gs := newGenerator(cfg, db, ts, as)
-
-	req := &reporting.ExportRequest{
-		Type:   "devices",
-		Format: reporting.FormatJSON,
-	}
-
-	data, count, err := gs.ExportExportDevices(ctx, req)
-	require.NoError(t, err)
-
-	// setupDeviceData inserts exactly three devices. `count >= 0` was
-	// satisfied by an export that returned nothing at all, so a broken query
-	// and a working one looked identical.
-	require.Equal(t, len(wantHostnames), count)
-
-	rows, ok := data.([]map[string]any)
-	require.True(t, ok, "export returned %T, not the row slice callers marshal", data)
-	require.Len(t, rows, count)
-
-	hostnames := make([]string, 0, len(rows))
-	for _, row := range rows {
-		hostnames = append(hostnames, fmt.Sprint(row["hostname"]))
-	}
-	assert.ElementsMatch(t, wantHostnames, hostnames)
-}
-
-func TestExportVulnerabilities_Internal(t *testing.T) {
-	db, cleanup := testDBHelper(t)
-	defer cleanup()
-
-	ctx := context.Background()
-
-	// Setup vulnerability data (may fail due to schema differences)
-	setupVulnerabilityData(t, ctx, db)
-
-	cfg := testConfigHelper()
-	ts := reporting.NewTemplateService(cfg)
-	require.NoError(t, ts.Load())
-
-	as := reporting.NewAggregatorService(cfg, database.NewReportMetricsRepository(db))
-	gs := newGenerator(cfg, db, ts, as)
-
-	req := &reporting.ExportRequest{
-		Type:   "vulnerabilities",
-		Format: reporting.FormatJSON,
-	}
-
-	data, count, err := gs.ExportExportVulnerabilities(ctx, req)
-	require.NoError(t, err)
-	// setupVulnerabilityData inserts four rows, and the export must return all
-	// of them: the query used to name two columns the table does not have, and
-	// scan failures were skipped row-by-row rather than reported.
-	assert.Equal(t, 4, count)
-	assert.NotNil(t, data)
-}
-
 func TestFailReport_Internal(t *testing.T) {
 	db, cleanup := testDBHelper(t)
 	defer cleanup()
@@ -1031,56 +895,6 @@ func setupPerformanceData(t *testing.T, ctx context.Context, db *database.DB) {
 // Additional Coverage Tests for Low-Coverage Functions
 // ----------------------------------------------------------------------------
 
-func TestGetTrends_AllMetrics(t *testing.T) {
-	db, cleanup := testDBHelper(t)
-	defer cleanup()
-
-	ctx := context.Background()
-	setupPerformanceData(t, ctx, db)
-	setupDeviceData(t, ctx, db)
-
-	cfg := testConfigHelper()
-	as := reporting.NewAggregatorService(cfg, database.NewReportMetricsRepository(db))
-
-	tests := []struct {
-		name   string
-		metric string
-		period string
-	}{
-		{name: "latency daily", metric: "latency", period: reporting.PeriodDaily},
-		{name: "latency weekly", metric: "latency", period: reporting.PeriodWeekly},
-		{name: "latency monthly", metric: "latency", period: reporting.PeriodMonthly},
-		{name: "latency default", metric: "latency", period: "invalid"},
-		{name: "bandwidth daily", metric: "bandwidth", period: reporting.PeriodDaily},
-		{name: "bandwidth weekly", metric: "bandwidth", period: reporting.PeriodWeekly},
-		{name: "devices daily", metric: "devices", period: reporting.PeriodDaily},
-		{name: "devices weekly", metric: "devices", period: reporting.PeriodWeekly},
-		{name: "devices monthly", metric: "devices", period: reporting.PeriodMonthly},
-	}
-
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			points, err := as.GetTrends(ctx, tt.metric, tt.period)
-			require.NoError(t, err)
-			// Points may be empty if no matching data
-			_ = points
-		})
-	}
-}
-
-func TestGetTrends_UnsupportedMetric(t *testing.T) {
-	db, cleanup := testDBHelper(t)
-	defer cleanup()
-
-	cfg := testConfigHelper()
-	as := reporting.NewAggregatorService(cfg, database.NewReportMetricsRepository(db))
-
-	ctx := context.Background()
-	_, err := as.GetTrends(ctx, "unsupported_metric", reporting.PeriodWeekly)
-	require.Error(t, err)
-	assert.Contains(t, err.Error(), "unsupported")
-}
-
 func TestGeneratorService_GenerateWithDateRanges(t *testing.T) {
 	db, cleanup := testDBHelper(t)
 	defer cleanup()
@@ -1117,49 +931,6 @@ func TestGeneratorService_GenerateWithDateRanges(t *testing.T) {
 			report, err := gs.Generate(ctx, reporting.ReportTypeExecutive, reporting.FormatJSON, params)
 			require.NoError(t, err)
 			require.NotNil(t, report)
-		})
-	}
-}
-
-func TestGeneratorService_Export_Formats(t *testing.T) {
-	db, cleanup := testDBHelper(t)
-	defer cleanup()
-
-	tmpDir := t.TempDir()
-
-	ctx := context.Background()
-	setupDeviceData(t, ctx, db)
-
-	cfg := testConfigHelper()
-	ts := reporting.NewTemplateService(cfg)
-	require.NoError(t, ts.Load())
-
-	as := reporting.NewAggregatorService(cfg, database.NewReportMetricsRepository(db))
-	gs := newGenerator(cfg, db, ts, as)
-	gs.SetReportsPath(tmpDir)
-
-	tests := []struct {
-		name   string
-		format reporting.ExportFormat
-	}{
-		{name: "JSON export", format: reporting.FormatJSON},
-		{name: "CSV export", format: reporting.FormatCSV},
-	}
-
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			req := &reporting.ExportRequest{
-				Type:   "devices",
-				Format: tt.format,
-			}
-
-			result, err := gs.Export(ctx, req)
-			require.NoError(t, err)
-			require.NotNil(t, result)
-			assert.NotEmpty(t, result.FilePath)
-
-			// Cleanup
-			_ = os.Remove(result.FilePath)
 		})
 	}
 }
@@ -1281,7 +1052,6 @@ func TestModuleStart_TemplateLoadError(t *testing.T) {
 			Reports:  database.NewReportRepository(db),
 			Schedule: database.NewReportScheduleRepository(db),
 			Metrics:  database.NewReportMetricsRepository(db),
-			Export:   database.NewReportExportRepository(db),
 		},
 	)
 
@@ -1291,17 +1061,6 @@ func TestModuleStart_TemplateLoadError(t *testing.T) {
 
 	stop := runUntilCancelled(t, module.Run)
 	stop()
-}
-
-func TestDataPoint_Struct(t *testing.T) {
-	now := time.Now()
-	dp := reporting.DataPoint{
-		Timestamp: now,
-		Value:     123.45,
-	}
-
-	assert.Equal(t, now, dp.Timestamp)
-	assert.InDelta(t, 123.45, dp.Value, 0.000001)
 }
 
 func TestIssueSummary_Struct(t *testing.T) {

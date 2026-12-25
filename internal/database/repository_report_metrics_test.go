@@ -78,22 +78,6 @@ func TestPerformanceMetricsWithoutSamples(t *testing.T) {
 	assert.Equal(t, reporting.PerformanceMetrics{UptimePercent: 100}, perf)
 }
 
-// TestTrendsLatencyHourlyBuckets pins the daily trend: one point per hour of
-// gateway latency, each stamped with its hour rather than the zero time.
-func TestTrendsLatencyHourlyBuckets(t *testing.T) {
-	t.Parallel()
-	repo := newPerformanceRepo(t)
-
-	points, err := repo.Trends(t.Context(), "latency", reporting.PeriodDaily)
-	require.NoError(t, err)
-
-	require.Len(t, points, 4, "four samples with a reply, an hour apart")
-	for _, p := range points {
-		assert.False(t, p.Timestamp.IsZero(), "bucket %+v has no time", p)
-		assert.Zero(t, p.Timestamp.Minute())
-	}
-}
-
 // A report counts the devices heard in its period, each once, and what is still
 // open on them, however long ago it was found.
 func TestReportsCountTheDevicesHeardInThePeriod(t *testing.T) {

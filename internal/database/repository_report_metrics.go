@@ -4,18 +4,12 @@ import (
 	"context"
 	"database/sql"
 	"fmt"
-	"maps"
-	"slices"
 	"time"
 
 	"github.com/MustardSeedNetworks/seed/internal/reporting"
 	"github.com/MustardSeedNetworks/seed/internal/security/vulntriage"
 	"github.com/MustardSeedNetworks/seed/internal/timeseries/telemetry"
 )
-
-// sqliteDateFormat is the strftime grouping format for trend buckets. It is a
-// SQLite-dialect concern, so it lives with the SQL in the adapter.
-const sqliteDateFormat = "%Y-%m-%d"
 
 // ReportMetricsRepository implements reporting.MetricsRepo over the diagnostics tables. The
 // SQL and scanning were lifted verbatim from the reporting package
@@ -185,105 +179,6 @@ func (r *ReportMetricsRepository) TopIssues(
 	return issues, nil
 }
 
-// Trends returns time-series points for a metric over a period.
-func (r *ReportMetricsRepository) Trends(
-	ctx context.Context,
-	metric, period string,
-) ([]reporting.DataPoint, error) {
-	// Determine time range and grouping
-	now := time.Now()
-	var startDate time.Time
-	groupFormat, bucketLayout := sqliteDateFormat, time.DateOnly
-
-	switch period {
-	case reporting.PeriodDaily:
-		startDate = now.AddDate(0, 0, -1)
-		groupFormat, bucketLayout = "%Y-%m-%d %H:00", "2006-01-02 15:04"
-	case reporting.PeriodMonthly:
-		startDate = now.AddDate(0, -1, 0)
-	default:
-		startDate = now.AddDate(0, 0, -7)
-	}
-
-	var query string
-	switch metric {
-	case "latency":
-		return r.latencyTrend(ctx, startDate, period == reporting.PeriodDaily)
-	case "bandwidth":
-		query = fmt.Sprintf(`
-			SELECT strftime('%s', timestamp) as period, AVG(download_mbps)
-			FROM speedtest_results
-			WHERE timestamp >= ?
-			GROUP BY period
-			ORDER BY period
-		`, groupFormat)
-	case "devices":
-		query = fmt.Sprintf(`
-			SELECT strftime('%s', last_seen) as period, COUNT(*)
-			FROM devices
-			WHERE last_seen >= ?
-			GROUP BY period
-			ORDER BY period
-		`, groupFormat)
-	default:
-		return nil, fmt.Errorf("unsupported metric: %s", metric)
-	}
-
-	rows, err := r.db.Query(ctx, query, startDate.UTC().Format(time.RFC3339))
-	if err != nil {
-		return nil, fmt.Errorf("querying trends: %w", err)
-	}
-	defer rows.Close()
-
-	var points []reporting.DataPoint
-	for rows.Next() {
-		var periodStr string
-		var value float64
-		if scanErr := rows.Scan(&periodStr, &value); scanErr != nil {
-			continue
-		}
-
-		t, _ := time.Parse(bucketLayout, periodStr)
-		points = append(points, reporting.DataPoint{
-			Timestamp: t,
-			Value:     value,
-		})
-	}
-	if rowsErr := rows.Err(); rowsErr != nil {
-		return nil, fmt.Errorf("iterating trend data: %w", rowsErr)
-	}
-
-	return points, nil
-}
-
 // untilNow bounds a window that is open at its end. It lies past the present
 // second, which may have samples already.
 func untilNow() time.Time { return time.Now().Add(time.Minute) }
-
-// latencyTrend is the mean gateway latency by hour, or by day.
-func (r *ReportMetricsRepository) latencyTrend(
-	ctx context.Context, since time.Time, hourly bool,
-) ([]reporting.DataPoint, error) {
-	width := hoursPerDay * time.Hour
-	if hourly {
-		width = time.Hour
-	}
-	means := make(map[time.Time]*weightedMean)
-	err := eachMetricHour(ctx, r.db, metricHours{
-		kind: telemetry.TargetKind, metrics: []string{telemetry.GatewayLatencyMs}, from: since, to: untilNow(),
-	}, func(h metricHour) {
-		bucket := h.start.Truncate(width)
-		if means[bucket] == nil {
-			means[bucket] = &weightedMean{}
-		}
-		means[bucket].add(h)
-	})
-	if err != nil {
-		return nil, fmt.Errorf("querying trends: %w", err)
-	}
-	var points []reporting.DataPoint
-	for _, bucket := range slices.SortedFunc(maps.Keys(means), time.Time.Compare) {
-		points = append(points, reporting.DataPoint{Timestamp: bucket, Value: means[bucket].value()})
-	}
-	return points, nil
-}

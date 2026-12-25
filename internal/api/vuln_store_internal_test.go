@@ -16,6 +16,7 @@ import (
 	"github.com/MustardSeedNetworks/seed/internal/discovery"
 	"github.com/MustardSeedNetworks/seed/internal/discovery/vuln"
 	"github.com/MustardSeedNetworks/seed/internal/reporting"
+	"github.com/MustardSeedNetworks/seed/internal/security/vulntriage"
 )
 
 // cveFixture is a local CVE database with one critical kernel CVE, matched by
@@ -79,13 +80,11 @@ func TestVulnFindingsSurviveRestartIntoReports(t *testing.T) {
 	require.Len(t, data.TopIssues, 1)
 	require.Equal(t, "Kernel use-after-free in the fixture driver", data.TopIssues[0].Description)
 
-	exported, err := database.NewReportExportRepository(db).ExportVulnerabilities(ctx)
+	findings, err := db.Vulnerabilities().ListFindings(ctx, vulntriage.ListOptions{})
 	require.NoError(t, err)
-	require.Len(t, exported, 1)
-	require.Equal(t, "CVE-2099-0001", exported[0]["cve_id"])
-	ip, ok := exported[0]["device_ip"].(*string)
-	require.True(t, ok)
-	require.Equal(t, device.IP, *ip)
+	require.Len(t, findings, 1)
+	require.Equal(t, "CVE-2099-0001", findings[0].CVEID)
+	require.Equal(t, device.IP, findings[0].DeviceIP)
 }
 
 // TestVulnRescanResolvesAndReopens covers the pass-to-pass lifecycle: a CVE a
@@ -143,10 +142,8 @@ func TestVulnFindingsFollowRenumberedDevice(t *testing.T) {
 	_, err = scanner.ScanDevice(ctx, device)
 	require.NoError(t, err)
 
-	exported, err := database.NewReportExportRepository(db).ExportVulnerabilities(ctx)
+	findings, err := db.Vulnerabilities().ListFindings(ctx, vulntriage.ListOptions{})
 	require.NoError(t, err)
-	require.Len(t, exported, 1)
-	ip, ok := exported[0]["device_ip"].(*string)
-	require.True(t, ok)
-	require.Equal(t, device.IP, *ip)
+	require.Len(t, findings, 1)
+	require.Equal(t, device.IP, findings[0].DeviceIP)
 }

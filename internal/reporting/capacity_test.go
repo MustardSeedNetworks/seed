@@ -108,7 +108,7 @@ func newCapacityGenerator(t *testing.T, db *database.DB) (capacityGenerator, *re
 	require.NoError(t, templates.Load())
 	aggregator := reporting.NewAggregatorService(cfg, database.NewReportMetricsRepository(db))
 	reports := &finishedReports{ReportRepo: database.NewReportRepository(db), finished: make(chan string, 1)}
-	gen := reporting.NewGeneratorService(cfg, reports, database.NewReportExportRepository(db), templates, aggregator)
+	gen := reporting.NewGeneratorService(cfg, reports, templates, aggregator)
 	gen.SetReportsPath(t.TempDir())
 	return capacityGenerator{GeneratorService: gen, reports: reports}, aggregator
 }
