@@ -154,9 +154,6 @@ func (c *Config) validateStaticIPFields() []string {
 	if c.IP.Static.Netmask == "" {
 		errs = append(errs, "ip.static.netmask is required when ip.mode is 'static'")
 	}
-	if c.IP.Static.Gateway == "" {
-		errs = append(errs, "ip.static.gateway is required when ip.mode is 'static'")
-	}
 	return errs
 }
 

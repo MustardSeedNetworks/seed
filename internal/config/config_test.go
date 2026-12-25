@@ -541,7 +541,8 @@ func TestValidateStaticIPMissingNetmask(t *testing.T) {
 	}
 }
 
-func TestValidateStaticIPMissingGateway(t *testing.T) {
+// The gateway is optional when the address is set, so it is here too.
+func TestValidateStaticIPWithoutGateway(t *testing.T) {
 	cfg := config.DefaultConfig()
 	cfg.Auth.DefaultPasswordHash = "hash"
 	cfg.IP.Mode = "static"
@@ -551,9 +552,8 @@ func TestValidateStaticIPMissingGateway(t *testing.T) {
 		Gateway: "",
 	}
 
-	err := cfg.Validate()
-	if err == nil {
-		t.Error("expected validation error for missing gateway")
+	if err := cfg.Validate(); err != nil {
+		t.Errorf("an address without a gateway is refused: %v", err)
 	}
 }
 
