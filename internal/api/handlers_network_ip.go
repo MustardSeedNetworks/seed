@@ -7,6 +7,7 @@ import (
 	"errors"
 	"log/slog"
 	"net/http"
+	"runtime"
 	"strings"
 
 	"github.com/MustardSeedNetworks/roots/pkg/apierr"
@@ -107,6 +108,10 @@ type IPSettingsResponse struct {
 	Netmask   string   `json:"netmask,omitempty"`
 	Gateway   string   `json:"gateway,omitempty"`
 	DNS       []string `json:"dns,omitempty"`
+
+	// StaticIsTemporary says that a static address lasts only until the
+	// connection starts again, as on Linux.
+	StaticIsTemporary bool `json:"staticIsTemporary"`
 }
 
 // handleIPConfig returns IP configuration for the specified or current interface.
@@ -210,6 +215,8 @@ func (s *Server) ipSettingsResponse(iface string) IPSettingsResponse {
 		Netmask:   st.Netmask,
 		Gateway:   st.Gateway,
 		DNS:       st.DNS,
+
+		StaticIsTemporary: runtime.GOOS == "linux",
 	}
 }
 
@@ -282,6 +289,16 @@ func (s *Server) writeIPApplyError(
 		)
 	case errors.Is(err, ipconfig.ErrNoLink):
 		writeErr(w, r, localErr(r, apierr.Precondition, "errors.network.noLink", "errors.network.noLinkHint"))
+	case errors.Is(err, ipconfig.ErrNoManager):
+		writeErr(w, r, noManagerErr(r, err))
+	case errors.Is(err, ipconfig.ErrNotAllowed):
+		writeErr(w, r, notAllowedErr(r, err))
+	case errors.Is(err, ipconfig.ErrNoFixedAddress):
+		writeErr(w, r, localErr(r, apierr.Precondition,
+			"errors.network.noFixedAddress", "errors.network.noFixedAddressHint").WithCause(err))
+	case errors.Is(err, ipconfig.ErrFixedBySystem):
+		writeErr(w, r, localErr(r, apierr.Precondition,
+			"errors.network.fixedBySystem", "errors.network.fixedBySystemHint").WithCause(err))
 	case errors.Is(err, ipconfig.ErrNotPossible):
 		writeErr(w, r, localErr(r, apierr.Precondition,
 			"errors.network.notPossible", "errors.network.notPossibleHint").WithCause(err))
@@ -296,14 +313,22 @@ func (s *Server) writeIPApplyError(
 	}
 }
 
+// noManagerErr and notAllowedErr are refusals of the system on Linux, also when
+// a lease is renewed.
+func noManagerErr(r *http.Request, err error) *apierr.Error {
+	return localErr(r, apierr.Precondition, "errors.network.noManager", "errors.network.noManagerHint").WithCause(err)
+}
+
+func notAllowedErr(r *http.Request, err error) *apierr.Error {
+	return localErr(r, apierr.Precondition, "errors.network.notAllowed", "errors.network.notAllowedHint").WithCause(err)
+}
+
 // ipChangeErr is a change that failed, and what became of the interface.
 func ipChangeErr(r *http.Request, localizer *i18n.Localizer, err error, messageKey string) *apierr.Error {
 	e := osErr(r, err, messageKey)
 	switch {
 	case errors.Is(err, ipconfig.ErrPutBack):
 		e.Message = strings.TrimSuffix(e.Message, ".") + ". " + localizer.T("errors.network.putBack")
-	case errors.Is(err, ipconfig.ErrAddressPutBack):
-		e.Message = strings.TrimSuffix(e.Message, ".") + ". " + localizer.T("errors.network.addressPutBack")
 	case errors.Is(err, ipconfig.ErrNotPutBack):
 		e.Message = strings.TrimSuffix(e.Message, ".") + ". " + localizer.T("errors.network.notPutBack")
 	}

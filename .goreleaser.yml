@@ -251,6 +251,12 @@ nfpms:
         dst: /usr/lib/systemd/system/seed-interface-approve@.service
         file_info:
           mode: 0o644
+      # What polkit allows the seed account at the network managers (ADR 0036).
+      # Package-owned: it goes with the package and an upgrade replaces it.
+      - src: ./deploy/polkit/50-seed.rules
+        dst: /usr/share/polkit-1/rules.d/50-seed.rules
+        file_info:
+          mode: 0o644
       # The app-menu entry runs `seed open` (LS-SEED). Package-owned, so
       # removing the package removes it.
       - src: ./deploy/nfpm/seed.desktop

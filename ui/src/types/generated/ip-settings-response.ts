@@ -12,4 +12,5 @@ export interface IPSettingsResponse {
   netmask?: string;
   gateway?: string;
   dns?: string[];
+  staticIsTemporary: boolean;
 }

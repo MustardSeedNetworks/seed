@@ -35,21 +35,11 @@ type RenewDHCPLeaseResponse struct {
 // network, none at all. That is the hazard seed#50 describes, so it is gated
 // like the other persistent-write routes rather than registered plainly.
 //
-// Platforms that cannot do it are refused up front with 501 rather than
-// attempted and failed, matching how the VLAN handler declines.
+// NetworkManager renews a lease only by starting the connection again, so a
+// caller on that connection can lose the answer; the renewal runs to its end.
 func (s *Server) handleRenewDHCPLease(w http.ResponseWriter, r *http.Request) {
 	logger := logging.FromContext(r.Context())
 	localizer := i18n.FromRequest(r)
-
-	if !s.renewSupported() {
-		writeErr(
-			w,
-			r,
-			localErr(r, apierr.Precondition, "errors.dhcp.renewNotSupported", "errors.dhcp.renewNotSupportedHint"),
-		)
-
-		return
-	}
 
 	var req RenewDHCPLeaseRequest
 	if !decodeJSONStrictLocalized(w, r, &req, MaxBodySizeJSON, logger, localizer) {
@@ -86,14 +76,7 @@ func (s *Server) handleRenewDHCPLease(w http.ResponseWriter, r *http.Request) {
 	}
 
 	if err := s.renewLease(r.Context(), req.Interface); err != nil {
-		// An unsupported platform can also surface here when the managing
-		// client disappears between the check above and the attempt.
-		if errors.Is(err, dhcp.ErrRenewUnsupported) {
-			writeErr(w, r, localErr(r, apierr.Precondition,
-				"errors.dhcp.renewNotSupported", "errors.dhcp.renewNotSupportedHint").WithCause(err))
-			return
-		}
-		writeErr(w, r, osErr(r, err, "errors.dhcp.renewFailed"))
+		writeErr(w, r, renewErr(r, err))
 
 		return
 	}
@@ -105,22 +88,20 @@ func (s *Server) handleRenewDHCPLease(w http.ResponseWriter, r *http.Request) {
 	})
 }
 
-// renewSupported reports platform support, through the server's seam when a
-// test has set one.
-//
-// The seam exists because the real function's counterpart, renewLease, would
-// renew the DHCP lease of the machine running the tests -- not something a
-// unit test may do to its host. Nil means production.
-func (s *Server) renewSupported() bool {
-	if s.renewSupportedFn != nil {
-		return s.renewSupportedFn()
+func renewErr(r *http.Request, err error) *apierr.Error {
+	switch {
+	case errors.Is(err, dhcp.ErrRenewUnsupported):
+		return noManagerErr(r, err)
+	case errors.Is(err, dhcp.ErrRenewNotAllowed):
+		return notAllowedErr(r, err)
+	case errors.Is(err, dhcp.ErrNoLease):
+		return localErr(r, apierr.Precondition, "errors.dhcp.noLease", "errors.dhcp.noLeaseHint").WithCause(err)
 	}
-
-	return dhcp.RenewSupported()
+	return osErr(r, err, "errors.dhcp.renewFailed")
 }
 
 // renewLease forces the renewal, through the server's seam when a test has set
-// one. Nil means production.
+// one: the real one would renew the lease of the machine running the tests.
 func (s *Server) renewLease(ctx context.Context, interfaceName string) error {
 	if s.renewLeaseFn != nil {
 		return s.renewLeaseFn(ctx, interfaceName)

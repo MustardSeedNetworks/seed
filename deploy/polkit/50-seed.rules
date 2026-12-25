@@ -1,0 +1,13 @@
+// Lets Seed's service change the network settings of an interface that an
+// administrator approved in Seed. NetworkManager has one permission for all of
+// its connections, so this one also covers Wi-Fi and the other interfaces.
+// Seed itself uses it only for the approved interface.
+polkit.addRule(function(action, subject) {
+  if (subject.user === "seed" && [
+    "org.freedesktop.network1.reconfigure",
+    "org.freedesktop.network1.renew",
+    "org.freedesktop.NetworkManager.network-control",
+  ].indexOf(action.id) >= 0) {
+    return polkit.Result.YES;
+  }
+});

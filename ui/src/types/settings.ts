@@ -197,6 +197,8 @@ export interface IpSettings {
   netmask: string;
   gateway: string;
   dns: string[];
+  /** A static address lasts only until the connection starts again. */
+  staticIsTemporary: boolean;
 }
 
 // ============================================================================

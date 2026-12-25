@@ -11,11 +11,6 @@ import (
 	"github.com/MustardSeedNetworks/seed/internal/platform/procrun"
 )
 
-// renewSupportedPlatform reports macOS support. `ipconfig set <if> DHCP`
-// restarts the DHCP client on that interface, which is the documented way to
-// force a renewal.
-func renewSupportedPlatform() bool { return true }
-
 // renewLeasePlatform forces a renewal via ipconfig.
 //
 // The interface name is required here, unlike Windows: `ipconfig set` takes no

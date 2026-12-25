@@ -26,7 +26,7 @@ type savedConfig struct {
 
 	// DHCP reports an address from DHCP, which is restored as such, with the
 	// DNS servers that someone set by hand beside it. Only Windows fills
-	// this and the next two; Mac is what macOS had.
+	// this and the next two; System is what macOS or Linux had.
 	DHCP bool
 	// MoreAddresses are the fixed ones beside the first, or beside DHCP, and
 	// Gateways all of them, with their metrics: setting an address on Windows
@@ -34,7 +34,7 @@ type savedConfig struct {
 	MoreAddresses []netip.Prefix
 	Gateways      []savedGateway
 
-	Mac macSettings
+	System systemSettings
 }
 
 type savedGateway struct {
@@ -55,6 +55,16 @@ var ErrNoLink = errors.New("the interface has no link")
 // ErrNotPossible refuses a change that Seed cannot make on this system, or not
 // with its rights. Nothing was changed.
 var ErrNotPossible = errors.New("not possible on this system")
+
+// Why Linux refuses a change, each with ErrNotPossible: nothing there undoes a
+// change that fails, Seed may not make it, or systemd-networkd goes by its
+// files, which Seed does not write.
+var (
+	ErrNoManager      = fmt.Errorf("%w: no network manager runs the interface", ErrNotPossible)
+	ErrNotAllowed     = fmt.Errorf("%w: not allowed", ErrNotPossible)
+	ErrFixedBySystem  = fmt.Errorf("%w: the system's configuration does not use DHCP", ErrNotPossible)
+	ErrNoFixedAddress = fmt.Errorf("%w: the system does not keep a fixed address", ErrNotPossible)
+)
 
 // UnreadableError refuses a change because the present settings could not be
 // read, so that a failure could not be undone. Nothing was changed.
@@ -103,9 +113,6 @@ func (p platformApplier) Snapshot(iface string) (*savedConfig, error) {
 
 // Apply calls the platform implementation.
 func (p platformApplier) Apply(_ string, cfg *StaticIPConfig) error {
-	if err := canSetDNS(cfg.DNS); err != nil {
-		return err
-	}
 	return configureStaticIPPlatform(p.to, cfg)
 }
 
@@ -124,17 +131,16 @@ func (p platformApplier) SetMTU(_ string, mtu int) error {
 	return setMTUPlatform(p.to, mtu)
 }
 
-// ErrPutBack, ErrAddressPutBack and ErrNotPutBack say what became of an
-// interface after a change that failed. Without one of them the change never
-// began.
-//
-// ErrAddressPutBack is the answer where Seed cannot tell an address from DHCP
-// (see snapshotKnowsDHCP): the address is back, but as a fixed one.
+// ErrPutBack and ErrNotPutBack say what became of an interface after a change
+// that failed. Without one of them the change never began.
 var (
-	ErrPutBack        = errors.New("the previous settings are back")
-	ErrAddressPutBack = errors.New("the previous address is back, as a fixed one")
-	ErrNotPutBack     = errors.New("the interface may have other settings than before")
+	ErrPutBack    = errors.New("the previous settings are back")
+	ErrNotPutBack = errors.New("the interface may have other settings than before")
 )
+
+// errBackAnyway is a Restore that failed on the way to the previous settings,
+// which were then seen to be there.
+var errBackAnyway = errors.New("the settings are there all the same")
 
 // changeOrPutBack makes a change and restores prev, if there is one, when it
 // fails.
@@ -146,10 +152,14 @@ func changeOrPutBack(applier configApplier, iface string, prev *savedConfig, cha
 	if prev == nil {
 		return fmt.Errorf("%w: %w", ErrNotPutBack, err)
 	}
-	if restoreErr := applier.Restore(iface, prev); restoreErr != nil {
+	restoreErr := applier.Restore(iface, prev)
+	if errors.Is(restoreErr, errBackAnyway) {
+		return fmt.Errorf("%w: %w; putting back: %w", ErrPutBack, err, restoreErr)
+	}
+	if restoreErr != nil {
 		return fmt.Errorf("%w: %w; putting back: %w", ErrNotPutBack, err, restoreErr)
 	}
-	return fmt.Errorf("%w: %w", errRestored, err)
+	return fmt.Errorf("%w: %w", ErrPutBack, err)
 }
 
 // splitFirstCIDR returns the address and dotted netmask of the first IPv4

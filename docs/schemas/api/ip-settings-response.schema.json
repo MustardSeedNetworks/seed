@@ -25,13 +25,17 @@
             "type": "string"
           },
           "type": "array"
+        },
+        "staticIsTemporary": {
+          "type": "boolean"
         }
       },
       "additionalProperties": false,
       "type": "object",
       "required": [
         "interface",
-        "mode"
+        "mode",
+        "staticIsTemporary"
       ]
     }
   },

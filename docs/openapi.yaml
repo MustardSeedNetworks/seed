@@ -4905,9 +4905,12 @@ components:
                     type: string
                 netmask:
                     type: string
+                staticIsTemporary:
+                    type: boolean
             required:
                 - interface
                 - mode
+                - staticIsTemporary
             type: object
         IPv4Info:
             additionalProperties: false
@@ -21937,7 +21940,7 @@ paths:
                         application/json:
                             schema:
                                 $ref: '#/components/schemas/RenewDHCPLeaseResponse'
-                    description: The DHCP client renewed the lease on the named interface.
+                    description: The lease on the named interface was renewed. Where NetworkManager runs the interface, this starts its connection again, which interrupts it for a moment. A request that came over that connection can lose its answer; the renewal still runs to its end.
                 "401":
                     content:
                         application/json:

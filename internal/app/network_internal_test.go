@@ -18,7 +18,10 @@ func TestOutcomeOfAFailedChange(t *testing.T) {
 		netif.ErrNoLink:         ipconfig.ErrNoLink,
 		netif.ErrNotPossible:    ipconfig.ErrNotPossible,
 		netif.ErrPutBack:        ipconfig.ErrPutBack,
-		netif.ErrAddressPutBack: ipconfig.ErrAddressPutBack,
+		netif.ErrNoManager:      ipconfig.ErrNoManager,
+		netif.ErrNotAllowed:     ipconfig.ErrNotAllowed,
+		netif.ErrFixedBySystem:  ipconfig.ErrFixedBySystem,
+		netif.ErrNoFixedAddress: ipconfig.ErrNoFixedAddress,
 		netif.ErrNotPutBack:     ipconfig.ErrNotPutBack,
 	} {
 		if err := outcomeOf(fmt.Errorf("%w: %w", from, cause)); !errors.Is(err, want) || !errors.Is(err, cause) {
