@@ -147,3 +147,54 @@ func TestVulnFindingsFollowRenumberedDevice(t *testing.T) {
 	require.Len(t, findings, 1)
 	require.Equal(t, device.IP, findings[0].DeviceIP)
 }
+
+// TestAScanThatCouldNotCheckMovesNothing: the findings of a device's record without
+// a MAC address go to the one with it only after a scan that looked.
+func TestAScanThatCouldNotCheckMovesNothing(t *testing.T) {
+	t.Parallel()
+	db := dbtest.Open(t)
+	scanner := newStoredVulnScanner(t, db)
+	network := discovery.DeviceNetwork{Prefix: "10.20.30.0/24", GatewayMAC: "02:00:00:00:00:AA"}
+	heard := time.Now()
+	sweep := database.DeviceSweep{At: heard}
+	for _, mac := range []string{"", "02:00:00:00:00:04"} {
+		sweep.Devices = append(sweep.Devices, database.SweptDevice{
+			Heard: true, Network: network,
+			Device: database.Device{ID: mac, MACAddress: mac, IPAddress: "10.20.30.44", LastSeen: heard},
+		})
+	}
+	require.NoError(t, db.Devices().RecordSweep(t.Context(), sweep))
+	require.NoError(t, db.Vulnerabilities().RecordScan(t.Context(), sweep.Devices[0].Device.ID,
+		[]database.VulnerabilityFinding{{CVEID: "CVE-2099-0001", Severity: "critical"}}, heard.Add(-time.Hour)))
+	movedTo := func() string {
+		t.Helper()
+		findings, err := db.Vulnerabilities().ListFindings(t.Context(), vulntriage.ListOptions{})
+		require.NoError(t, err)
+		for _, f := range findings {
+			if f.DeviceID == sweep.Devices[0].Device.ID {
+				return f.MovedTo
+			}
+		}
+		require.FailNow(t, "the finding is gone")
+		return ""
+	}
+
+	device := &discovery.DiscoveredDevice{
+		IP: "10.20.30.44", MAC: "02:00:00:00:00:04", Vendor: "Linux", OSGuess: "Linux", LastSeen: heard,
+	}
+	result, err := scanner.ScanDevice(t.Context(), device)
+	require.NoError(t, err)
+	require.NotEmpty(t, result.Error, "no version")
+	require.Empty(t, movedTo())
+
+	device.OSGuess = "Linux 5.4"
+	failing, cancel := context.WithCancel(t.Context())
+	cancel()
+	_, err = scanner.ScanDevice(failing, device)
+	require.Error(t, err, "the CVE source did not answer")
+	require.Empty(t, movedTo())
+
+	_, err = scanner.ScanDevice(t.Context(), device)
+	require.NoError(t, err)
+	require.Equal(t, device.MAC, movedTo())
+}

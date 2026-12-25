@@ -23,4 +23,5 @@ export interface VulnFindingResponse {
   status: string;
   detectedAt: string;
   resolvedAt?: string;
+  movedTo?: string;
 }

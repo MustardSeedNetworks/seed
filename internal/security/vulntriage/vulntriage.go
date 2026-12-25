@@ -74,6 +74,9 @@ type Finding struct {
 	Status            Status
 	DetectedAt        time.Time
 	ResolvedAt        *time.Time
+	// MovedTo is the MAC address of the device's other record, if the finding was
+	// closed because it is tracked there.
+	MovedTo string
 }
 
 // StatusChange is one entry of a finding's remediation history. An empty Actor
@@ -84,6 +87,8 @@ type StatusChange struct {
 	Actor     string
 	Reason    string
 	ChangedAt time.Time
+	// MovedTo is as in Finding.
+	MovedTo string
 }
 
 // ListOptions filters List; zero values do not filter.

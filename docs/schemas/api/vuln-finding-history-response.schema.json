@@ -39,6 +39,9 @@
         "changedAt": {
           "type": "string",
           "format": "date-time"
+        },
+        "movedTo": {
+          "type": "string"
         }
       },
       "additionalProperties": false,

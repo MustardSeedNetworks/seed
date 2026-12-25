@@ -11947,6 +11947,8 @@ components:
                     type: string
                 id:
                     type: integer
+                movedTo:
+                    type: string
                 resolvedAt:
                     format: date-time
                     type: string
@@ -12016,6 +12018,8 @@ components:
                     format: date-time
                     type: string
                 from:
+                    type: string
+                movedTo:
                     type: string
                 reason:
                     type: string

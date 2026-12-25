@@ -313,18 +313,23 @@ func (d *DeviceDiscovery) GetDevice(mac string) *DiscoveredDevice {
 	return copyDevice(device)
 }
 
-// GetDeviceByIP returns a device by IP address.
+// GetDeviceByIP returns a device by IP address, the record with a MAC address if there
+// are two.
 // Returns a copy to prevent external mutation of internal state.
 func (d *DeviceDiscovery) GetDeviceByIP(ip string) *DiscoveredDevice {
 	d.mu.RLock()
 	defer d.mu.RUnlock()
 
+	var found *DiscoveredDevice
 	for _, device := range d.devices {
-		if device.IP == ip {
-			return copyDevice(device)
+		if device.IP == ip && (found == nil || device.MAC != "") {
+			found = device
 		}
 	}
-	return nil
+	if found == nil {
+		return nil
+	}
+	return copyDevice(found)
 }
 
 // Count returns the number of discovered devices.

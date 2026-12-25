@@ -499,13 +499,15 @@
         "new": "Nuevo",
         "acknowledged": "Reconocido",
         "ignored": "Ignorado",
-        "resolved": "Resuelto"
+        "resolved": "Resuelto",
+        "moved": "Pasó a otro registro"
       },
       "meaning": {
         "new": "Sin clasificar. Reconózcalo cuando alguien se encargue de corregirlo, o ignórelo indicando el motivo.",
         "acknowledged": "Asignado, sigue contando como abierto. Un análisis que ya no lo detecte lo resuelve.",
         "ignored": "Fuera de los recuentos de los informes. Reábralo si el motivo deja de ser válido.",
-        "resolved": "El último análisis de este dispositivo ya no lo detecta."
+        "resolved": "El último análisis de este dispositivo ya no lo detecta.",
+        "moved": "Este dispositivo también tiene un registro con la dirección MAC {{mac}}. Sus hallazgos se siguen allí."
       },
       "action": {
         "acknowledged": "Reconocer",
@@ -521,6 +523,7 @@
       "historyLoading": "Cargando historial...",
       "historyEmpty": "Todavía no hay cambios de estado.",
       "historyEntry": "{{date}}: de {{from}} a {{to}} por {{actor}}.",
+      "historyMoved": "Dirección MAC: {{mac}}.",
       "historyReason": "Motivo: {{reason}}",
       "scanner": "el escáner"
     }

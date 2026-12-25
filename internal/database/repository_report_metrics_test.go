@@ -9,6 +9,7 @@ import (
 
 	"github.com/MustardSeedNetworks/seed/internal/database"
 	"github.com/MustardSeedNetworks/seed/internal/database/dbtest"
+	"github.com/MustardSeedNetworks/seed/internal/discovery"
 	"github.com/MustardSeedNetworks/seed/internal/reporting"
 	"github.com/MustardSeedNetworks/seed/internal/timeseries/telemetry"
 )
@@ -124,4 +125,28 @@ func TestReportsCountTheDevicesHeardInThePeriod(t *testing.T) {
 	all, err := repo.CountDevices(t.Context(), now.AddDate(-1, 0, 0))
 	require.NoError(t, err)
 	assert.Equal(t, 4, all)
+}
+
+func TestReportsCountASiteWithTheSameAddressAsAnother(t *testing.T) {
+	t.Parallel()
+	s := newMoveTest(t)
+	s.scan("", s.now.Add(-time.Hour), movedCVE)
+	s.scan(movedMAC, s.now.Add(-time.Hour), movedCVE)
+	repo, since := database.NewReportMetricsRepository(s.db), s.now.AddDate(0, 0, -7)
+	for _, tc := range []struct {
+		network discovery.DeviceNetwork
+		want    int
+	}{{siteA(), 1}, {siteB(), 2}} {
+		s.hear("", tc.network, s.now)
+		devices, err := repo.CountDevices(t.Context(), since)
+		require.NoError(t, err)
+		assert.Equal(t, tc.want, devices)
+		counts, err := repo.VulnerabilitySeverityCounts(t.Context(), since)
+		require.NoError(t, err)
+		assert.Equal(t, map[string]int{"critical": tc.want}, counts)
+		issues, err := repo.TopIssues(t.Context(), since)
+		require.NoError(t, err)
+		require.Len(t, issues, 1)
+		assert.Equal(t, tc.want, issues[0].Count)
+	}
 }

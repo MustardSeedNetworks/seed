@@ -11,6 +11,7 @@ import (
 	"testing"
 
 	"github.com/MustardSeedNetworks/roots/pkg/apierr"
+	"github.com/stretchr/testify/require"
 
 	"github.com/MustardSeedNetworks/seed/internal/discovery"
 	"github.com/MustardSeedNetworks/seed/internal/platform/jobs"
@@ -339,4 +340,19 @@ func TestRegisterVulnScanKindWiresRunner(t *testing.T) {
 		j, ok := runner.Get(id)
 		return ok && j.State == jobs.StateSucceeded
 	})
+}
+
+func TestRecordsWithoutMACAreScannedFirst(t *testing.T) {
+	t.Parallel()
+	devices := []*discovery.DiscoveredDevice{
+		{IP: "192.0.2.1", MAC: "02:00:00:00:00:01"},
+		{IP: "192.0.2.1"},
+		{IP: "192.0.2.2", MAC: "02:00:00:00:00:02"},
+		{IP: "192.0.2.3"},
+	}
+	var macs []string
+	for _, device := range inScanOrder(devices) {
+		macs = append(macs, device.MAC)
+	}
+	require.Equal(t, []string{"", "", "02:00:00:00:00:01", "02:00:00:00:00:02"}, macs)
 }
