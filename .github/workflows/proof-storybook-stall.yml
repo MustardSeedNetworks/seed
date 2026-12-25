@@ -13,14 +13,14 @@ jobs:
       max-parallel: 4
       matrix:
         include:
-          - { name: full-1, sentinel: "" }
-          - { name: full-2, sentinel: "" }
-          - { name: full-3, sentinel: "1" }
-          - { name: full-4, sentinel: "1" }
+          - { name: compiler-1, off: "" }
+          - { name: compiler-2, off: "" }
+          - { name: none-1, off: "1" }
+          - { name: none-2, off: "1" }
     name: ${{ matrix.name }}
     container:
       image: mcr.microsoft.com/playwright:v1.65.2-noble@sha256:d25b33f3d4d72b7cdc149823ebe8ced8df5d9cd2ceb543cfc92e1bfac071d2e5
-      options: --ipc=host
+      options: --ipc=host --cap-add=SYS_PTRACE
     defaults:
       run:
         shell: bash
@@ -36,18 +36,17 @@ jobs:
       - run: npm ci
       - name: Repeat until 35 minutes are over
         env:
-          SENTINEL: ${{ matrix.sentinel }}
+          NO_COMPILER: ${{ matrix.off }}
           STORYBOOK_DISABLE_TELEMETRY: "1"
         run: |
-          apt-get install -y procps >/dev/null 2>&1 || true
-          if [ -n "$SENTINEL" ]; then node stallproof/sentinel.ts > /tmp/s.log 2>&1 & fi
+          apt-get update -qq && apt-get install -y -qq procps gdb > /dev/null
           runs=0; bad=0
           while [ $SECONDS -lt 2100 ]; do
             runs=$((runs + 1))
             if ! node --disable-warning=DEP0205 ./node_modules/vitest/vitest.mjs run --config vitest.stallproof.config.ts --project=storybook > /tmp/run.log 2>&1; then
               bad=$((bad + 1))
               echo "=== run $runs failed"
-              sed -E 's/\x1b\[[0-9;]*m//g' /tmp/run.log | grep -vE '^node_modules/|^#|^$|unknown stack' | tail -400
+              sed -E 's/\x1b\[[0-9;]*m//g' /tmp/run.log | grep -vE '^node_modules/|^#|^$|unknown stack' | tail -2500
             fi
           done
           echo "RESULT runs=$runs bad=$bad"

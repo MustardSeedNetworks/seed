@@ -57,7 +57,7 @@ export default defineConfig({
           createStallWatchdog({
             stallMs,
             onStall: (vitest, stall) => {
-              const out = spawnSync('node', ['stallproof/diag.ts'], { encoding: 'utf8', timeout: 60_000 });
+              const out = spawnSync('node', ['stallproof/diag.ts'], { encoding: 'utf8', timeout: 170_000, maxBuffer: 1 << 26 });
               process.stderr.write(`DIAG\n${out.stdout}\n${out.stderr}\nENDDIAG\n`);
               failStalledRun(stallMs, undefined)(vitest, stall);
             },

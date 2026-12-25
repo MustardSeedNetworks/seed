@@ -1,5 +1,4 @@
 import { execSync } from 'node:child_process';
-import { existsSync, readFileSync } from 'node:fs';
 
 // Asks Chrome's own debugger what each test page is doing during a stall.
 interface Target {
@@ -69,12 +68,21 @@ async function ask(target: Target): Promise<void> {
   socket.close();
 }
 
-if (existsSync('/tmp/sentinel.pid')) {
-  process.kill(Number(readFileSync('/tmp/sentinel.pid', 'utf8')), 'SIGUSR2');
-  await new Promise((r) => setTimeout(r, 6000));
-  console.log(readFileSync('/tmp/sentinel.out', 'utf8').slice(-12_000));
+const sh = (c: string): string => {
+  try {
+    return execSync(c, { encoding: 'utf8', timeout: 45_000, maxBuffer: 1 << 26 });
+  } catch (e) {
+    return `FAILED ${String(e)}`;
+  }
+};
+console.log(sh("ps -eo pid,stat,pcpu,time,args | grep chrome-headless | grep -vE 'defunct|grep' | sed -E 's/--(no-sandbox|disable|enable|field|variations)[^ ]*//g' | cut -c1-230"));
+const pids = sh("pgrep -f 'chrome-headless-shell.*(type=renderer|type=gpu-process|remote-debugging-port)'").trim().split('\n');
+for (const pid of pids) {
+  const kind = sh(`tr '\\0' ' ' < /proc/${pid}/cmdline | grep -oE 'type=[a-z-]+' | head -1 || true`).trim() || 'browser';
+  console.log(`---- ${pid} ${kind}`);
+  console.log(sh(`for t in /proc/${pid}/task/*; do echo "$(basename $t) $(cat $t/comm) | $(cat $t/wchan 2>/dev/null) | $(cut -d' ' -f3,14,15 $t/stat 2>/dev/null)"; done`));
+  console.log(sh(`gdb -p ${pid} -batch -ex 'set pagination off' -ex 'thread apply all bt 30' 2>/dev/null | grep -E '^(Thread|#)' | sed 's#^#  #' | cut -c1-170 | head -260`));
 }
-console.log(execSync("ps -eo pid,stat,pcpu,time,rss,args --sort=-pcpu | grep -E 'chrom|headless' | cut -c1-170 | head -14", { encoding: 'utf8' }));
 const targets: Target[] = await (await fetch('http://127.0.0.1:9333/json/list')).json();
 console.log(`${targets.length} targets`);
 await Promise.race([Promise.allSettled(targets.map(ask)), new Promise((r) => setTimeout(r, 40_000))]);
