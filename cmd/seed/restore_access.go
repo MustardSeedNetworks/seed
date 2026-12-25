@@ -8,7 +8,6 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"io/fs"
 	"os"
 	"path/filepath"
 	"strings"
@@ -213,27 +212,6 @@ func (p *restorePlan) install(archive string, file io.ReadSeeker, out io.Writer)
 	return err
 }
 
-// preRestoreMark is in the name of the archive a restore saves the state before it in.
-const preRestoreMark = ".pre-restore-"
-
-// savedStates names the archives of that kind in dir.
-func savedStates(dir string) ([]string, error) {
-	entries, err := os.ReadDir(dir)
-	if errors.Is(err, fs.ErrNotExist) {
-		return nil, nil
-	}
-	if err != nil {
-		return nil, err
-	}
-	var names []string
-	for _, entry := range entries {
-		if strings.Contains(entry.Name(), preRestoreMark) && strings.HasSuffix(entry.Name(), archiveSuffix) {
-			names = append(names, entry.Name())
-		}
-	}
-	return names, nil
-}
-
 // saveCurrentState backs the install up beside archive and returns where, or ""
 // for a new machine with nothing to keep.
 func saveCurrentState(l layout, archive string) (string, error) {
@@ -241,7 +219,7 @@ func saveCurrentState(l layout, archive string) (string, error) {
 	path := strings.TrimSuffix(
 		archive,
 		archiveSuffix,
-	) + preRestoreMark + now.Format(
+	) + ".pre-restore-" + now.Format(
 		"20060102T150405Z",
 	) + archiveSuffix
 	_, err := writeBackup(l, path, now)

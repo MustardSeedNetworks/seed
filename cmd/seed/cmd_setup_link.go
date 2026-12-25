@@ -3,6 +3,9 @@ package main
 import (
 	"errors"
 	"fmt"
+	"io/fs"
+	"os"
+	"strings"
 
 	"github.com/MustardSeedNetworks/roots/pkg/securedir"
 	"github.com/MustardSeedNetworks/roots/pkg/setupcode"
@@ -36,25 +39,51 @@ func setupComplete(configPath string) func() (bool, error) {
 func installerSetupCLI() setupcode.CLI {
 	system := paths.Resolve(paths.ModeSystem)
 	return setupcode.CLI{
-		Program: binaryName,
-		Port:    config.DefaultHTTPSPort,
-		Dir:     func() (string, error) { return api.SetupCodeDir(system.DataDir), nil },
-		Claimed: setupComplete(system.ConfigFile),
-		// `seed license` of an earlier release left its file open to the
-		// administrator who ran it, and the service refuses that. So did
-		// `seed restore`, with the state it saved beside an archive in the data
-		// directory.
-		RestoreAccess: func() ([]string, error) {
-			files := []string{license.Policy().LicenseFileName}
-			restored, err := securedir.RestoreAccess(system.ConfigDir, files, securedir.Options{})
-			saved, savedErr := savedStates(system.DataDir)
-			if savedErr != nil {
-				return restored, errors.Join(err, savedErr)
-			}
-			more, savedErr := securedir.RestoreAccess(system.DataDir, saved, securedir.Options{})
-			return append(restored, more...), errors.Join(err, savedErr)
-		},
+		Program:       binaryName,
+		Port:          config.DefaultHTTPSPort,
+		Dir:           func() (string, error) { return api.SetupCodeDir(system.DataDir), nil },
+		Claimed:       setupComplete(system.ConfigFile),
+		RestoreAccess: func() ([]string, error) { return restoreServiceFiles(system) },
 	}
+}
+
+// restoreServiceFiles repairs the files that commands of an earlier release left
+// open to the administrator who ran them, which the service refuses: the license,
+// and any archive written into the data directory. Each file goes on its own,
+// because securedir changes none of those it is given when it refuses one.
+func restoreServiceFiles(system *paths.Paths) ([]string, error) {
+	restored, err := securedir.RestoreAccess(
+		system.ConfigDir, []string{license.Policy().LicenseFileName}, securedir.Options{})
+	archives, listErr := archivesIn(system.DataDir)
+	err = errors.Join(err, listErr)
+	for _, name := range archives {
+		names, refused := securedir.RestoreAccess(system.DataDir, []string{name}, securedir.Options{})
+		restored = append(restored, names...)
+		// setupcode adds the advice for the first refusal only.
+		if advice := securedir.RepairAdvice(refused); err != nil && advice != "" {
+			refused = fmt.Errorf("%w\n%s", refused, advice)
+		}
+		err = errors.Join(err, refused)
+	}
+	return restored, err
+}
+
+// archivesIn names the archives directly in dir.
+func archivesIn(dir string) ([]string, error) {
+	entries, err := os.ReadDir(dir)
+	if errors.Is(err, fs.ErrNotExist) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	var names []string
+	for _, entry := range entries {
+		if !entry.IsDir() && strings.HasSuffix(strings.ToLower(entry.Name()), archiveSuffix) {
+			names = append(names, entry.Name())
+		}
+	}
+	return names, nil
 }
 
 // addSetupInstallerCommands registers `seed setup link` and `seed setup
@@ -92,8 +121,8 @@ afresh, under its own account, when it next starts. The packages run it before
 starting the service, which repairs a directory an earlier manual run left with
 the wrong owner. The directory holds only the one-time setup code, which the
 service replaces when it starts. On Windows it also restores the access of the
-license file, which a command of an earlier release could leave open to the
-account that ran it.`,
+license file and of archives in the data directory, which a command of an
+earlier release could leave open to the account that ran it.`,
 		Example:            `  sudo seed setup reset`,
 		DisableFlagParsing: true,
 		// A failure here is a status the installers key on, not a misuse.

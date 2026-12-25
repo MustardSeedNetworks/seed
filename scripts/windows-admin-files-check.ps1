@@ -61,11 +61,17 @@ foreach ($shell in "PowerShell", "Git Bash") {
         if ($LASTEXITCODE -ne 0) { throw "${shell}: $name $command exited $LASTEXITCODE" }
         $ok = (Test-Files "$shell, $name $command") -and $ok
     }
-    # What a restore of 0.306 or 0.307 left. The package runs `setup reset`.
-    $left = "$data/by-hand.pre-restore-1.tar.gz"
-    [IO.File]::WriteAllText($left, "")
+    # What `seed backup` or a restore of 0.306 or 0.307 left. The package runs
+    # `setup reset`, which repairs it also beside an archive anybody could have
+    # changed: that one it refuses.
+    $left = "$data/old-backup.tar.gz"
+    $refused = "$data/changed-by-anybody.tar.gz"
+    foreach ($file in $left, $refused) { [IO.File]::WriteAllText($file, "") }
     & icacls.exe $left.Replace("/", "\") /grant "$($me.Name):(F)" | Out-Null
+    & icacls.exe $refused.Replace("/", "\") /grant "*S-1-5-32-545:(M)" | Out-Null
     & $exe setup reset *> $null
+    if ($LASTEXITCODE -eq 0) { throw "${shell}: setup reset accepted $refused" }
+    Remove-Item $refused
     $ok = (Test-Files "$shell, what an earlier release left") -and $ok
     # Going back to an older release: uninstall, with the data kept.
     Uninstall-Seed "PURGE=0"
