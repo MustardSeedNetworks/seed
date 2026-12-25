@@ -3158,6 +3158,55 @@ operations:
           application/json:
             schema:
               $ref: '#/components/schemas/WiFiAnomaliesResponse'
+  GET /api/v1/wifi/capture:
+    responses:
+      "200":
+        description: The monitor-mode capture and the Wi-Fi cards it can use.
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/WiFiCaptureResponse'
+  POST /api/v1/wifi/capture/start:
+    summary: Capture 802.11 frames on a Wi-Fi card
+    description: |
+      Disconnects the card from its network until the capture is stopped.
+      Linux only. Refused when the request came over that card, or when Seed
+      cannot tell and no other interface of the host has a default route.
+      After a restart of Seed the capture comes back only if the host's
+      default route uses another interface.
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/WiFiCaptureStartRequest'
+    responses:
+      "200":
+        description: The capture is running.
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/WiFiCaptureResponse'
+      "403":
+        description: >
+          The caller's role is too low, the card is not approved for Seed, the
+          CSRF token is missing or invalid, or the start was not confirmed. It
+          needs a step-up token from `POST /api/v1/auth/step-up` in
+          `X-Seed-Step-Up`; without a valid one, `field` is `X-Seed-Step-Up`.
+          An API token cannot start a capture.
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Error'
+  POST /api/v1/wifi/capture/stop:
+    summary: Stop the Wi-Fi capture and reconnect the card
+    responses:
+      "200":
+        description: The capture is off and the card can join its network again.
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/WiFiCaptureResponse'
   GET /api/v1/wifi/wifi:
     responses:
       "200":

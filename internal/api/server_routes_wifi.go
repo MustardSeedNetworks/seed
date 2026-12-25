@@ -49,6 +49,28 @@ func (s *Server) setupWiFiRoutes() {
 			Feature: "wifi_analysis",
 			Auth:    true,
 		},
+		// Start asks for the password itself, after the refusals that need none.
+		// Stop has no feature gate: a card must come back after a license ends.
+		{Path: APIVersionPrefix + "/wifi/capture", Handler: s.handleWiFiCapture, Methods: get, Auth: true},
+		{
+			Path:    APIVersionPrefix + "/wifi/capture/start",
+			Handler: s.handleWiFiCaptureStart,
+			Methods: post,
+			Scope:   op,
+			Feature: featureWiFiCapture,
+			Auth:    true,
+			CSRF:    true,
+
+			MaxBodyBytes: maxWiFiCaptureBodySize,
+		},
+		{
+			Path:    APIVersionPrefix + "/wifi/capture/stop",
+			Handler: s.handleWiFiCaptureStop,
+			Methods: post,
+			Scope:   op,
+			Auth:    true,
+			CSRF:    true,
+		},
 		{
 			Path:    APIVersionPrefix + "/wifi/wifi/settings",
 			Handler: s.handleWiFiSettings,

@@ -60,6 +60,17 @@ concerns so the OS-specific surface stays tiny:
   Asking NetworkManager to leave the card alone was rejected: after a crash the host could stay
   without Wi-Fi. systemd-networkd documents the same only for `ActivationPolicy=always-up`,
   where a capture would end within seconds; that is not tested.
+  **Amended 2026-12-24 (D-SEED-307):** the operator starts and stops the capture on the Wi-Fi
+  page; the environment settings are gone, and bring-your-own monitor interfaces with them, so
+  capture is Linux-only until macOS and Windows get a way of their own (seed#4575). Start is
+  refused over a connection that uses the card, and over one whose path Seed cannot tell (a
+  proxy on this host, a tunnel) unless another interface has a default route. After a restart
+  the capture comes back only once the host's default route uses another interface, and Seed
+  stops trying after three failures within ten minutes. One that fails a little less often is
+  tried again without end. A running capture ends when the card's approval or the license
+  goes, the host loses, in IPv4 or IPv6, the other way to its network it had, or someone
+  removes `seedmon0`, as `seed interface restore-wifi` does. The operator then starts it
+  again, not Seed. Why it ended is stored, so the page still says so after a restart.
 - **Channel hopper** — async loop across the regulatory-permitted 2.4/5/6 GHz
   channels, aggregating decoded frames per channel; feeds the model continuously.
 - **Domain model** — beacons/probe-responses build the SSID→AP→BSSID tree (capabilities/IEs,

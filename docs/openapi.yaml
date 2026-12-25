@@ -12712,6 +12712,66 @@ components:
                 - anomalies
                 - status
             type: object
+        WiFiCaptureCard:
+            additionalProperties: false
+            properties:
+                name:
+                    type: string
+                network:
+                    type: string
+                refusal:
+                    enum:
+                        - not_approved
+                        - own_connection
+                        - unknown_connection
+                    type: string
+            required:
+                - name
+            type: object
+        WiFiCaptureResponse:
+            additionalProperties: false
+            properties:
+                card:
+                    type: string
+                cards:
+                    items:
+                        $ref: '#/components/schemas/WiFiCaptureCard'
+                    type: array
+                problem:
+                    enum:
+                        - uplink
+                        - no_route
+                        - not_approved
+                        - unlicensed
+                        - gave_up
+                        - switched_on
+                        - removed
+                        - not_given_back
+                    type: string
+                restoreCommand:
+                    type: string
+                state:
+                    enum:
+                        - "off"
+                        - waiting
+                        - "on"
+                    type: string
+                supported:
+                    type: boolean
+            required:
+                - supported
+                - state
+                - restoreCommand
+                - cards
+            type: object
+        WiFiCaptureStartRequest:
+            additionalProperties: false
+            properties:
+                card:
+                    type: string
+            required:
+                - card
+            type: object
         WiFiCard:
             additionalProperties: false
             properties:
@@ -24284,6 +24344,136 @@ paths:
                             schema:
                                 $ref: '#/components/schemas/Error'
                     description: Internal error.
+    /api/v1/wifi/capture:
+        get:
+            operationId: getApiV1WifiCapture
+            responses:
+                "200":
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/WiFiCaptureResponse'
+                    description: The monitor-mode capture and the Wi-Fi cards it can use.
+                "401":
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Error'
+                    description: Missing or invalid bearer token.
+                "405":
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Error'
+                    description: Method not allowed; the Allow header lists the accepted set.
+                "500":
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Error'
+                    description: Internal error.
+    /api/v1/wifi/capture/start:
+        post:
+            description: |
+                Disconnects the card from its network until the capture is stopped.
+                Linux only. Refused when the request came over that card, or when Seed
+                cannot tell and no other interface of the host has a default route.
+                After a restart of Seed the capture comes back only if the host's
+                default route uses another interface.
+            operationId: postApiV1WifiCaptureStart
+            requestBody:
+                content:
+                    application/json:
+                        schema:
+                            $ref: '#/components/schemas/WiFiCaptureStartRequest'
+                required: true
+            responses:
+                "200":
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/WiFiCaptureResponse'
+                    description: The capture is running.
+                "401":
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Error'
+                    description: Missing or invalid bearer token.
+                "403":
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Error'
+                    description: |
+                        The caller's role is too low, the card is not approved for Seed, the CSRF token is missing or invalid, or the start was not confirmed. It needs a step-up token from `POST /api/v1/auth/step-up` in `X-Seed-Step-Up`; without a valid one, `field` is `X-Seed-Step-Up`. An API token cannot start a capture.
+                "405":
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Error'
+                    description: Method not allowed; the Allow header lists the accepted set.
+                "413":
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Error'
+                    description: Request body larger than 4096 bytes.
+                "500":
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Error'
+                    description: Internal error.
+            security:
+                - BearerAuth: []
+                  CsrfToken: []
+            summary: Capture 802.11 frames on a Wi-Fi card
+    /api/v1/wifi/capture/stop:
+        post:
+            description: Requires an operator-scoped token.
+            operationId: postApiV1WifiCaptureStop
+            responses:
+                "200":
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/WiFiCaptureResponse'
+                    description: The capture is off and the card can join its network again.
+                "401":
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Error'
+                    description: Missing or invalid bearer token.
+                "403":
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Error'
+                    description: Operator scope required, or CSRF token missing or invalid.
+                "405":
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Error'
+                    description: Method not allowed; the Allow header lists the accepted set.
+                "413":
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Error'
+                    description: Request body larger than 262144 bytes.
+                "500":
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Error'
+                    description: Internal error.
+            security:
+                - BearerAuth: []
+                  CsrfToken: []
+            summary: Stop the Wi-Fi capture and reconnect the card
     /api/v1/wifi/wifi:
         get:
             operationId: getApiV1WifiWifi

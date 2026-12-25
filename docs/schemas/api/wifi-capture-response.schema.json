@@ -1,0 +1,80 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://raw.githubusercontent.com/MustardSeedNetworks/seed/main/docs/schemas/api/wifi-capture-response.schema.json",
+  "$ref": "#/$defs/WiFiCaptureResponse",
+  "$defs": {
+    "WiFiCaptureCard": {
+      "properties": {
+        "name": {
+          "type": "string"
+        },
+        "network": {
+          "type": "string"
+        },
+        "refusal": {
+          "type": "string",
+          "enum": [
+            "not_approved",
+            "own_connection",
+            "unknown_connection"
+          ]
+        }
+      },
+      "additionalProperties": false,
+      "type": "object",
+      "required": [
+        "name"
+      ]
+    },
+    "WiFiCaptureResponse": {
+      "properties": {
+        "supported": {
+          "type": "boolean"
+        },
+        "state": {
+          "type": "string",
+          "enum": [
+            "off",
+            "waiting",
+            "on"
+          ]
+        },
+        "card": {
+          "type": "string"
+        },
+        "problem": {
+          "type": "string",
+          "enum": [
+            "uplink",
+            "no_route",
+            "not_approved",
+            "unlicensed",
+            "gave_up",
+            "switched_on",
+            "removed",
+            "not_given_back"
+          ]
+        },
+        "restoreCommand": {
+          "type": "string"
+        },
+        "cards": {
+          "items": {
+            "$ref": "#/$defs/WiFiCaptureCard"
+          },
+          "type": "array"
+        }
+      },
+      "additionalProperties": false,
+      "type": "object",
+      "required": [
+        "supported",
+        "state",
+        "restoreCommand",
+        "cards"
+      ]
+    }
+  },
+  "title": "WiFiCaptureResponse",
+  "description": "WiFiCaptureResponse — generated from the Go struct in internal/api; refresh with `make schema` after struct changes."
+}
