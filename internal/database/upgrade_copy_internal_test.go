@@ -10,6 +10,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/MustardSeedNetworks/roots/pkg/securedir"
 	"github.com/stretchr/testify/require"
@@ -190,6 +191,122 @@ func TestInterruptedUpgradeKeepsItsFirstCopy(t *testing.T) {
 	require.Equal(t, []string{first}, copies(t, path))
 }
 
+// A failed upgrade can leave the previous version running on a database that is
+// part way. What it writes there has to be in the copy the next upgrade makes.
+func TestUpgradeAfterGoingBackCopiesWhatWasWrittenSince(t *testing.T) {
+	t.Parallel()
+	path := previousDatabase(t)
+	run := func(statements ...string) {
+		t.Helper()
+		conn := openRaw(t, path)
+		for _, stmt := range statements {
+			_, err := conn.ExecContext(t.Context(), stmt)
+			require.NoError(t, err, stmt)
+		}
+		require.NoError(t, conn.Close())
+	}
+	// Every start of Seed writes the MIB names again.
+	began := time.Now().UTC().Add(-time.Hour)
+	after := func(minutes int) time.Time { return began.Add(time.Duration(minutes) * time.Minute) }
+	runs := func(at time.Time) {
+		t.Helper()
+		run(`INSERT OR REPLACE INTO mib_oid_names (name, oid, created_at)
+			 VALUES ('sysDescr', '1.3.6.1.2.1.1.1', '` + at.Format(time.DateTime) + `')`)
+	}
+	runsAndAdds := func(user string, at time.Time) {
+		t.Helper()
+		runs(at)
+		run(`INSERT INTO users (username, password_hash, role, created_at, updated_at)
+			 VALUES ('` + user + `', 'hash', 'admin', '2026-12-02T00:00:00Z', '2026-12-02T00:00:00Z')`)
+	}
+	users := func(archive string) string {
+		t.Helper()
+		conn := openRaw(t, restoreCopy(t, archive))
+		defer func() { _ = conn.Close() }()
+		return scalar[string](t, conn, "SELECT group_concat(username, ' ' ORDER BY id) FROM users")
+	}
+	copier := newUpgradeCopier(path)
+	fails := func(at time.Time) string {
+		t.Helper()
+		copier.now = at
+		err := migrate("file:"+sqliteURIPath(path)+"?_pragma=foreign_keys(0)", copier)
+		require.ErrorContains(t, err, "refused")
+		return err.Error()
+	}
+
+	copier.now = began
+	first, err := copier.copyBefore(t.Context(), previousSchema, 48)
+	require.NoError(t, err)
+	conn := openRaw(t, path)
+	provider, err := gooseProvider(conn)
+	require.NoError(t, err)
+	_, err = provider.UpTo(t.Context(), previousSchema+1)
+	require.NoError(t, err)
+	require.NoError(t, conn.Close())
+	run(`UPDATE goose_db_version SET tstamp = '`+began.Format(time.DateTime)+`'`,
+		`CREATE TRIGGER refuse BEFORE INSERT ON goose_db_version BEGIN SELECT RAISE(ABORT, 'refused'); END`)
+
+	require.Contains(t, fails(after(1)), first+" holds the database from before this upgrade")
+	require.Equal(t, []string{first}, copies(t, path), "nothing has run since the first copy")
+
+	runsAndAdds("second", after(2))
+	said := fails(after(3))
+	second := copies(t, path)
+	require.Len(t, second, 2)
+	require.Contains(t, second, first, "the upgrade has not succeeded yet")
+	require.Equal(t, "keeper", users(second[0]))
+	require.Equal(t, "keeper second", users(second[1]))
+	require.Contains(t, said, first+" holds the database from before this upgrade began")
+	require.Contains(t, said, second[1]+" also holds what Seed wrote after that")
+
+	fails(after(4))
+	require.Equal(t, second, copies(t, path), "nothing has run since the second copy")
+
+	runsAndAdds("third", after(5))
+	fails(after(6))
+	third := copies(t, path)
+	require.Len(t, third, 2, "the first copy and the newest")
+	require.Contains(t, third, first)
+	require.NotContains(t, third, second[1])
+
+	runs(after(7))
+	fails(after(8))
+	fourth := copies(t, path)
+	require.Len(t, fourth, 2, "a start that added nothing makes no third copy")
+	require.Contains(t, fourth, first)
+	require.Equal(t, "keeper second third", users(fourth[1]))
+
+	run("DROP TRIGGER refuse")
+	db, err := Open(path)
+	require.NoError(t, err)
+	require.NoError(t, db.Close())
+	last := copies(t, path)
+	require.Len(t, last, 1)
+	require.NotEqual(t, first, last[0])
+	require.Equal(t, "keeper second third", users(last[0]))
+}
+
+// A time nobody can read does not stop Seed: it copies once more.
+func TestUpgradeWithAnUnreadableStartTimeMakesACopy(t *testing.T) {
+	t.Parallel()
+	path := previousDatabase(t)
+	conn := openRaw(t, path)
+	defer func() { _ = conn.Close() }()
+	_, err := conn.ExecContext(t.Context(), `INSERT INTO mib_oid_names (name, oid, created_at)
+		VALUES ('odd', '1.2.3', 'next Tuesday')`)
+	require.NoError(t, err)
+
+	now := time.Now().UTC()
+	ran, err := ranSinceMigration(t.Context(), conn, now)
+	require.NoError(t, err)
+	require.Equal(t, now, ran)
+
+	db, err := Open(path)
+	require.NoError(t, err)
+	require.NoError(t, db.Close())
+	require.Len(t, copies(t, path), 1)
+}
+
 func TestFailedUpgradeNamesItsCopy(t *testing.T) {
 	t.Parallel()
 	path := previousDatabase(t)
@@ -203,7 +320,7 @@ func TestFailedUpgradeNamesItsCopy(t *testing.T) {
 	require.Error(t, err)
 	made := copies(t, path)
 	require.Len(t, made, 1)
-	require.ErrorContains(t, err, made[0])
+	require.ErrorContains(t, err, made[0]+" holds the database from before this upgrade)")
 }
 
 // A new table is copied unless it is listed as left out, so adding one fails

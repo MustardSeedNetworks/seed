@@ -38,7 +38,8 @@ func New(db *sql.DB) *DB {
 
 // LoadBuiltinOIDs loads the built-in objects and the branches their full paths
 // name (system, ifTable, ifEntry …), so a subtree can be asked for by name.
-// This is typically called during application initialization.
+// This is typically called during application initialization. Every start writes
+// them all again: a database upgrade reads from their time when Seed last ran.
 func (d *DB) LoadBuiltinOIDs() error {
 	return d.AddOIDs(slices.Concat(builtinOIDs, branchOIDs(builtinOIDs)))
 }

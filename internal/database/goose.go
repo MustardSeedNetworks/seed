@@ -18,6 +18,8 @@ import (
 	"time"
 
 	"github.com/pressly/goose/v3"
+
+	"github.com/MustardSeedNetworks/seed/internal/logging"
 )
 
 //go:embed migrations/*.sql
@@ -73,13 +75,12 @@ func migrate(dsn string, copier upgradeCopier) error {
 	applied, upErr := provider.Up(ctx)
 	if upErr != nil {
 		if archive != "" {
-			return fmt.Errorf(
-				"failed to apply migrations: %w (%s holds the database from before this upgrade)",
-				upErr,
-				archive,
-			)
+			return fmt.Errorf("failed to apply migrations: %w (%s)", upErr, copier.describe(ctx, archive))
 		}
 		return fmt.Errorf("failed to apply migrations: %w", upErr)
+	}
+	if archive != "" {
+		copier.keepOnly(ctx, archive)
 	}
 	if slices.ContainsFunc(applied, func(m *goose.MigrationResult) bool { return m.Source.Version == 1 }) {
 		if err = markNew(ctx, conn); err != nil {
@@ -130,7 +131,32 @@ func copyExisting(
 	if copier.room, err = roomForMigrations(ctx, conn, provider, from); err != nil {
 		return "", err
 	}
+	if copier.ran, err = ranSinceMigration(ctx, conn, copier.now); err != nil {
+		return "", err
+	}
 	return copier.copyBefore(ctx, from, to)
+}
+
+// ranSinceMigration is when a Seed last started on the database, or zero if
+// that was before its last migration. Every start writes the built-in MIB names
+// again, so their time is the time of the last start. A time that cannot be read
+// counts as now: a copy too many is better than one too few.
+func ranSinceMigration(ctx context.Context, conn *sql.DB, now time.Time) (time.Time, error) {
+	var started string
+	if err := conn.QueryRowContext(ctx, `SELECT COALESCE(MAX(created_at), '') FROM mib_oid_names
+		WHERE created_at > (SELECT MAX(tstamp) FROM goose_db_version)`).Scan(&started); err != nil {
+		return time.Time{}, fmt.Errorf("read when Seed last ran: %w", err)
+	}
+	if started == "" {
+		return time.Time{}, nil
+	}
+	at, err := time.Parse(time.DateTime, started)
+	if err != nil {
+		logging.GetLogger().WarnContext(ctx, "The time Seed last ran cannot be read, so the database is copied again",
+			"time", started, "error", err)
+		return now, nil
+	}
+	return at, nil
 }
 
 // MigrationInfo represents the status of a migration.

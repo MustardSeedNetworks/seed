@@ -352,6 +352,10 @@ and similar events); their hourly and daily summaries are in it. If the disk
 has no room for the copy and for the change itself, Seed does not start or change
 the database, and says how much space to free.
 
+If the change fails part of the way and the previous version runs again before
+the next try, Seed makes a second copy with what was written in between. It keeps
+both until the change succeeds, and the error says which is which.
+
 To go back:
 
 1. Stop Seed.
