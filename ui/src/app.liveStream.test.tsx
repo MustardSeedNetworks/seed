@@ -4,6 +4,7 @@
  * the shell used to read that as a failing part, with a Reconnect button that
  * could never work (#4149). Without the stream the rail reports the daemon.
  */
+import { renderSettled } from '@mustardseednetworks/ui-shared/test/renderSettled';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -11,7 +12,7 @@ import App from './app';
 import './app/AppShell';
 import { ProfileProvider } from './contexts/profileContext';
 import './pages/LinkPage';
-import { renderSettled } from './test/renderSettled';
+import './test/queriesSettleInAct';
 
 const opened: string[] = [];
 

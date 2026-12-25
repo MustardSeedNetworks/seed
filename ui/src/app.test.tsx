@@ -23,6 +23,7 @@
  * Dependencies: vitest, @testing-library/react, @testing-library/user-event
  */
 
+import { renderSettled } from '@mustardseednetworks/ui-shared/test/renderSettled';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { fireEvent, screen, waitFor } from '@testing-library/react';
 import type React from 'react';
@@ -34,7 +35,7 @@ import './app/AppShell';
 import './components/auth/SignedOut';
 import { ProfileProvider } from './contexts/profileContext';
 import './pages/LinkPage';
-import { renderSettled } from './test/renderSettled';
+import './test/queriesSettleInAct';
 
 const mockLocalStorage: Storage = (() => {
   let store: Record<string, string> = {};

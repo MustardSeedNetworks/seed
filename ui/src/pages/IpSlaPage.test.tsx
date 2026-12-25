@@ -3,12 +3,13 @@
  * run worded and stated, the detail charts the selected operation's trend
  * and re-reads on a new window, and empty or failed reads say so.
  */
+import { renderSettled } from '@mustardseednetworks/ui-shared/test/renderSettled';
 import { screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { renderSettled } from '../test/renderSettled';
 import type { IPSLAHistoryResponse } from '../types/generated/ip-sla-history-response';
 import type { IPSLAOperationResponse } from '../types/generated/ip-sla-operations-response';
+import '../test/queriesSettleInAct';
 
 const OBSERVED = '2026-10-21T12:00:00Z';
 

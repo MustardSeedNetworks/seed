@@ -4,13 +4,14 @@
  * account that does not exist yet. Split from app.test.tsx, which is at its
  * file-size baseline.
  */
+import { renderSettled } from '@mustardseednetworks/ui-shared/test/renderSettled';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import App from './app';
 import './components/setup/SetupPage';
 import { ProfileProvider } from './contexts/profileContext';
-import { renderSettled } from './test/renderSettled';
+import './test/queriesSettleInAct';
 
 class StubEventSource {
   onopen: (() => void) | null = null;
