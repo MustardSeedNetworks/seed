@@ -27,6 +27,7 @@ import (
 const (
 	upgradeCopyMark   = ".before-upgrade-"
 	upgradeCopySuffix = ".tar.gz"
+	upgradeCopyTime   = "20060102T150405Z"
 	copyRowsMark      = upgradeCopyMark + "rows.part"
 	copyArchiveMark   = upgradeCopyMark + "archive.part"
 )
@@ -69,6 +70,9 @@ type upgradeCopier struct {
 	free    func(dir string) (uint64, error)
 	now     time.Time
 	room    uint64 // what the migrations need after the copy
+	// ran is when a Seed last started on the database, zero unless that was
+	// after its last migration.
+	ran time.Time
 }
 
 func newUpgradeCopier(path string) upgradeCopier {
@@ -93,20 +97,20 @@ func sqliteURIPath(path string) string {
 // copyBefore keeps the database as it is at schema version from, in an
 // archive 'seed restore' of the version that wrote it accepts, and returns the
 // archive's path. It keeps one copy: the newest, except that an upgrade that
-// stopped part way keeps the copy from before it began, because the previous
-// version cannot use anything newer.
+// stopped part way keeps the copy from before it began, the one that surely
+// suits the previous version. If a Seed has run since then, as when an
+// installer put the previous version back, the first copy lacks what that one
+// wrote: it makes another, and keepOnly removes the first after the upgrade.
 func (c upgradeCopier) copyBefore(ctx context.Context, from, to int64) (string, error) {
 	earlier, err := c.existing()
 	if err != nil {
 		return "", err
 	}
-	for _, name := range earlier {
-		start, end, ok := c.versions(name)
-		if ok && start < from && from < end {
-			logging.GetLogger().
-				InfoContext(ctx, "Finishing an interrupted database upgrade; the copy from before it is kept", "copy", name)
-			return name, c.requireSpaceToFinish(name)
-		}
+	first, newest := interrupted(earlier, from)
+	if first != "" && !c.ran.After(newest.at) {
+		logging.GetLogger().
+			InfoContext(ctx, "Finishing an interrupted database upgrade; the copy from before it is kept", "copy", newest.name)
+		return newest.name, c.requireSpaceToFinish(newest.name)
 	}
 
 	if err = c.removeParts(); err != nil {
@@ -117,53 +121,115 @@ func (c upgradeCopier) copyBefore(ctx context.Context, from, to int64) (string, 
 		return "", err
 	}
 	archive := fmt.Sprintf("%s%s%d-to-%d-%s%s",
-		c.path, upgradeCopyMark, from, to, c.now.UTC().Format("20060102T150405Z"), upgradeCopySuffix)
+		c.path, upgradeCopyMark, from, to, c.now.UTC().Format(upgradeCopyTime), upgradeCopySuffix)
 	if err = c.writeArchive(archive); err != nil {
 		return "", err
 	}
 	logging.GetLogger().InfoContext(ctx, "Copied the database before upgrading it",
 		"copy", archive, "without_rows_of", tablesWithoutRowsInUpgradeCopy())
 
-	for _, name := range earlier {
-		if name == archive {
-			continue
-		}
-		if removeErr := os.Remove(name); removeErr != nil {
-			logging.GetLogger().
-				WarnContext(ctx, "An older copy of the database could not be removed", "copy", name, "error", removeErr)
-		}
-	}
+	c.remove(
+		ctx,
+		slices.DeleteFunc(earlier, func(made upgradeCopy) bool { return made.name == archive || made.name == first }),
+	)
 	return archive, nil
 }
 
+// upgradeCopy is a finished copy, for an upgrade from one schema version to
+// another.
+type upgradeCopy struct {
+	name     string
+	from, to int64
+	at       time.Time
+}
+
+// interrupted finds the copies of an upgrade that stopped at schema version
+// from: the one from before it began, and the newest. Without such an upgrade
+// first is "".
+func interrupted(copies []upgradeCopy, from int64) (string, upgradeCopy) {
+	var first string
+	var newest upgradeCopy
+	lowest := from
+	for _, made := range copies {
+		if made.from > from || from >= made.to {
+			continue
+		}
+		if made.from < lowest {
+			first, lowest = made.name, made.from
+		}
+		if made.at.After(newest.at) {
+			newest = made
+		}
+	}
+	return first, newest
+}
+
+// describe says what is in archive, and in the first copy when there is one from
+// before it.
+func (c upgradeCopier) describe(ctx context.Context, archive string) string {
+	copies, err := c.existing()
+	if err != nil {
+		logging.GetLogger().WarnContext(ctx, "Earlier copies of the database could not be listed", "error", err)
+	}
+	made, _ := c.parse(archive)
+	if first, _ := interrupted(copies, made.from); first != "" {
+		return fmt.Sprintf(
+			"%s holds the database from before this upgrade began; %s also holds what Seed wrote after that",
+			first,
+			archive,
+		)
+	}
+	return archive + " holds the database from before this upgrade"
+}
+
+// keepOnly removes every copy but archive, once the upgrade it was made for has
+// succeeded.
+func (c upgradeCopier) keepOnly(ctx context.Context, archive string) {
+	copies, err := c.existing()
+	if err != nil {
+		logging.GetLogger().WarnContext(ctx, "Older copies of the database could not be removed", "error", err)
+		return
+	}
+	c.remove(ctx, slices.DeleteFunc(copies, func(made upgradeCopy) bool { return made.name == archive }))
+}
+
+func (c upgradeCopier) remove(ctx context.Context, copies []upgradeCopy) {
+	for _, made := range copies {
+		if removeErr := os.Remove(made.name); removeErr != nil {
+			logging.GetLogger().
+				WarnContext(ctx, "An older copy of the database could not be removed", "copy", made.name, "error", removeErr)
+		}
+	}
+}
+
 // existing lists the finished copies beside the database.
-func (c upgradeCopier) existing() ([]string, error) {
+func (c upgradeCopier) existing() ([]upgradeCopy, error) {
 	dir := filepath.Dir(c.path)
 	entries, err := os.ReadDir(dir)
 	if err != nil {
 		return nil, fmt.Errorf("look for earlier copies: %w", err)
 	}
-	var names []string
+	var copies []upgradeCopy
 	for _, entry := range entries {
-		name := filepath.Join(dir, entry.Name())
-		if _, _, ok := c.versions(name); ok {
-			names = append(names, name)
+		if made, ok := c.parse(filepath.Join(dir, entry.Name())); ok {
+			copies = append(copies, made)
 		}
 	}
-	return names, nil
+	return copies, nil
 }
 
-// versions reads the schema versions out of a copy's name.
-func (c upgradeCopier) versions(name string) (int64, int64, bool) {
+// parse reads what a copy's name says about it.
+func (c upgradeCopier) parse(name string) (upgradeCopy, bool) {
 	rest, isCopy := strings.CutPrefix(filepath.Base(name), filepath.Base(c.path)+upgradeCopyMark)
 	rest, isArchive := strings.CutSuffix(rest, upgradeCopySuffix)
 	fields := strings.Split(rest, "-") // from, "to", to, timestamp
 	if !isCopy || !isArchive || len(fields) != 4 || fields[1] != "to" {
-		return 0, 0, false
+		return upgradeCopy{}, false
 	}
 	from, fromErr := strconv.ParseInt(fields[0], 10, 64)
 	to, toErr := strconv.ParseInt(fields[2], 10, 64)
-	return from, to, fromErr == nil && toErr == nil
+	at, atErr := time.Parse(upgradeCopyTime, fields[3])
+	return upgradeCopy{name: name, from: from, to: to, at: at}, errors.Join(fromErr, toErr, atErr) == nil
 }
 
 func (c upgradeCopier) removeParts() error {

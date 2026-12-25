@@ -84,3 +84,28 @@ func TestResolveOIDNameBranches(t *testing.T) {
 		})
 	}
 }
+
+// The database upgrade takes the time of these rows for the time of the last start.
+func TestLoadBuiltinOIDsWritesThemAgain(t *testing.T) {
+	t.Parallel()
+	db := dbtest.Open(t)
+	mib := app.NewMIBDatabase(app.NewPersistence(db))
+	if err := mib.LoadBuiltinOIDs(); err != nil {
+		t.Fatal(err)
+	}
+	const old = "2026-01-01 00:00:00"
+	if _, err := db.Exec(t.Context(), `UPDATE mib_oid_names SET created_at = ?`, old); err != nil {
+		t.Fatal(err)
+	}
+	if err := mib.LoadBuiltinOIDs(); err != nil {
+		t.Fatal(err)
+	}
+	var left int
+	err := db.QueryRow(t.Context(), `SELECT COUNT(*) FROM mib_oid_names WHERE created_at = ?`, old).Scan(&left)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if left != 0 {
+		t.Errorf("the second load left the time of the first on %d rows", left)
+	}
+}
