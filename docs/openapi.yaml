@@ -2822,6 +2822,8 @@ components:
                     type: integer
                 running:
                     type: boolean
+                scanLimitMs:
+                    type: integer
                 scanning:
                     type: boolean
                 snmpProbe:
@@ -2849,6 +2851,7 @@ components:
                 - snmpProbe
                 - sweepCoverage
                 - neighbourTableUnreadable
+                - scanLimitMs
                 - rescanIntervalMs
             type: object
         DiscoveryTiming:
@@ -6838,7 +6841,6 @@ components:
                 - timing
                 - target_networks
                 - enabled
-                - scan_timeout
                 - oui_file_path
                 - oui_max_age
                 - ipv6_enabled

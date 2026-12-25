@@ -17,6 +17,7 @@ const status: DiscoveryServiceStatusResponse = {
   snmpProbe: { silent: 0, tried: 0, answered: 0 },
   sweepCoverage: [],
   neighbourTableUnreadable: false,
+  scanLimitMs: 0,
 };
 
 function show(sweepCoverage: DiscoveryServiceStatusResponse['sweepCoverage']) {
@@ -58,6 +59,21 @@ describe('DiscoveryServiceStatus sweep coverage', () => {
     expect(screen.getByText('10.0.1.0/24: not finished, time ran out')).toBeInTheDocument();
     expect(screen.getByText(/the next scan starts with/i)).toBeInTheDocument();
     expect(screen.queryByText(partialNote)).not.toBeInTheDocument();
+  });
+
+  it.each([
+    [0, 0],
+    [45_000, 1],
+  ])('blames a limit of %s ms only if the operator set it', (scanLimitMs, count) => {
+    const sweepCoverage = [{ subnet: '10.0.1.0/24', swept: 0, total: 254, unfinished: true }];
+    render(
+      <DiscoveryServiceStatus
+        status={{ ...status, sweepCoverage, scanLimitMs }}
+        loading={false}
+        onRefresh={() => {}}
+      />,
+    );
+    expect(screen.queryAllByText(/limit of 45 seconds is too short/)).toHaveLength(count);
   });
 
   it('shows nothing before the first sweep', () => {

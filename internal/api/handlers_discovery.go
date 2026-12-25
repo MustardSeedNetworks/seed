@@ -174,6 +174,7 @@ type DiscoveryServiceStatusResponse struct {
 	SweepCoverage []enumerate.SweepCoverage `json:"sweepCoverage"`
 	// The last sweep could not use this computer's ARP table.
 	NeighbourTableUnreadable bool                         `json:"neighbourTableUnreadable"`
+	ScanLimitMs              int64                        `json:"scanLimitMs"`
 	RescanIntervalMs         int64                        `json:"rescanIntervalMs"`
 	ProfilingStatus          *discovery.ProfilingStatus   `json:"profilingStatus,omitempty"`
 	DegradationStatus        *discovery.DegradationStatus `json:"degradationStatus,omitempty"`
@@ -198,6 +199,7 @@ func (s *Server) handleDiscoveryServiceStatus(w http.ResponseWriter, r *http.Req
 		SweepCoverage: status.SweepCoverage,
 
 		NeighbourTableUnreadable: status.NeighbourTableUnreadable,
+		ScanLimitMs:              status.ScanLimitMs,
 
 		RescanIntervalMs:  status.RescanInterval.Milliseconds(),
 		ProfilingStatus:   status.ProfilingStatus,

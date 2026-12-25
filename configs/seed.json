@@ -43,7 +43,6 @@
     },
     "target_networks": [],
     "enabled": true,
-    "scan_timeout": 30000000000,
     "oui_file_path": "data/oui.txt",
     "oui_max_age": 0,
     "ipv6_enabled": true

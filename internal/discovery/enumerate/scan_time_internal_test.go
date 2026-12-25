@@ -2,6 +2,8 @@ package enumerate
 
 import (
 	"context"
+	"fmt"
+	"maps"
 	"net"
 	"slices"
 	"strings"
@@ -10,6 +12,8 @@ import (
 	"time"
 
 	"github.com/stretchr/testify/require"
+
+	"github.com/MustardSeedNetworks/seed/internal/config"
 )
 
 const quietSweep = 6 * time.Second // what a /24 takes in which nobody answers
@@ -173,4 +177,88 @@ func TestHostsIn(t *testing.T) {
 		require.NoError(t, err)
 		require.Equal(t, want, hostsIn(subnet), cidr)
 	}
+}
+
+func TestHowLongAScanMayTake(t *testing.T) {
+	for name, tc := range map[string]struct {
+		targets, wide int
+		maxHosts      int
+		limit         time.Duration
+		want          time.Duration
+	}{
+		"only its own network":           {want: afterSweepTime + 7*time.Second},
+		"six target networks":            {targets: 6, want: afterSweepTime + 49*time.Second},
+		"a wide one is swept in part":    {wide: 16, want: afterSweepTime + 14*time.Second},
+		"in larger parts":                {wide: 22, maxHosts: 1016, want: afterSweepTime + 29*time.Second},
+		"more networks than fit":         {targets: 100, want: scanTimeMax},
+		"the operator's limit":           {targets: 6, limit: 30 * time.Second, want: 30 * time.Second},
+		"a limit longer than the needed": {limit: 2 * time.Minute, want: 2 * time.Minute},
+	} {
+		t.Run(name, func(t *testing.T) {
+			s := timedScanner(t, tc.targets)
+			if tc.wide > 0 {
+				require.NoError(t, s.SetTargetNetworks([]string{fmt.Sprintf("10.0.0.0/%d", tc.wide)}))
+			}
+			s.SetMaxHostsPerSubnet(tc.maxHosts)
+			s.scanLimit = func() time.Duration { return tc.limit }
+			require.Equal(t, tc.want, s.scanTime(s.subnet, s.targetNetworks))
+		})
+	}
+}
+
+// With no limit, one scan finishes as many networks as the longest scan has time for.
+func TestTheTimeIsEnoughForTheNetworks(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		for _, targets := range []int{0, 1, 6, 32} {
+			s := timedScanner(t, targets)
+			ctx, cancel := context.WithTimeout(t.Context(), s.scanTime(s.subnet, s.targetNetworks))
+			pingCtx, stop := forPings(ctx)
+			_, err := s.sweepNetworks(pingCtx, s.subnet, s.targetNetworks)
+			require.NoError(t, err)
+			for _, network := range s.LastSweepCoverage() {
+				require.False(t, network.Unfinished, "%s of %d", network.Subnet, targets)
+			}
+			left, _ := ctx.Deadline()
+			require.GreaterOrEqual(t, time.Until(left), afterSweepTime)
+			stop()
+			cancel()
+		}
+	})
+}
+
+func TestAShortLimitLeavesTimeAfterThePings(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		ctx, cancel := context.WithTimeout(t.Context(), 30*time.Second)
+		defer cancel()
+		pingCtx, stop := forPings(ctx)
+		defer stop()
+		<-pingCtx.Done()
+		require.NoError(t, ctx.Err())
+		left, _ := ctx.Deadline()
+		require.Equal(t, 10*time.Second, time.Until(left))
+	})
+}
+
+// A network that was cut starts from its beginning, so with too short a limit no
+// target network ever ends.
+func TestEveryNetworkIsFinishedWithTheShortestLimit(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		for _, targets := range []int{1, 3, 6} {
+			s := timedScanner(t, targets)
+			finished := map[string]bool{}
+			for range targets + 1 {
+				ctx, cancel := context.WithTimeout(t.Context(), config.MinScanTimeout)
+				pingCtx, stop := forPings(ctx)
+				_, err := s.sweepNetworks(pingCtx, s.subnet, s.targetNetworks)
+				require.NoError(t, err)
+				for _, network := range s.LastSweepCoverage() {
+					finished[network.Subnet] = finished[network.Subnet] || !network.Unfinished
+				}
+				stop()
+				cancel()
+			}
+			require.Len(t, finished, targets+1)
+			require.NotContains(t, slices.Collect(maps.Values(finished)), false, "%d targets", targets)
+		}
+	})
 }

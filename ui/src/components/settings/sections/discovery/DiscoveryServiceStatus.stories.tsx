@@ -25,6 +25,7 @@ const sampleStatus: DiscoveryServiceStatusResponse = {
   snmpProbe: { silent: 0, tried: 0, answered: 0 },
   sweepCoverage: [{ subnet: '192.168.1.0/24', swept: 254, total: 254, unfinished: false }],
   neighbourTableUnreadable: false,
+  scanLimitMs: 0,
 };
 
 export const Running: Story = {

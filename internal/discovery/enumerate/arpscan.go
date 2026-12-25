@@ -38,6 +38,8 @@ func (s *ARPScanner) Scan(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
+	ctx, cancel := context.WithTimeout(ctx, s.scanTime(subnet, targetNetworks))
+	defer cancel()
 	return s.scanNetworks(ctx, subnet, localIP, targetNetworks)
 }
 
@@ -55,7 +57,9 @@ func (s *ARPScanner) scanNetworks(
 	var targetSwept []PingResult
 	var err error
 	heard := s.neighboursHeardDuring(func() {
-		targetSwept, err = s.sweepNetworks(ctx, subnet, targetNetworks)
+		pingCtx, cancel := forPings(ctx)
+		defer cancel()
+		targetSwept, err = s.sweepNetworks(pingCtx, subnet, targetNetworks)
 	})
 	if err != nil {
 		return err
@@ -328,7 +332,7 @@ func (s *ARPScanner) pingHosts(ctx context.Context, ips []net.IP) ([]PingResult,
 func (s *ARPScanner) echoAll(ctx context.Context, ips []net.IP) ([]PingResult, error) {
 	s.mu.Lock() // fixes #822 - check under lock
 	if s.pinger == nil {
-		pinger, err := NewICMPPinger(time.Second)
+		pinger, err := NewICMPPinger(pingTimeout)
 		if err != nil {
 			s.pingerErr = err
 			s.mu.Unlock()

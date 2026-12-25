@@ -646,11 +646,11 @@
     "networkCount_other": "{{count}} redes",
     "scopeCount_one": "{{count}} ámbito DHCP",
     "scopeCount_other": "{{count}} ámbitos DHCP",
-    "noNetworks": "Aún no hay redes conocidas. Ejecute un escaneo de descubrimiento o añada una red de destino en Configuración.",
+    "noNetworks": "Aún no hay redes conocidas. Ejecute un escaneo de descubrimiento o añada una red objetivo en Configuración.",
     "percent": "{{value}} %",
     "source": {
       "local": "Subred de esta interfaz",
-      "configured": "Red de destino",
+      "configured": "Red objetivo",
       "learned": "Red aprendida"
     },
     "dhcpScope": "Ámbito DHCP",

@@ -366,7 +366,9 @@
     "saveFailed": "No se pudo escribir la configuración en el archivo de configuración.",
     "conflictHint": "Vuelva a cargar la configuración y aplique de nuevo sus cambios.",
     "invalid": "Un ajuste tiene un valor que Seed no acepta.",
-    "profileSaveFailed": "La configuración se guardó, pero no se pudo copiar al perfil activo."
+    "profileSaveFailed": "La configuración se guardó, pero no se pudo copiar al perfil activo.",
+    "scanTimeoutTooShort": "El tiempo máximo del escaneo es demasiado corto.",
+    "scanTimeoutTooShortHint": "Introduzca al menos 20 segundos o déjelo vacío para que Seed lo fije."
   },
   "reports": {
     "unavailable": "Los informes no están en marcha: el servicio de informes no se inició con el servicio.",

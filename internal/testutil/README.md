@@ -161,7 +161,7 @@ type TestDefaults struct {
 - `Profile`: ProfileStandard (from DefaultConfig)
 - `ARPScanWorkers`: 50 (from DefaultConfig)
 - `PingTimeout`: 500ms (from DefaultConfig)
-- `ScanTimeout`: 30s (from DefaultConfig)
+- `ScanTimeout`: 0, automatic (from DefaultConfig)
 - `AutoScan`: true (from DefaultConfig)
 
 ## Design Principles

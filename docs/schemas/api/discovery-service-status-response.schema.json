@@ -96,6 +96,9 @@
         "neighbourTableUnreadable": {
           "type": "boolean"
         },
+        "scanLimitMs": {
+          "type": "integer"
+        },
         "rescanIntervalMs": {
           "type": "integer"
         },
@@ -121,6 +124,7 @@
         "snmpProbe",
         "sweepCoverage",
         "neighbourTableUnreadable",
+        "scanLimitMs",
         "rescanIntervalMs"
       ]
     },

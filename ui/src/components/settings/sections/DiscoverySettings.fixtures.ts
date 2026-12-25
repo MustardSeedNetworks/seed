@@ -17,7 +17,7 @@ const noop = (): void => {
 
 export const defaultSettings: NetworkDiscoverySettings = {
   enabled: true,
-  scanTimeoutMs: 30000,
+  scanTimeoutMs: 0,
   options: {
     passiveProtocols: {
       lldp: true,

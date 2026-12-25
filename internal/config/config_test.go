@@ -493,13 +493,14 @@ func TestValidateInvalidVLAN(t *testing.T) {
 	}
 }
 
-func TestValidateZeroTimeout(t *testing.T) {
+func TestValidateTimeouts(t *testing.T) {
 	tests := []struct {
 		name   string
 		modify func(*config.Config)
 	}{
 		{"discovery timeout", func(c *config.Config) { c.Discovery.Timeout = 0 }},
-		{"scan timeout", func(c *config.Config) { c.NetworkDiscovery.ScanTimeout = 0 }},
+		{"negative scan timeout", func(c *config.Config) { c.NetworkDiscovery.ScanTimeout = -1 }},
+		{"short scan timeout", func(c *config.Config) { c.NetworkDiscovery.ScanTimeout = config.MinScanTimeout - 1 }},
 		{"DNS timeout", func(c *config.Config) { c.DNS.Timeout = 0 }},
 		{"SNMP timeout", func(c *config.Config) { c.SNMP.Timeout = 0 }},
 	}
@@ -512,7 +513,7 @@ func TestValidateZeroTimeout(t *testing.T) {
 
 			err := cfg.Validate()
 			if err == nil {
-				t.Error("expected validation error for zero timeout")
+				t.Error("expected validation error for the timeout")
 			}
 		})
 	}

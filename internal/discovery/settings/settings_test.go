@@ -56,7 +56,7 @@ func TestUpdateMergeRules(t *testing.T) {
 	// are set unconditionally.
 	err := svc.Update(settings.Update{
 		Enabled:       false,                                      // unconditional → flips to false
-		ScanTimeoutMs: 0,                                          // keep 45s
+		ScanTimeoutMs: 0,                                          // no limit
 		Timing:        settings.TimingUpdate{RescanIntervalMs: 0}, // keep 5m
 		OUIFilePath:   "",                                         // keep /old/oui
 	})
@@ -67,8 +67,8 @@ func TestUpdateMergeRules(t *testing.T) {
 	if got.Enabled {
 		t.Error("Enabled should be set unconditionally to false")
 	}
-	if got.ScanTimeout != 45*time.Second {
-		t.Errorf("ScanTimeout = %v, want 45s (kept)", got.ScanTimeout)
+	if got.ScanTimeout != 0 {
+		t.Errorf("ScanTimeout = %v, want 0 (Seed works it out)", got.ScanTimeout)
 	}
 	if got.Timing.RescanInterval != 5*time.Minute {
 		t.Errorf("RescanInterval = %v, want 5m (kept)", got.Timing.RescanInterval)
@@ -81,14 +81,14 @@ func TestUpdateMergeRules(t *testing.T) {
 func TestUpdatePositiveValuesConvertMs(t *testing.T) {
 	svc, st, _ := newService(config.NetworkDiscoveryConfig{})
 	err := svc.Update(settings.Update{
-		ScanTimeoutMs: 3000,
+		ScanTimeoutMs: 25000,
 		Timing:        settings.TimingUpdate{RescanIntervalMs: 600000},
 	})
 	if err != nil {
 		t.Fatalf("Update: %v", err)
 	}
 	c := st.cfg
-	if c.ScanTimeout != 3*time.Second {
+	if c.ScanTimeout != 25*time.Second {
 		t.Errorf("ms→duration conversion off: scan=%v", c.ScanTimeout)
 	}
 	if c.Timing.RescanInterval != 10*time.Minute {
@@ -604,5 +604,20 @@ func TestDeleteScope(t *testing.T) {
 	}
 	if len(st.cfg.DHCPScopes) != 1 || st.cfg.DHCPScopes[0].Start != "10.44.30.100" {
 		t.Fatalf("DHCPScopes = %+v, want only 10.44.30.100", st.cfg.DHCPScopes)
+	}
+}
+
+func TestUpdateRefusesAShortScanLimit(t *testing.T) {
+	for ms, want := range map[int64]error{
+		-1: settings.ErrScanTimeoutTooShort, 1: settings.ErrScanTimeoutTooShort,
+		19_999: settings.ErrScanTimeoutTooShort, 20_000: nil, 0: nil,
+	} {
+		svc, st, _ := newService(config.NetworkDiscoveryConfig{ScanTimeout: 45 * time.Second})
+		if err := svc.Update(settings.Update{ScanTimeoutMs: ms}); !errors.Is(err, want) {
+			t.Errorf("Update(%d ms) = %v, want %v", ms, err, want)
+		}
+		if want != nil && st.cfg.ScanTimeout != 45*time.Second {
+			t.Errorf("a refused limit of %d ms was stored as %v", ms, st.cfg.ScanTimeout)
+		}
 	}
 }

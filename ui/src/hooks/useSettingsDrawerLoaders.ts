@@ -230,7 +230,7 @@ export function useSettingsDrawerLoaders({
           const data = await (response.json() as Promise<Partial<NetworkDiscoverySettings>>);
           setNetworkDiscoverySettings({
             enabled: data.enabled ?? true,
-            scanTimeoutMs: data.scanTimeoutMs ?? 30000,
+            scanTimeoutMs: data.scanTimeoutMs ?? 0,
             ipv6Enabled: data.ipv6Enabled ?? true,
             options: data.options ?? {
               passiveProtocols: { lldp: true, cdp: true, edp: true, ndp: true },

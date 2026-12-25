@@ -29,6 +29,9 @@ var (
 	// ErrInvalidPortPreset is returned for a port-scan preset that is not one of
 	// the four the config defines.
 	ErrInvalidPortPreset = errors.New("settings: invalid port-scan preset")
+	// ErrScanTimeoutTooShort is returned for a scan time limit, other than 0, under
+	// config.MinScanTimeout.
+	ErrScanTimeoutTooShort = errors.New("settings: scan time limit is too short")
 	// ErrNotLearned is returned when deciding on a network an operator entered.
 	ErrNotLearned = errors.New("settings: subnet was not learned")
 	// ErrInvalidDecision is returned for an answer other than added or dismissed.
@@ -93,6 +96,9 @@ func (s *Service) Update(in Update) error {
 		config.PortPresetInsecure, config.PortPresetCustom:
 	default:
 		return ErrInvalidPortPreset
+	}
+	if in.ScanTimeoutMs != 0 && in.ScanTimeoutMs < config.MinScanTimeout.Milliseconds() {
+		return ErrScanTimeoutTooShort
 	}
 	before := s.store.Discovery()
 	cur := before
@@ -407,14 +413,12 @@ type FingerprintingUpdate struct {
 }
 
 // mergeInto applies the update onto cur with the original field-specific rules:
-// booleans are set unconditionally; counts/timeouts/intervals
-// and paths are set only when a positive/non-empty value is supplied (treating
-// zero/empty as "keep existing").
+// booleans and the scan time limit are set unconditionally, the limit because 0
+// lets Seed work it out; intervals and paths are set only when a positive/non-empty
+// value is supplied (treating zero/empty as "keep existing").
 func (u Update) mergeInto(cur *config.NetworkDiscoveryConfig) {
 	cur.Enabled = u.Enabled
-	if u.ScanTimeoutMs > 0 {
-		cur.ScanTimeout = msDuration(u.ScanTimeoutMs)
-	}
+	cur.ScanTimeout = msDuration(u.ScanTimeoutMs)
 	if u.OUIFilePath != "" {
 		cur.OUIFilePath = u.OUIFilePath
 	}

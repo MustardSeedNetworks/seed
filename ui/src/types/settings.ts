@@ -342,7 +342,7 @@ export const DEFAULT_TESTS_SETTINGS: TestsSettings = {
 export const DEFAULT_NETWORK_DISCOVERY_SETTINGS: NetworkDiscoverySettings = {
   // Core settings
   enabled: true,
-  scanTimeoutMs: 30000,
+  scanTimeoutMs: 0,
 
   // Configuration objects
   ipv6Enabled: true,

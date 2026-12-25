@@ -368,7 +368,6 @@
         "timing",
         "target_networks",
         "enabled",
-        "scan_timeout",
         "oui_file_path",
         "oui_max_age",
         "ipv6_enabled"
@@ -403,8 +402,8 @@
         },
         "scan_timeout": {
           "$ref": "#/$defs/Duration",
-          "description": "Total scan timeout (legacy)",
-          "default": "30s"
+          "description": "The longest a scan may take. Without it, the time follows the number and size of the networks",
+          "default": 0
         },
         "oui_file_path": {
           "type": "string",

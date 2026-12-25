@@ -71,10 +71,6 @@ func (s *Server) onLinkStateChange(event netif.LinkEvent) {
 	}
 }
 
-// linkUpScanTimeout bounds the rescan a link-up triggers, so a scan of an
-// unresponsive network cannot outlive the link event that asked for it.
-const linkUpScanTimeout = 2 * time.Minute
-
 // rescanAfterLinkUp re-enumerates the network a newly-connected link leads to.
 //
 // This used to call discoveryService().Reload(), which stopped and restarted
@@ -94,10 +90,7 @@ func (s *Server) rescanAfterLinkUp() {
 	logging.GetLogger().Info("Link up - rescanning; passive capture was never stopped")
 
 	go func() {
-		ctx, cancel := context.WithTimeout(context.Background(), linkUpScanTimeout)
-		defer cancel()
-
-		if err := s.discoveryService().Scan(ctx); err != nil {
+		if err := s.discoveryService().Scan(context.Background()); err != nil {
 			// A scan already in flight is the expected outcome of a link that
 			// flaps, not a failure worth warning about.
 			if errors.Is(err, enumerate.ErrScanInProgress) {

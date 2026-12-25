@@ -67,8 +67,9 @@ func (d *DeviceDiscovery) Scan(ctx context.Context) error {
 const nameLookupTime = 2 * time.Minute
 
 // startNameLookups looks the found devices' names up in the background, until life
-// ends. They outlast the scan, whose caller ends its context when it returns. Stop waits for the lookups (fixes #836), and ends life
-// under d.mu, so none starts once it waits.
+// ends. The lookups outlast the scan, whose caller ends its context when it returns.
+// Stop waits for them (fixes #836), and ends life under d.mu, so none starts once it
+// waits.
 func (d *DeviceDiscovery) startNameLookups(life context.Context) {
 	d.mu.Lock()
 	defer d.mu.Unlock()

@@ -75,6 +75,7 @@ describe('endpoint options — Spanish, with no English left behind', () => {
           snmpProbe: { silent: 0, tried: 0, answered: 0 },
           sweepCoverage: [],
           neighbourTableUnreadable: false,
+          scanLimitMs: 0,
         }}
         loading={false}
         onRefresh={() => {}}

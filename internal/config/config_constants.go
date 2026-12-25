@@ -105,9 +105,6 @@ const (
 	// the previous ten minutes read as "the pages show nothing".
 	defaultRescanIntervalSec = 60
 
-	// defaultScanTimeoutSec is the total timeout in seconds for network scans.
-	defaultScanTimeoutSec = 30
-
 	// defaultVulnUpdateIntervalSec is the interval in seconds for vulnerability database updates (24 hours).
 	defaultVulnUpdateIntervalSec = 86400
 )
