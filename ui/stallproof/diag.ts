@@ -75,8 +75,8 @@ const sh = (c: string): string => {
     return `FAILED ${String(e)}`;
   }
 };
-console.log(sh("ps -eo pid,stat,pcpu,time,args | grep chrome-headless | grep -vE 'defunct|grep' | sed -E 's/--(no-sandbox|disable|enable|field|variations)[^ ]*//g' | cut -c1-230"));
-const pids = sh("pgrep -f 'chrome-headless-shell.*(type=renderer|type=gpu-process|remote-debugging-port)'").trim().split('\n');
+console.log(sh("ps -eo pid,stat,pcpu,time,args | grep chrome-headless | grep -vE 'grep' | sort -n | tail -14 | sed -E 's/--(no-sandbox|disable|enable|field|variations)[^ ]*//g' | cut -c1-230"));
+const pids = sh("ps -eo pid,stat,args | grep -E '[c]hrome-headless-shell.*(type=renderer|type=gpu-process|remote-debugging-port)' | grep -v ' Z' | awk '{print $1}'").trim().split('\n');
 for (const pid of pids) {
   const kind = sh(`tr '\\0' ' ' < /proc/${pid}/cmdline | grep -oE 'type=[a-z-]+' | head -1 || true`).trim() || 'browser';
   console.log(`---- ${pid} ${kind}`);
