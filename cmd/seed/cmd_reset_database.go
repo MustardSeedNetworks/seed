@@ -66,7 +66,7 @@ func runResetDatabase(cmd *cobra.Command, state *cliState) error {
 		return err
 	}
 	defer release()
-	if err = checkSettled(l.DBPath); err != nil {
+	if err = l.checkSettled(); err != nil {
 		return err
 	}
 	out := cmd.OutOrStdout()
@@ -81,7 +81,7 @@ func runResetDatabase(cmd *cobra.Command, state *cliState) error {
 		}
 	}
 	// An update may have started while the question waited.
-	if err = checkSettled(l.DBPath); err != nil {
+	if err = l.checkSettled(); err != nil {
 		return err
 	}
 	aside, err := database.SetAside(l.DBPath, time.Now())

@@ -13,6 +13,7 @@ import (
 	"golang.org/x/sys/windows"
 
 	"github.com/MustardSeedNetworks/roots/pkg/securedir"
+	"github.com/MustardSeedNetworks/roots/pkg/winservice"
 )
 
 // ServiceTrust is the trust for what is kept in dir. The service trusts SYSTEM and
@@ -67,6 +68,56 @@ func ownTrust() (securedir.Options, error) {
 	return securedir.Options{ExtraTrustedSIDs: []string{user.User.Sid.String()}}, nil
 }
 
+// InstallTrust is ServiceTrust for dir, a directory of the install that configPath
+// configures. The service may keep its data outside its tree, and trusts the
+// console's account no more there.
+func InstallTrust(configPath, dir string) securedir.Options {
+	if isServiceConfig(configPath) {
+		return securedir.Options{}
+	}
+	return ServiceTrust(dir)
+}
+
+// isServiceConfig reports whether the installed service reads its configuration from
+// path, or would once it is installed. When it cannot tell, it does.
+func isServiceConfig(path string) bool {
+	env, err := winservice.InstalledEnvironment(WindowsServiceName)
+	if err != nil && !outOfSight(err) {
+		return true
+	}
+	service := winservice.Setting(env, "SEED_CONFIG_PATH")
+	if service == "" {
+		service = Resolve(ModeSystem).ConfigFile
+	}
+	return sameFile(path, service)
+}
+
+// sameFile reports whether a and b name one file: a short name, a \\?\ prefix or a
+// junction is another name for it. While either is not there or is out of sight,
+// their names are compared. When it cannot tell otherwise, they count as one.
+func sameFile(a, b string) bool {
+	first, firstErr := os.Stat(a)
+	second, secondErr := os.Stat(b)
+	if firstErr == nil && secondErr == nil {
+		return os.SameFile(first, second)
+	}
+	for _, err := range []error{firstErr, secondErr} {
+		if err != nil && !errors.Is(err, fs.ErrNotExist) && !outOfSight(err) {
+			return true
+		}
+	}
+	a, aErr := filepath.Abs(a)
+	b, bErr := filepath.Abs(b)
+	return aErr != nil || bErr != nil || strings.EqualFold(a, b)
+}
+
+// outOfSight reports that err keeps a user who is no administrator from looking at
+// the service's files. Such a user runs Seed over files of their own, and could not
+// write the service's. The service's token is elevated.
+func outOfSight(err error) bool {
+	return errors.Is(err, fs.ErrPermission) && !windows.GetCurrentProcessToken().IsElevated()
+}
+
 // ProcessTrust is the trust for what the process running over dir keeps there,
 // which on Windows is ServiceTrust: seed serve may be started by hand over the
 // service's tree.
@@ -82,7 +133,7 @@ func inside(root, dir string, own securedir.Options) (bool, error) {
 		return false, err
 	}
 	tree, err := os.Stat(root)
-	if errors.Is(err, fs.ErrNotExist) {
+	if errors.Is(err, fs.ErrNotExist) || outOfSight(err) {
 		return isUnder(root, dir), nil
 	}
 	if err != nil {
@@ -109,7 +160,7 @@ func inside(root, dir string, own securedir.Options) (bool, error) {
 	}
 }
 
-// isUnder is inside for a root that is not there, as Windows compares names. It
+// isUnder is inside for a root that is not there or out of sight, as Windows compares names. It
 // does not see through a short name or a junction: there is no tree to compare with.
 func isUnder(root, dir string) bool {
 	root, dir = strings.ToLower(filepath.Clean(root)), strings.ToLower(filepath.Clean(dir))

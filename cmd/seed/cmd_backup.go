@@ -226,7 +226,7 @@ func runRestore(cmd *cobra.Command, state *cliState, archive string) error {
 		return err
 	}
 	defer release()
-	if err = checkSettled(l.DBPath); err != nil {
+	if err = l.checkSettled(); err != nil {
 		return err
 	}
 
@@ -250,7 +250,7 @@ func runRestore(cmd *cobra.Command, state *cliState, archive string) error {
 		return err
 	}
 	// An update may have started while the question waited.
-	if err = checkSettled(l.DBPath); err != nil {
+	if err = l.checkSettled(); err != nil {
 		return err
 	}
 	return plan.install(archive, file, cmd.OutOrStdout())
