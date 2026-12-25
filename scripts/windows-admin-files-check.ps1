@@ -11,7 +11,6 @@ $service = "SeedNetworkDiagnostics"
 # into Seed's own folder, where Seed keeps the copy an update makes.
 $data = "$dir/data".Replace("\", "/") # Git Bash takes a backslash for an escape
 $backup = "$data/by-hand.tar.gz"
-$adapter = (Get-NetAdapter | Where-Object Status -eq "Up" | Select-Object -First 1).Name
 $commands = @(
     "setup --generate-password --updates off", "update --mode check", "license trial",
     "token create --name check", "support-bundle -o $data/bundle.tar.gz", "backup -o $backup",
@@ -52,13 +51,22 @@ foreach ($shell in "PowerShell", "Git Bash") {
     Start-Process msiexec.exe -Wait -ArgumentList "/i", "`"$Msi`"", "/qn", "/norestart", "FIREWALL=0", "TRUSTCERT=0"
     Stop-Service $service
     foreach ($command in $commands) {
-        # Setup prints the generated password once; it stays out of the log.
-        if ($shell -eq "PowerShell") {
-            & $exe @($command.Split(" ").Replace("ADAPTER", $adapter)) *> $null
-        } else {
-            & "$env:ProgramFiles\Git\bin\bash.exe" -c "`"`$PROGRAMFILES/Seed/$name.exe`" $($command.Replace("ADAPTER", "'$adapter'")) >/dev/null 2>&1"
+        if ($command.Contains("ADAPTER")) {
+            # The interface the service chose at its start. Windows also lists
+            # adapters that Seed does not.
+            $adapter = (Get-Content "$data/exported.json" -Raw | ConvertFrom-Json).interface.default
+            if (-not $adapter) { throw "${shell}: the exported configuration names no interface" }
         }
-        if ($LASTEXITCODE -ne 0) { throw "${shell}: $name $command exited $LASTEXITCODE" }
+        if ($shell -eq "PowerShell") {
+            $output = & $exe @($command.Split(" ").Replace("ADAPTER", $adapter)) 2>&1
+        } else {
+            $output = & "$env:ProgramFiles\Git\bin\bash.exe" -c "`"`$PROGRAMFILES/Seed/$name.exe`" $($command.Replace("ADAPTER", "'$adapter'")) 2>&1"
+        }
+        if ($LASTEXITCODE -ne 0) {
+            # These two print a password or a token, which stays out of the log.
+            if ($command -notmatch "^(setup --generate-password|token create) ") { $output | Out-Host }
+            throw "${shell}: $name $command exited $LASTEXITCODE"
+        }
         $ok = (Test-Files "$shell, $name $command") -and $ok
     }
     # What `seed backup` or a restore of 0.306 or 0.307 left. The package runs

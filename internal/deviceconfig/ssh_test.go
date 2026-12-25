@@ -1,6 +1,7 @@
 package deviceconfig_test
 
 import (
+	"cmp"
 	"context"
 	"crypto/ed25519"
 	"crypto/rand"
@@ -44,6 +45,8 @@ type deviceOpts struct {
 	scp func(ch ssh.Channel, path string)
 	// exec, when set, answers an exec command commands does not have.
 	exec func(command string) (string, bool)
+	// refusal is what an unknown exec command prints as its error.
+	refusal string
 }
 
 func startSSHDevice(t *testing.T, opts deviceOpts) sshDevice {
@@ -154,7 +157,7 @@ func serveRequest(ch ssh.Channel, req *ssh.Request, chReqs <-chan *ssh.Request, 
 	case known:
 		_, _ = ch.Write([]byte(out))
 	default:
-		_, _ = ch.Stderr().Write([]byte("% Invalid input detected"))
+		_, _ = ch.Stderr().Write([]byte(cmp.Or(opts.refusal, "% Invalid input detected")))
 		status = 1
 	}
 	payload := make([]byte, 4)

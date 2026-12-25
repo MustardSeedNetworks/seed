@@ -220,7 +220,7 @@ func runCommand(session *ssh.Session, command string) (string, error) {
 		return "", fmt.Errorf("%w: output exceeds %d bytes", ErrCommand, maxConfigBytes)
 	}
 	if runErr != nil {
-		msg := strings.TrimSpace(stderr.String())
+		msg := deviceText(strings.TrimSpace(stderr.String()))
 		if msg == "" {
 			return "", fmt.Errorf("%w: %w", ErrCommand, runErr)
 		}

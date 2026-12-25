@@ -326,7 +326,7 @@ func junosPrivate(session *ssh.Session, fn func(*cliShell) error) error {
 	// Junos refuses a private candidate while the shared one has uncommitted
 	// changes, so this is also what keeps a push off someone else's work.
 	if msgs := junosErrors(out); len(msgs) > 0 {
-		return &PlanRefusedError{Reason: "the device refused a private candidate: " + strings.Join(msgs, "; ")}
+		return &PlanRefusedError{Reason: "the device refused a private candidate" + joinMessages(msgs)}
 	}
 	err = fn(s)
 	cleanupErr := s.junosCommand("rollback 0")
@@ -836,5 +836,5 @@ func joinMessages(msgs []string) string {
 			fmt.Sprintf("and %d more", len(msgs)-maxDeviceMessages),
 		)
 	}
-	return ": " + strings.Join(msgs, "; ")
+	return ": " + deviceText(strings.Join(msgs, "; "))
 }
