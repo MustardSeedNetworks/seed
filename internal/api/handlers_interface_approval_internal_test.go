@@ -280,8 +280,12 @@ func TestApprovalFailureNamesTheNextStep(t *testing.T) {
 			&ifpolicy.RefusedError{Reply: ifpolicy.Reply{Verdict: ifpolicy.VerdictFailed, Message: "disk full"}},
 			apierr.Internal, "journalctl",
 		},
-		{"malformed file", ifpolicy.ErrMalformed, apierr.ConfigInvalid, "one interface name per line"},
+		{"malformed file", ifpolicy.ErrMalformed, apierr.ConfigInvalid, "one interface per line"},
 		{"another writer", ifpolicy.ErrBusy, apierr.Unavailable, "Wait"},
+		{"two of the name", ifapproval.ErrSameName, apierr.Precondition, "Rename one"},
+		{"no identity", ifapproval.ErrNoGUID, apierr.Precondition, "another adapter"},
+		{"no such adapter", ifapproval.ErrNoAdapter, apierr.InterfaceNotFound, ""},
+		{"adapters unreadable", ifapproval.ErrAdaptersUnreadable, apierr.Internal, ""},
 		{"anything else", errors.New("boom"), apierr.Internal, ""},
 	}
 	for _, tt := range tests {

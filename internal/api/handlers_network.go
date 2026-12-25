@@ -15,6 +15,7 @@ import (
 	"github.com/MustardSeedNetworks/roots/pkg/logsafe"
 
 	"github.com/MustardSeedNetworks/seed/internal/i18n"
+	"github.com/MustardSeedNetworks/seed/internal/ifapproval"
 	"github.com/MustardSeedNetworks/seed/internal/logging"
 	"github.com/MustardSeedNetworks/seed/internal/netif"
 	"github.com/MustardSeedNetworks/seed/internal/validation"
@@ -163,14 +164,16 @@ func (s *Server) handleInterfaces(w http.ResponseWriter, r *http.Request) {
 		s.netManager().GetUsableInterfaces(),
 		s.netManager().GetCurrentInterface(),
 	)
-	approved, err := s.interfaces.Load()
+	approvals, err := s.interfaces.Approvals()
 	if err != nil {
 		writeErr(w, r, s.approvalsUnreadable(i18n.FromRequest(r), err))
 		return
 	}
 	for _, list := range [][]InterfaceInfo{resp.Ethernet, resp.WiFi} {
 		for i := range list {
-			list[i].Approved = slices.Contains(approved, list[i].Name)
+			list[i].Approved = slices.ContainsFunc(approvals, func(a ifapproval.Approval) bool {
+				return a.State == ifapproval.Approved && a.Name == list[i].Name
+			})
 		}
 	}
 

@@ -18,6 +18,7 @@ func ownStore(t *testing.T) Store {
 
 func TestOwnStoreApprovesAndWithdraws(t *testing.T) {
 	store := ownStore(t)
+	store.adapters = nil // eth1 is no adapter of a Windows computer
 	if names, err := store.Load(); err != nil || len(names) != 0 {
 		t.Fatalf("a missing file approves %v (%v), want nothing", names, err)
 	}
