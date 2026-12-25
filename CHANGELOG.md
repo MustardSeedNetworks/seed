@@ -5,6 +5,70 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/), and this project adheres to
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.308.0](https://github.com/MustardSeedNetworks/seed/compare/v0.307.0...v0.308.0) (2026-12-25)
+
+
+### ⚠ BREAKING CHANGES
+
+* **api:** GET /api/v1/reporting/logs, /logs/query, /logs/recent and /logs/stats need the admin role or an admin-scoped token.
+* **update:** require the version in a rollback request, and never let one wait for a run ([#4569](https://github.com/MustardSeedNetworks/seed/issues/4569))
+* **health:** the results of health checks no longer have serverVersion and responseTimeMs for HL7, serverAeTitle and echoTimeMs for DICOM, and codec and resolution for RTSP. PUT /api/v1/telemetry/probes/settings refuses a Modbus registerType other than holding, input, coil or discrete.
+
+### Features
+
+* **auth:** check the caller next to each change ([#4593](https://github.com/MustardSeedNetworks/seed/issues/4593)) ([ff3a042](https://github.com/MustardSeedNetworks/seed/commit/ff3a04261cb3c22e6d023aa23165a2aa6239a7aa))
+* **license:** start the trial or enter a key in Settings ([#4545](https://github.com/MustardSeedNetworks/seed/issues/4545)) ([3e7c10f](https://github.com/MustardSeedNetworks/seed/commit/3e7c10f80a09918ce5c21e6bca164fc8dff819b0))
+
+
+### Bug Fixes
+
+* **alerts:** report webhook errors without the address ([#4551](https://github.com/MustardSeedNetworks/seed/issues/4551)) ([86674f5](https://github.com/MustardSeedNetworks/seed/commit/86674f531a53dd6a61f1ef0d40f081a292a6d102))
+* **api:** keep the service log for administrators ([#4582](https://github.com/MustardSeedNetworks/seed/issues/4582)) ([da9c90e](https://github.com/MustardSeedNetworks/seed/commit/da9c90eb656ea0664761af1a1563fac4dd81faf3))
+* **audit:** keep settings in the audit log by one rule ([#4571](https://github.com/MustardSeedNetworks/seed/issues/4571)) ([8e7d8ee](https://github.com/MustardSeedNetworks/seed/commit/8e7d8eea8f009763372194b4c5db4201553a1b59))
+* **audit:** read the audit log after a restore ([#4597](https://github.com/MustardSeedNetworks/seed/issues/4597)) ([797e7cb](https://github.com/MustardSeedNetworks/seed/commit/797e7cbdc54cc9ddac5ce576e85b5957e6c89aa1))
+* **auth:** change an account in one write, or not at all ([#4536](https://github.com/MustardSeedNetworks/seed/issues/4536)) ([eaa1718](https://github.com/MustardSeedNetworks/seed/commit/eaa171829acc046d0552d6ca92c72d9d6f7ef3ed))
+* **auth:** check the session when an API token is stored ([#4557](https://github.com/MustardSeedNetworks/seed/issues/4557)) ([53414bf](https://github.com/MustardSeedNetworks/seed/commit/53414bf5b30932a9f9fef47084a3d4b38c1a2d77))
+* **bluetooth:** restart a discovery that ends before the start reply ([#4555](https://github.com/MustardSeedNetworks/seed/issues/4555)) ([dc32f28](https://github.com/MustardSeedNetworks/seed/commit/dc32f28a000ccc4b028be5f116df78ec34ae536c))
+* **credentials:** keep a saved credential with its client ([#4588](https://github.com/MustardSeedNetworks/seed/issues/4588)) ([f04b223](https://github.com/MustardSeedNetworks/seed/commit/f04b2234d16a6f090eab405179dc76b4ece45945))
+* **database:** start with a write-ahead log of any size ([#4553](https://github.com/MustardSeedNetworks/seed/issues/4553)) ([047d8b5](https://github.com/MustardSeedNetworks/seed/commit/047d8b515e06000644fcccd5a48a32f092f792be))
+* **discovery:** deliver a scan's phase events in order ([#4534](https://github.com/MustardSeedNetworks/seed/issues/4534)) ([c4f3421](https://github.com/MustardSeedNetworks/seed/commit/c4f3421528fc322c02c82681b05d1812af19deb6)), closes [#4527](https://github.com/MustardSeedNetworks/seed/issues/4527)
+* **health:** drop result fields nothing fills and refuse unknown Modbus register types ([#4532](https://github.com/MustardSeedNetworks/seed/issues/4532)) ([956fd9b](https://github.com/MustardSeedNetworks/seed/commit/956fd9b1809144e242cce8940ae8a73ebf11a9f9))
+* **hooks:** start each tool once per commit and push ([#4577](https://github.com/MustardSeedNetworks/seed/issues/4577)) ([1d0419d](https://github.com/MustardSeedNetworks/seed/commit/1d0419d4a153ba3f51b10b391ee645fa6f0b8b03))
+* **license:** start a new install on its own edition, not on Pro's history ([#4548](https://github.com/MustardSeedNetworks/seed/issues/4548)) ([aaebd8f](https://github.com/MustardSeedNetworks/seed/commit/aaebd8f222b21afff0d95284269003a5ee7c594d))
+* **macos:** put the launchd files in place whole ([#4540](https://github.com/MustardSeedNetworks/seed/issues/4540)) ([e8a6580](https://github.com/MustardSeedNetworks/seed/commit/e8a6580b11d3e14e290b167b387b1d0357ff889d))
+* **outbound:** report request errors the same way everywhere ([#4568](https://github.com/MustardSeedNetworks/seed/issues/4568)) ([ef22e74](https://github.com/MustardSeedNetworks/seed/commit/ef22e74378c65d662f37c5c39835aa896d731ab0))
+* **packaging:** refuse removal while an update is unfinished ([#4595](https://github.com/MustardSeedNetworks/seed/issues/4595)) ([21df69c](https://github.com/MustardSeedNetworks/seed/commit/21df69c73f9a2623f7e1542a85c2eb9b7e9a5809))
+* **server:** close the database after the background components ([#4581](https://github.com/MustardSeedNetworks/seed/issues/4581)) ([64b353b](https://github.com/MustardSeedNetworks/seed/commit/64b353be58cdb63c7a85c8fdfa5c96de2614c300)), closes [#4580](https://github.com/MustardSeedNetworks/seed/issues/4580)
+* **shutdown:** end a sweep and its lookups when Seed stops ([#4535](https://github.com/MustardSeedNetworks/seed/issues/4535)) ([cf520a3](https://github.com/MustardSeedNetworks/seed/commit/cf520a352d38f4e2e1fbc8b0af681e29aac106b1))
+* **system:** name programs by their file name ([#4590](https://github.com/MustardSeedNetworks/seed/issues/4590)) ([34e6df7](https://github.com/MustardSeedNetworks/seed/commit/34e6df7cc17acdd8b9982be4c0252a595828e642))
+* **ui:** put the card controls on the shared sizes ([#4543](https://github.com/MustardSeedNetworks/seed/issues/4543)) ([d125b22](https://github.com/MustardSeedNetworks/seed/commit/d125b22a603c6ecfec92bc4a0c946ebeff8f77a0))
+* **ui:** put the last controls on the shared sizes and drop the accepted list ([#4547](https://github.com/MustardSeedNetworks/seed/issues/4547)) ([8665995](https://github.com/MustardSeedNetworks/seed/commit/866599503a167e3197c17b4a3a1858f5c30f37a9))
+* **ui:** write four dates in the chosen language, and put Settings on the shared controls ([#4541](https://github.com/MustardSeedNetworks/seed/issues/4541)) ([e6ec24e](https://github.com/MustardSeedNetworks/seed/commit/e6ec24ec7cb5a3e133b5a15e068faf6a01198c95))
+* **update:** require the version in a rollback request, and never let one wait for a run ([#4569](https://github.com/MustardSeedNetworks/seed/issues/4569)) ([efef3a7](https://github.com/MustardSeedNetworks/seed/commit/efef3a7ff35a425f13f756205fffb5bf5c766efe))
+* **windows:** keep an archive in the service's folder the service's ([#4599](https://github.com/MustardSeedNetworks/seed/issues/4599)) ([9f9230a](https://github.com/MustardSeedNetworks/seed/commit/9f9230abeb9609dc59b1071b5e3f49be731ceb18))
+* **windows:** keep the console's account out of the service's folders ([#4579](https://github.com/MustardSeedNetworks/seed/issues/4579)) ([c707b05](https://github.com/MustardSeedNetworks/seed/commit/c707b05a6b54b044d4cb9a1d7fdc850f74b03ee8))
+
+
+### Tests
+
+* **e2e:** wait for a press's answer before the page sweep goes on ([#4567](https://github.com/MustardSeedNetworks/seed/issues/4567)) ([8fa4054](https://github.com/MustardSeedNetworks/seed/commit/8fa405463ae471ae47869d96626fc469dffee978))
+* **e2e:** wait for a press's answer before the settings sweep goes on ([#4539](https://github.com/MustardSeedNetworks/seed/issues/4539)) ([6b85228](https://github.com/MustardSeedNetworks/seed/commit/6b85228136a38b802d73487a21203356eab840ae))
+* **ui:** give waits and tests time on a busy machine ([#4586](https://github.com/MustardSeedNetworks/seed/issues/4586)) ([75cd065](https://github.com/MustardSeedNetworks/seed/commit/75cd0657f8ebe4f64015b0c0e08f8bf0481388d1))
+* **ui:** make every story show what it is called ([#4549](https://github.com/MustardSeedNetworks/seed/issues/4549)) ([96cdd64](https://github.com/MustardSeedNetworks/seed/commit/96cdd64957b7ca8b324e50152f7fb5533accc451))
+* **ui:** stop unit tests timing out on a busy machine ([#4533](https://github.com/MustardSeedNetworks/seed/issues/4533)) ([23c08e5](https://github.com/MustardSeedNetworks/seed/commit/23c08e51354d91a6610f015ed73bca7b688354e4))
+
+
+### Continuous Integration
+
+* build SQLite's engine without race checking in the merge queue ([#4559](https://github.com/MustardSeedNetworks/seed/issues/4559)) ([659e699](https://github.com/MustardSeedNetworks/seed/commit/659e699d8b56e62eb485baf6ae9f5207cae544ef))
+* **hooks:** make the pre-commit framework the only local hook system ([#4572](https://github.com/MustardSeedNetworks/seed/issues/4572)) ([63d0866](https://github.com/MustardSeedNetworks/seed/commit/63d086686a11ddba42d6b2f2e464dd3e1d7adde9))
+* **release:** publish only what passed the acceptance run ([#4573](https://github.com/MustardSeedNetworks/seed/issues/4573)) ([8b9557c](https://github.com/MustardSeedNetworks/seed/commit/8b9557c5aacc1694b2b09c6d30a377f8c47f576b))
+
+
+### Miscellaneous
+
+* **ui:** take ui-shared 0.14.0 and keep design exceptions next to the code ([#4578](https://github.com/MustardSeedNetworks/seed/issues/4578)) ([0c726b6](https://github.com/MustardSeedNetworks/seed/commit/0c726b6842eb85d5ab3ad28b672f0ce281f87367))
+
 ## [0.307.0](https://github.com/MustardSeedNetworks/seed/compare/v0.306.0...v0.307.0) (2026-12-23)
 
 
