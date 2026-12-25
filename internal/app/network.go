@@ -60,6 +60,9 @@ func outcomeOf(err error) error {
 	if unread, ok := errors.AsType[*netif.UnreadableError](err); ok {
 		return &ipconfig.UnreadableError{Cause: unread.Cause}
 	}
+	if errors.Is(err, netif.ErrAddressInUse) {
+		err = fmt.Errorf("%w: %w", ipconfig.ErrAddressInUse, err)
+	}
 	switch {
 	// First, because it can carry the reason why putting back failed.
 	case errors.Is(err, netif.ErrNotPutBack):

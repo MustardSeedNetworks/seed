@@ -274,6 +274,11 @@ func TestAFailedIPChangeSaysWhatBecameOfTheInterface(t *testing.T) {
 		{ipconfig.ErrNotAllowed, "en", "This computer does not allow Seed this change"},
 		{ipconfig.ErrFixedBySystem, "es", "no usa DHCP en esta interfaz"},
 		{ipconfig.ErrNoFixedAddress, "en", "would remove a static address"},
+		{ipconfig.ErrAddressInUse, "en", `already in use on the network."`},
+		{
+			fmt.Errorf("%w: %w", ipconfig.ErrPutBack, ipconfig.ErrAddressInUse), "es",
+			"ya está en uso en la red. Se ha restaurado la configuración anterior.",
+		},
 		{ipconfig.ErrNotPutBack, "en", "may now have other settings than before"},
 		{ipconfig.ErrNotPutBack, "es", "una configuración distinta de la anterior"},
 	} {

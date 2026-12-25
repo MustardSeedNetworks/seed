@@ -85,23 +85,30 @@ func TestAnAddressIsConfirmedAsAWhole(t *testing.T) {
 		"no link":        {alter(func(a *winnet.Adapter) { a.Up = false }), "10.1.0.1", false},
 		"DHCP still on":  {alter(func(a *winnet.Adapter) { a.DHCP = true }), "10.1.0.1", false},
 		"other mask":     {alter(func(a *winnet.Adapter) { a.FixedIPv4 = []netip.Prefix{netip.MustParsePrefix("10.1.0.5/16")} }), "10.1.0.1", false},
+		"not checked":    {alter(func(a *winnet.Adapter) { a.Unchecked = []netip.Addr{address.Addr()} }), "10.1.0.1", false},
 		"another beside": {alter(func(a *winnet.Adapter) { a.FixedIPv4 = append(a.FixedIPv4, address) }), "10.1.0.1", false},
 	} {
 		if done, err := hasAddress(address, test.gateway)(test.adapter); done != test.want || err != nil {
 			t.Errorf("%s: %v, %v", name, done, err)
 		}
 	}
+	used := alter(func(a *winnet.Adapter) { a.Duplicate = []netip.Addr{address.Addr()} })
+	if done, err := hasAddress(address, "10.1.0.1")(used); done || !errors.Is(err, ErrAddressInUse) {
+		t.Errorf("an address that another device has: %v, %v", done, err)
+	}
 }
 
-func TestNothingIsConfirmedWithoutALink(t *testing.T) {
+func TestNothingIsBackBeforeItIsInUse(t *testing.T) {
 	t.Parallel()
-	if done, err := hasSettings(
-		&savedConfig{DHCP: true},
-	)(
-		winnet.Adapter{Name: "Ethernet", DHCP: true},
-	); done ||
-		err != nil {
-		t.Errorf("confirmed %v, %v", done, err)
+	address := netip.MustParsePrefix("10.1.0.5/24")
+	back := hasSettings(&savedConfig{Address: "10.1.0.5", Netmask: "255.255.255.0"})
+	for name, adapter := range map[string]winnet.Adapter{
+		"no link":     {FixedIPv4: []netip.Prefix{address}},
+		"not checked": {Up: true, FixedIPv4: []netip.Prefix{address}, Unchecked: []netip.Addr{address.Addr()}},
+	} {
+		if done, err := back(adapter); done || err != nil {
+			t.Errorf("%s: %v, %v", name, done, err)
+		}
 	}
 }
 

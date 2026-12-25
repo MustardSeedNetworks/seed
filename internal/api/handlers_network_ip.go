@@ -331,18 +331,21 @@ func (s *Server) writeIPApplyError(
 				localizer.T("errors.api.correctAndResendHint")),
 		)
 	case errors.Is(err, ipconfig.ErrStaticConfig):
-		writeErr(w, r, ipChangeErr(r, localizer, err, "errors.network.staticConfigFailed"))
+		writeErr(w, r, ipChangeErr(r, err, "errors.network.staticConfigFailed"))
 	case errors.Is(err, ipconfig.ErrDHCPConfig):
-		writeErr(w, r, ipChangeErr(r, localizer, err, "errors.network.dhcpConfigFailed"))
+		writeErr(w, r, ipChangeErr(r, err, "errors.network.dhcpConfigFailed"))
 	default: // ErrRefresh
 		writeErr(w, r, osErr(r, err, "errors.network.refreshFailed"))
 	}
 }
 
 // ipRefusal is a change that Seed did not begin because it cannot make it on
-// this interface, or nil.
+// this interface, or an address that is in use, or nil.
 func ipRefusal(r *http.Request, err error) *apierr.Error {
 	switch {
+	case errors.Is(err, ipconfig.ErrAddressInUse):
+		return withOutcome(r, err, localErr(r, apierr.Precondition,
+			"errors.network.addressInUse", "errors.network.addressInUseHint").WithCause(err))
 	case errors.Is(err, ipconfig.ErrNoLink):
 		return localErr(r, apierr.Precondition, "errors.network.noLink", "errors.network.noLinkHint")
 	case errors.Is(err, ipconfig.ErrNoManager):
@@ -373,8 +376,13 @@ func notAllowedErr(r *http.Request, err error) *apierr.Error {
 }
 
 // ipChangeErr is a change that failed, and what became of the interface.
-func ipChangeErr(r *http.Request, localizer *i18n.Localizer, err error, messageKey string) *apierr.Error {
-	e := osErr(r, err, messageKey)
+func ipChangeErr(r *http.Request, err error, messageKey string) *apierr.Error {
+	return withOutcome(r, err, osErr(r, err, messageKey))
+}
+
+// withOutcome adds to e what err says became of the interface.
+func withOutcome(r *http.Request, err error, e *apierr.Error) *apierr.Error {
+	localizer := i18n.FromRequest(r)
 	switch {
 	case errors.Is(err, ipconfig.ErrPutBack):
 		e.Message = strings.TrimSuffix(e.Message, ".") + ". " + localizer.T("errors.network.putBack")
