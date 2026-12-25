@@ -29,7 +29,9 @@ type fakeMetricsRepo struct {
 	history    []reporting.InterfaceUtilization
 }
 
-func (f *fakeMetricsRepo) CountDevices(context.Context) (int, error) { return f.devices, nil }
+func (f *fakeMetricsRepo) CountDevices(context.Context, time.Time) (int, error) {
+	return f.devices, nil
+}
 
 func (f *fakeMetricsRepo) VulnerabilitySeverityCounts(
 	context.Context, time.Time,
@@ -43,7 +45,7 @@ func (f *fakeMetricsRepo) PerformanceMetrics(
 	return f.perf, nil
 }
 
-func (f *fakeMetricsRepo) TopIssues(context.Context) ([]reporting.IssueSummary, error) {
+func (f *fakeMetricsRepo) TopIssues(context.Context, time.Time) ([]reporting.IssueSummary, error) {
 	return f.topIssues, nil
 }
 

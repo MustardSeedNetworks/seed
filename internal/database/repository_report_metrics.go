@@ -34,10 +34,26 @@ func NewReportMetricsRepository(db *DB) *ReportMetricsRepository {
 // Compile-time assertion that the adapter satisfies reporting's port.
 var _ reporting.MetricsRepo = (*ReportMetricsRepository)(nil)
 
-// CountDevices returns the total device count.
-func (r *ReportMetricsRepository) CountDevices(ctx context.Context) (int, error) {
+// withHeardDevices names the devices heard since its one parameter. A device
+// known both with and without its MAC address has two records at one IP address;
+// both name the one with the MAC as the device.
+const withHeardDevices = `
+	WITH with_mac AS (
+		SELECT ip_address, MAX(id) AS id FROM devices
+		WHERE last_seen >= ?1 AND COALESCE(mac_address, '') != ''
+		GROUP BY ip_address
+	), heard AS (
+		SELECT d.id, CASE WHEN COALESCE(d.mac_address, '') = ''
+			THEN COALESCE(m.id, d.id) ELSE d.id END AS device
+		FROM devices d LEFT JOIN with_mac m ON m.ip_address = d.ip_address
+		WHERE d.last_seen >= ?1
+	)`
+
+// CountDevices returns how many devices were heard since `since`.
+func (r *ReportMetricsRepository) CountDevices(ctx context.Context, since time.Time) (int, error) {
 	var count int
-	row := r.db.QueryRow(ctx, "SELECT COUNT(*) FROM devices")
+	row := r.db.QueryRow(ctx, withHeardDevices+" SELECT COUNT(DISTINCT device) FROM heard",
+		since.UTC().Format(time.RFC3339))
 	if err := row.Scan(&count); err != nil {
 		return 0, fmt.Errorf("counting devices: %w", err)
 	}
@@ -45,17 +61,18 @@ func (r *ReportMetricsRepository) CountDevices(ctx context.Context) (int, error)
 }
 
 // VulnerabilitySeverityCounts returns severity → count of the open findings
-// discovered since `since`; resolved and ignored findings are not counted.
+// on the devices heard since `since`, whenever they were found; resolved and
+// ignored findings are not counted.
 func (r *ReportMetricsRepository) VulnerabilitySeverityCounts(
 	ctx context.Context,
 	since time.Time,
 ) (map[string]int, error) {
-	rows, err := r.db.Query(ctx, `
-		SELECT severity, COUNT(*) as count
-		FROM device_vulnerabilities
-		WHERE detected_at >= ? AND status NOT IN (?, ?)
+	rows, err := r.db.Query(ctx, withHeardDevices+`
+		SELECT COALESCE(severity, ''), COUNT(DISTINCT device || ' ' || cve_id)
+		FROM device_vulnerabilities JOIN heard ON heard.id = device_id
+		WHERE status NOT IN (?2, ?3)
 		GROUP BY severity
-	`, since.Format(time.RFC3339), vulntriage.StatusResolved, vulntriage.StatusIgnored)
+	`, since.UTC().Format(time.RFC3339), vulntriage.StatusResolved, vulntriage.StatusIgnored)
 	if err != nil {
 		return nil, fmt.Errorf("querying vulnerability counts: %w", err)
 	}
@@ -127,12 +144,15 @@ func (r *ReportMetricsRepository) PerformanceMetrics(
 	return perf, nil
 }
 
-// TopIssues returns the highest-impact open vulnerability issues.
-func (r *ReportMetricsRepository) TopIssues(ctx context.Context) ([]reporting.IssueSummary, error) {
-	rows, err := r.db.Query(ctx, `
-		SELECT severity, COALESCE(description, cve_id), COUNT(*) as count
-		FROM device_vulnerabilities
-		WHERE status NOT IN (?, ?)
+// TopIssues returns the highest-impact open vulnerability issues, and on how many
+// of the devices heard since `since` each is.
+func (r *ReportMetricsRepository) TopIssues(
+	ctx context.Context, since time.Time,
+) ([]reporting.IssueSummary, error) {
+	rows, err := r.db.Query(ctx, withHeardDevices+`
+		SELECT COALESCE(severity, ''), COALESCE(description, cve_id), COUNT(DISTINCT device) AS count
+		FROM device_vulnerabilities JOIN heard ON heard.id = device_id
+		WHERE status NOT IN (?2, ?3)
 		GROUP BY cve_id
 		ORDER BY
 			CASE severity
@@ -143,7 +163,7 @@ func (r *ReportMetricsRepository) TopIssues(ctx context.Context) ([]reporting.Is
 			END,
 			count DESC
 		LIMIT 10
-	`, vulntriage.StatusResolved, vulntriage.StatusIgnored)
+	`, since.UTC().Format(time.RFC3339), vulntriage.StatusResolved, vulntriage.StatusIgnored)
 	if err != nil {
 		return nil, fmt.Errorf("querying top issues: %w", err)
 	}

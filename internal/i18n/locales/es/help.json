@@ -617,7 +617,7 @@
         },
         "export": {
           "term": "Informes y exportaciones",
-          "description": "Genere un informe con los diagnósticos recopilados o descargue uno existente. Las operaciones de escritura requieren el rol de operador."
+          "description": "Genere un informe con los diagnósticos recopilados o descargue uno existente. Un informe cuenta los dispositivos que Seed detectó en su período y las vulnerabilidades que siguen abiertas en ellos. Las operaciones de escritura requieren el rol de operador."
         }
       }
     },

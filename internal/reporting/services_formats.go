@@ -38,8 +38,8 @@ func (s *GeneratorService) generateHTML(report *Report, data *AggregatedData) ([
     <p>Period: %s to %s</p>
 
     <h2>Executive Summary</h2>
-    <div class="metric"><span class="metric-label">Total Devices</span><span class="metric-value">%d</span></div>
-    <div class="metric"><span class="metric-label">Total Vulnerabilities</span><span class="metric-value">%d</span></div>
+    <div class="metric"><span class="metric-label">`+labelDevices+`</span><span class="metric-value">%d</span></div>
+    <div class="metric"><span class="metric-label">`+labelFindings+`</span><span class="metric-value">%d</span></div>
     <div class="metric"><span class="metric-label">Average Latency</span><span class="metric-value">%.2f ms</span></div>
     <div class="metric"><span class="metric-label">Uptime</span><span class="metric-value">%.2f%%</span></div>
 
@@ -90,8 +90,8 @@ func (s *GeneratorService) generateCSV(report *Report, data *AggregatedData) ([]
 		{"Generated", time.Now().Format(time.RFC3339)},
 		{"Period Start", data.StartDate.Format(time.RFC3339)},
 		{"Period End", data.EndDate.Format(time.RFC3339)},
-		{"Total Devices", strconv.Itoa(data.DeviceCount)},
-		{"Total Vulnerabilities", strconv.Itoa(data.VulnCount.Total)},
+		{labelDevices, strconv.Itoa(data.DeviceCount)},
+		{labelFindings, strconv.Itoa(data.VulnCount.Total)},
 		{"Critical Vulnerabilities", strconv.Itoa(data.VulnCount.Critical)},
 		{"High Vulnerabilities", strconv.Itoa(data.VulnCount.High)},
 		{"Medium Vulnerabilities", strconv.Itoa(data.VulnCount.Medium)},

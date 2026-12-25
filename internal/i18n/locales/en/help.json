@@ -617,7 +617,7 @@
         },
         "export": {
           "term": "Reports and exports",
-          "description": "Generate a report from collected diagnostics or download an existing report. An operator role is required for writes."
+          "description": "Generate a report from collected diagnostics or download an existing report. A report counts the devices Seed heard in its period and the vulnerabilities still open on them. An operator role is required for writes."
         }
       }
     },
