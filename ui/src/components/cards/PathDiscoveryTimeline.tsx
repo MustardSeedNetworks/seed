@@ -51,6 +51,8 @@ export function PathTimeline({
   // operator sees an empty path with no reason for it.
   const l3Limitation = l3Hops.length === 0 ? (result.l3Path?.error ?? '') : '';
   const destination = result.l3Path?.target ?? '';
+  // Only a trace that ran can have missed it: without hops the row above says why.
+  const notReached = l3Hops.length > 0 && !result.l3Path?.completed;
 
   const toggleHop = (index: number): void => {
     onToggleL2Hop(expandedL2Hop === index ? null : index);
@@ -117,12 +119,12 @@ export function PathTimeline({
             <span className="body-small font-medium text-text-primary font-mono truncate">
               {destination}
             </span>
-            {result.l3Path?.completed ? (
-              <span className="caption text-text-muted">{t('pathDiscovery.destination')}</span>
-            ) : (
+            {notReached ? (
               <span className="caption text-status-warning-strong">
                 {t('pathDiscovery.destinationNotReached')}
               </span>
+            ) : (
+              <span className="caption text-text-muted">{t('pathDiscovery.destination')}</span>
             )}
           </div>
         </TimelineRow>

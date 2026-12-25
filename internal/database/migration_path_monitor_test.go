@@ -23,8 +23,13 @@ func storePathMonitorResults(t *testing.T, db *sql.DB) {
 		"nobody answered": {"path-monitor", `{"target":"192.0.2.9","rounds":1,"hops":[{"ttl":1,"addresses":null}]}`},
 		"kept, a router": {"path-monitor", `{"target":"192.0.2.9","rounds":1,"hops":[{"ttl":1,"addresses":[{"ip":"10.0.0.1","count":1}]},` +
 			`{"ttl":2,"addresses":[{"ip":"192.0.2.9","count":1}]}]}`},
-		"kept, no JSON":      {"path-monitor", `{"target`},
-		"kept, another kind": {"discovery", `{"hops":[]}`},
+		"kept, silence after a router": {"path-monitor", `{"target":"192.0.2.9","rounds":1,"hops":[{"ttl":1,"addresses":[{"ip":"10.0.0.1","count":1}]},` +
+			`{"ttl":2,"addresses":[]},{"ttl":3,"addresses":[]}]}`},
+		"kept, silence after a router to a name": {"path-monitor", `{"target":"example.com","rounds":1,` +
+			`"hops":[{"ttl":1,"addresses":[{"ip":"10.0.0.1","count":1}]},{"ttl":2,"addresses":[]}]}`},
+		"kept, only a router": {"path-monitor", `{"target":"192.0.2.9","rounds":1,"hops":[{"ttl":1,"addresses":[{"ip":"10.0.0.1","count":1}]}]}`},
+		"kept, no JSON":       {"path-monitor", `{"target`},
+		"kept, another kind":  {"discovery", `{"hops":[]}`},
 	} {
 		_, err := db.ExecContext(t.Context(), `INSERT INTO jobs (id, kind, state, result_json, created_at, updated_at)
 			VALUES (?, ?, 'succeeded', ?, '2026-12-22T00:00:00Z', '2026-12-22T00:00:00Z')`, id, row.kind, row.result)
@@ -43,7 +48,10 @@ func TestMigration00058DropsPathMonitorResultsWithoutRouters(t *testing.T) {
 
 	upTo(t, db, 58)
 
-	require.Equal(t, []string{"kept, a router", "kept, another kind", "kept, no JSON", "kept, no result"},
+	require.Equal(t, []string{
+		"kept, a router", "kept, another kind", "kept, no JSON", "kept, no result", "kept, only a router",
+		"kept, silence after a router", "kept, silence after a router to a name",
+	},
 		queryStrings(t, db, `SELECT id FROM jobs ORDER BY id`))
 }
 
