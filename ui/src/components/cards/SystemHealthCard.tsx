@@ -188,7 +188,7 @@ export function SystemHealthCard(): React.ReactElement {
   const getStatus = ({ system, dataDisk }: SystemHealthResponse): CardStatus => {
     const maxPercent = Math.max(system.cpuPercent, system.memoryPercent, system.diskPercent);
     const status = getResourceStatus(maxPercent);
-    return status === 'success' && dataDisk?.low ? 'warning' : status;
+    return status === 'success' && (dataDisk?.low || dataDisk?.logNeedsMb) ? 'warning' : status;
   };
 
   if (error !== null) {
@@ -248,6 +248,11 @@ export function SystemHealthCard(): React.ReactElement {
                 free: formatBytes(dataDisk.free),
                 total: formatBytes(dataDisk.total),
               })}
+            </p>
+          ) : null}
+          {dataDisk?.logNeedsMb ? (
+            <p className={cn('text-xs', statusColor.text.warning)} data-testid="log-needs-space">
+              {t('system.logNeedsSpace', { megabytes: dataDisk.logNeedsMb })}
             </p>
           ) : null}
 

@@ -430,6 +430,7 @@
     "processMem": "Mem. proceso",
     "databaseSize": "Base de datos",
     "dataDiskLow": "Queda poco espacio en el disco de la base de datos: {{free}} libres de {{total}}. Cuando se llene, Seed dejará de guardar resultados. Libere espacio o amplíe el disco.",
+    "logNeedsSpace": "El registro de la base de datos no se puede volcar y crece con cada guardado, hasta que ya no se pueda guardar. Libere al menos {{megabytes}} MB más en el disco de la base de datos.",
     "tip": "Consejo:",
     "platform": "{{os}}/{{arch}} - {{cpus}} CPU",
     "suggestion": {

@@ -80,6 +80,12 @@ level=WARN msg="Data disk is low on free space" dir=... free_bytes=... total_byt
 The System Health card and `GET /api/v1/telemetry/system/health` (`dataDisk`)
 show the same check and the size of the database.
 
+After a crash or a large update, Seed first has to write the database's log
+(`seed.db-wal`) back into `seed.db`. Without room for that the log grows with
+every save. The card and `dataDisk.logNeedsMb` then say how many MB to free, the
+number in the log line `Could not write the database's log back, trying again`.
+Seed tries again every minute, and the warning goes away once it has succeeded.
+
 As the disk fills, Seed stops in this order:
 
 1. **512 MiB left:** measurements are no longer stored: metrics, probe results,

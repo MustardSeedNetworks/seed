@@ -77,6 +77,22 @@ func (db *DB) checkpoint(ctx context.Context, conn sqlConn, mode string) error {
 
 var errNoRoomToWriteBack = errors.New("no room on the disk to write the log back")
 
+// logSpaceError says how much room writing the log back needs.
+type logSpaceError struct {
+	need, free uint64
+}
+
+func (e *logSpaceError) Error() string {
+	return fmt.Sprintf("%v: it needs %d MB free and %d MB is free: free at least %d MB more",
+		errNoRoomToWriteBack, megabytesNeeded(e.need), e.free/megabyte, e.megabytesToFree())
+}
+
+func (e *logSpaceError) Unwrap() error { return errNoRoomToWriteBack }
+
+func (e *logSpaceError) megabytesToFree() uint64 {
+	return megabytesNeeded(e.need) - e.free/megabyte
+}
+
 // roomForLog refuses to write a large log back unless the database file has room
 // to grow by what is only in the log, with largeLog to spare. SQLite would fill
 // the disk before it failed, and then nothing could be saved. A small log fits
@@ -100,9 +116,7 @@ func roomForLog(ctx context.Context, conn sqlConn, path string, free func(dir st
 		return err
 	}
 	if need := uint64(max(size-stored, 0)) + largeLog; available < need {
-		return fmt.Errorf("%w: it needs %d MB free and %d MB is free: free at least %d MB more",
-			errNoRoomToWriteBack, megabytesNeeded(need), available/megabyte,
-			megabytesNeeded(need)-available/megabyte)
+		return &logSpaceError{need: need, free: available}
 	}
 	return nil
 }

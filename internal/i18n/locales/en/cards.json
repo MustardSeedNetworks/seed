@@ -430,6 +430,7 @@
     "processMem": "Process Mem",
     "databaseSize": "Database",
     "dataDiskLow": "The disk that holds the database is low: {{free}} free of {{total}}. When it fills, Seed stops saving results. Make room or add disk.",
+    "logNeedsSpace": "The database's log cannot be written back and grows with every save until saving fails. At least {{megabytes}} MB more must be free on the disk that holds the database.",
     "tip": "Tip:",
     "platform": "{{os}}/{{arch}} - {{cpus}} CPUs",
     "suggestion": {

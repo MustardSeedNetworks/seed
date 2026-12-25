@@ -2,7 +2,7 @@
  * #4315: a probe filled the disk its database lives on, and only the log said
  * so. The card now shows the database's size and says when its disk is low.
  */
-import { render, screen } from '@testing-library/react';
+import { act, render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { api } from '../../api';
 import '../../i18n';
@@ -39,7 +39,10 @@ function answer(dataDisk?: DataDisk): SystemHealthResponse {
 const GIB = 1024 ** 3;
 
 describe('SystemHealthCard data disk', () => {
-  afterEach(() => vi.restoreAllMocks());
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.restoreAllMocks();
+  });
 
   it('warns when the disk holding the database is low', async () => {
     vi.spyOn(api, 'get').mockResolvedValue(
@@ -49,6 +52,21 @@ describe('SystemHealthCard data disk', () => {
     const notice = await screen.findByTestId('data-disk-low');
     expect(notice).toHaveTextContent(/1(\.0+)? GB free of 24(\.0+)? GB/);
     expect(screen.getByText(/^15(\.0+)? GB$/)).toBeInTheDocument();
+  });
+
+  it('says how much space the log of the database needs, until it has it', async () => {
+    const disk = { free: 20 * GIB, total: 240 * GIB, databaseBytes: GIB, low: false };
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    vi.spyOn(api, 'get')
+      .mockResolvedValueOnce(answer({ ...disk, logNeedsMb: 1234 }))
+      .mockResolvedValue(answer(disk));
+    render(<SystemHealthCard />);
+    expect(await screen.findByTestId('log-needs-space')).toHaveTextContent(
+      'At least 1234 MB more must be free',
+    );
+    expect(screen.queryByTestId('data-disk-low')).not.toBeInTheDocument();
+    await act(() => vi.advanceTimersByTimeAsync(5000));
+    expect(screen.queryByTestId('log-needs-space')).not.toBeInTheDocument();
   });
 
   it('shows only the size when there is room', async () => {
