@@ -5,13 +5,16 @@ import (
 	"crypto/sha256"
 	"crypto/sha512"
 	"encoding/hex"
+	"errors"
 	"fmt"
+	"io"
 	"os"
 	"path/filepath"
 	"slices"
 	"strings"
 	"sync"
 	"testing"
+	"testing/iotest"
 	"time"
 
 	"github.com/stretchr/testify/require"
@@ -187,6 +190,36 @@ func TestUploadRefusesAnImageThatDoesNotMatch(t *testing.T) {
 	require.Len(t, audit.events, 1)
 	require.Equal(t, "device_config.image.rejected", audit.events[0].Action)
 	require.Equal(t, "cat9k.bin", audit.events[0].Detail["name"])
+}
+
+func TestUploadDiscardsAnImageThatIsNotConfirmed(t *testing.T) {
+	images, store, audit, dir := newImages(t)
+	refused := errors.New("refused")
+	up := upload("cat9k.bin", "cisco-ios", sha512Hex(imageBytes), imageBytes)
+	up.Confirm = func() error {
+		require.Len(t, dirNames(t, dir), 1, "the image is complete")
+		require.Empty(t, store.images, "and not recorded")
+		return refused
+	}
+	_, err := images.Upload(t.Context(), up)
+
+	require.ErrorIs(t, err, refused)
+	require.Empty(t, dirNames(t, dir))
+	require.Empty(t, store.images)
+	require.Empty(t, audit.events)
+}
+
+func TestUploadDiscardsAnImageWhoseBodyFails(t *testing.T) {
+	images, store, audit, dir := newImages(t)
+	refused := errors.New("refused")
+	up := upload("cat9k.bin", "cisco-ios", sha512Hex(imageBytes), "")
+	up.Body = io.MultiReader(strings.NewReader(imageBytes), iotest.ErrReader(refused))
+	_, err := images.Upload(t.Context(), up)
+
+	require.ErrorIs(t, err, refused)
+	require.Empty(t, dirNames(t, dir))
+	require.Empty(t, store.images)
+	require.Empty(t, audit.events)
 }
 
 func TestUploadRefusesBeforeReadingTheImage(t *testing.T) {

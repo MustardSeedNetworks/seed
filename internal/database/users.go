@@ -86,10 +86,18 @@ func (db *DB) CreateUser(ctx context.Context, username, passwordHash, role strin
 	now := time.Now().UTC()
 	nowStr := now.Format(time.RFC3339)
 
-	result, err := db.writeConn.ExecContext(ctx, `
-		INSERT INTO users (username, password_hash, role, is_active, token_version, created_at, updated_at)
-		VALUES (?, ?, ?, 1, 1, ?, ?)
-	`, username, passwordHash, role, nowStr, nowStr)
+	var id int64
+	err := db.asCaller(ctx, func(tx *sql.Tx) error {
+		result, err := tx.ExecContext(ctx, `
+			INSERT INTO users (username, password_hash, role, is_active, token_version, created_at, updated_at)
+			VALUES (?, ?, ?, 1, 1, ?, ?)
+		`, username, passwordHash, role, nowStr, nowStr)
+		if err != nil {
+			return err
+		}
+		id, err = result.LastInsertId()
+		return err
+	})
 	if err != nil {
 		// Check for unique constraint violation
 		if isUniqueConstraintError(err) {
@@ -97,8 +105,6 @@ func (db *DB) CreateUser(ctx context.Context, username, passwordHash, role strin
 		}
 		return nil, fmt.Errorf("failed to create user: %w", err)
 	}
-
-	id, _ := result.LastInsertId()
 
 	return &users.User{
 		ID:           id,
@@ -140,7 +146,7 @@ func (db *DB) setUserPassword(ctx context.Context, username, passwordHash string
 		return errors.New("database is closed")
 	}
 
-	tx, err := db.writeConn.BeginTx(ctx, nil)
+	tx, err := db.beginAsCaller(ctx)
 	if err != nil {
 		return fmt.Errorf("update password: begin: %w", err)
 	}
@@ -310,7 +316,7 @@ func (db *DB) DeleteUser(ctx context.Context, username string) error {
 		return errors.New("database is closed")
 	}
 
-	tx, err := db.writeConn.BeginTx(ctx, nil)
+	tx, err := db.beginAsCaller(ctx)
 	if err != nil {
 		return fmt.Errorf("failed to begin tx: %w", err)
 	}
@@ -369,7 +375,7 @@ func (db *DB) ChangeUser(ctx context.Context, username string, change users.Chan
 		return mfa.Factors{}, errors.New("database is closed")
 	}
 
-	tx, err := db.writeConn.BeginTx(ctx, nil)
+	tx, err := db.beginAsCaller(ctx)
 	if err != nil {
 		return mfa.Factors{}, fmt.Errorf("change user: begin: %w", err)
 	}

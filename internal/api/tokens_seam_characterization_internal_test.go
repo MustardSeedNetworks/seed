@@ -26,7 +26,7 @@ func TestAPITokenSeamStampsLastUsed(t *testing.T) {
 	plaintext := insertPAT(t, db, "carol")
 
 	w := httptest.NewRecorder()
-	apiTokenMiddleware(s.identityTokens, s.resolveClientID, s.proxies,
+	apiTokenMiddleware(s.identityTokens.Resolve, s.resolveClientID, s.proxies,
 		http.HandlerFunc(func(http.ResponseWriter, *http.Request) {})).ServeHTTP(w, patRequest(plaintext))
 	require.Equal(t, http.StatusOK, w.Code)
 
@@ -48,7 +48,7 @@ func TestAPITokenSeamRejectsRevoked(t *testing.T) {
 	called := false
 	w := httptest.NewRecorder()
 	apiTokenMiddleware(
-		s.identityTokens,
+		s.identityTokens.Resolve,
 		s.resolveClientID,
 		s.proxies,
 		http.HandlerFunc(
@@ -68,7 +68,7 @@ func TestAPITokenSeamRejectsWithoutStore(t *testing.T) {
 	called := false
 	w := httptest.NewRecorder()
 	apiTokenMiddleware(
-		s.identityTokens,
+		s.identityTokens.Resolve,
 		s.resolveClientID,
 		s.proxies,
 		http.HandlerFunc(

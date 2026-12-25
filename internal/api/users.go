@@ -222,6 +222,7 @@ func (s *Server) handleUserCreate(w http.ResponseWriter, r *http.Request) {
 	user, err := s.identityUsers.Create(r.Context(), req.Username, hash, req.Role)
 	if err != nil {
 		switch {
+		case s.refuseEndedSession(w, r, err):
 		case errors.Is(err, users.ErrUnavailable):
 			writeErr(w, r, errUserStoreUnavailable())
 		case errors.Is(err, users.ErrUserExists):
@@ -359,6 +360,9 @@ func (s *Server) applyUserUpdate(
 	}
 	factors := s.mfaStatus(r.Context(), target)
 	removed, err := s.identityUsers.Change(r.Context(), target, change)
+	if s.refuseEndedSession(w, r, err) {
+		return false
+	}
 	if err != nil {
 		writeUserChangeError(w, r, target, change, err)
 		return false
@@ -459,6 +463,7 @@ func (s *Server) handleUserDelete(w http.ResponseWriter, r *http.Request, target
 	}
 	if err := s.identityUsers.Delete(r.Context(), target); err != nil {
 		switch {
+		case s.refuseEndedSession(w, r, err):
 		case errors.Is(err, users.ErrUnavailable):
 			writeErr(w, r, errUserStoreUnavailable())
 		case errors.Is(err, users.ErrUserNotFound):

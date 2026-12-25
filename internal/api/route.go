@@ -21,6 +21,7 @@ import (
 
 	"github.com/MustardSeedNetworks/seed/internal/auth"
 	"github.com/MustardSeedNetworks/seed/internal/identity/roles"
+	"github.com/MustardSeedNetworks/seed/internal/identity/users"
 	"github.com/MustardSeedNetworks/seed/internal/logging"
 )
 
@@ -56,7 +57,8 @@ func (s *Server) newRegistrar() *route.Registrar {
 		Error:        middlewareError,
 		MaxBodyBytes: MaxBodySizeJSON,
 		Logger:       logging.GetLogger(),
-		Auth:         s.authenticate,
+		Auth:         s.authenticate(s.identityTokens.Resolve),
+		AuthAgain:    s.authenticate(s.identityTokens.Find), // one request is one use of a token
 		CSRF:         s.csrfManager(),
 		SessionKey:   s.csrfSessionKey,
 		Scope:        s.scopeGate,
@@ -90,9 +92,24 @@ func RouteManifest() []route.Policy {
 // authenticate admits a request carrying a personal access token or a live
 // session. The PAT middleware runs first so an `sd_pat_…` bearer is resolved
 // before the session middleware would reject it as a malformed token.
-func (s *Server) authenticate(next http.Handler) http.Handler {
-	return apiTokenMiddleware(s.identityTokens, s.resolveClientID, s.proxies,
-		auth.SessionMiddleware(s.sessions, s.sessionClient)(next))
+func (s *Server) authenticate(resolveToken tokenResolver) route.Middleware {
+	return func(next http.Handler) http.Handler {
+		return apiTokenMiddleware(resolveToken, s.resolveClientID, s.proxies,
+			auth.SessionMiddleware(s.sessions, s.sessionClient)(s.withCallerRole(next)))
+	}
+}
+
+// withCallerRole records the role a signed-in caller has when a write is
+// admitted, for the user store to compare when it makes the change.
+func (s *Server) withCallerRole(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		caller, ok := users.CallerFromContext(r.Context())
+		if ok && caller.Username != "" && r.Method != http.MethodGet && r.Method != http.MethodHead {
+			caller.Role, _ = s.callerRole(r) // none is refused by the store
+			r = r.WithContext(users.WithCaller(r.Context(), caller))
+		}
+		next.ServeHTTP(w, r)
+	})
 }
 
 // scopeGate is the Route.Scope hook. A scope is the minimum role for a

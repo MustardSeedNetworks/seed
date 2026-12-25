@@ -312,6 +312,8 @@ func (s *Server) handleSSOIdentity(w http.ResponseWriter, r *http.Request) {
 	}
 	switch {
 	case err == nil:
+	case s.refuseEndedSession(w, r, err):
+		return
 	case errors.Is(err, users.ErrUserNotFound):
 		writeErr(w, r, apierr.New(apierr.NotFound, "No such local account.", "Pick an account from the user list."))
 		return

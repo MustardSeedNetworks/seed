@@ -7584,6 +7584,8 @@ components:
                     type: boolean
                 scope:
                     type: string
+                selfRecheck:
+                    type: boolean
             required:
                 - path
                 - auth

@@ -29,27 +29,29 @@ func (db *DB) EnrolTOTP(ctx context.Context, username, secret string) error {
 	}
 
 	now := time.Now().UTC().Format(time.RFC3339)
-	res, err := db.writeConn.ExecContext(ctx, `
-		UPDATE users
-		SET totp_secret = ?, totp_enabled = 1, updated_at = ?
-		WHERE username = ? AND totp_enabled = 0
-	`, secret, now, username)
-	if err != nil {
-		return fmt.Errorf("enrol totp: %w", err)
-	}
-	if rows, _ := res.RowsAffected(); rows > 0 {
-		return nil
-	}
-	var enabled int
-	switch scanErr := db.writeConn.QueryRowContext(ctx,
-		`SELECT totp_enabled FROM users WHERE username = ?`, username).Scan(&enabled); {
-	case errors.Is(scanErr, sql.ErrNoRows):
-		return users.ErrUserNotFound
-	case scanErr != nil:
-		return fmt.Errorf("enrol totp: %w", scanErr)
-	default:
-		return mfa.ErrTOTPEnrolled
-	}
+	return db.asCaller(ctx, func(tx *sql.Tx) error {
+		res, err := tx.ExecContext(ctx, `
+			UPDATE users
+			SET totp_secret = ?, totp_enabled = 1, updated_at = ?
+			WHERE username = ? AND totp_enabled = 0
+		`, secret, now, username)
+		if err != nil {
+			return fmt.Errorf("enrol totp: %w", err)
+		}
+		if rows, _ := res.RowsAffected(); rows > 0 {
+			return nil
+		}
+		var enabled int
+		switch scanErr := tx.QueryRowContext(ctx,
+			`SELECT totp_enabled FROM users WHERE username = ?`, username).Scan(&enabled); {
+		case errors.Is(scanErr, sql.ErrNoRows):
+			return users.ErrUserNotFound
+		case scanErr != nil:
+			return fmt.Errorf("enrol totp: %w", scanErr)
+		default:
+			return mfa.ErrTOTPEnrolled
+		}
+	})
 }
 
 // ReplaceTOTP is EnrolTOTP for an account whose stored secret, unusable, can no
@@ -61,17 +63,19 @@ func (db *DB) ReplaceTOTP(ctx context.Context, username, unusable, secret string
 	if db.closed {
 		return errors.New("database is closed")
 	}
-	res, err := db.writeConn.ExecContext(ctx, `
-		UPDATE users SET totp_secret = ?, updated_at = ?
-		WHERE username = ? AND totp_enabled = 1 AND COALESCE(totp_secret, '') = ?
-	`, secret, time.Now().UTC().Format(time.RFC3339), username, unusable)
-	if err != nil {
-		return fmt.Errorf("replace totp: %w", err)
-	}
-	if rows, _ := res.RowsAffected(); rows == 0 {
-		return mfa.ErrTOTPEnrolled
-	}
-	return nil
+	return db.asCaller(ctx, func(tx *sql.Tx) error {
+		res, err := tx.ExecContext(ctx, `
+			UPDATE users SET totp_secret = ?, updated_at = ?
+			WHERE username = ? AND totp_enabled = 1 AND COALESCE(totp_secret, '') = ?
+		`, secret, time.Now().UTC().Format(time.RFC3339), username, unusable)
+		if err != nil {
+			return fmt.Errorf("replace totp: %w", err)
+		}
+		if rows, _ := res.RowsAffected(); rows == 0 {
+			return mfa.ErrTOTPEnrolled
+		}
+		return nil
+	})
 }
 
 // ClearTOTPSecrets erases every stored TOTP secret that keep does not accept,
@@ -167,19 +171,21 @@ func (db *DB) DisableTOTP(ctx context.Context, username string) error {
 	}
 
 	now := time.Now().UTC().Format(time.RFC3339)
-	res, err := db.writeConn.ExecContext(ctx, `
-		UPDATE users
-		SET totp_secret = NULL, totp_enabled = 0, updated_at = ?
-		WHERE username = ?
-	`, now, username)
-	if err != nil {
-		return fmt.Errorf("disable totp: %w", err)
-	}
-	rows, _ := res.RowsAffected()
-	if rows == 0 {
-		return users.ErrUserNotFound
-	}
-	return nil
+	return db.asCaller(ctx, func(tx *sql.Tx) error {
+		res, err := tx.ExecContext(ctx, `
+			UPDATE users
+			SET totp_secret = NULL, totp_enabled = 0, updated_at = ?
+			WHERE username = ?
+		`, now, username)
+		if err != nil {
+			return fmt.Errorf("disable totp: %w", err)
+		}
+		rows, _ := res.RowsAffected()
+		if rows == 0 {
+			return users.ErrUserNotFound
+		}
+		return nil
+	})
 }
 
 // GetTOTP returns the secret as stored, sealed by the caller, and whether TOTP
@@ -217,14 +223,21 @@ func (db *DB) AddWebAuthnCredential(
 	}
 
 	now := time.Now().UTC().Format(time.RFC3339)
-	res, err := db.writeConn.ExecContext(ctx, `
-		INSERT INTO webauthn_credentials (user_id, credential_id, name, record, created_at)
-		VALUES (?, ?, ?, ?, ?)
-	`, userID, cred.CredentialID, cred.Name, cred.Record, now)
+	var id int64
+	err := db.asCaller(ctx, func(tx *sql.Tx) error {
+		res, err := tx.ExecContext(ctx, `
+			INSERT INTO webauthn_credentials (user_id, credential_id, name, record, created_at)
+			VALUES (?, ?, ?, ?, ?)
+		`, userID, cred.CredentialID, cred.Name, cred.Record, now)
+		if err != nil {
+			return err
+		}
+		id, err = res.LastInsertId()
+		return err
+	})
 	if err != nil {
 		return 0, fmt.Errorf("add webauthn credential: %w", err)
 	}
-	id, _ := res.LastInsertId()
 	return id, nil
 }
 
@@ -437,12 +450,14 @@ func (db *DB) changeOwnWebAuthnCredential(ctx context.Context, op, query string,
 	if db.closed {
 		return errors.New("database is closed")
 	}
-	res, err := db.writeConn.ExecContext(ctx, query, args...)
-	if err != nil {
-		return fmt.Errorf("%s webauthn credential: %w", op, err)
-	}
-	if rows, _ := res.RowsAffected(); rows == 0 {
-		return mfa.ErrCredentialNotFound
-	}
-	return nil
+	return db.asCaller(ctx, func(tx *sql.Tx) error {
+		res, err := tx.ExecContext(ctx, query, args...)
+		if err != nil {
+			return fmt.Errorf("%s webauthn credential: %w", op, err)
+		}
+		if rows, _ := res.RowsAffected(); rows == 0 {
+			return mfa.ErrCredentialNotFound
+		}
+		return nil
+	})
 }

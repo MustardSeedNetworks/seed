@@ -431,7 +431,7 @@ func (s *Server) setupCoreRoutes() {
 		},
 		{
 			Path:         APIVersionPrefix + "/auth/webauthn/credentials/{id}/rename",
-			Handler:      s.handlePasskeyRename,
+			Handler:      s.requireBrowser(s.handlePasskeyRename),
 			Methods:      post,
 			MaxBodyBytes: authBody,
 			Auth:         true,

@@ -266,15 +266,9 @@ func (s *Server) handleAPITokenMint(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	// redeemStepUp let only a browser session through.
-	claims, _ := auth.SessionFromContext(r.Context())
-	if insertErr := s.identityTokens.MintForSession(r.Context(), rec, claims.Epoch); insertErr != nil {
+	if insertErr := s.identityTokens.Mint(r.Context(), rec); insertErr != nil {
 		switch {
-		case errors.Is(insertErr, tokens.ErrSessionEnded):
-			authlog.Forbidden(r.Context(), logging.FromContext(r.Context()), r,
-				authlog.ReasonCredentials, s.proxies.ClientIP(r), username)
-			writeErr(w, r, localErr(r, apierr.Unauthenticated,
-				"errors.auth.unauthorized", "errors.auth.unauthorizedHint"))
+		case s.refuseEndedSession(w, r, insertErr):
 		case errors.Is(insertErr, tokens.ErrMintingNotAllowed):
 			writeErr(w, r, errMintingNeedsPro(r))
 		case errors.Is(insertErr, tokens.ErrUnavailable):
@@ -405,6 +399,7 @@ func (s *Server) handleAPITokenRevoke(w http.ResponseWriter, r *http.Request) {
 	before := s.tokenAudit(r.Context(), username, id)
 	if err := s.identityTokens.Revoke(r.Context(), id, username); err != nil {
 		switch {
+		case s.refuseEndedSession(w, r, err):
 		case errors.Is(err, tokens.ErrUnavailable):
 			writeErr(
 				w,
@@ -430,6 +425,9 @@ func (s *Server) handleAPITokenRevoke(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusNoContent)
 }
 
+// tokenResolver answers which active token has a hash.
+type tokenResolver func(ctx context.Context, hash string) (tokens.Record, bool)
+
 // clientResolver answers which client owns a user. It is a function rather
 // than an interface because the server's database handle is created after the
 // middleware chain is built, and a nil pointer boxed in an interface is
@@ -441,9 +439,8 @@ type clientResolver func(ctx context.Context, username string) (string, error)
 // up the token, stamps the owner on the request context, and forwards to
 // `next` so downstream handlers see an authenticated user. Otherwise it falls through to
 // `next` unchanged, letting the JWT middleware handle the request.
-// A matched token is stamped as used.
 func apiTokenMiddleware(
-	pats *tokens.Service, resolveClient clientResolver, proxies ratelimit.TrustedProxies, next http.Handler,
+	resolveToken tokenResolver, resolveClient clientResolver, proxies ratelimit.TrustedProxies, next http.Handler,
 ) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		// Only attempt token auth for API paths; static assets and
@@ -468,7 +465,7 @@ func apiTokenMiddleware(
 			next.ServeHTTP(w, r)
 			return
 		}
-		rec, ok := pats.Resolve(r.Context(), tokens.Hash(token))
+		rec, ok := resolveToken(r.Context(), tokens.Hash(token))
 		if !ok {
 			writeErr(w, r, apierr.New(apierr.Unauthenticated, "Invalid or revoked API token", patRejectedHint))
 			return

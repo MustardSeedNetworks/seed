@@ -10,6 +10,7 @@ export interface Policy {
   methods?: string[];
   maxBodyBytes?: number;
   auth: boolean;
+  selfRecheck?: boolean;
   csrf: boolean;
   scope?: string;
   feature?: string;

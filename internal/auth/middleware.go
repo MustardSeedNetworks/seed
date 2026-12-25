@@ -12,6 +12,7 @@ import (
 	"github.com/MustardSeedNetworks/roots/pkg/apierr"
 	"github.com/MustardSeedNetworks/roots/pkg/session"
 
+	"github.com/MustardSeedNetworks/seed/internal/identity/users"
 	"github.com/MustardSeedNetworks/seed/internal/logging"
 )
 
@@ -91,7 +92,11 @@ const patAuthKey contextKey = "pat_auth"
 // token. The marker lives in the context, not a header: a header is writable by
 // the caller, and this one decides whether the session and CSRF middlewares are
 // skipped. It is set only after the token store has resolved the token.
+//
+// It also names a caller without a session, so the user store refuses a change
+// to who can use Seed even where a route forgot to.
 func WithAPITokenAuth(ctx context.Context) context.Context {
+	ctx = users.WithCaller(ctx, users.Caller{})
 	return context.WithValue(ctx, patAuthKey, true)
 }
 

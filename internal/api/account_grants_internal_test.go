@@ -301,21 +301,51 @@ func runGrantCase(t *testing.T, tc grantCase) {
 	wantPrompt("spent step-up", serveRouted(s, spent))
 }
 
-// TestAPITokenCannotFinishAnEnrolment: finishing takes no step-up token of its
-// own, so the routes refuse an API token themselves.
-func TestAPITokenCannotFinishAnEnrolment(t *testing.T) {
-	s, _ := stepUpServer(t)
-	if res := s.licenseManager().StartTrial(); !res.Success {
-		t.Fatalf("StartTrial: %s", res.Message)
-	}
+// TestAPITokenCannotChangeWhoCanUseSeed goes over the signed-in identity writes
+// in the route list. Those with a step-up refuse an API token in
+// TestAccountGrantsNeedAFreshStepUp; the others refuse it here, or are listed
+// with why they take one.
+func TestAPITokenCannotChangeWhoCanUseSeed(t *testing.T) {
+	s, db := heldServer(t)
 	token := mintFor(t, s, "caller", "admin", roles.Admin)
-	for _, path := range []string{"/api/v1/auth/totp/verify", "/api/v1/auth/webauthn/register/finish"} {
-		req := httptest.NewRequest(http.MethodPost, path, strings.NewReader("{}"))
+	refused := func(method, path string) {
+		t.Helper()
+		req := httptest.NewRequest(method, path, strings.NewReader("{}"))
 		req.Header.Set("Content-Type", "application/json")
 		req.Header.Set("Authorization", "Bearer "+token)
 		if w := serveRouted(s, req); w.Code != http.StatusForbidden {
-			t.Errorf("%s: %d %s, want 403", path, w.Code, w.Body)
+			t.Errorf("%s %s: %d %s, want 403", method, path, w.Code, w.Body)
 		}
+	}
+	takesOne := map[string]string{
+		"PUT /api/v1/users/me/dashboard": "saves the owner's page layout",
+	}
+	stepUp := map[string]bool{}
+	for _, tc := range append(grantCases(t), ownFactorCases(t)...) {
+		stepUp[tc.route] = true
+	}
+	before := accessState(t, s, db)
+	for _, write := range guardedWrites(s) {
+		route := write.method + " " + write.pattern
+		if _, ok := takesOne[route]; ok || stepUp[route] || !isIdentityPath(write.pattern) {
+			continue
+		}
+		refused(write.method, write.path)
+	}
+	// An edit that changes nothing takes no step-up.
+	refused(http.MethodPatch, "/api/v1/users/u0")
+	layout := httptest.NewRequest(
+		http.MethodPut,
+		"/api/v1/users/me/dashboard",
+		strings.NewReader(`{"widgets":["wifi"]}`),
+	)
+	layout.Header.Set("Content-Type", "application/json")
+	layout.Header.Set("Authorization", "Bearer "+token)
+	if w := serveRouted(s, layout); w.Code != http.StatusOK {
+		t.Errorf("save the page layout: %d %s, want 200", w.Code, w.Body)
+	}
+	if accessState(t, s, db) != before {
+		t.Error("an API token changed who can use Seed")
 	}
 }
 

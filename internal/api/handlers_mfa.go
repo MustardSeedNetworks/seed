@@ -299,6 +299,8 @@ func (s *Server) handleTOTPVerify(w http.ResponseWriter, r *http.Request) {
 
 	before := s.mfaStatus(r.Context(), username)
 	switch enrolErr := s.identityMFA.EnrolTOTP(r.Context(), username, secret); {
+	case s.refuseEndedSession(w, r, enrolErr):
+		return
 	case errors.Is(enrolErr, mfa.ErrTOTPEnrolled):
 		s.totpEnrolments.spend(username)
 		writeErr(w, r, localErr(r, apierr.Conflict, "errors.mfa.alreadyEnrolled", "errors.mfa.alreadyEnrolledHint"))
@@ -387,6 +389,9 @@ func (s *Server) handleTOTPDisable(w http.ResponseWriter, r *http.Request) {
 
 	before := s.mfaStatus(r.Context(), username)
 	if disableErr := s.identityMFA.DisableTOTP(r.Context(), username); disableErr != nil {
+		if s.refuseEndedSession(w, r, disableErr) {
+			return
+		}
 		writeErr(w, r, internalErr(r, disableErr, "errors.mfa.disableFailed"))
 		return
 	}

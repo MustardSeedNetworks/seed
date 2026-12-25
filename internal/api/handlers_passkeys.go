@@ -133,6 +133,9 @@ func (s *Server) handlePasskeyRename(w http.ResponseWriter, r *http.Request) {
 	if err == nil {
 		err = s.identityMFA.RenameWebAuthnCredential(r.Context(), user.ID, id, req.Name)
 	}
+	if s.refuseEndedSession(w, r, err) {
+		return
+	}
 	if err != nil {
 		writePasskeyChangeErr(w, r, err)
 		return
@@ -152,6 +155,9 @@ func (s *Server) handlePasskeyRemove(w http.ResponseWriter, r *http.Request) {
 	id, err := passkeyID(r)
 	if err == nil {
 		err = s.identityMFA.DeleteWebAuthnCredential(r.Context(), user.ID, id)
+	}
+	if s.refuseEndedSession(w, r, err) {
+		return
 	}
 	if err != nil {
 		writePasskeyChangeErr(w, r, err)
