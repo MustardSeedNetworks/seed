@@ -4,11 +4,14 @@ package main
 
 import (
 	"bytes"
+	"errors"
+	"fmt"
 	"io"
 	"path/filepath"
 	"strings"
 	"testing"
 
+	"github.com/MustardSeedNetworks/roots/pkg/setupcode"
 	"github.com/MustardSeedNetworks/roots/pkg/update"
 	"github.com/spf13/cobra"
 
@@ -126,5 +129,31 @@ func TestCheckDaemonBuild(t *testing.T) {
 				t.Fatalf("checkDaemonBuild = %v, want %q", err, tc.wantErr)
 			}
 		})
+	}
+}
+
+// The package scripts refuse a removal on statuses 3 and 4 alone, so nothing else
+// `update` ends with may be either. `setup` has a 3 and a 4 of its own, which must
+// not come out here.
+func TestUpdateStatusTellsAnUnfinishedUpdate(t *testing.T) {
+	for _, tc := range []struct {
+		err  error
+		want int
+	}{
+		{fmt.Errorf("%w: finish it", update.ErrUnfinished), 3},
+		{fmt.Errorf("%w: damaged", update.ErrCannotTell), 4},
+		{update.ErrNotPrivileged, exitRefused},
+		{errors.New("no space left"), 0},
+		{setupcode.ErrAlreadySetUp, 0},
+		{setupcode.ErrNoFreshCode, 0},
+	} {
+		if got := func() int { code, _ := codeOf(updateStatus(tc.err)); return code }(); got != tc.want {
+			t.Errorf("%v ends with status %d, want %d", tc.err, got, tc.want)
+		}
+	}
+	for _, code := range []int{exitFailure, exitStatusUnknown, exitRefused, exitNeedsOperator} {
+		if code == update.ExitUnfinished || code == update.ExitCannotTell {
+			t.Errorf("status %d is taken by --unfinished", code)
+		}
 	}
 }

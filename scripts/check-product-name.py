@@ -26,6 +26,9 @@ installers and the config schema. Deliberately NOT scanned:
                       every live token. Same call stem made for `defaultIssuer`.
   User-Agent strings  wire identifiers a peer or a log parser may match on.
   TLS cert subject    `Organization`/`CommonName` are pinnable identifiers.
+                      "The Seed Self-Signed" is the certificate's CommonName. The
+                      macOS uninstaller names the keychain entry by it, so that
+                      exact text passes in the scanned files too.
   docs/, README, CHANGELOG, LICENSE
                       not in-app; the decision says "everywhere in-app", and
                       CHANGELOG is history that must not be rewritten.
@@ -64,7 +67,7 @@ SCOPE: tuple[str, ...] = (
 SKIP_DIRS = {"node_modules", "dist", "coverage", ".git"}
 BINARY_SUFFIXES = {".png", ".jpg", ".jpeg", ".gif", ".ico", ".icns", ".woff", ".woff2", ".pdf"}
 
-PATTERN = re.compile(r"The Seed|THE SEED")
+PATTERN = re.compile(r"The Seed(?! Self-Signed)|THE SEED")
 
 
 def candidates(root: Path) -> list[Path]:

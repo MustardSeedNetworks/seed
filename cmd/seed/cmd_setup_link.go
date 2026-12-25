@@ -3,12 +3,14 @@ package main
 import (
 	"fmt"
 
+	"github.com/MustardSeedNetworks/roots/pkg/securedir"
 	"github.com/MustardSeedNetworks/roots/pkg/setupcode"
 	"github.com/spf13/cobra"
 
 	"github.com/MustardSeedNetworks/seed/internal/api"
 	"github.com/MustardSeedNetworks/seed/internal/auth"
 	"github.com/MustardSeedNetworks/seed/internal/config"
+	"github.com/MustardSeedNetworks/seed/internal/license"
 	"github.com/MustardSeedNetworks/seed/internal/paths"
 )
 
@@ -37,6 +39,12 @@ func installerSetupCLI() setupcode.CLI {
 		Port:    config.DefaultHTTPSPort,
 		Dir:     func() (string, error) { return api.SetupCodeDir(system.DataDir), nil },
 		Claimed: setupComplete(system.ConfigFile),
+		// `seed license` of an earlier release left its file open to the
+		// administrator who ran it, and the service refuses that.
+		RestoreAccess: func() ([]string, error) {
+			files := []string{license.Policy().LicenseFileName}
+			return securedir.RestoreAccess(system.ConfigDir, files, securedir.Options{})
+		},
 	}
 }
 
@@ -74,7 +82,9 @@ expired), 5 nobody is signed in at the console.`,
 afresh, under its own account, when it next starts. The packages run it before
 starting the service, which repairs a directory an earlier manual run left with
 the wrong owner. The directory holds only the one-time setup code, which the
-service replaces when it starts.`,
+service replaces when it starts. On Windows it also restores the access of the
+license file, which a command of an earlier release could leave open to the
+account that ran it.`,
 		Example:            `  sudo seed setup reset`,
 		DisableFlagParsing: true,
 		// A failure here is a status the installers key on, not a misuse.

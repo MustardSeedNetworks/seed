@@ -1,6 +1,12 @@
 #!/bin/sh
 set -e
 
+# dpkg calls this when preremove.sh refused the removal. Nothing was stopped,
+# and starting the service again would run it on a half-finished update.
+if [ "${1:-}" = abort-remove ]; then
+    exit 0
+fi
+
 # The .deb asks whether to turn updates on (debconf-config.sh, ADR-0037).
 # Read the answer before anything prints: confmodule owns stdout until
 # db_stop. RPM has no debconf and passes a number, not "configure".

@@ -49,6 +49,14 @@ class ProductNameTest(unittest.TestCase):
         self.assertEqual(1, result.returncode)
         self.assertIn("cmd/seed/root.go:1", result.stdout)
 
+    def test_certificate_name_passes_but_not_the_product_beside_it(self) -> None:
+        self.write("deploy/launchd/uninstall.sh", 'echo "delete \\"The Seed Self-Signed\\""\n')
+        result = self.run_checker()
+        self.assertEqual(0, result.returncode, result.stdout + result.stderr)
+        self.write("deploy/launchd/uninstall.sh", 'echo "The Seed left \\"The Seed Self-Signed\\""\n')
+        result = self.run_checker()
+        self.assertEqual(1, result.returncode)
+
     def test_lower_case_article_is_ordinary_prose(self) -> None:
         # The reason this gate is case-sensitive: stem's UI-STEM-8 tried the
         # case-folding banned-vocabulary matcher and reverted it over exactly

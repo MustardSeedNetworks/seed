@@ -88,8 +88,17 @@ sudo apt purge seed
 
 # RHEL / Fedora: rpm has no purge, so after `sudo dnf remove seed`
 sudo rm -rf /etc/seed /etc/seed-policy /var/lib/seed /var/log/seed
+sudo env LC_ALL=C find /var/lib -regextype posix-extended -mindepth 1 -maxdepth 1 -user 0 \
+  \( -type d -regex '.*/\.seed-(rollback|moving|updating|update-([A-Z2-7]{26}|[0-9]{1,10}|replaced-data(\.new)?)|taken-[0-9a-f]{16}-old)' \
+  -o -type f -regex '.*/\.(seed-taken-[0-9a-f]{16}|\.seed-taken-[0-9a-f]{16}\.tmp-[A-Z2-7]{26})' \) \
+  -exec grep -q / /proc/self/mountinfo \; ! -exec grep -q ' {}[/ ]' /proc/self/mountinfo \; \
+  -exec rm -rf --one-file-system --preserve-root=all {} +
 sudo userdel seed
 ```
+
+Seed refuses to be removed while an update or a rollback is unfinished, because only
+the installed version can finish it. It names the command that does, and says how to
+remove Seed anyway.
 
 On macOS (Apple silicon only), install the `.pkg`. It puts the daemon in
 `/usr/local/seed`, links it as `/usr/local/bin/seed` so `sudo seed …` works in

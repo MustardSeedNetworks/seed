@@ -74,7 +74,7 @@ jobs:
       contents: read
       pull-requests: read
       id-token: write
-    uses: MustardSeedNetworks/.github/.github/workflows/ci-changes.yml@32773218b1b0fb34f37cc375056677ed3f83788c # v1.39.0
+    uses: MustardSeedNetworks/.github/.github/workflows/ci-changes.yml@c9e753a35c3b23facbd437c4254d2376d61ab961 # v1.40.0
     with:
       filters: |
         niac_packs:
@@ -134,12 +134,12 @@ jobs:
           persist-credentials: false
 
       - name: Set up Go
-        uses: MustardSeedNetworks/.github/.github/actions/setup-go@32773218b1b0fb34f37cc375056677ed3f83788c # v1.39.0
+        uses: MustardSeedNetworks/.github/.github/actions/setup-go@c9e753a35c3b23facbd437c4254d2376d61ab961 # v1.40.0
 
       # isc-dhcp-client: the probe-fault leg's host DHCP client, whose lease
       # files are the ones seed's DHCP tests read.
       - name: Install libpcap-dev, PyYAML and the DHCP client
-        uses: MustardSeedNetworks/.github/.github/actions/apt-install@32773218b1b0fb34f37cc375056677ed3f83788c # v1.39.0
+        uses: MustardSeedNetworks/.github/.github/actions/apt-install@c9e753a35c3b23facbd437c4254d2376d61ab961 # v1.40.0
         timeout-minutes: 10
         with:
           packages: libpcap-dev python3-yaml isc-dhcp-client
@@ -205,13 +205,13 @@ jobs:
           persist-credentials: false
 
       - name: Set up Go
-        uses: MustardSeedNetworks/.github/.github/actions/setup-go@32773218b1b0fb34f37cc375056677ed3f83788c # v1.39.0
+        uses: MustardSeedNetworks/.github/.github/actions/setup-go@c9e753a35c3b23facbd437c4254d2376d61ab961 # v1.40.0
 
       - name: Set up Node.js
-        uses: MustardSeedNetworks/.github/.github/actions/setup-node@32773218b1b0fb34f37cc375056677ed3f83788c # v1.39.0
+        uses: MustardSeedNetworks/.github/.github/actions/setup-node@c9e753a35c3b23facbd437c4254d2376d61ab961 # v1.40.0
 
       - name: Install libpcap-dev and PyYAML
-        uses: MustardSeedNetworks/.github/.github/actions/apt-install@32773218b1b0fb34f37cc375056677ed3f83788c # v1.39.0
+        uses: MustardSeedNetworks/.github/.github/actions/apt-install@c9e753a35c3b23facbd437c4254d2376d61ab961 # v1.40.0
         timeout-minutes: 10
         with:
           packages: libpcap-dev python3-yaml
@@ -223,7 +223,7 @@ jobs:
       # Split from the browser download so apt runs under the fleet composite's
       # timeout and lock handling; see the Storybook job in ci.yml.
       - name: Install Chromium OS dependencies
-        uses: MustardSeedNetworks/.github/.github/actions/apt-install@32773218b1b0fb34f37cc375056677ed3f83788c # v1.39.0
+        uses: MustardSeedNetworks/.github/.github/actions/apt-install@c9e753a35c3b23facbd437c4254d2376d61ab961 # v1.40.0
         timeout-minutes: 10
         with:
           command: cd ui && node ./node_modules/playwright/cli.js install-deps chromium
