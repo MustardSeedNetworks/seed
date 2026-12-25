@@ -83,6 +83,7 @@ func (e *UnreadableError) Unwrap() error { return e.Cause }
 // live NIC to test a rollback is how a test takes a machine off the network.
 type configSnapshotter interface {
 	Snapshot(iface string) (*savedConfig, error)
+	Settings(iface string) (Settings, error)
 }
 
 // configApplier writes configuration to an interface. The production

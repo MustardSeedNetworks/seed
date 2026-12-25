@@ -218,7 +218,7 @@ func NewTestServerWithConfig(cfg *config.Config) *Server {
 		s.config, s.configPath, s.dnsTester, s.speedtestTester,
 	)
 	s.profiles = app.NewProfiles(s.persistence, s.config, s.configPath)
-	s.networkIP = app.NewNetworkIP(s.netManager, s.config, s.configPath)
+	s.networkIP = app.NewNetworkIP(s.netManager)
 	s.alertRules = app.NewAlertRules(s.persistence)
 	s.initUseCases()
 

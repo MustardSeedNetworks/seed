@@ -229,9 +229,6 @@
         "vlan": {
           "$ref": "#/$defs/VLANConfig"
         },
-        "ip": {
-          "$ref": "#/$defs/IPConfig"
-        },
         "discovery": {
           "$ref": "#/$defs/DiscoveryConfig"
         },
@@ -300,7 +297,6 @@
         "server",
         "interface",
         "vlan",
-        "ip",
         "discovery",
         "networkDiscovery",
         "dns",
@@ -990,24 +986,6 @@
         "run_discovery"
       ]
     },
-    "IPConfig": {
-      "properties": {
-        "interface": {
-          "type": "string"
-        },
-        "mode": {
-          "type": "string"
-        },
-        "static": {
-          "$ref": "#/$defs/StaticIP"
-        }
-      },
-      "additionalProperties": false,
-      "type": "object",
-      "required": [
-        "mode"
-      ]
-    },
     "IdentityConfig": {
       "properties": {
         "name": {
@@ -1683,33 +1661,6 @@
       "required": [
         "server_id",
         "auto_run_on_link"
-      ]
-    },
-    "StaticIP": {
-      "properties": {
-        "address": {
-          "type": "string"
-        },
-        "netmask": {
-          "type": "string"
-        },
-        "gateway": {
-          "type": "string"
-        },
-        "dns": {
-          "items": {
-            "type": "string"
-          },
-          "type": "array"
-        }
-      },
-      "additionalProperties": false,
-      "type": "object",
-      "required": [
-        "address",
-        "netmask",
-        "gateway",
-        "dns"
       ]
     },
     "SubnetConfig": {

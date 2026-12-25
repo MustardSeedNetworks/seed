@@ -7,7 +7,6 @@
  */
 export interface SettingsResponse {
   vlan: VLANSetting;
-  ip: IPSetting;
   thresholds: ThresholdSettings;
   healthChecks: HealthCheckSettings;
   speedtest: SpeedtestSettings;
@@ -19,9 +18,6 @@ export interface SettingsResponse {
 export interface VLANSetting {
   enabled: boolean;
   id: number;
-}
-export interface IPSetting {
-  mode: string;
 }
 export interface ThresholdSettings {
   dns: ThresholdPair;

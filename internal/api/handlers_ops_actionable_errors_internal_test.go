@@ -140,7 +140,6 @@ func TestIPApplyErrorMapping(t *testing.T) {
 		},
 		{"static fault", ipconfig.ErrStaticConfig, opsWantErr{http.StatusInternalServerError, apierr.Internal, ""}},
 		{"dhcp fault", ipconfig.ErrDHCPConfig, opsWantErr{http.StatusInternalServerError, apierr.Internal, ""}},
-		{"save fault", ipconfig.ErrSave, opsWantErr{http.StatusInternalServerError, apierr.Internal, ""}},
 		{"refresh fault", ipconfig.ErrRefresh, opsWantErr{http.StatusInternalServerError, apierr.Internal, ""}},
 	}
 	for _, tc := range tests {
@@ -283,7 +282,7 @@ func TestAFailedIPChangeSaysWhatBecameOfTheInterface(t *testing.T) {
 				s := &Server{
 					netMgr: netif.NewMockManager(netif.DefaultMockConfig()),
 					networkIP: ipconfig.NewService(
-						&failingHardware{err: fmt.Errorf("%w: %w", tc.outcome, cause)}, noSettings{}),
+						&failingHardware{err: fmt.Errorf("%w: %w", tc.outcome, cause)}),
 				}
 				ApproveInterfacesForTest(t, s, "eth0")
 				r := httptest.NewRequest(
@@ -302,7 +301,55 @@ func TestAFailedIPChangeSaysWhatBecameOfTheInterface(t *testing.T) {
 	}
 }
 
+// The form shows what the interface is set to, and before a click why it cannot
+// be set otherwise.
+func TestTheAddressFormShowsTheInterfaceItself(t *testing.T) {
+	hardware := &setHardware{now: ipconfig.Settings{
+		Mode: ipconfig.ModeStatic, StaticIP: ipconfig.StaticIP{Address: "192.0.2.10", Netmask: "255.255.255.0"},
+		NoStatic: fmt.Errorf("%w: networkd", ipconfig.ErrNoFixedAddress),
+	}}
+	s := &Server{
+		netMgr:    netif.NewMockManager(netif.DefaultMockConfig()),
+		networkIP: ipconfig.NewService(hardware),
+	}
+	get := func() *httptest.ResponseRecorder {
+		w := httptest.NewRecorder()
+		r := httptest.NewRequest(http.MethodGet, "/", http.NoBody)
+		i18n.Middleware()(http.HandlerFunc(s.handleIPSettings)).ServeHTTP(w, r)
+		return w
+	}
+	var got IPSettingsResponse
+	if err := json.Unmarshal(get().Body.Bytes(), &got); err != nil {
+		t.Fatal(err)
+	}
+	if got.Interface != "eth0" || got.Mode != "static" || got.Address != "192.0.2.10" || got.NoDHCP != nil {
+		t.Errorf("%+v", got)
+	}
+	if got.NoStatic == nil || !strings.Contains(got.NoStatic.Message, "would remove a static address") ||
+		got.NoStatic.Hint == "" {
+		t.Errorf("no reason against a static address: %+v", got.NoStatic)
+	}
+
+	hardware.err = errors.New("device busy")
+	if w := get(); w.Code < http.StatusBadRequest || !strings.Contains(w.Body.String(), "device busy") {
+		t.Errorf("settings that cannot be read: %d %s", w.Code, w.Body)
+	}
+}
+
+type setHardware struct {
+	recordingHardware
+
+	now ipconfig.Settings
+	err error
+}
+
+func (h *setHardware) Settings(string) (ipconfig.Settings, error) { return h.now, h.err }
+
 type recordingHardware struct{ writes []string }
+
+func (*recordingHardware) Settings(string) (ipconfig.Settings, error) {
+	return ipconfig.Settings{}, nil
+}
 
 func (h *recordingHardware) ConfigureStaticIP(iface string, _ ipconfig.StaticIP) error {
 	h.writes = append(h.writes, iface)
@@ -319,12 +366,6 @@ func (h *recordingHardware) SetMTU(iface string, _ int) error {
 	return nil
 }
 func (*recordingHardware) RefreshInterfaces() error { return nil }
-
-type noSettings struct{}
-
-func (noSettings) IPSettings(string) ipconfig.Settings           { return ipconfig.Settings{} }
-func (noSettings) PersistStatic(string, ipconfig.StaticIP) error { return nil }
-func (noSettings) PersistDHCP(string) error                      { return nil }
 
 // changingRadio records the interfaces it is told to connect and disconnect.
 type changingRadio struct {
@@ -351,7 +392,7 @@ func changeServer(hardware *recordingHardware, selected string) *Server {
 	record := func(iface string, _ int) error { return hardware.SetMTU(iface, 0) }
 	return &Server{
 		netMgr:    netif.NewMockManager(interfaces),
-		networkIP: ipconfig.NewService(hardware, noSettings{}),
+		networkIP: ipconfig.NewService(hardware),
 		vlanSeam:  vlanSeam{func() bool { return true }, record, record},
 		wifiManagement: troubleshooting.NewManagement(
 			changingRadio{hardware: hardware}, wirelessNames{}, fixedWiFiInterface(selected)),

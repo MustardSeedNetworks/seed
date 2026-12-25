@@ -189,18 +189,6 @@
         "runDiscovery"
       ]
     },
-    "IPSetting": {
-      "properties": {
-        "mode": {
-          "type": "string"
-        }
-      },
-      "additionalProperties": false,
-      "type": "object",
-      "required": [
-        "mode"
-      ]
-    },
     "IdentitySettings": {
       "properties": {
         "name": {
@@ -262,9 +250,6 @@
         "vlan": {
           "$ref": "#/$defs/VLANSetting"
         },
-        "ip": {
-          "$ref": "#/$defs/IPSetting"
-        },
         "thresholds": {
           "$ref": "#/$defs/ThresholdSettings"
         },
@@ -291,7 +276,6 @@
       "type": "object",
       "required": [
         "vlan",
-        "ip",
         "thresholds",
         "healthChecks",
         "speedtest",

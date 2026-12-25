@@ -38,7 +38,7 @@ func TestExportAnswersExportResponse(t *testing.T) {
 	if err := dec.Decode(&doc); err != nil {
 		t.Fatalf("decode ExportResponse: %v\n%s", err, body)
 	}
-	if doc.Version == "" || doc.Timestamp == "" || doc.Device.IPMode == "" {
+	if doc.Version == "" || doc.Timestamp == "" {
 		t.Errorf("document header not populated: %+v", doc)
 	}
 }

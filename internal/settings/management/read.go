@@ -6,7 +6,6 @@ import "github.com/MustardSeedNetworks/seed/internal/config"
 // writes, plus the VLAN and IP mode the dashboard shows beside them.
 type Settings struct {
 	VLAN           VLANSetting         `json:"vlan"`
-	IP             IPSetting           `json:"ip"`
 	Thresholds     ThresholdSettings   `json:"thresholds"`
 	HealthChecks   HealthCheckSettings `json:"healthChecks"`
 	Speedtest      SpeedtestSettings   `json:"speedtest"`
@@ -20,11 +19,6 @@ type Settings struct {
 type VLANSetting struct {
 	Enabled bool `json:"enabled"`
 	ID      int  `json:"id"`
-}
-
-// IPSetting is the configured addressing mode, "dhcp" or "static".
-type IPSetting struct {
-	Mode string `json:"mode"`
 }
 
 // ThresholdPair is one metric's two boundaries in milliseconds (dBm for
@@ -89,7 +83,6 @@ type DisplaySettings struct {
 func buildSettings(cfg *config.Config) Settings {
 	return Settings{
 		VLAN:       VLANSetting{Enabled: cfg.VLAN.Enabled, ID: cfg.VLAN.ID},
-		IP:         IPSetting{Mode: cfg.IP.Mode},
 		Thresholds: buildThresholdSettings(&cfg.Thresholds),
 		HealthChecks: HealthCheckSettings{
 			RunPerformance: cfg.HealthChecks.RunPerformance,

@@ -21,15 +21,6 @@ export interface Settings {
     enabled: boolean;
     id: number;
   };
-  ip: {
-    mode: 'dhcp' | 'static';
-    static?: {
-      address: string;
-      netmask: string;
-      gateway: string;
-      dns: string[];
-    };
-  };
   thresholds: Thresholds;
   darkMode: boolean;
 }

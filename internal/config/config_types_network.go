@@ -122,22 +122,6 @@ type VLANConfig struct {
 	ID      int  `json:"id"`
 }
 
-// IPConfig contains IP configuration settings.
-type IPConfig struct {
-	// Interface is the one these settings were made for.
-	Interface string    `json:"interface,omitempty"`
-	Mode      string    `json:"mode"` // "dhcp" or "static"
-	Static    *StaticIP `json:"static,omitempty"`
-}
-
-// StaticIP contains static IP configuration.
-type StaticIP struct {
-	Address string   `json:"address"`
-	Netmask string   `json:"netmask"`
-	Gateway string   `json:"gateway"`
-	DNS     []string `json:"dns"`
-}
-
 // DiscoveryConfig contains switch discovery settings.
 type DiscoveryConfig struct {
 	Protocol string        `json:"protocol"` // "auto", "lldp", "cdp", "edp", "fdp"

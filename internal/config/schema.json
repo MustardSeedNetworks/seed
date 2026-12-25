@@ -9,7 +9,6 @@
     "server",
     "interface",
     "vlan",
-    "ip",
     "discovery",
     "networkDiscovery",
     "dns",
@@ -44,9 +43,6 @@
     },
     "vlan": {
       "$ref": "#/$defs/VLANConfig"
-    },
-    "ip": {
-      "$ref": "#/$defs/IPConfig"
     },
     "discovery": {
       "$ref": "#/$defs/DiscoveryConfig"
@@ -342,55 +338,6 @@
           "minimum": 0,
           "maximum": 4094,
           "default": 0
-        }
-      }
-    },
-    "IPConfig": {
-      "type": "object",
-      "description": "IP configuration settings",
-      "required": ["mode"],
-      "additionalProperties": false,
-      "properties": {
-        "mode": {
-          "type": "string",
-          "description": "IP configuration mode",
-          "enum": ["dhcp", "static"],
-          "default": "dhcp"
-        },
-        "static": {
-          "$ref": "#/$defs/StaticIP"
-        }
-      }
-    },
-    "StaticIP": {
-      "type": "object",
-      "description": "Static IP configuration (required when mode is 'static')",
-      "required": ["address", "netmask", "gateway", "dns"],
-      "additionalProperties": false,
-      "properties": {
-        "address": {
-          "type": "string",
-          "description": "Static IP address",
-          "format": "ipv4"
-        },
-        "netmask": {
-          "type": "string",
-          "description": "Network mask",
-          "format": "ipv4"
-        },
-        "gateway": {
-          "type": "string",
-          "description": "Default gateway",
-          "format": "ipv4"
-        },
-        "dns": {
-          "type": "array",
-          "description": "DNS server addresses",
-          "items": {
-            "type": "string",
-            "format": "ipv4"
-          },
-          "minItems": 1
         }
       }
     },

@@ -139,6 +139,11 @@ func linkOf(ctx context.Context, sys system, name string, index int) (*Link, err
 		return nil, err
 	}
 	link.lease, _ = netip.ParseAddr(leased["ADDRESS"])
+	for server := range strings.FieldsSeq(state["DNS"]) {
+		if address, parseErr := netip.ParseAddr(server); parseErr == nil && address.Is4() {
+			link.dns = append(link.dns, address)
+		}
+	}
 	return link, nil
 }
 
@@ -206,7 +211,7 @@ func readFields(path string) (map[string]string, error) {
 // Lease is the address that the interface has from DHCP. Not valid without one.
 func (l *Link) Lease() netip.Addr { return l.lease }
 
-// DNS are the interface's servers, as NetworkManager knows them.
+// DNS are the interface's servers, as its manager knows them.
 func (l *Link) DNS() []netip.Addr { return l.dns }
 
 // MayRestore answers ErrNotAllowed when Seed may not have the interface's own

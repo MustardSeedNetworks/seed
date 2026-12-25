@@ -129,44 +129,6 @@ func TestValidateConfig_InvalidVLANID(t *testing.T) {
 	}
 }
 
-func TestValidateConfig_InvalidIPMode(t *testing.T) {
-	validator, err := config.NewSchemaValidator()
-	if err != nil {
-		t.Fatalf("failed to create validator: %v", err)
-	}
-
-	tests := []struct {
-		name string
-		mode string
-		want bool // true = should have errors
-	}{
-		{"dhcp mode", "dhcp", false},
-		{"static mode", "static", false},
-		{"invalid mode", "auto", true},
-		{"empty mode", "", true},
-	}
-
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			cfg := config.DefaultConfig()
-			cfg.IP.Mode = tt.mode
-			errors := validator.ValidateConfig(cfg)
-
-			hasErrors := len(errors) > 0
-			if hasErrors != tt.want {
-				if tt.want {
-					t.Errorf("expected validation errors for mode %q, got none", tt.mode)
-				} else {
-					t.Errorf("expected no validation errors for mode %q, got: %+v", tt.mode, errors)
-					for _, e := range errors {
-						t.Logf("  - Path: %s, Message: %s", e.Path, e.Message)
-					}
-				}
-			}
-		})
-	}
-}
-
 func TestValidateConfig_PortPreset(t *testing.T) {
 	validator, err := config.NewSchemaValidator()
 	if err != nil {

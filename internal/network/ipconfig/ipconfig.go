@@ -1,8 +1,8 @@
 // Package ipconfig holds the network IP-configuration application (use-case)
 // layer (ADR-0020). It owns the IP-configuration and MTU orchestration that
 // previously lived in the api.Server network handlers — the multi-step
-// "configure the interface, persist the config, refresh" sequence — behind
-// narrow consumer-defined ports over the netif manager and the config store.
+// "configure the interface, refresh" sequence — behind a narrow
+// consumer-defined port over the netif manager.
 // Handlers keep transport concerns: request decode, input validation,
 // interface-from-query resolution, and localized error mapping. The adapters
 // satisfying the ports live in the composition root (internal/app).
@@ -28,7 +28,6 @@ var (
 	// 500 and the reason is worth showing (#50).
 	ErrInvalidConfig = errors.New("invalid ip configuration")
 	ErrDHCPConfig    = errors.New("dhcp configuration failed")
-	ErrSave          = errors.New("failed to save configuration")
 	ErrRefresh       = errors.New("failed to refresh interfaces")
 	ErrSetMTU        = errors.New("failed to set mtu")
 
@@ -74,52 +73,44 @@ type StaticIP struct {
 	DNS     []string
 }
 
-// Settings is the read model for the IP-settings GET.
+// Settings are what an interface is set to, whoever set it. Mode is empty when
+// it is neither DHCP nor a fixed address, or the system does not tell.
 type Settings struct {
-	Mode    string
-	Address string
-	Netmask string
-	Gateway string
-	DNS     []string
+	StaticIP
+
+	Mode string
+	// NoDHCP and NoStatic say why the interface cannot be set so.
+	NoDHCP, NoStatic error
 }
 
 // Hardware is the netif surface the use-case drives, defined at the consumer
 // (ADR-0020) and satisfied by an adapter over *netif.Manager in internal/app.
 type Hardware interface {
+	Settings(iface string) (Settings, error)
 	ConfigureStaticIP(iface string, ip StaticIP) error
 	ConfigureDHCP(iface string) error
 	SetMTU(iface string, mtu int) error
 	RefreshInterfaces() error
 }
 
-// ConfigStore reads and persists the IP block. The adapter owns the config
-// locking and on-disk save.
-type ConfigStore interface {
-	IPSettings(iface string) Settings
-	PersistStatic(iface string, ip StaticIP) error
-	PersistDHCP(iface string) error
-}
-
 // Service is the IP-configuration + MTU use-case.
 type Service struct {
-	hw    Hardware
-	store ConfigStore
+	hw Hardware
 }
 
 // NewService builds the use-case over its narrow dependencies.
-func NewService(hw Hardware, store ConfigStore) *Service {
-	return &Service{hw: hw, store: store}
+func NewService(hw Hardware) *Service {
+	return &Service{hw: hw}
 }
 
-// Settings returns what was last set on iface.
-func (s *Service) Settings(iface string) Settings {
-	return s.store.IPSettings(iface)
+// Settings reads what iface is set to.
+func (s *Service) Settings(iface string) (Settings, error) {
+	return s.hw.Settings(iface)
 }
 
-// Apply configures the interface for the requested mode, persists the resulting
-// config, then refreshes the interface table. Hardware configuration runs first
-// so the persisted config only changes after the interface accepts it; each step
-// maps to its own sentinel for faithful handler error mapping.
+// Apply configures the interface for the requested mode, then refreshes the
+// interface table; each step maps to its own sentinel for faithful handler error
+// mapping.
 func (s *Service) Apply(iface, mode string, ip StaticIP) error {
 	switch mode {
 	case ModeStatic:
@@ -136,18 +127,12 @@ func (s *Service) Apply(iface, mode string, ip StaticIP) error {
 
 			return fmt.Errorf("%w: %w", ErrStaticConfig, err)
 		}
-		if err := s.store.PersistStatic(iface, ip); err != nil {
-			return ErrSave
-		}
 	case ModeDHCP:
 		if err := s.hw.ConfigureDHCP(iface); err != nil {
 			if unread, ok := errors.AsType[*UnreadableError](err); ok {
 				return unread
 			}
 			return fmt.Errorf("%w: %w", ErrDHCPConfig, err)
-		}
-		if err := s.store.PersistDHCP(iface); err != nil {
-			return ErrSave
 		}
 	default:
 		return ErrInvalidMode

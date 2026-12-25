@@ -44,9 +44,6 @@ body:
     "location": "",
     "name": ""
   },
-  "ip": {
-    "mode": "dhcp"
-  },
   "iperf": {
     "autoRunOnLink": false,
     "direction": "download",

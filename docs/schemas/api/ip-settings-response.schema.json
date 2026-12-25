@@ -3,6 +3,21 @@
   "$id": "https://raw.githubusercontent.com/MustardSeedNetworks/seed/main/docs/schemas/api/ip-settings-response.schema.json",
   "$ref": "#/$defs/IPSettingsResponse",
   "$defs": {
+    "IPSettingsRefusal": {
+      "properties": {
+        "message": {
+          "type": "string"
+        },
+        "hint": {
+          "type": "string"
+        }
+      },
+      "additionalProperties": false,
+      "type": "object",
+      "required": [
+        "message"
+      ]
+    },
     "IPSettingsResponse": {
       "properties": {
         "interface": {
@@ -28,6 +43,12 @@
         },
         "staticIsTemporary": {
           "type": "boolean"
+        },
+        "noDhcp": {
+          "$ref": "#/$defs/IPSettingsRefusal"
+        },
+        "noStatic": {
+          "$ref": "#/$defs/IPSettingsRefusal"
         }
       },
       "additionalProperties": false,

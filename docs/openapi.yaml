@@ -1535,8 +1535,6 @@ components:
                     $ref: '#/components/schemas/IntegrationsConfig'
                 interface:
                     $ref: '#/components/schemas/InterfaceConfig'
-                ip:
-                    $ref: '#/components/schemas/IPConfig'
                 iperf:
                     $ref: '#/components/schemas/IperfConfig'
                 lifecycle:
@@ -1564,7 +1562,6 @@ components:
                 - server
                 - interface
                 - vlan
-                - ip
                 - discovery
                 - networkDiscovery
                 - dns
@@ -4633,18 +4630,6 @@ components:
                 - subnets
                 - scopes
             type: object
-        IPConfig:
-            additionalProperties: false
-            properties:
-                interface:
-                    type: string
-                mode:
-                    type: string
-                static:
-                    $ref: '#/components/schemas/StaticIP'
-            required:
-                - mode
-            type: object
         IPConfigCard:
             additionalProperties: false
             properties:
@@ -4855,13 +4840,15 @@ components:
                 - runs
                 - completedPct
             type: object
-        IPSetting:
+        IPSettingsRefusal:
             additionalProperties: false
             properties:
-                mode:
+                hint:
+                    type: string
+                message:
                     type: string
             required:
-                - mode
+                - message
             type: object
         IPSettingsRequest:
             additionalProperties: false
@@ -4905,6 +4892,10 @@ components:
                     type: string
                 netmask:
                     type: string
+                noDhcp:
+                    $ref: '#/components/schemas/IPSettingsRefusal'
+                noStatic:
+                    $ref: '#/components/schemas/IPSettingsRefusal'
                 staticIsTemporary:
                     type: boolean
             required:
@@ -9933,8 +9924,6 @@ components:
                     $ref: '#/components/schemas/HealthCheckSettings'
                 identity:
                     $ref: '#/components/schemas/IdentitySettings'
-                ip:
-                    $ref: '#/components/schemas/IPSetting'
                 iperf:
                     $ref: '#/components/schemas/IperfTestSettings'
                 speedtest:
@@ -9945,7 +9934,6 @@ components:
                     $ref: '#/components/schemas/VLANSetting'
             required:
                 - vlan
-                - ip
                 - thresholds
                 - healthChecks
                 - speedtest
@@ -10302,25 +10290,6 @@ components:
                 - outcome
                 - reason
                 - durationMs
-            type: object
-        StaticIP:
-            additionalProperties: false
-            properties:
-                address:
-                    type: string
-                dns:
-                    items:
-                        type: string
-                    type: array
-                gateway:
-                    type: string
-                netmask:
-                    type: string
-            required:
-                - address
-                - netmask
-                - gateway
-                - dns
             type: object
         StationView:
             additionalProperties: false

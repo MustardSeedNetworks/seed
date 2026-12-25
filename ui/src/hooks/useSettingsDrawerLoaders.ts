@@ -114,12 +114,14 @@ export function useSettingsDrawerLoaders({
     const data = result.value;
     setIpSettings({
       interface: data.interface || '',
-      mode: data.mode || 'dhcp',
+      mode: data.mode || '',
       address: data.address || '',
       netmask: data.netmask || '24',
       gateway: data.gateway || '',
       dns: data.dns || [],
       staticIsTemporary: data.staticIsTemporary ?? false,
+      noDhcp: data.noDhcp,
+      noStatic: data.noStatic,
     });
     setDnsInput((data.dns || []).join(', '));
   };

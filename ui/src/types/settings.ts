@@ -8,6 +8,7 @@
  * is client-only by design — see `useTheme.ts` for the rationale.
  */
 
+import type { IPSettingsRefusal } from './generated/ip-settings-response';
 import type { ThresholdSettings } from './generated/settings-response';
 import type { TestsSettingsResponse } from './generated/tests-settings-response';
 import type { VulnerabilitySettings } from './generated/vulnerability-settings';
@@ -192,13 +193,17 @@ export interface SubnetConfig {
 export interface IpSettings {
   /** The interface the settings were loaded for, and go to. Empty until they are loaded. */
   interface: string;
-  mode: 'dhcp' | 'static';
+  /** Empty when the interface is set to neither, or the system does not tell. */
+  mode: '' | 'dhcp' | 'static';
   address: string;
   netmask: string;
   gateway: string;
   dns: string[];
   /** A static address lasts only until the connection starts again. */
   staticIsTemporary: boolean;
+  /** Why the interface cannot be set to DHCP, or to a static address. */
+  noDhcp?: IPSettingsRefusal;
+  noStatic?: IPSettingsRefusal;
 }
 
 // ============================================================================

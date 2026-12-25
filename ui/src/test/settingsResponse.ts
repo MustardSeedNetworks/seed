@@ -9,7 +9,6 @@ const pair = (good: number, warning: number): ThresholdPair => ({ good, warning 
 
 export const SETTINGS_RESPONSE: SettingsResponse = {
   vlan: { enabled: false, id: 0 },
-  ip: { mode: 'dhcp' },
   thresholds: {
     dns: pair(50, 200),
     gateway: pair(10, 50),

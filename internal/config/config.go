@@ -29,7 +29,6 @@ type Config struct {
 	Server           ServerConfig           `json:"server"`
 	Interface        InterfaceConfig        `json:"interface"`
 	VLAN             VLANConfig             `json:"vlan"`
-	IP               IPConfig               `json:"ip"`
 	Discovery        DiscoveryConfig        `json:"discovery"`
 	NetworkDiscovery NetworkDiscoveryConfig `json:"networkDiscovery"`
 	DNS              DNSConfig              `json:"dns"`
@@ -101,7 +100,6 @@ func (c *Config) cloneFields() *Config {
 		Server:           c.Server,
 		Interface:        c.Interface,
 		VLAN:             c.VLAN,
-		IP:               c.IP,
 		Discovery:        c.Discovery,
 		NetworkDiscovery: c.NetworkDiscovery,
 		DNS:              c.DNS,
@@ -165,7 +163,6 @@ func (c *Config) CopyFieldsFrom(src *Config) {
 	c.Server = temp.Server
 	c.Interface = temp.Interface
 	c.VLAN = temp.VLAN
-	c.IP = temp.IP
 	c.Discovery = temp.Discovery
 	c.NetworkDiscovery = temp.NetworkDiscovery
 	c.DNS = temp.DNS

@@ -60,7 +60,7 @@ func TestHandleSettingsGET(t *testing.T) {
 	}
 
 	// Verify expected fields are present
-	expectedFields := []string{"vlan", "ip", "thresholds", "healthChecks", "speedtest", "iperf"}
+	expectedFields := []string{"vlan", "thresholds", "healthChecks", "speedtest", "iperf"}
 	for _, field := range expectedFields {
 		if _, ok := resp[field]; !ok {
 			t.Errorf("Expected field %s in response", field)

@@ -19,7 +19,7 @@ type fakeSources struct {
 
 func (f fakeSources) RefreshInterfaces() error { return f.refreshErr }
 func (f fakeSources) DeviceMAC(string) string  { return "aa:bb:cc:dd:ee:ff" }
-func (f fakeSources) IPMode() string           { return "dhcp" }
+func (f fakeSources) IPMode(string) string     { return "dhcp" }
 func (f fakeSources) Cards(context.Context, string) (export.Cards, error) {
 	return f.cards, f.cardsErr
 }

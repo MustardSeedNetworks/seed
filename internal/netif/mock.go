@@ -82,6 +82,7 @@ func NewMockManager(cfg MockManagerConfig) *Manager {
 		interfaces[name] = &copied
 	}
 
+	host := &mockHost{}
 	return &Manager{
 		mu:               sync.RWMutex{},
 		currentInterface: cfg.CurrentInterface,
@@ -89,23 +90,46 @@ func NewMockManager(cfg MockManagerConfig) *Manager {
 		detector:         nil, // Not needed for mock
 		callbackMu:       sync.RWMutex{},
 		callbacks:        nil,
-		applier:          mockApplier{},
-		snapshotter:      mockSnapshotter{},
+		applier:          host,
+		snapshotter:      host,
 	}
 }
 
-// mockSnapshotter has nothing to restore: the interfaces of a mock are not those
-// of the host.
-type mockSnapshotter struct{}
+// mockHost accepts every write without touching the host. Without it the api
+// handler tests ran `networksetup -setdhcp` against the developer's Mac and set
+// the real loopback MTU (#2530). It has nothing to restore.
+type mockHost struct {
+	mu  sync.Mutex
+	set map[string]StaticIPConfig
+}
 
-func (mockSnapshotter) Snapshot(string) (*savedConfig, error) { return nil, errNothingToRestore }
+func (*mockHost) Snapshot(string) (*savedConfig, error) { return nil, errNothingToRestore }
+func (*mockHost) Restore(string, *savedConfig) error    { return nil }
+func (*mockHost) SetMTU(string, int) error              { return nil }
 
-// mockApplier accepts every write without touching the host. Without it the
-// api handler tests ran `networksetup -setdhcp` against the developer's Mac
-// and set the real loopback MTU (#2530).
-type mockApplier struct{}
+// Settings are DHCP until an address was set.
+func (h *mockHost) Settings(iface string) (Settings, error) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	if fixed, ok := h.set[iface]; ok {
+		return Settings{Mode: ModeStatic, StaticIPConfig: fixed}, nil
+	}
+	return Settings{Mode: ModeDHCP}, nil
+}
 
-func (mockApplier) Apply(string, *StaticIPConfig) error { return nil }
-func (mockApplier) Restore(string, *savedConfig) error  { return nil }
-func (mockApplier) DHCP(string) error                   { return nil }
-func (mockApplier) SetMTU(string, int) error            { return nil }
+func (h *mockHost) Apply(iface string, fixed *StaticIPConfig) error {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	if h.set == nil {
+		h.set = map[string]StaticIPConfig{}
+	}
+	h.set[iface] = *fixed
+	return nil
+}
+
+func (h *mockHost) DHCP(iface string) error {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	delete(h.set, iface)
+	return nil
+}

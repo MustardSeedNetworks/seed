@@ -16,9 +16,6 @@
     "enabled": false,
     "id": 0
   },
-  "ip": {
-    "mode": "dhcp"
-  },
   "discovery": {
     "protocol": "auto",
     "timeout": 30000000000

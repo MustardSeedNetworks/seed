@@ -13,4 +13,10 @@ export interface IPSettingsResponse {
   gateway?: string;
   dns?: string[];
   staticIsTemporary: boolean;
+  noDhcp?: IPSettingsRefusal;
+  noStatic?: IPSettingsRefusal;
+}
+export interface IPSettingsRefusal {
+  message: string;
+  hint?: string;
 }

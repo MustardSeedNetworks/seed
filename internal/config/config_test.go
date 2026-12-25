@@ -37,11 +37,6 @@ func TestDefaultConfig(t *testing.T) {
 		t.Error("expected VLAN to be disabled by default")
 	}
 
-	// Test IP defaults
-	if cfg.IP.Mode != "dhcp" {
-		t.Errorf("expected IP mode dhcp, got %s", cfg.IP.Mode)
-	}
-
 	// Test discovery defaults
 	if cfg.Discovery.Protocol != "auto" {
 		t.Errorf("expected discovery protocol auto, got %s", cfg.Discovery.Protocol)
@@ -495,65 +490,6 @@ func TestValidateInvalidVLAN(t *testing.T) {
 				t.Errorf("expected validation error for VLAN ID %d", tt.vlanID)
 			}
 		})
-	}
-}
-
-func TestValidateInvalidIPMode(t *testing.T) {
-	cfg := config.DefaultConfig()
-	cfg.Auth.DefaultPasswordHash = "hash"
-	cfg.IP.Mode = "invalid"
-
-	err := cfg.Validate()
-	if err == nil {
-		t.Error("expected validation error for invalid IP mode")
-	}
-}
-
-func TestValidateStaticIPMissingAddress(t *testing.T) {
-	cfg := config.DefaultConfig()
-	cfg.Auth.DefaultPasswordHash = "hash"
-	cfg.IP.Mode = "static"
-	cfg.IP.Static = &config.StaticIP{
-		Address: "",
-		Netmask: "255.255.255.0",
-		Gateway: "192.168.1.1",
-	}
-
-	err := cfg.Validate()
-	if err == nil {
-		t.Error("expected validation error for missing static IP address")
-	}
-}
-
-func TestValidateStaticIPMissingNetmask(t *testing.T) {
-	cfg := config.DefaultConfig()
-	cfg.Auth.DefaultPasswordHash = "hash"
-	cfg.IP.Mode = "static"
-	cfg.IP.Static = &config.StaticIP{
-		Address: "192.168.1.100",
-		Netmask: "",
-		Gateway: "192.168.1.1",
-	}
-
-	err := cfg.Validate()
-	if err == nil {
-		t.Error("expected validation error for missing netmask")
-	}
-}
-
-// The gateway is optional when the address is set, so it is here too.
-func TestValidateStaticIPWithoutGateway(t *testing.T) {
-	cfg := config.DefaultConfig()
-	cfg.Auth.DefaultPasswordHash = "hash"
-	cfg.IP.Mode = "static"
-	cfg.IP.Static = &config.StaticIP{
-		Address: "192.168.1.100",
-		Netmask: "255.255.255.0",
-		Gateway: "",
-	}
-
-	if err := cfg.Validate(); err != nil {
-		t.Errorf("an address without a gateway is refused: %v", err)
 	}
 }
 
