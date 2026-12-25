@@ -29,6 +29,10 @@ func TestTwoArchivesInTheSameSecond(t *testing.T) {
 				assert.True(t, strings.HasSuffix(found[0], "Z-2.tar.gz"), found[0])
 				assert.True(t, strings.HasSuffix(found[1], "Z-3.tar.gz"), found[1])
 				assert.True(t, strings.HasSuffix(found[2], "Z.tar.gz"), found[2])
+				first := accessForTest(t, found[2])
+				assert.Contains(t, first, privateAccess)
+				assert.Equal(t, first, accessForTest(t, found[0]), "the second archive is as private as the first")
+				assert.Equal(t, first, accessForTest(t, found[1]))
 
 				_, _, stderr := in.run(command, "-o", found[2])
 				assert.Contains(t, stderr, "create "+found[2], "a name the operator gives is refused when it is taken")

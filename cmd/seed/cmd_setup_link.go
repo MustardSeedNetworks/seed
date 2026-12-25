@@ -40,8 +40,8 @@ func installerSetupCLI() setupcode.CLI {
 		Port:    config.DefaultHTTPSPort,
 		Dir:     func() (string, error) { return api.SetupCodeDir(system.DataDir), nil },
 		Claimed: setupComplete(system.ConfigFile),
-		// Commands of an earlier release, and a daemon run by hand, left these open to
-		// the administrator who ran them, and the service refuses that.
+		// A file written here under another account, as by hand, is open to that account,
+		// and the service refuses that.
 		Repairs: []func() ([]string, error){
 			func() ([]string, error) {
 				return securedir.RestoreAccess(
@@ -89,8 +89,7 @@ starting the service, which repairs a directory an earlier manual run left with
 the wrong owner. The directory holds only the one-time setup code, which the
 service replaces when it starts. On Windows it also restores the access of the
 license file, of archives in the data directory and of the certificate, which
-a command of an earlier release, or a daemon run by hand, could leave open to
-the account that ran it.`,
+could be open to another account that wrote them, as by hand.`,
 		Example:            `  sudo seed setup reset`,
 		DisableFlagParsing: true,
 		// A failure here is a status the installers key on, not a misuse.

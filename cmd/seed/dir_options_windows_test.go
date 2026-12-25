@@ -21,6 +21,20 @@ func testDirOptions(tb testing.TB) securedir.Options {
 	return securedir.Options{ExtraTrustedSIDs: []string{user.User.Sid.String()}}
 }
 
+// privateAccess marks a DACL that inherits nothing from the directory.
+const privateAccess = "D:P"
+
+// accessForTest is the owner and DACL of path.
+func accessForTest(tb testing.TB, path string) string {
+	tb.Helper()
+	sd, err := windows.GetNamedSecurityInfo(path, windows.SE_FILE_OBJECT,
+		windows.OWNER_SECURITY_INFORMATION|windows.DACL_SECURITY_INFORMATION)
+	if err != nil {
+		tb.Fatalf("read the access to %s: %v", path, err)
+	}
+	return sd.String()
+}
+
 // applyDACLForTest gives dir the owner and DACL in sddl, for refusal cases.
 func applyDACLForTest(tb testing.TB, dir, sddl string) {
 	tb.Helper()
