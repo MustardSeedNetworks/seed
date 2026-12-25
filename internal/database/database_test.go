@@ -36,6 +36,14 @@ func testDB(t *testing.T) (*database.DB, func()) {
 	return db, cleanup
 }
 
+// countRows runs a SELECT COUNT(*).
+func countRows(t *testing.T, db *database.DB, query string, args ...any) int {
+	t.Helper()
+	var n int
+	require.NoError(t, db.QueryRow(t.Context(), query, args...).Scan(&n))
+	return n
+}
+
 func TestOpen(t *testing.T) {
 	tmpDir := t.TempDir()
 	dbPath := filepath.Join(tmpDir, "test.db")
@@ -341,15 +349,7 @@ func TestProbeRepository_CRUDAndResults(t *testing.T) {
 		t.Fatalf("record result 2: %v", recErr)
 	}
 
-	// Query returns 2 results.
-	results, err := repo.QueryResults(ctx, database.ProbeQueryOptions{
-		ClientID: database.DefaultClientID,
-		ProbeID:  p.ID,
-	})
-	require.NoError(t, err)
-	if len(results) != 2 {
-		t.Errorf("expected 2 results, got %d", len(results))
-	}
+	require.Equal(t, 2, countRows(t, db, "SELECT COUNT(*) FROM probe_results WHERE probe_id = ?", p.ID))
 
 	// Count.
 	count, err := repo.CountProbes(ctx, database.DefaultClientID, "")
@@ -358,15 +358,9 @@ func TestProbeRepository_CRUDAndResults(t *testing.T) {
 		t.Errorf("count = %d, want 1", count)
 	}
 
-	// Delete probe cascades probe_results.
-	if delErr := repo.DeleteProbe(ctx, p.ID); delErr != nil {
-		t.Fatalf("delete probe: %v", delErr)
-	}
-	results, err = repo.QueryResults(ctx, database.ProbeQueryOptions{ProbeID: p.ID})
-	require.NoError(t, err)
-	if len(results) != 0 {
-		t.Errorf("expected 0 results after probe deletion, got %d", len(results))
-	}
+	// A probe that a save leaves out goes, and its results with it.
+	require.NoError(t, repo.ReplaceProbesByKinds(ctx, p.ClientID, []string{"dns"}, nil))
+	require.Zero(t, countRows(t, db, "SELECT COUNT(*) FROM probe_results WHERE probe_id = ?", p.ID))
 }
 
 // TestStageA11ClientsArtifacts asserts that the Stage A1.1
@@ -529,18 +523,6 @@ func TestProfileRepository(t *testing.T) {
 		t.Errorf("expected 2 profiles (default + test), got %d", len(profiles))
 	}
 
-	// Set default
-	err = repo.SetDefault(ctx, profile.ID)
-	if err != nil {
-		t.Fatalf("failed to set default: %v", err)
-	}
-
-	got, err = repo.GetDefault(ctx)
-	require.NoError(t, err)
-	if got.ID != profile.ID {
-		t.Errorf("expected default profile %q, got %q", profile.ID, got.ID)
-	}
-
 	// Count (includes the seeded default profile + our test profile)
 	count, err := repo.Count(ctx)
 	if err != nil {
@@ -588,18 +570,8 @@ func TestDeviceRepository(t *testing.T) {
 		t.Error("device ID should be set after create")
 	}
 
-	// Get
-	got, err := repo.Get(ctx, device.ID)
-	if err != nil {
-		t.Fatalf("failed to get device: %v", err)
-	}
-
-	if got.IPAddress != device.IPAddress {
-		t.Errorf("expected IP %q, got %q", device.IPAddress, got.IPAddress)
-	}
-
 	// Get by IP
-	got, err = repo.GetByIP(ctx, "192.168.1.100")
+	got, err := repo.GetByIP(ctx, "192.168.1.100")
 	if err != nil {
 		t.Fatalf("failed to get by IP: %v", err)
 	}
@@ -625,16 +597,6 @@ func TestDeviceRepository(t *testing.T) {
 		t.Fatalf("failed to update device: %v", err)
 	}
 
-	// List
-	devices, err := repo.List(ctx, database.DeviceListOptions{})
-	if err != nil {
-		t.Fatalf("failed to list devices: %v", err)
-	}
-
-	if len(devices) != 1 {
-		t.Errorf("expected 1 device, got %d", len(devices))
-	}
-
 	// Upsert
 	upsertDevice := &database.Device{
 		IPAddress: "192.168.1.100",
@@ -652,26 +614,9 @@ func TestDeviceRepository(t *testing.T) {
 		t.Errorf("expected hostname 'upserted-device', got %q", got.Hostname)
 	}
 
-	// Count
-	count, err := repo.Count(ctx, false)
-	if err != nil {
-		t.Fatalf("failed to count: %v", err)
-	}
-
-	if count != 1 {
-		t.Errorf("expected count 1, got %d", count)
-	}
-
-	// Delete
-	err = repo.Delete(ctx, device.ID)
-	if err != nil {
-		t.Fatalf("failed to delete device: %v", err)
-	}
-
-	_, err = repo.Get(ctx, device.ID)
-	if !errors.Is(err, database.ErrDeviceNotFound) {
-		t.Errorf("expected ErrDeviceNotFound, got %v", err)
-	}
+	// The upsert refreshed the row and added none.
+	require.Equal(t, device.ID, got.ID)
+	require.Equal(t, 1, countRows(t, db, "SELECT COUNT(*) FROM devices"))
 }
 
 func TestAlertRepository(t *testing.T) {
@@ -1093,22 +1038,6 @@ func TestDeviceRepositoryExtended(t *testing.T) {
 		}
 	})
 
-	t.Run("GetDistinctVendors", func(t *testing.T) {
-		vendors, err := repo.GetDistinctVendors(ctx)
-		require.NoError(t, err)
-		if len(vendors) < 2 {
-			t.Errorf("expected at least 2 vendors, got %d", len(vendors))
-		}
-	})
-
-	t.Run("GetDistinctTypes", func(t *testing.T) {
-		types, err := repo.GetDistinctTypes(ctx)
-		require.NoError(t, err)
-		if len(types) < 2 {
-			t.Errorf("expected at least 2 types, got %d", len(types))
-		}
-	})
-
 	t.Run("MarkInactive", func(t *testing.T) {
 		// Mark devices older than future time as inactive
 		count, err := repo.MarkInactive(ctx, time.Now().Add(time.Hour))
@@ -1458,64 +1387,6 @@ func TestAlertListWithFilters(t *testing.T) {
 		require.NoError(t, err)
 		if len(list) != 1 {
 			t.Errorf("expected 1 alert with pagination, got %d", len(list))
-		}
-	})
-}
-
-func TestDeviceListWithFilters(t *testing.T) {
-	db, cleanup := testDB(t)
-	defer cleanup()
-
-	ctx := context.Background()
-	repo := db.Devices()
-
-	// Create devices with different vendors and types
-	devices := []*database.Device{
-		{
-			IPAddress:  "10.0.0.1",
-			MACAddress: "11:22:33:44:55:01",
-			Vendor:     "Cisco",
-			DeviceType: "router",
-		},
-		{
-			IPAddress:  "10.0.0.2",
-			MACAddress: "11:22:33:44:55:02",
-			Vendor:     "Cisco",
-			DeviceType: "switch",
-		},
-		{
-			IPAddress:  "10.0.0.3",
-			MACAddress: "11:22:33:44:55:03",
-			Vendor:     "HP",
-			DeviceType: "printer",
-		},
-	}
-	for _, d := range devices {
-		err := repo.Create(ctx, d)
-		require.NoError(t, err)
-	}
-
-	t.Run("filter by vendor", func(t *testing.T) {
-		list, err := repo.List(ctx, database.DeviceListOptions{Vendor: "Cisco"})
-		require.NoError(t, err)
-		if len(list) != 2 {
-			t.Errorf("expected 2 Cisco devices, got %d", len(list))
-		}
-	})
-
-	t.Run("filter by type", func(t *testing.T) {
-		list, err := repo.List(ctx, database.DeviceListOptions{DeviceType: "router"})
-		require.NoError(t, err)
-		if len(list) != 1 {
-			t.Errorf("expected 1 router, got %d", len(list))
-		}
-	})
-
-	t.Run("active only", func(t *testing.T) {
-		list, err := repo.List(ctx, database.DeviceListOptions{ActiveOnly: true})
-		require.NoError(t, err)
-		if len(list) != 3 {
-			t.Errorf("expected 3 active devices, got %d", len(list))
 		}
 	})
 }

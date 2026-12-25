@@ -25,14 +25,8 @@ type Client struct {
 	UpdatedAt                     time.Time `json:"updatedAt"`
 }
 
-// Profile represents a configuration profile.
-//
-// Stage A1.1 added a client_id column to the profiles table at the
-// schema level; existing rows default to 'default'. The Profile
-// struct does NOT yet expose ClientID — Stage A1.3 updates
-// ProfileRepository to set client_id on writes and surface it on
-// reads. Until then, profile CRUD silently scopes to the default
-// client.
+// Profile represents a configuration profile. Profiles belong to the install,
+// not to a client: nothing reads or writes the table's client_id column.
 type Profile struct {
 	ID          string    `json:"id"`
 	Name        string    `json:"name"`
@@ -47,7 +41,8 @@ type Profile struct {
 	RowVersion int64 `json:"-"`
 }
 
-// Device represents a discovered network device.
+// Device represents a discovered network device. Devices belong to the install,
+// not to a client.
 type Device struct {
 	ID         string    `json:"id"`
 	IPAddress  string    `json:"ipAddress"`
@@ -152,16 +147,4 @@ type ProbeResult struct {
 	LatencyMs    float64   `json:"latencyMs,omitempty"`
 	Error        string    `json:"error,omitempty"`
 	MetadataJSON string    `json:"metadata,omitempty"`
-}
-
-// ProbeQueryOptions filters a probe_results listing. Empty fields
-// disable the corresponding filter.
-type ProbeQueryOptions struct {
-	ClientID  string
-	ProbeID   string
-	Kind      string
-	StartTime time.Time
-	EndTime   time.Time
-	Limit     int
-	Offset    int
 }

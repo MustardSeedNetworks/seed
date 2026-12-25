@@ -159,20 +159,6 @@ func (r *ProbeRepository) UpdateProbe(ctx context.Context, p *Probe) error {
 	return nil
 }
 
-// DeleteProbe removes a probe; ON DELETE CASCADE on probe_results
-// removes its history.
-func (r *ProbeRepository) DeleteProbe(ctx context.Context, id string) error {
-	res, err := r.db.Exec(ctx, `DELETE FROM probes WHERE id = ?`, id)
-	if err != nil {
-		return fmt.Errorf("delete probe: %w", err)
-	}
-	affected, _ := res.RowsAffected()
-	if affected == 0 {
-		return ErrProbeNotFound
-	}
-	return nil
-}
-
 // ListProbes returns probes for a client, optionally filtered by
 // kind. Empty clientID returns all clients' probes.
 func (r *ProbeRepository) ListProbes(ctx context.Context, clientID, kind string) ([]*Probe, error) {
@@ -236,7 +222,7 @@ func (r *ProbeRepository) CountProbes(ctx context.Context, clientID, kind string
 }
 
 // ---------------------------------------------------------------
-// probe_results — write + query
+// probe_results — write
 // ---------------------------------------------------------------
 
 // RecordResult appends one probe_results row. The id is auto-assigned
@@ -262,79 +248,6 @@ func (r *ProbeRepository) RecordResult(ctx context.Context, pr *ProbeResult) err
 		return fmt.Errorf("record probe result: %w", err)
 	}
 	return nil
-}
-
-// QueryResults returns probe_results filtered by ProbeQueryOptions.
-// Defaults: Limit=100, Offset=0, no time bounds.
-func (r *ProbeRepository) QueryResults(ctx context.Context, opts ProbeQueryOptions) ([]*ProbeResult, error) {
-	query := `
-		SELECT id, probe_id, client_id, kind, timestamp,
-			success, latency_ms, error, metadata_json
-		FROM probe_results
-		WHERE 1=1
-	`
-	var args []any
-	if opts.ClientID != "" {
-		query += " AND client_id = ?"
-		args = append(args, opts.ClientID)
-	}
-	if opts.ProbeID != "" {
-		query += " AND probe_id = ?"
-		args = append(args, opts.ProbeID)
-	}
-	if opts.Kind != "" {
-		query += " AND kind = ?"
-		args = append(args, opts.Kind)
-	}
-	if !opts.StartTime.IsZero() {
-		query += " AND timestamp >= ?"
-		args = append(args, opts.StartTime.Format(time.RFC3339Nano))
-	}
-	if !opts.EndTime.IsZero() {
-		query += " AND timestamp <= ?"
-		args = append(args, opts.EndTime.Format(time.RFC3339Nano))
-	}
-
-	limit := opts.Limit
-	if limit <= 0 {
-		limit = defaultPaginationLimit
-	}
-	query += " ORDER BY timestamp DESC LIMIT ? OFFSET ?"
-	args = append(args, limit, opts.Offset)
-
-	rows, err := r.db.Query(ctx, query, args...)
-	if err != nil {
-		return nil, fmt.Errorf("query probe results: %w", err)
-	}
-	defer func() { _ = rows.Close() }()
-
-	var out []*ProbeResult
-	for rows.Next() {
-		pr, scanErr := scanProbeResult(rows.Scan)
-		if scanErr != nil {
-			return nil, scanErr
-		}
-		out = append(out, pr)
-	}
-	if rowsErr := rows.Err(); rowsErr != nil {
-		return nil, fmt.Errorf("query probe results iter: %w", rowsErr)
-	}
-	return out, nil
-}
-
-// DeleteResultsOlderThan removes probe_results with timestamp <
-// cutoff. Returns the number of rows deleted. Used by the retention
-// engine.
-func (r *ProbeRepository) DeleteResultsOlderThan(ctx context.Context, cutoff time.Time) (int64, error) {
-	res, err := r.db.Exec(ctx,
-		`DELETE FROM probe_results WHERE timestamp < ?`,
-		cutoff.Format(time.RFC3339Nano),
-	)
-	if err != nil {
-		return 0, fmt.Errorf("delete old probe results: %w", err)
-	}
-	n, _ := res.RowsAffected()
-	return n, nil
 }
 
 // ---------------------------------------------------------------
@@ -383,42 +296,6 @@ func scanProbe(scan func(...any) error) (*Probe, error) {
 		p.UpdatedAt = t
 	}
 	return &p, nil
-}
-
-// scanProbeResult reads a ProbeResult via the shared scan signature.
-func scanProbeResult(scan func(...any) error) (*ProbeResult, error) {
-	var (
-		pr         ProbeResult
-		latencyMs  sql.NullFloat64
-		errMsg     sql.NullString
-		metadata   sql.NullString
-		successInt int
-		ts         string
-	)
-	err := scan(
-		&pr.ID, &pr.ProbeID, &pr.ClientID, &pr.Kind, &ts,
-		&successInt, &latencyMs, &errMsg, &metadata,
-	)
-	if errors.Is(err, sql.ErrNoRows) {
-		return nil, sql.ErrNoRows
-	}
-	if err != nil {
-		return nil, fmt.Errorf("scan probe result: %w", err)
-	}
-	pr.Success = successInt != 0
-	if latencyMs.Valid {
-		pr.LatencyMs = latencyMs.Float64
-	}
-	if errMsg.Valid {
-		pr.Error = errMsg.String
-	}
-	if metadata.Valid {
-		pr.MetadataJSON = metadata.String
-	}
-	if t, parseErr := time.Parse(time.RFC3339Nano, ts); parseErr == nil {
-		pr.Timestamp = t
-	}
-	return &pr, nil
 }
 
 // boolToInt is defined in repository_profiles.go.

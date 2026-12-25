@@ -98,9 +98,9 @@ func TestDeviceWriterKeysOnMAC(t *testing.T) {
 	require.Equal(t, mac, moved.ID)
 	require.Equal(t, "10.0.0.6", moved.IPAddress)
 	require.True(t, moved.FirstSeen.Equal(first.FirstSeen))
-	n, err := db.Devices().Count(ctx, false)
-	require.NoError(t, err)
-	require.Equal(t, int64(1), n)
+	var n int
+	require.NoError(t, db.QueryRow(ctx, "SELECT COUNT(*) FROM devices").Scan(&n))
+	require.Equal(t, 1, n)
 }
 
 // TestDeviceWriterFlushSurvivesOneFailure: a device the store rejects is
