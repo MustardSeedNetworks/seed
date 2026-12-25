@@ -19,6 +19,24 @@ if command -v systemctl >/dev/null 2>&1; then
     # See postinstall.sh: the service recreates its setup-code directory.
     /usr/bin/seed setup reset >/dev/null || true
     systemctl start seed.service || true
+
+    # `systemctl start` returns before the service can refuse to run, so watch it for a
+    # moment before saying that it is there.
+    running=yes
+    i=0
+    while [ "$i" -lt 5 ]; do
+        if ! systemctl is-active --quiet seed.service 2>/dev/null; then
+            running=no
+            break
+        fi
+        i=$((i + 1))
+        sleep 1
+    done
+    if [ "$running" = no ]; then
+        echo "Seed is installed, but its service is not running. The end of its log:"
+        journalctl --unit=seed.service --lines=4 --output=cat --no-pager 2>/dev/null || true
+        exit 0
+    fi
 fi
 
 # The first-run link, as postinstall.sh prints it on Debian.

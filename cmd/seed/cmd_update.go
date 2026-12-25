@@ -3,14 +3,17 @@
 package main
 
 import (
-	"context"
 	"errors"
 	"fmt"
 	"io"
 	"log/slog"
+	"os"
 	"path/filepath"
 
+	"github.com/MustardSeedNetworks/roots/pkg/httpserver"
+	"github.com/MustardSeedNetworks/roots/pkg/runas"
 	"github.com/MustardSeedNetworks/roots/pkg/update"
+	"github.com/MustardSeedNetworks/roots/pkg/winservice"
 	"github.com/spf13/cobra"
 
 	"github.com/MustardSeedNetworks/seed/internal/api"
@@ -125,9 +128,14 @@ func runUpdateCommand(cmd *cobra.Command, state *cliState) error {
 	}
 	// Without privilege the layout cannot be read. Run refuses on the flags or
 	// the privilege before it uses either.
-	var l layout
+	var (
+		l       layout
+		blocked error
+	)
 	if update.Privileged() {
+		blocked = readServiceSettings(state)
 		if l, err = resolveLayout(state, cmd); err != nil {
+			err = errors.Join(blocked, err)
 			if args.Unfinished { // without the config it is not known where to look
 				err = fmt.Errorf("%w: %w; repair that file or restore it from a backup, then try again",
 					update.ErrCannotTell, err)
@@ -136,6 +144,7 @@ func runUpdateCommand(cmd *cobra.Command, state *cliState) error {
 		}
 	}
 	cli := updateCLI(l, cmd.OutOrStdout(), cmd.ErrOrStderr())
+	cli.Blocked = blocked
 	cli.Extend = (&updateAccess{layout: l, log: cli.Log}).extend
 	err = cli.Run(cmd.Context(), args)
 	return updateStatus(err)
@@ -172,7 +181,7 @@ func updateCLI(l layout, out, logTo io.Writer) update.CLI {
 		// Set on Windows alone, where the service has one.
 		ServiceDirs:   []string{paths.Resolve(paths.ModeSystem).Root},
 		SetupComplete: setupComplete(l.ConfigPath),
-		DaemonHealth:  l.updateHealth,
+		DaemonHealth:  update.ServiceHealth(l.lockDir(), l.servedPin),
 		Log:           slog.New(slog.NewTextHandler(logTo, nil)),
 		Out:           out,
 		Messages: update.Messages{
@@ -186,25 +195,28 @@ func updateCLI(l layout, out, logTo io.Writer) update.CLI {
 	}
 }
 
-// updateHealth asks the restarted service what it is: it must answer
-// /__version with the expected version and its web UI embedded. While it says that
-// it is still starting, the update waits for it.
-func (l layout) updateHealth(ctx context.Context, want string) error {
-	status, err := l.queryDaemon(ctx)
+// maxCertBytes bounds the certificate file servedPin reads as root.
+const maxCertBytes = 1 << 20
+
+// servedPin is the fingerprint of the certificate the configuration names, for a
+// release that does not publish the one it serves. The file may be in the
+// service's own directory.
+func (l layout) servedPin() (string, error) {
+	cert, err := runas.ReadFile(l.CertFile, maxCertBytes)
 	if err != nil {
-		return err
+		return "", err
 	}
-	return checkDaemonBuild(status, want)
+	return httpserver.FingerprintPEM(cert)
 }
 
-func checkDaemonBuild(status daemonStatus, want string) error {
-	switch {
-	case !status.Running:
-		return errors.New("the service is not running")
-	case status.Starting != "":
-		return &update.StartingError{Starting: status.starting}
-	case status.Error != "":
-		return errors.New(status.Error)
+// readServiceSettings makes this command read the configuration file that a
+// Windows service was given for itself, in its SEED_CONFIG_PATH. Windows passes
+// that to the service's process alone.
+func readServiceSettings(state *cliState) error {
+	if state.cfgFile != "" || os.Getenv("SEED_CONFIG_PATH") != "" {
+		return nil
 	}
-	return update.CheckBuild(want, status.Version, status.UIBuildHash)
+	env, err := winservice.InstalledEnvironment(paths.WindowsServiceName)
+	state.cfgFile = winservice.Setting(env, "SEED_CONFIG_PATH")
+	return err
 }

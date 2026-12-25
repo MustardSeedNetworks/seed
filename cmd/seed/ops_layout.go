@@ -309,8 +309,6 @@ type daemonStatus struct {
 	Error          string `json:"error,omitempty"`
 	// Starting is what the daemon is doing before it listens.
 	Starting string `json:"starting,omitempty"`
-
-	starting instance.Starting
 }
 
 // queryDaemon asks the install's daemon what it is. The instance lock is the
@@ -328,7 +326,6 @@ func (l layout) queryDaemon(ctx context.Context) (daemonStatus, error) {
 	}
 	status := daemonStatus{Running: true, PID: info.PID, Port: info.Port}
 	if info.Port == 0 && info.Starting.Step != "" {
-		status.starting = info.Starting
 		status.Starting = info.Starting.String()
 		return status, nil
 	}

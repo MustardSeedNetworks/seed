@@ -16,6 +16,7 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/MustardSeedNetworks/roots/pkg/apierr/classify"
+	"github.com/MustardSeedNetworks/roots/pkg/hostservice"
 	"github.com/MustardSeedNetworks/roots/pkg/instance"
 	"github.com/MustardSeedNetworks/roots/pkg/ratelimit"
 	"github.com/MustardSeedNetworks/roots/pkg/reexec"
@@ -85,12 +86,15 @@ func serve(cmd *cobra.Command, args []string, state *cliState) {
 	}
 }
 
+// launchdLabel is the label in com.seed.plist. launchd puts it in XPC_SERVICE_NAME.
+const launchdLabel = "com.seed"
+
 // serveStatus is the status `serve` ends with. launchd cannot be told to leave
 // a service down after exitNeedsOperator: it starts it again after every status
-// but 0. So the job in com.seed.plist, whose label launchd puts in
-// XPC_SERVICE_NAME, ends with 0. The error is in its log either way.
+// but 0. So the job in com.seed.plist ends with 0. The error is in its log either
+// way.
 func serveStatus(code int, launchdJob string) int {
-	if code == exitNeedsOperator && launchdJob == "com.seed" {
+	if code == exitNeedsOperator && launchdJob == launchdLabel {
 		return 0
 	}
 	return code
@@ -114,6 +118,9 @@ func runServe(_ *cobra.Command, _ []string, state *cliState) error {
 
 	// Resolve config path using paths package
 	configPath := paths.ResolveConfigPath(state.cfgFile, paths.ModeAuto)
+	if err := checkServicePlace(configPath, state.dataDir); err != nil {
+		return withExitCode(exitNeedsOperator, err)
+	}
 
 	locator := certLocator("")
 	locator.Dir = state.certDir
@@ -183,13 +190,41 @@ func runServe(_ *cobra.Command, _ []string, state *cliState) error {
 		Interfaces:     state.interfaceStore(),
 	})
 	// Publish the address the listener settled on, so `seed license` and friends
-	// can name it when they refuse.
-	server.SetBoundAddrObserver(func(addr netip.AddrPort) {
-		if addrErr := lock.SetAddr(addr); addrErr != nil {
+	// can name it when they refuse, and an update can ask it there.
+	server.SetBoundAddrObserver(func(addr netip.AddrPort, certificate string) {
+		if addrErr := lock.Publish(addr, certificate); addrErr != nil {
 			logging.GetLogger().Warn("Could not record the listening address on the instance lock", "error", addrErr)
 		}
 	})
 	return runServerWithShutdown(server, cfg, components, reload)
+}
+
+// checkServicePlace refuses a configuration file or a data directory that the
+// installed service was given for itself on Linux or macOS. It comes before
+// anything there is opened or made: a release that starts there converts the data,
+// and an update would restore the wrong one. A database path in the configuration
+// file is no such setting, since an update reads that file too.
+//
+// dataDir is --data-dir. Without it the data is where the service works: the
+// database's own path is relative.
+func checkServicePlace(configPath, dataDir string) error {
+	system := paths.Resolve(paths.ModeSystem)
+	service := packagedService(system)
+	if err := service.CheckDataDir(firstSet(dataDir, ".")); err != nil {
+		return err
+	}
+	if filepath.Clean(configPath) != system.ConfigFile && service.Running() {
+		return fmt.Errorf("%w: it reads its settings from %s, and its updates read them from %s. "+
+			"Nothing in either was changed. Remove that setting, and keep the settings in %s",
+			hostservice.ErrMovedData, configPath, system.ConfigFile, system.ConfigFile)
+	}
+	return nil
+}
+
+func packagedService(system *paths.Paths) hostservice.Service {
+	return hostservice.Service{
+		Unit: "seed.service", Label: launchdLabel, Name: paths.WindowsServiceName, DataDir: system.DataDir,
+	}
 }
 
 // mustNewServer builds the API server, exiting when a dependency is missing.
