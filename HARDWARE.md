@@ -158,7 +158,7 @@ For advanced features, consider:
 
 Windows provides network functionality through:
 
-- **PowerShell Get-NetAdapter**: Modern network management
+- **IP Helper API (iphlpapi)**: Adapters, addresses, gateways, DNS servers, DHCP leases and link speed
 - **WMI (Win32_NetworkAdapter)**: Legacy interface information
 - **netsh**: Command-line network configuration
 - **WLAN API**: Wi-Fi management

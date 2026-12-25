@@ -382,8 +382,6 @@
   },
   "dhcp": {
     "renewNotSupported": "Forcing a DHCP lease renewal is not supported on this operating system",
-    "renewAmbiguous": "Seed cannot renew the lease of an adapter whose name has * or ? in it, because Windows would renew other adapters too.",
-    "renewAmbiguousHint": "Rename the adapter in the network connections of Windows and try again.",
     "renewFailed": "Failed to renew the DHCP lease",
     "interfaceRequired": "An interface name is required to renew a DHCP lease",
     "renewNotSupportedHint": "Renew the lease with the operating system's own network tools, or run Seed on Linux, where it can force a renewal."
