@@ -4,7 +4,7 @@
   3. Remove the setting you added with `sudo systemctl edit seed`.
   4. Start the service: `sudo systemctl start seed`.
 
-  **Automatic updates fail until you have done this.** The service goes back to the release before and keeps running on your directory. After that, automatic runs leave this release alone for a week. So once you have done the steps, install it with `sudo seed update`. If that says that the update was cut short, run it once more: the first run then closed the failed update.
+  **Automatic updates fail until you have done this.** The service goes back to the release before and keeps running on your directory. If you had moved the settings file, the message then says that the earlier release "did not come up". It does run: the update looked for it in the package's directory. After that, automatic runs leave this release alone for a week. So once you have done the steps, install it with `sudo seed update`. If that says that the update was cut short, run it once more: the first run then closed the failed update.
 - **macOS, if you gave the seed service another `WorkingDirectory` in `/Library/LaunchDaemons/com.seed.plist`:** the package writes that file anew at every update, so your setting is gone after this one, and the service runs on `/usr/local/seed`. Your directory is left as it is. If you add the setting again, the service stops as soon as it starts and stays stopped; the reason is in `/usr/local/seed/logs/seed.error.log`. To go on with the data from your directory, with this release installed:
   1. Stop the service: `sudo launchctl bootout system/com.seed`.
   2. Set `WorkingDirectory` back to `/usr/local/seed`, if you changed it again.
