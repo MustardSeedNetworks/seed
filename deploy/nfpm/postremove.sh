@@ -1,6 +1,12 @@
 #!/bin/sh
 set -e
 
+# dpkg takes back an upgrade that failed after preinstall.sh. The next one notes afresh
+# how the operator has the units.
+if [ "$1" = abort-upgrade ]; then
+    rm -f /run/seed.before-install
+fi
+
 is_purge=0
 is_final_remove=0
 case "$1" in

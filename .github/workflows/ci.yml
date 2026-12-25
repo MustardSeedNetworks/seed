@@ -996,6 +996,10 @@ jobs:
         if: ${{ !cancelled() }}
         run: ./scripts/test-macos-package-service.sh
 
+      - name: The Linux packages keep the service as the operator had it
+        if: ${{ !cancelled() }}
+        run: ./scripts/test-linux-package-service.sh
+
       - name: Check for sensitive files
         if: ${{ !cancelled() }}
         run: |
