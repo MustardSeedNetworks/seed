@@ -11,6 +11,8 @@ import (
 
 	"golang.org/x/net/icmp"
 	"golang.org/x/net/ipv4"
+
+	"github.com/MustardSeedNetworks/seed/internal/platform/neterr"
 )
 
 // tcpProbeOutcome represents the result of a TCP probe attempt.
@@ -91,7 +93,7 @@ func (t *Tracer) waitForTCPProbeResult(
 
 	case tcpErr := <-ch.errCh:
 		rtt := time.Since(start)
-		if t.isConnectionRefused(tcpErr) {
+		if neterr.Refused(tcpErr) {
 			return tcpProbeResult{outcome: tcpProbeRefused, rtt: rtt}
 		}
 

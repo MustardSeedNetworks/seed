@@ -8,9 +8,10 @@ import (
 	"fmt"
 	"net"
 	"slices"
-	"strings"
 	"sync"
 	"time"
+
+	"github.com/MustardSeedNetworks/seed/internal/platform/neterr"
 )
 
 // TCPProbeResult contains the result of a TCP probe. PortState (and its
@@ -102,23 +103,11 @@ func (p *TCPProber) Close() error {
 
 // analyzeDialErrorWindows determines port state from a connection error.
 func analyzeDialErrorWindows(err error, result *TCPProbeResult) {
-	var netErr net.Error
-	if errors.As(err, &netErr) && netErr.Timeout() {
-		result.State = PortFiltered
-		return
-	}
-	var opErr *net.OpError
-	if !errors.As(err, &opErr) {
-		return
-	}
-	// Check error message for connection refused
-	if opErr.Err != nil && strings.Contains(opErr.Err.Error(), "refused") {
+	result.State = PortFiltered
+	if neterr.Refused(err) {
 		result.State = PortClosed
 		result.Flags = tcpRST
-		return
 	}
-	// Default to filtered for other errors
-	result.State = PortFiltered
 }
 
 // ProbeTCP performs a TCP connect probe to determine if a port is open.

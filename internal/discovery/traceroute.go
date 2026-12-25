@@ -14,7 +14,6 @@ import (
 	"fmt"
 	"math"
 	"net"
-	"syscall"
 	"time"
 )
 
@@ -200,16 +199,6 @@ func icmpDestination(targetIP net.IP, privileged bool) net.Addr {
 		return &net.IPAddr{IP: targetIP}
 	}
 	return &net.UDPAddr{IP: targetIP}
-}
-
-// isConnectionRefused checks if an error indicates a TCP connection was refused.
-func (*Tracer) isConnectionRefused(err error) bool {
-	if opErr, ok := errors.AsType[*net.OpError](err); ok {
-		if sysErr, sysOK := errors.AsType[*syscall.Errno](opErr.Err); sysOK {
-			return *sysErr == syscall.ECONNREFUSED
-		}
-	}
-	return false
 }
 
 // checkContextCanceled checks if context is canceled and updates result accordingly.
