@@ -256,6 +256,12 @@ func (d *DeviceDiscovery) ReadNeighbourCache() ([]*ARPEntry, error) {
 	return d.arpScanner.ReadNeighbourCache()
 }
 
+// NeighbourTableUnreadable reports whether the last sweep could not use this
+// computer's ARP table, and so missed the devices that ignore ping.
+func (d *DeviceDiscovery) NeighbourTableUnreadable() bool {
+	return d.arpScanner.NeighbourTableUnreadable()
+}
+
 // LastSweepCoverage reports how much of each network the last sweep probed.
 func (d *DeviceDiscovery) LastSweepCoverage() []SweepCoverage {
 	return d.arpScanner.LastSweepCoverage()

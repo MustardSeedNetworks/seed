@@ -2,11 +2,7 @@
 
 package enumerate
 
-import (
-	"time"
-
-	"github.com/vishvananda/netlink"
-)
+import "github.com/vishvananda/netlink"
 
 // readARPTablePlatform reads the ARP/neighbor table on Linux using netlink.
 //
@@ -14,7 +10,7 @@ import (
 // discovery wants only its configured scope, while the neighbour-cache endpoint
 // (#328) wants the whole table, and a filter buried in three platform files
 // cannot serve both.
-func (s *ARPScanner) readARPTablePlatform() ([]*ARPEntry, error) {
+func readARPTablePlatform() ([]*ARPEntry, error) {
 	// Get all neighbors (ARP entries) using netlink
 	neighbors, err := netlink.NeighList(0, netlink.FAMILY_V4)
 	if err != nil {
@@ -56,7 +52,6 @@ func (s *ARPScanner) readARPTablePlatform() ([]*ARPEntry, error) {
 			MAC:       mac,
 			Interface: ifaceName,
 			State:     state,
-			LastSeen:  time.Now(),
 		})
 	}
 
@@ -79,15 +74,15 @@ func neighStateToString(state int) string {
 
 	switch {
 	case state&nudReachable != 0:
-		return "REACHABLE"
+		return neighReachable
 	case state&nudStale != 0:
-		return "STALE"
+		return neighStale
 	case state&nudDelay != 0:
-		return "DELAY"
+		return neighDelay
 	case state&nudProbe != 0:
-		return "PROBE"
+		return neighProbe
 	case state&nudPermanent != 0:
-		return "PERMANENT"
+		return neighPermanent
 	case state&nudNoARP != 0:
 		return "NOARP"
 	case state&nudIncomplete != 0:
@@ -95,6 +90,6 @@ func neighStateToString(state int) string {
 	case state&nudFailed != 0:
 		return "FAILED"
 	default:
-		return "UNKNOWN"
+		return neighUnknown
 	}
 }

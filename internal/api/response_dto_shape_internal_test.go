@@ -211,8 +211,20 @@ func TestDiscoveryServiceStatusResponseShape(t *testing.T) {
 	w := serve(t, s.handleDiscoveryServiceStatus, "/api/v1/security/discovery/service/status")
 
 	require.Equal(t, []string{
-		"activeMethods", "degradationStatus", "deviceCount", "interface", "lastScan", "localIP",
-		"profilingStatus", "rescanIntervalMs", "running", "scanning", "snmpProbe", "subnet", "subnets",
+		"activeMethods",
+		"degradationStatus",
+		"deviceCount",
+		"interface",
+		"lastScan",
+		"localIP",
+		"neighbourTableUnreadable",
+		"profilingStatus",
+		"rescanIntervalMs",
+		"running",
+		"scanning",
+		"snmpProbe",
+		"subnet",
+		"subnets",
 		"sweepCoverage",
 	}, topLevelKeys(t, w.Body.Bytes()))
 

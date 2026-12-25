@@ -20,8 +20,8 @@ func TestReadARPTableStillNarrowsToScope(t *testing.T) {
 	}
 	scanner := &ARPScanner{subnet: subnet}
 
-	inScope := scanner.isInSubnet("192.0.2.10")
-	outOfScope := scanner.isInSubnet("198.51.100.10")
+	inScope := scanner.scope().contains("192.0.2.10")
+	outOfScope := scanner.scope().contains("198.51.100.10")
 
 	if !inScope {
 		t.Error("an address inside the configured subnet was rejected")
@@ -37,7 +37,7 @@ func TestUnconfiguredScannerAcceptsEverything(t *testing.T) {
 	t.Parallel()
 
 	scanner := &ARPScanner{}
-	if !scanner.isInSubnet("198.51.100.10") {
+	if !scanner.scope().contains("198.51.100.10") {
 		t.Error("an unconfigured scanner rejected an address; discovery would find nothing")
 	}
 }

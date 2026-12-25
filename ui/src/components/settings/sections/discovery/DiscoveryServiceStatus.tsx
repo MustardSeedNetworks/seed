@@ -111,6 +111,11 @@ export function DiscoveryServiceStatus({
           ) : null}
         </div>
       ) : null}
+      {status.running && status.neighbourTableUnreadable ? (
+        <p className={cn(spacing.margin.top.inline, 'caption text-status-warning')}>
+          {t('discovery.serviceStatus.neighbourTableUnreadable')}
+        </p>
+      ) : null}
       {status.activeMethods && status.activeMethods.length > 0 ? (
         <div className={cn(spacing.margin.top.inline, 'flex flex-wrap', spacing.gap.tight)}>
           {status.activeMethods.map((method) => (

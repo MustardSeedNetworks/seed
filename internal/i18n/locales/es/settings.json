@@ -156,7 +156,8 @@
       "autoInterface": "automática",
       "sweepCoverage": "Direcciones sondeadas en el último recorrido",
       "sweepCoverageSubnet": "{{subnet}}: {{swept, number}} de {{total, number}}",
-      "sweepPartial": "Algunas direcciones no se sondearon, así que pueden faltar dispositivos. Para cubrirlas, agregue el resto de la subred como redes objetivo más pequeñas."
+      "sweepPartial": "Algunas direcciones no se sondearon, así que pueden faltar dispositivos. Para cubrirlas, agregue el resto de la subred como redes objetivo más pequeñas.",
+      "neighbourTableUnreadable": "Seed no puede leer la tabla ARP de este equipo, así que pueden faltar dispositivos que ignoran el ping."
     },
     "enableNetworkNamed": "Habilitar red {{cidr}}",
     "disableNetworkNamed": "Deshabilitar red {{cidr}}",

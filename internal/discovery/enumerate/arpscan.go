@@ -21,7 +21,7 @@ func (s *ARPScanner) Scan(ctx context.Context) error {
 		return errors.New("scan already in progress")
 	}
 	s.scanning = true
-	s.pingResponders = nil             // Clear previous ping responders
+	s.swept = make(map[string]bool)
 	targetNetworks := s.targetNetworks // Copy while holding lock
 	s.mu.Unlock()
 
@@ -43,27 +43,36 @@ func (s *ARPScanner) Scan(ctx context.Context) error {
 	s.localIP = localIP
 	s.mu.Unlock()
 
-	targetSwept, err := s.sweepNetworks(ctx, subnet, targetNetworks)
+	var targetSwept []PingResult
+	heard := s.neighboursHeardDuring(func() {
+		targetSwept, err = s.sweepNetworks(ctx, subnet, targetNetworks)
+	})
 	if err != nil {
 		return err
 	}
 
 	// Read ARP table (will include entries from all scanned subnets)
-	entries, err := s.readARPTable()
-	if err != nil {
-		return fmt.Errorf("failed to read ARP table: %w", err)
+	entries, readErr := s.settledNeighbours(ctx)
+	if resolvesNeighbours(s.interfaceName) {
+		s.noteNeighbourTable(ctx, entries, readErr, ownAddresses())
 	}
+	s.markHeard(entries, time.Now())
+	entries = oneForEachAddress(append(entries, heard...))
 
 	// Mark ARP entries based on whether they're in the primary subnet
 	// Note: ARP can capture entries from target networks if they're routed through us
 	for _, entry := range entries {
-		entry.IsLocal = s.isInLocalSubnet(entry.IP)
+		entry.IsLocal = subnet.Contains(net.ParseIP(entry.IP))
 	}
 
 	// Merge ping responders that aren't in ARP table (remote subnets)
 	s.mu.RLock()
-	responders := make([]string, len(s.pingResponders))
-	copy(responders, s.pingResponders)
+	var responders []string
+	for ip, answered := range s.swept {
+		if answered {
+			responders = append(responders, ip)
+		}
+	}
 	s.mu.RUnlock()
 
 	// Create a map of existing IPs from ARP
@@ -81,7 +90,7 @@ func (s *ARPScanner) Scan(ctx context.Context) error {
 				MAC:      "", // No MAC - either not in ARP cache or remote host
 				State:    "PING_ONLY",
 				LastSeen: time.Now(),
-				IsLocal:  s.isInLocalSubnet(ip), // Only primary subnet is "local"
+				IsLocal:  subnet.Contains(net.ParseIP(ip)), // Only primary subnet is "local"
 			})
 		}
 	}
@@ -159,6 +168,11 @@ func (s *ARPScanner) pingSweep(ctx context.Context, subnet *net.IPNet) ([]PingRe
 	maxHosts := s.GetMaxHostsPerSubnet()
 	s.mu.Lock()
 	evidence := slices.Clone(s.evidence)
+	for ip := range s.entries {
+		if addr, err := netip.ParseAddr(ip); err == nil && !slices.Contains(evidence, addr) {
+			evidence = append(evidence, addr)
+		}
+	}
 	if s.localIP != nil {
 		if local, valid := netip.AddrFromSlice(s.localIP.To4()); valid {
 			evidence = append(evidence, local)
@@ -248,6 +262,7 @@ func (s *ARPScanner) pingHosts(ctx context.Context, ips []net.IP) ([]PingResult,
 
 	// Perform ping sweep using raw ICMP sockets
 	results := pinger.PingSweep(ctx, ips, pingSweepWorkers)
+	stopped := ctx.Err() // some were not asked, so the subnet was not swept
 
 	// Store results and track responders
 	s.mu.Lock()
@@ -255,14 +270,15 @@ func (s *ARPScanner) pingHosts(ctx context.Context, ips []net.IP) ([]PingResult,
 		s.pingResults = make(map[string]PingResult)
 	}
 	for _, result := range results {
-		if result.Reachable {
-			s.pingResponders = append(s.pingResponders, result.IP)
+		if result.IP == "" {
+			continue
 		}
+		s.swept[result.IP] = result.Reachable
 		s.pingResults[result.IP] = result
 	}
 	s.mu.Unlock()
 
-	return results, nil
+	return results, stopped
 }
 
 // probeSilentTargets asks the swept target-network addresses that answered no

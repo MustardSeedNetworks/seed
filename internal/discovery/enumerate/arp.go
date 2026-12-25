@@ -79,7 +79,7 @@ type ARPEntry struct {
 	State        string    `json:"state,omitempty"` // REACHABLE, STALE, etc.
 	TTL          int       `json:"ttl,omitempty"`
 	OSGuess      string    `json:"osGuess,omitempty"`
-	LastSeen     time.Time `json:"lastSeen"`
+	LastSeen     time.Time `json:"lastSeen"`               // when it was heard; zero if the last sweep did not
 	ResponseTime int64     `json:"responseTime,omitempty"` // in milliseconds
 	IsLocal      bool      `json:"isLocal"`                // true if on local subnet, false for target networks
 }
@@ -125,7 +125,7 @@ type ARPScanner struct {
 	targetNetworks    []*net.IPNet // Target networks to scan
 	evidence          []netip.Addr // Addresses seen in use, for planning wide sweeps
 	rotations         map[netip.Prefix]*rotation
-	pingResponders    []string              // IPs that responded to ping (for remote subnets)
+	swept             map[string]bool       // The addresses the last sweep pinged, and whether they answered
 	pingResults       map[string]PingResult // Cached ping results with TTL info
 	pinger            *ICMPPinger           // ICMP pinger (raw socket, or the datagram fallback)
 	pingerErr         error                 // Why the last sweep could not open a socket (seed#2629)
@@ -135,6 +135,8 @@ type ARPScanner struct {
 	snmpProber        *snmpProber     // Asks silent target-network addresses over SNMP (seed#2449)
 	snmpProbe         SNMPProbeReport // What the last sweep's SNMP probe did
 	coverage          []SweepCoverage // How much of each network the last sweep probed (seed#2686)
+	neighbourProblem  string          // Why the last sweep could not use the ARP table
+	readNeighbours    func() ([]*ARPEntry, error)
 }
 
 // NewARPScanner creates a new ARP scanner for the given interface.
@@ -144,6 +146,8 @@ func NewARPScanner(interfaceName string, oui *resolve.OUIDatabase) *ARPScanner {
 		oui:               oui,
 		entries:           make(map[string]*ARPEntry),
 		maxHostsPerSubnet: DefaultMaxHostsPerSubnet,
+		swept:             make(map[string]bool),
+		readNeighbours:    readARPTablePlatform,
 	}
 }
 

@@ -2817,6 +2817,8 @@ components:
                     type: string
                 localIP:
                     type: string
+                neighbourTableUnreadable:
+                    type: boolean
                 profilingStatus:
                     $ref: '#/components/schemas/ProfilingStatus'
                 rescanIntervalMs:
@@ -2849,6 +2851,7 @@ components:
                 - activeMethods
                 - snmpProbe
                 - sweepCoverage
+                - neighbourTableUnreadable
                 - rescanIntervalMs
             type: object
         DiscoveryTiming:

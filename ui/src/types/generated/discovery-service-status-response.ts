@@ -17,6 +17,7 @@ export interface DiscoveryServiceStatusResponse {
   activeMethods: string[];
   snmpProbe: SNMPProbeReport;
   sweepCoverage: SweepCoverage[];
+  neighbourTableUnreadable: boolean;
   rescanIntervalMs: number;
   profilingStatus?: ProfilingStatus;
   degradationStatus?: DegradationStatus;

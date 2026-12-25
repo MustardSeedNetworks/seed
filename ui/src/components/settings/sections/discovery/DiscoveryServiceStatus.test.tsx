@@ -16,6 +16,7 @@ const status: DiscoveryServiceStatusResponse = {
   rescanIntervalMs: 60_000,
   snmpProbe: { silent: 0, tried: 0, answered: 0 },
   sweepCoverage: [],
+  neighbourTableUnreadable: false,
 };
 
 function show(sweepCoverage: DiscoveryServiceStatusResponse['sweepCoverage']) {
@@ -52,5 +53,20 @@ describe('DiscoveryServiceStatus sweep coverage', () => {
   it('shows nothing before the first sweep', () => {
     show([]);
     expect(screen.queryByTestId('sweep-coverage')).not.toBeInTheDocument();
+  });
+});
+
+describe('DiscoveryServiceStatus ARP table', () => {
+  it.each([true, false])('says that it cannot be read only when it cannot: %s', (unreadable) => {
+    render(
+      <DiscoveryServiceStatus
+        status={{ ...status, neighbourTableUnreadable: unreadable }}
+        loading={false}
+        onRefresh={() => {}}
+      />,
+    );
+    expect(screen.queryAllByText(/cannot read this computer's ARP table/i)).toHaveLength(
+      unreadable ? 1 : 0,
+    );
   });
 });

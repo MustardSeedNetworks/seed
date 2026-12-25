@@ -54,19 +54,21 @@ type Service struct {
 
 // ServiceStatus represents the current state of the discovery service.
 type ServiceStatus struct {
-	Running         bool             `json:"running"`
-	Scanning        bool             `json:"scanning"`
-	DeviceCount     int              `json:"deviceCount"`
-	LastScan        time.Time        `json:"lastScan"`
-	Subnet          string           `json:"subnet"`  // Primary subnet (for backwards compatibility)
-	Subnets         []string         `json:"subnets"` // All subnets being scanned (I3)
-	LocalIP         string           `json:"localIP"`
-	Interface       string           `json:"interface"`
-	ActiveMethods   []string         `json:"activeMethods"`
-	SNMPProbe       SNMPProbeReport  `json:"snmpProbe"` // The last sweep's SNMP probe of silent addresses
-	SweepCoverage   []SweepCoverage  `json:"sweepCoverage"`
-	RescanInterval  time.Duration    `json:"rescanInterval"`
-	ProfilingStatus *ProfilingStatus `json:"profilingStatus,omitempty"` // Detailed profiling state
+	Running       bool            `json:"running"`
+	Scanning      bool            `json:"scanning"`
+	DeviceCount   int             `json:"deviceCount"`
+	LastScan      time.Time       `json:"lastScan"`
+	Subnet        string          `json:"subnet"`  // Primary subnet (for backwards compatibility)
+	Subnets       []string        `json:"subnets"` // All subnets being scanned (I3)
+	LocalIP       string          `json:"localIP"`
+	Interface     string          `json:"interface"`
+	ActiveMethods []string        `json:"activeMethods"`
+	SNMPProbe     SNMPProbeReport `json:"snmpProbe"` // The last sweep's SNMP probe of silent addresses
+	SweepCoverage []SweepCoverage `json:"sweepCoverage"`
+	// The last sweep could not use this computer's ARP table.
+	NeighbourTableUnreadable bool             `json:"neighbourTableUnreadable"`
+	RescanInterval           time.Duration    `json:"rescanInterval"`
+	ProfilingStatus          *ProfilingStatus `json:"profilingStatus,omitempty"` // Detailed profiling state
 
 	// Metrics and health
 	Metrics           *Metrics           `json:"metrics,omitempty"`
@@ -556,6 +558,8 @@ func (s *Service) GetStatus() *ServiceStatus {
 		ActiveMethods:  s.getActiveMethods(),
 		SNMPProbe:      s.deviceDiscovery.LastSNMPProbe(),
 		SweepCoverage:  s.deviceDiscovery.LastSweepCoverage(),
+
+		NeighbourTableUnreadable: s.deviceDiscovery.NeighbourTableUnreadable(),
 	}
 
 	// Add profiling status

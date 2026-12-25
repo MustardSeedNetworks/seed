@@ -91,7 +91,7 @@ func (a *ARPScannerTestAccessor) Unlock() {
 
 // IsInSubnet exposes the private isInSubnet method for testing.
 func (s *ARPScanner) IsInSubnet(ip string) bool {
-	return s.isInSubnet(ip)
+	return s.scope().contains(ip)
 }
 
 // DeviceDiscoveryTestAccessor provides access to DeviceDiscovery's private fields for testing.

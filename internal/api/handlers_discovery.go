@@ -161,20 +161,22 @@ func (s *Server) setDiscoveryOptions(w http.ResponseWriter, r *http.Request) {
 // are listed by /security/devices, and the counters reach the dashboard over
 // the discovery broadcast.
 type DiscoveryServiceStatusResponse struct {
-	Running           bool                         `json:"running"`
-	Scanning          bool                         `json:"scanning"`
-	DeviceCount       int                          `json:"deviceCount"`
-	LastScan          time.Time                    `json:"lastScan"`
-	Subnet            string                       `json:"subnet"`
-	Subnets           []string                     `json:"subnets"`
-	LocalIP           string                       `json:"localIP"`
-	Interface         string                       `json:"interface"`
-	ActiveMethods     []string                     `json:"activeMethods"`
-	SNMPProbe         enumerate.SNMPProbeReport    `json:"snmpProbe"`
-	SweepCoverage     []enumerate.SweepCoverage    `json:"sweepCoverage"`
-	RescanIntervalMs  int64                        `json:"rescanIntervalMs"`
-	ProfilingStatus   *discovery.ProfilingStatus   `json:"profilingStatus,omitempty"`
-	DegradationStatus *discovery.DegradationStatus `json:"degradationStatus,omitempty"`
+	Running       bool                      `json:"running"`
+	Scanning      bool                      `json:"scanning"`
+	DeviceCount   int                       `json:"deviceCount"`
+	LastScan      time.Time                 `json:"lastScan"`
+	Subnet        string                    `json:"subnet"`
+	Subnets       []string                  `json:"subnets"`
+	LocalIP       string                    `json:"localIP"`
+	Interface     string                    `json:"interface"`
+	ActiveMethods []string                  `json:"activeMethods"`
+	SNMPProbe     enumerate.SNMPProbeReport `json:"snmpProbe"`
+	SweepCoverage []enumerate.SweepCoverage `json:"sweepCoverage"`
+	// The last sweep could not use this computer's ARP table.
+	NeighbourTableUnreadable bool                         `json:"neighbourTableUnreadable"`
+	RescanIntervalMs         int64                        `json:"rescanIntervalMs"`
+	ProfilingStatus          *discovery.ProfilingStatus   `json:"profilingStatus,omitempty"`
+	DegradationStatus        *discovery.DegradationStatus `json:"degradationStatus,omitempty"`
 }
 
 // handleDiscoveryServiceStatus returns the current status of the discovery service.
@@ -183,17 +185,20 @@ func (s *Server) handleDiscoveryServiceStatus(w http.ResponseWriter, r *http.Req
 
 	status := s.discoveryService().GetStatus()
 	apierr.WriteJSON(w, r, logger, http.StatusOK, DiscoveryServiceStatusResponse{
-		Running:           status.Running,
-		Scanning:          status.Scanning,
-		DeviceCount:       status.DeviceCount,
-		LastScan:          status.LastScan,
-		Subnet:            status.Subnet,
-		Subnets:           status.Subnets,
-		LocalIP:           status.LocalIP,
-		Interface:         status.Interface,
-		ActiveMethods:     status.ActiveMethods,
-		SNMPProbe:         status.SNMPProbe,
-		SweepCoverage:     status.SweepCoverage,
+		Running:       status.Running,
+		Scanning:      status.Scanning,
+		DeviceCount:   status.DeviceCount,
+		LastScan:      status.LastScan,
+		Subnet:        status.Subnet,
+		Subnets:       status.Subnets,
+		LocalIP:       status.LocalIP,
+		Interface:     status.Interface,
+		ActiveMethods: status.ActiveMethods,
+		SNMPProbe:     status.SNMPProbe,
+		SweepCoverage: status.SweepCoverage,
+
+		NeighbourTableUnreadable: status.NeighbourTableUnreadable,
+
 		RescanIntervalMs:  status.RescanInterval.Milliseconds(),
 		ProfilingStatus:   status.ProfilingStatus,
 		DegradationStatus: status.DegradationStatus,
