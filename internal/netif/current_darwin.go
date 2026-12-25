@@ -23,11 +23,6 @@ import (
 	"unsafe"
 )
 
-// snapshotKnowsDHCP: macOS says how a service gets its address.
-const snapshotKnowsDHCP = true
-
-var errRestored = ErrPutBack
-
 // A new address is in use after macOS has asked whether another device has it.
 const (
 	confirmTimeout  = 15 * time.Second
@@ -44,9 +39,9 @@ const (
 	methodOff    = "Off"
 )
 
-// macSettings is what was set on a network service, not what DHCP gave it.
+// systemSettings is what was set on a network service, not what DHCP gave it.
 // networksetup keeps the ClientID with every method.
-type macSettings struct {
+type systemSettings struct {
 	Method    string
 	ClientID  string
 	Addresses []string
@@ -67,23 +62,23 @@ func savedSettings(to target, _ *InterfaceInfo) (*savedConfig, error) {
 	if _, err = settings.restoreArgs(service); err != nil {
 		return nil, err
 	}
-	return &savedConfig{Mac: settings}, nil
+	return &savedConfig{System: settings}, nil
 }
 
-func readSettings(iface, service string) (macSettings, error) {
+func readSettings(iface, service string) (systemSettings, error) {
 	cIface, cService := C.CString(iface), C.CString(service)
 	defer C.free(unsafe.Pointer(cIface))
 	defer C.free(unsafe.Pointer(cService))
 	table := C.ipv4_settings(cIface, cService)
 	if table == nil {
-		return macSettings{}, fmt.Errorf("the settings of network service %q cannot be read", service)
+		return systemSettings{}, fmt.Errorf("the settings of network service %q cannot be read", service)
 	}
 	defer C.free(unsafe.Pointer(table))
 	return parseSettings(C.GoString(table)), nil
 }
 
-func parseSettings(table string) macSettings {
-	var settings macSettings
+func parseSettings(table string) systemSettings {
+	var settings systemSettings
 	for line := range strings.Lines(table) {
 		key, value, _ := strings.Cut(strings.TrimSuffix(line, "\n"), "\t")
 		switch key {
@@ -106,7 +101,7 @@ func parseSettings(table string) macSettings {
 
 // restoreArgs are the networksetup commands that set the address like this. A
 // change is refused where there are none.
-func (s macSettings) restoreArgs(service string) ([][]string, error) {
+func (s systemSettings) restoreArgs(service string) ([][]string, error) {
 	switch {
 	case s.Method == methodDHCP && s.ClientID != "":
 		return [][]string{{"-setdhcp", service, s.ClientID}}, nil
@@ -150,15 +145,15 @@ func restorePlatform(to target, saved *savedConfig) error {
 	if err != nil {
 		return err
 	}
-	steps, err := saved.Mac.restoreArgs(service)
+	steps, err := saved.System.restoreArgs(service)
 	if err != nil {
 		return err
 	}
 	var stepErr error
-	for _, args := range append(steps, dnsArgs(service, saved.Mac.DNS)) {
+	for _, args := range append(steps, dnsArgs(service, saved.System.DNS)) {
 		stepErr = errors.Join(stepErr, networksetup(args...))
 	}
-	if err = confirmSettings(to, service, saved.Mac); err != nil {
+	if err = confirmSettings(to, service, saved.System); err != nil {
 		return errors.Join(stepErr, err)
 	}
 	return nil
@@ -167,7 +162,7 @@ func restorePlatform(to target, saved *savedConfig) error {
 // confirmSettings waits until the service has the wanted settings and, with a
 // link, the interface uses the fixed address. macOS does not use an address
 // that another device has.
-func confirmSettings(iface, service string, want macSettings) error {
+func confirmSettings(iface, service string, want systemSettings) error {
 	deadline := time.Now().Add(confirmTimeout)
 	for {
 		now, err := readSettings(iface, service)
@@ -191,7 +186,7 @@ func confirmSettings(iface, service string, want macSettings) error {
 	}
 }
 
-func usesAddress(iface string, want macSettings) (bool, error) {
+func usesAddress(iface string, want systemSettings) (bool, error) {
 	if want.Method != methodManual {
 		return true, nil
 	}

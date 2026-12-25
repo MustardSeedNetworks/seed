@@ -12,11 +12,6 @@ import (
 	"github.com/MustardSeedNetworks/seed/internal/platform/winnet"
 )
 
-// snapshotKnowsDHCP: Windows says how an adapter got its address.
-const snapshotKnowsDHCP = true
-
-var errRestored = ErrPutBack
-
 // errChanging is an adapter whose routes, read after it, no longer fit it, as
 // when its link was lost in between.
 var errChanging = errors.New("the adapter is changing")
@@ -136,9 +131,5 @@ func sameSettings(a, b *savedConfig) bool {
 		sameElements(a.MoreAddresses, b.MoreAddresses) && sameElements(a.Gateways, b.Gateways)
 }
 
-func sameElements[T comparable](a, b []T) bool {
-	return len(a) == len(b) && !slices.ContainsFunc(a, func(e T) bool { return !slices.Contains(b, e) })
-}
-
-// macSettings is empty here: see current_darwin.go.
-type macSettings struct{}
+// systemSettings is empty here: see current_darwin.go.
+type systemSettings struct{}

@@ -194,6 +194,7 @@ export function SettingsDrawer({
     netmask: '24',
     gateway: '',
     dns: [],
+    staticIsTemporary: false,
   });
   const [testsSettings, setTestsSettings] = useState<TestsSettings>({
     dnsHostname: 'google.com',

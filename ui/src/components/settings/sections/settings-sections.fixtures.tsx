@@ -69,6 +69,7 @@ const ipSettings: IpSettings = {
   netmask: '',
   gateway: '',
   dns: [],
+  staticIsTemporary: false,
 };
 
 /**

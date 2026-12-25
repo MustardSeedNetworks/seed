@@ -338,27 +338,24 @@ func (m *Manager) ConfigureStaticIP(iface string, cfg *StaticIPConfig) error {
 		return err
 	}
 
-	return m.changeInterface(iface, true, func(applier configApplier) error {
+	return m.changeInterface(iface, func(applier configApplier) error {
 		return applier.Apply(iface, cfg)
 	})
 }
 
 // changeInterface makes a change that is several steps, and puts the previous
 // settings back if it fails and undo says that they can be.
-func (m *Manager) changeInterface(iface string, undo bool, change func(configApplier) error) error {
+func (m *Manager) changeInterface(iface string, change func(configApplier) error) error {
 	applier, snapshotter, err := m.accessTo(iface)
 	if err != nil {
 		return err
 	}
-	var previous *savedConfig
-	if undo {
-		previous, err = snapshotter.Snapshot(iface)
-		if errors.Is(err, ErrNoLink) || errors.Is(err, ErrNotPossible) {
-			return err
-		}
-		if err != nil && !errors.Is(err, errNothingToRestore) {
-			return &UnreadableError{Cause: err}
-		}
+	previous, err := snapshotter.Snapshot(iface)
+	if errors.Is(err, ErrNoLink) || errors.Is(err, ErrNotPossible) {
+		return err
+	}
+	if err != nil && !errors.Is(err, errNothingToRestore) {
+		return &UnreadableError{Cause: err}
 	}
 	return changeOrPutBack(applier, iface, previous, func() error { return change(applier) })
 }
@@ -384,10 +381,9 @@ func (m *Manager) accessTo(iface string) (configApplier, configSnapshotter, erro
 // Requires root/administrator privileges.
 // Implementation is platform-specific (interfaces_linux.go, interfaces_darwin.go).
 //
-// A failure is undone on Windows and macOS. On Linux the snapshot does not know
-// DHCP, so that undoing would make an interface static that was not.
+// A failure is undone, as with a static address.
 func (m *Manager) ConfigureDHCP(iface string) error {
-	return m.changeInterface(iface, snapshotKnowsDHCP, func(applier configApplier) error {
+	return m.changeInterface(iface, func(applier configApplier) error {
 		return applier.DHCP(iface)
 	})
 }
@@ -419,7 +415,7 @@ func validateIPConfig(cfg *StaticIPConfig) error {
 	}
 
 	// Validate IP address
-	if net.ParseIP(cfg.Address) == nil {
+	if _, ok := parseIPv4(cfg.Address); !ok {
 		return fmt.Errorf("invalid IP address: %s", cfg.Address)
 	}
 
@@ -430,7 +426,7 @@ func validateIPConfig(cfg *StaticIPConfig) error {
 
 	// Validate gateway if provided
 	if cfg.Gateway != "" {
-		if net.ParseIP(cfg.Gateway) == nil {
+		if _, ok := parseIPv4(cfg.Gateway); !ok {
 			return fmt.Errorf("invalid gateway: %s", cfg.Gateway)
 		}
 	}
@@ -438,7 +434,7 @@ func validateIPConfig(cfg *StaticIPConfig) error {
 	// Validate DNS servers if provided. A resolver may be anywhere, on-subnet
 	// or not, so it gets no reachability check.
 	for _, dns := range cfg.DNS {
-		if net.ParseIP(dns) == nil {
+		if _, ok := parseIPv4(dns); !ok {
 			return fmt.Errorf("invalid DNS server: %s", dns)
 		}
 	}

@@ -58,12 +58,18 @@ func outcomeOf(err error) error {
 		return fmt.Errorf("%w: %w", ipconfig.ErrNotPutBack, err)
 	case errors.Is(err, netif.ErrNoLink):
 		return fmt.Errorf("%w: %w", ipconfig.ErrNoLink, err)
+	case errors.Is(err, netif.ErrNoManager):
+		return fmt.Errorf("%w: %w", ipconfig.ErrNoManager, err)
+	case errors.Is(err, netif.ErrNotAllowed):
+		return fmt.Errorf("%w: %w", ipconfig.ErrNotAllowed, err)
+	case errors.Is(err, netif.ErrNoFixedAddress):
+		return fmt.Errorf("%w: %w", ipconfig.ErrNoFixedAddress, err)
+	case errors.Is(err, netif.ErrFixedBySystem):
+		return fmt.Errorf("%w: %w", ipconfig.ErrFixedBySystem, err)
 	case errors.Is(err, netif.ErrNotPossible):
 		return fmt.Errorf("%w: %w", ipconfig.ErrNotPossible, err)
 	case errors.Is(err, netif.ErrPutBack):
 		return fmt.Errorf("%w: %w", ipconfig.ErrPutBack, err)
-	case errors.Is(err, netif.ErrAddressPutBack):
-		return fmt.Errorf("%w: %w", ipconfig.ErrAddressPutBack, err)
 	}
 	return err
 }

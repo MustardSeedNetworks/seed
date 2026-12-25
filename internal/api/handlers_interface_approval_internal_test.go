@@ -134,7 +134,6 @@ func TestGatedOperationsRefuseAnUnapprovedInterface(t *testing.T) {
 		{
 			name: "DHCP renew",
 			handler: func(s *Server) http.HandlerFunc {
-				s.renewSupportedFn = func() bool { return true }
 				s.renewLeaseFn = func(_ context.Context, name string) error { renewed = name; return nil }
 				return s.handleRenewDHCPLease
 			},

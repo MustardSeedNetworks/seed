@@ -258,3 +258,44 @@ joining or leaving a Wi-Fi network.
   can end the connection just the same. A saved network belongs to the computer,
   not to an interface, so forgetting it needs no approval.
 - Seed changes no interface by itself, and no command of `seed` does.
+
+### Amendment 2026-12-25: the network managers on Linux (D-SEED-341)
+
+Only the manager that runs an interface can put it back on DHCP, so Seed's
+service, which is not root, asks systemd-networkd or NetworkManager.
+
+- The package installs a polkit rule, `/usr/share/polkit-1/rules.d/50-seed.rules`,
+  for the account `seed` alone. It names three actions: `reconfigure` and `renew`
+  of systemd-networkd, and `network-control` of NetworkManager.
+- NetworkManager has no permission for a single interface: `network-control` also
+  covers Wi-Fi connections and the other interfaces. Seed calls it only for the
+  interface that was approved and named in the request.
+- The service could already change addresses and routes itself, through
+  `CAP_NET_ADMIN`. The rule adds the managers' operations, such as setting DNS
+  servers or disconnecting another interface, not a new kind of power.
+- Seed never gets the right to change stored connections (`settings.modify.*`).
+- Before a change Seed asks polkit whether it may undo it, and before DHCP or a
+  renewal whether it may do that. Anything but a yes is
+  a no, and nothing is changed. A polkit that cannot read this rule, as on
+  Ubuntu 22.04, answers no.
+- An interface that neither manager runs is refused.
+- Seed no longer sets addresses, routes or `/etc/resolv.conf` itself. The managers
+  take such an address back when the lease runs out: NetworkManager replaces it,
+  systemd-networkd adds its own beside it.
+- NetworkManager sets a fixed address and DNS servers for Seed, and keeps them
+  until the connection starts again. Seed leaves the metric to it, and names one
+  only for a new default route, so that this does not go ahead of another
+  interface's. It never goes by the metric in the routing table: NetworkManager
+  raises that while its check finds no internet. Of several default routes on an
+  interface, putting back an address that Seed had set keeps the first.
+- After a failed change the settings count as back when the interface has its
+  fixed addresses, gateways and DNS servers again, or a lease and a gateway if it
+  was on DHCP. The metric is not compared.
+- An interface with a lease and other addresses beside it counts as on DHCP only
+  when the system's own configuration of the interface names those addresses.
+  Otherwise switching to DHCP is a change, and takes them away.
+- Where NetworkManager's profile uses DHCP, switching to DHCP goes back to that
+  profile, with the DNS servers it names. Where the profile has a fixed address,
+  the interface uses DHCP alone until the connection starts again.
+- systemd-networkd takes a fixed address only from its files, which Seed may not
+  write. Seed refuses one there.

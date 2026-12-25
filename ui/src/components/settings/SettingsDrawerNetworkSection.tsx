@@ -155,7 +155,11 @@ export function SettingsDrawerNetworkSection({
                 />
               )}
             </FormField>
-            <FormField id="static-dns-servers" label={t('network.dnsServers')}>
+            <FormField
+              id="static-dns-servers"
+              label={t('network.dnsServers')}
+              hint={t('network.dnsServersHint')}
+            >
               {(control) => (
                 <Input
                   {...control}
@@ -165,6 +169,11 @@ export function SettingsDrawerNetworkSection({
                 />
               )}
             </FormField>
+            {ipSettings.staticIsTemporary ? (
+              <p className="body-small" data-testid="static-is-temporary">
+                {t('network.staticIsTemporary')}
+              </p>
+            ) : null}
           </div>
         )}
 

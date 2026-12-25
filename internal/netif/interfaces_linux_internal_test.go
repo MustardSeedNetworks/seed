@@ -6,22 +6,75 @@ package netif
 
 import (
 	"errors"
-	"os"
+	"net/netip"
+	"reflect"
 	"testing"
+
+	"github.com/vishvananda/netlink"
+
+	"github.com/MustardSeedNetworks/seed/internal/platform/linuxnet"
 )
 
-// The packaged service is not root. It is told before the address is changed.
-func TestWhatNeedsRootIsRefusedFirst(t *testing.T) {
-	if os.Geteuid() == 0 {
-		t.Skip("root may do all of it")
+// Neither network manager runs the loopback interface.
+func TestAnInterfaceThatNoManagerRunsIsLeftAlone(t *testing.T) {
+	if _, err := savedSettings("lo", nil); !errors.Is(err, ErrNoManager) || !errors.Is(err, ErrNotPossible) {
+		t.Errorf("a change: %v", err)
 	}
-	if err := canSetDNS([]string{"10.1.0.53"}); !errors.Is(err, ErrNotPossible) {
-		t.Errorf("DNS servers: %v", err)
+	static := &StaticIPConfig{Address: "127.0.0.2", Netmask: "255.0.0.0"}
+	if err := configureStaticIPPlatform("lo", static); !errors.Is(err, ErrNoManager) {
+		t.Errorf("a fixed address: %v", err)
 	}
-	if err := canSetDNS(nil); err != nil {
-		t.Errorf("no DNS servers: %v", err)
-	}
-	if err := configureDHCPPlatform("lo"); !errors.Is(err, ErrNotPossible) {
+	if err := configureDHCPPlatform("lo"); !errors.Is(err, ErrNoManager) {
 		t.Errorf("DHCP: %v", err)
+	}
+}
+
+func TestWhatTheManagerIsAskedFor(t *testing.T) {
+	fixed, err := fixedFrom(&StaticIPConfig{
+		Address: "10.77.0.60", Netmask: "255.255.255.0", Gateway: "10.77.0.1", DNS: []string{"10.77.0.53"},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := (linuxnet.Fixed{
+		Addresses: []netip.Prefix{netip.MustParsePrefix("10.77.0.60/24")},
+		Gateway:   netip.MustParseAddr("10.77.0.1"), DNS: []netip.Addr{netip.MustParseAddr("10.77.0.53")},
+	}); !reflect.DeepEqual(fixed, want) {
+		t.Errorf("%+v, want %+v", fixed, want)
+	}
+	for name, wrong := range map[string]StaticIPConfig{
+		"address":    {Address: "10.77.0", Netmask: "255.255.255.0"},
+		"netmask":    {Address: "10.77.0.60", Netmask: "255.0.255.0"},
+		"gateway":    {Address: "10.77.0.60", Netmask: "255.255.255.0", Gateway: "router"},
+		"zone":       {Address: "10.77.0.60", Netmask: "255.255.255.0", DNS: []string{"fe80::1%a,10.77.0.54"}},
+		"family":     {Address: "2001:db8::60", Netmask: "255.255.255.0"},
+		"mapped":     {Address: "10.77.0.60", Netmask: "255.255.255.0", Gateway: "::ffff:10.77.0.1"},
+		"DNS server": {Address: "10.77.0.60", Netmask: "255.255.255.0", DNS: []string{"10.77.0.53 ipv4.routes"}},
+	} {
+		if _, err = fixedFrom(&wrong); err == nil {
+			t.Errorf("took a wrong %s", name)
+		}
+	}
+}
+
+// A default route of Seed never goes ahead of another interface's, unless the
+// interface had one there before.
+func TestTheMetricOfAFixedAddress(t *testing.T) {
+	const here, there = 7, 2
+	route := func(index, metric int) netlink.Route {
+		return netlink.Route{LinkIndex: index, Priority: metric}
+	}
+	for name, tc := range map[string]struct {
+		routes []netlink.Route
+		want   *int
+	}{
+		"no default route":       {nil, nil},
+		"its own":                {[]netlink.Route{route(there, 100), route(here, 50)}, nil},
+		"behind the others'":     {[]netlink.Route{route(there, 600), route(there, 100)}, new(601)},
+		"behind one of metric 0": {[]netlink.Route{route(there, 0)}, new(1)},
+	} {
+		if got := metricAmong(tc.routes, here); !reflect.DeepEqual(got, tc.want) {
+			t.Errorf("%s: %v, want %v", name, got, tc.want)
+		}
 	}
 }

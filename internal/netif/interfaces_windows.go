@@ -55,9 +55,6 @@ func resolveTarget(iface string) (target, error) {
 	return target{name: iface, index: strconv.Itoa(found.Index)}, nil
 }
 
-// canSetDNS has nothing to ask here: see interfaces_linux.go.
-func canSetDNS([]string) error { return nil }
-
 // configureStaticIPPlatform applies static IP on Windows using netsh.
 func configureStaticIPPlatform(to target, cfg *StaticIPConfig) error {
 	address, ok := parseIPv4(cfg.Address)

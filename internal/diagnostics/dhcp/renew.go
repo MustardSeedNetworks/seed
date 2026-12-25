@@ -6,23 +6,18 @@ import (
 	"time"
 )
 
-// ErrRenewUnsupported means this platform cannot force a lease renewal.
-// Callers should decline the request rather than attempt it and report a
-// runtime failure, the way vlan.ErrUnsupported is handled.
-var ErrRenewUnsupported = errors.New("dhcp: forced lease renewal is not supported on this platform")
+// Why a renewal is refused, before anything changes: no network manager that
+// Seed knows runs the interface, the system does not allow Seed to ask for it,
+// or the interface has no address from DHCP. The first two occur on Linux.
+var (
+	ErrRenewUnsupported = errors.New("dhcp: nothing on this computer can renew the lease of the interface")
+	ErrRenewNotAllowed  = errors.New("dhcp: the system does not allow Seed to renew the lease")
+	ErrNoLease          = errors.New("dhcp: the interface has no lease to renew")
+)
 
 // renewTimeout bounds the renewal. A DHCP exchange that has not completed by
 // then is not going to, and the operator is waiting on an HTTP response.
 const renewTimeout = 30 * time.Second
-
-// RenewSupported reports whether this platform can force a lease renewal.
-//
-// Exposed so a caller can refuse up front. An endpoint that offers renewal on
-// a platform that cannot do it can only ever fail, and failing at the point of
-// the request is more useful than failing at the point of the attempt.
-func RenewSupported() bool {
-	return renewSupportedPlatform()
-}
 
 // RenewLease forces the interface to renew its DHCP lease.
 //
@@ -31,13 +26,10 @@ func RenewSupported() bool {
 // the interface without one. Callers must gate it accordingly -- the HTTP
 // surface puts it behind operator+ and CSRF.
 //
-// Returns [ErrRenewUnsupported] where the platform cannot do it.
+// It runs to its end when ctx is canceled: it can cut the very connection that
+// the request came over.
 func RenewLease(ctx context.Context, interfaceName string) error {
-	if !RenewSupported() {
-		return ErrRenewUnsupported
-	}
-
-	ctx, cancel := context.WithTimeout(ctx, renewTimeout)
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), renewTimeout)
 	defer cancel()
 
 	return renewLeasePlatform(ctx, interfaceName)

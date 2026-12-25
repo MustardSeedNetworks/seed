@@ -127,6 +127,24 @@ describe('SettingsDrawer save failures', () => {
 });
 
 describe('SettingsDrawer network changes', () => {
+  it.each([true, false])('says that a static address is temporary: %s', async (temporary) => {
+    addressSettings.load = (): unknown => ({
+      interface: 'eth0',
+      mode: 'dhcp',
+      staticIsTemporary: temporary,
+    });
+    render(drawer('eth0'));
+    await tick(0);
+    fireEvent.click(screen.getByRole('tab', { name: 'Network & Discovery' }));
+    const section = within(screen.getByTestId('network-settings-section'));
+    fireEvent.click(section.getByRole('button', { expanded: false }));
+    await tick(0);
+    expect(section.queryByTestId('static-is-temporary')).toBeNull();
+
+    fireEvent.click(section.getByRole('radio', { name: 'Static' }));
+    expect(section.queryByTestId('static-is-temporary') !== null).toBe(temporary);
+  });
+
   it('says why the settings could not be loaded, and loads them again', async () => {
     addressSettings.load = (): unknown =>
       Promise.reject(

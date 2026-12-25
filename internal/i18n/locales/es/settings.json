@@ -69,6 +69,7 @@
     "subnetMask": "Máscara de subred",
     "gateway": "Puerta de enlace",
     "dnsServers": "Servidores DNS",
+    "dnsServersHint": "Si lo deja vacío, se conservan los servidores configurados a mano y se quitan los que asignó DHCP. Sin un servidor DNS no se pueden resolver nombres.",
     "mtu": "MTU",
     "displayOptions": "Opciones de visualización",
     "measurementSystem": "Sistema de medición",
@@ -79,6 +80,7 @@
     "mtuSetting": "Configuración MTU",
     "applyIpSettings": "Aplicar configuración IP",
     "applying": "Aplicando...",
+    "staticIsTemporary": "Esta dirección es temporal. Si la conexión se pierde durante más de unos segundos o el equipo se reinicia, vuelve la configuración propia del sistema, normalmente DHCP, y es posible que Seed tenga entonces otra dirección.",
     "requiresRoot": "Nota: Requiere privilegios de root/admin para aplicar",
     "vlan": {
       "placeholder": "ID de VLAN (1-4094)",

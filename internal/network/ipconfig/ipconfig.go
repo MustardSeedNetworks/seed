@@ -40,12 +40,20 @@ var (
 	// system, or not with its rights, and changed nothing.
 	ErrNotPossible = errors.New("not possible on this system")
 
-	// ErrPutBack, ErrAddressPutBack and ErrNotPutBack say what became of the
+	// ErrNoManager, ErrNotAllowed, ErrFixedBySystem and ErrNoFixedAddress are
+	// the same on Linux where the reason is known: no network manager runs the
+	// interface, polkit does not allow Seed the change, the system's files rule
+	// DHCP out, or systemd-networkd would take a fixed address back.
+	ErrNoManager      = errors.New("no network manager runs the interface")
+	ErrNotAllowed     = errors.New("the system does not allow Seed the change")
+	ErrFixedBySystem  = errors.New("the system's configuration does not use DHCP")
+	ErrNoFixedAddress = errors.New("the system does not keep a fixed address")
+
+	// ErrPutBack and ErrNotPutBack say what became of the
 	// interface, beside ErrStaticConfig or ErrDHCPConfig.
 	// Without one of them the change never began.
-	ErrPutBack        = errors.New("the previous settings are back")
-	ErrAddressPutBack = errors.New("the previous address is back, as a fixed one")
-	ErrNotPutBack     = errors.New("the interface may have other settings than before")
+	ErrPutBack    = errors.New("the previous settings are back")
+	ErrNotPutBack = errors.New("the interface may have other settings than before")
 )
 
 // UnreadableError is a change that was refused because the interface's present

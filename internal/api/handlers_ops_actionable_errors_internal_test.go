@@ -271,8 +271,10 @@ func TestAFailedIPChangeSaysWhatBecameOfTheInterface(t *testing.T) {
 	}{
 		{ipconfig.ErrPutBack, "en", "The earlier settings are back."},
 		{ipconfig.ErrPutBack, "es", "Se ha restaurado la configuración anterior."},
-		{ipconfig.ErrAddressPutBack, "en", "If this interface used DHCP, switch it back to DHCP"},
-		{ipconfig.ErrAddressPutBack, "es", "Si esta interfaz usaba DHCP"},
+		{ipconfig.ErrNoManager, "en", "Neither systemd-networkd nor NetworkManager runs this interface"},
+		{ipconfig.ErrNotAllowed, "en", "This computer does not allow Seed this change"},
+		{ipconfig.ErrFixedBySystem, "es", "no usa DHCP en esta interfaz"},
+		{ipconfig.ErrNoFixedAddress, "en", "would remove a static address"},
 		{ipconfig.ErrNotPutBack, "en", "may now have other settings than before"},
 		{ipconfig.ErrNotPutBack, "es", "una configuración distinta de la anterior"},
 	} {

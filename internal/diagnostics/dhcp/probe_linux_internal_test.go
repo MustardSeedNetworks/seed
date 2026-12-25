@@ -7,7 +7,6 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
-	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -110,29 +109,5 @@ func TestProbeLease_RefusesAnUnknownInterface(t *testing.T) {
 	}
 	if _, err := probeLease(t.Context(), dir, "../../etc/seed", client); err == nil || ran {
 		t.Errorf("probeLease(../../etc/seed) = %v, client ran %t; want a refusal before the client", err, ran)
-	}
-}
-
-// A dhclient renewal must write the lease where the lease lookup reads it;
-// left to its default file, the renewed lease is never seen.
-func TestRenewCommands_DHClientRenewsIntoTheLeaseSeedReads(t *testing.T) {
-	i := slices.IndexFunc(renewCommands(), func(c renewCommand) bool { return c.name == "dhclient" })
-	if i < 0 {
-		t.Fatal("no dhclient renew command")
-	}
-	args := renewCommands()[i].args("eth0")
-	lf := slices.Index(args, "-lf")
-	if lf < 0 || lf+1 >= len(args) {
-		t.Fatalf("dhclient renew args %q name no lease file", args)
-	}
-	read := make([]string, 0, len(leaseFilePathTemplates()))
-	for _, template := range leaseFilePathTemplates() {
-		read = append(read, strings.ReplaceAll(template, "%s", "eth0"))
-	}
-	if !slices.Contains(read, args[lf+1]) {
-		t.Errorf("dhclient renews into %s, which the lease lookup never reads (%q)", args[lf+1], read)
-	}
-	if args[len(args)-1] != "eth0" {
-		t.Errorf("dhclient renew args %q do not end with the interface", args)
 	}
 }

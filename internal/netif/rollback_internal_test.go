@@ -2,6 +2,7 @@ package netif
 
 import (
 	"errors"
+	"fmt"
 	"reflect"
 	"strings"
 	"testing"
@@ -82,7 +83,7 @@ func TestFailedApplyIsRolledBack(t *testing.T) {
 	if !strings.Contains(err.Error(), "gateway unreachable") {
 		t.Errorf("error %q does not carry the original failure", err)
 	}
-	if !errors.Is(err, errRestored) || errors.Is(err, ErrNotPutBack) {
+	if !errors.Is(err, ErrPutBack) || errors.Is(err, ErrNotPutBack) {
 		t.Errorf("error %q does not say that the settings are back", err)
 	}
 
@@ -126,10 +127,28 @@ func TestFailedRollbackIsReportedDistinctly(t *testing.T) {
 	if err == nil {
 		t.Fatal("ConfigureStaticIP reported success")
 	}
-	if !errors.Is(err, ErrNotPutBack) || errors.Is(err, errRestored) {
+	if !errors.Is(err, ErrNotPutBack) || errors.Is(err, ErrPutBack) {
 		t.Errorf("error %q does not warn that the interface may have other settings", err)
 	}
 }
+
+// A manager can fail on the way back and the settings still be there.
+func TestSettingsThatAreBackAllTheSame(t *testing.T) {
+	cause, manager := errors.New("apply failed"), errors.New("the manager failed")
+	err := changeOrPutBack(restoringApplier{fmt.Errorf("%w: %w", errBackAnyway, manager)}, "eth0", previousConfig(),
+		func() error { return cause })
+	if !errors.Is(err, ErrPutBack) || errors.Is(err, ErrNotPutBack) || !errors.Is(err, cause) ||
+		!errors.Is(err, manager) {
+		t.Errorf("said %v", err)
+	}
+}
+
+type restoringApplier struct{ answer error }
+
+func (a restoringApplier) Apply(string, *StaticIPConfig) error { return nil }
+func (a restoringApplier) Restore(string, *savedConfig) error  { return a.answer }
+func (a restoringApplier) DHCP(string) error                   { return nil }
+func (a restoringApplier) SetMTU(string, int) error            { return nil }
 
 type alwaysFailingApplier struct{ err error }
 
@@ -187,7 +206,7 @@ func TestAChangeThatIsNotPossibleChangesNothing(t *testing.T) {
 	applier := &fakeApplier{failOn: 1, failWith: ErrNotPossible}
 	m := &Manager{snapshotter: fakeSnapshotter{cfg: previousConfig()}, applier: applier}
 	err := m.ConfigureStaticIP("eth0", wantedConfig())
-	if !errors.Is(err, ErrNotPossible) || errors.Is(err, errRestored) || len(applier.restored) != 0 {
+	if !errors.Is(err, ErrNotPossible) || errors.Is(err, ErrPutBack) || len(applier.restored) != 0 {
 		t.Errorf("error %v and %d restores, want ErrNotPossible alone", err, len(applier.restored))
 	}
 }
@@ -195,11 +214,7 @@ func TestAChangeThatIsNotPossibleChangesNothing(t *testing.T) {
 func TestAnInterfaceWithoutALinkIsLeftAlone(t *testing.T) {
 	applier := &fakeApplier{}
 	m := &Manager{snapshotter: fakeSnapshotter{err: ErrNoLink}, applier: applier}
-	errs := []error{m.ConfigureStaticIP("eth0", wantedConfig())}
-	if snapshotKnowsDHCP {
-		errs = append(errs, m.ConfigureDHCP("eth0"))
-	}
-	for _, err := range errs {
+	for _, err := range []error{m.ConfigureStaticIP("eth0", wantedConfig()), m.ConfigureDHCP("eth0")} {
 		if !errors.Is(err, ErrNoLink) || errors.Is(err, ErrNotPutBack) {
 			t.Errorf("error %v, want ErrNoLink alone", err)
 		}
@@ -225,24 +240,20 @@ func TestFailedApplyWithoutASnapshotReturnsTheApplyError(t *testing.T) {
 	if !strings.Contains(err.Error(), "netlink refused") {
 		t.Errorf("error %q does not carry the apply failure", err)
 	}
-	if !errors.Is(err, ErrNotPutBack) || errors.Is(err, errRestored) {
+	if !errors.Is(err, ErrNotPutBack) || errors.Is(err, ErrPutBack) {
 		t.Errorf("error %q claims a rollback happened with nothing to roll back to", err)
 	}
 }
 
 // Switching to DHCP is several steps too.
-func TestFailedDHCPIsPutBackWhereItCanBe(t *testing.T) {
+func TestFailedDHCPIsPutBack(t *testing.T) {
 	applier := &fakeApplier{}
 	m := &Manager{snapshotter: fakeSnapshotter{cfg: previousConfig()}, applier: applier}
-	want, restored := ErrNotPutBack, 0
-	if snapshotKnowsDHCP {
-		want, restored = ErrPutBack, 1
+	if err := m.ConfigureDHCP("eth0"); !errors.Is(err, errUnexpectedWrite) || !errors.Is(err, ErrPutBack) {
+		t.Errorf("error %v, want the settings put back", err)
 	}
-	if err := m.ConfigureDHCP("eth0"); !errors.Is(err, errUnexpectedWrite) || !errors.Is(err, want) {
-		t.Errorf("error %v, want %v", err, want)
-	}
-	if len(applier.restored) != restored {
-		t.Errorf("%d restores, want %d", len(applier.restored), restored)
+	if len(applier.restored) != 1 {
+		t.Errorf("%d restores, want 1", len(applier.restored))
 	}
 }
 

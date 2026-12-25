@@ -222,12 +222,11 @@ type Server struct {
 	// key, since only the key service can sign for the embedded one.
 	licenseVerifier *license.Verifier
 
-	// renewSupportedFn/renewLeaseFn are the DHCP-renewal seam; vlanSeam is the
+	// renewLeaseFn is the DHCP-renewal seam; vlanSeam is the
 	// analogous VLAN seam (handlers_vlan.go). Nil/zero in production; a test
 	// sets them since the real calls would modify the machine running the tests.
-	renewSupportedFn func() bool
-	renewLeaseFn     func(ctx context.Context, interfaceName string) error
-	vlanSeam         vlanSeam
+	renewLeaseFn func(ctx context.Context, interfaceName string) error
+	vlanSeam     vlanSeam
 
 	// licenseDir is Deps.LicenseDir: empty means the real user config
 	// directory, which production wants and a test must never get.

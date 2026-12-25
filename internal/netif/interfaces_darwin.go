@@ -28,9 +28,6 @@ const (
 	ifconfigTimeoutSeconds = 10
 )
 
-// canSetDNS has nothing to ask here: see interfaces_linux.go.
-func canSetDNS([]string) error { return nil }
-
 // configureStaticIPPlatform applies static IP on macOS using networksetup.
 func configureStaticIPPlatform(iface string, cfg *StaticIPConfig) error {
 	// Get the network service name for the interface
@@ -59,7 +56,7 @@ func configureStaticIPPlatform(iface string, cfg *StaticIPConfig) error {
 			return fmt.Errorf("failed to set static IP: %w", err)
 		}
 	}
-	want := macSettings{
+	want := systemSettings{
 		Method: methodManual, ClientID: before.ClientID,
 		Addresses: []string{cfg.Address}, Masks: []string{netmask},
 		Router: cfg.Gateway, DNS: before.DNS,
@@ -89,7 +86,7 @@ func configureDHCPPlatform(iface string) error {
 	if err = networksetup(dnsArgs(service, nil)...); err != nil {
 		return fmt.Errorf("failed to take the DNS servers from DHCP: %w", err)
 	}
-	return confirmSettings(iface, service, macSettings{Method: methodDHCP, ClientID: before.ClientID})
+	return confirmSettings(iface, service, systemSettings{Method: methodDHCP, ClientID: before.ClientID})
 }
 
 func networksetup(args ...string) error {

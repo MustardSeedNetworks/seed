@@ -17,9 +17,8 @@ import (
 // real one would renew the DHCP lease of the machine running the tests.
 // serverWithStubbedRenew wires the renewal seam. The real one would restart
 // the DHCP client on the machine running the tests.
-func serverWithStubbedRenew(supported bool, err error, called *string) *Server {
+func serverWithStubbedRenew(err error, called *string) *Server {
 	return &Server{
-		renewSupportedFn: func() bool { return supported },
 		renewLeaseFn: func(_ context.Context, iface string) error {
 			*called = iface
 
@@ -40,25 +39,9 @@ func postRenew(t *testing.T, s *Server, body string) *httptest.ResponseRecorder 
 	return w
 }
 
-func TestHandleRenewDHCPLease_RefusesUnsupportedPlatformsUpFront(t *testing.T) {
-	var called string
-	s := serverWithStubbedRenew(false, nil, &called)
-
-	w := postRenew(t, s, `{"interface":"en0"}`)
-
-	if w.Code != http.StatusUnprocessableEntity {
-		t.Errorf("status = %d, want 422", w.Code)
-	}
-	// Refused before attempting: a platform that cannot renew must not be
-	// asked to, so the failure is about capability rather than a runtime error.
-	if called != "" {
-		t.Errorf("renewal attempted on an unsupported platform (interface %q)", called)
-	}
-}
-
 func TestHandleRenewDHCPLease_RequiresAnInterface(t *testing.T) {
 	var called string
-	s := serverWithStubbedRenew(true, nil, &called)
+	s := serverWithStubbedRenew(nil, &called)
 	ApproveInterfacesForTest(t, s, "en0")
 
 	w := postRenew(t, s, `{"interface":""}`)
@@ -75,7 +58,7 @@ func TestHandleRenewDHCPLease_RequiresAnInterface(t *testing.T) {
 
 func TestHandleRenewDHCPLease_RenewsTheNamedInterface(t *testing.T) {
 	var called string
-	s := serverWithStubbedRenew(true, nil, &called)
+	s := serverWithStubbedRenew(nil, &called)
 	ApproveInterfacesForTest(t, s, "en0")
 
 	w := postRenew(t, s, `{"interface":"en0"}`)
@@ -96,23 +79,28 @@ func TestHandleRenewDHCPLease_RenewsTheNamedInterface(t *testing.T) {
 	}
 }
 
-func TestHandleRenewDHCPLease_MapsUnsupportedFromTheAttempt(t *testing.T) {
-	// The managing client can disappear between the capability check and the
-	// attempt; that is still a 501, not a 500.
-	var called string
-	s := serverWithStubbedRenew(true, dhcp.ErrRenewUnsupported, &called)
-	ApproveInterfacesForTest(t, s, "en0")
+// A renewal that the system refuses says why, and is not a fault of Seed.
+func TestHandleRenewDHCPLease_SaysWhyItIsRefused(t *testing.T) {
+	for refusal, want := range map[error]string{
+		dhcp.ErrRenewUnsupported: "Neither systemd-networkd nor NetworkManager runs this interface",
+		dhcp.ErrRenewNotAllowed:  "This computer does not allow Seed this change",
+		dhcp.ErrNoLease:          "there is no lease to renew",
+	} {
+		var called string
+		s := serverWithStubbedRenew(refusal, &called)
+		ApproveInterfacesForTest(t, s, "en0")
 
-	w := postRenew(t, s, `{"interface":"en0"}`)
+		w := postRenew(t, s, `{"interface":"en0"}`)
 
-	if w.Code != http.StatusUnprocessableEntity {
-		t.Errorf("status = %d, want 422", w.Code)
+		if w.Code != http.StatusUnprocessableEntity || !strings.Contains(w.Body.String(), want) {
+			t.Errorf("%v: %d %s", refusal, w.Code, w.Body)
+		}
 	}
 }
 
 func TestHandleRenewDHCPLease_ReportsARealFailureAs500(t *testing.T) {
 	var called string
-	s := serverWithStubbedRenew(true, errors.New("networkctl: exit status 1"), &called)
+	s := serverWithStubbedRenew(errors.New("networkctl: exit status 1"), &called)
 	ApproveInterfacesForTest(t, s, "en0")
 
 	w := postRenew(t, s, `{"interface":"en0"}`)
@@ -147,7 +135,7 @@ func TestHandleRenewDHCPLease_RejectsNamesThatCouldForgeALogEntry(t *testing.T) 
 	for name, iface := range cases {
 		t.Run(name, func(t *testing.T) {
 			var called string
-			s := serverWithStubbedRenew(true, nil, &called)
+			s := serverWithStubbedRenew(nil, &called)
 			ApproveInterfacesForTest(t, s, "en0")
 
 			w := postRenew(t, s, `{"interface":"`+iface+`"}`)

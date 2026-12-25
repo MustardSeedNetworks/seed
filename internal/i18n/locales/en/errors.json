@@ -75,14 +75,21 @@
     "staticConfigFailed": "Failed to configure static IP",
     "dhcpConfigFailed": "Failed to configure DHCP",
     "putBack": "The earlier settings are back.",
-    "addressPutBack": "The earlier address is back as a static address. If this interface used DHCP, switch it back to DHCP in the network settings of the computer Seed runs on.",
     "notPutBack": "The interface may now have other settings than before. Check its address, gateway and DNS servers in the network settings of the computer Seed runs on.",
     "invalidMode": "Mode must be 'dhcp' or 'static'",
     "invalidConfig": "The network configuration cannot work as requested.",
     "noLink": "This interface is not connected, so Seed changed nothing.",
     "noLinkHint": "Connect it to the network and try again. Without a connection, Windows cannot undo a change that fails.",
     "notPossible": "Seed cannot make this change on this computer, so it changed nothing.",
-    "notPossibleHint": "Make the change in the network settings of the computer Seed runs on. On Linux, Seed can set a static address, but no DNS servers.",
+    "notPossibleHint": "Make the change in the network settings of the computer Seed runs on.",
+    "noManager": "Neither systemd-networkd nor NetworkManager runs this interface, so Seed changed nothing.",
+    "noManagerHint": "Change the interface's settings where they are defined, such as in `/etc/network/interfaces` or the settings of the container.",
+    "notAllowed": "This computer does not allow Seed this change, so Seed changed nothing.",
+    "notAllowedHint": "Make the change in the system's own network settings, or with `nmcli` or `networkctl`. Seed's package brings the permission with it, but some systems, such as Ubuntu 22.04, cannot read it.",
+    "fixedBySystem": "This computer's network configuration does not use DHCP on this interface, or no DHCP server has answered yet. Seed changed nothing.",
+    "fixedBySystemHint": "Turn on DHCP for the interface in the configuration of systemd-networkd, on Ubuntu usually in `/etc/netplan`. If it is on, check the connection.",
+    "noFixedAddress": "systemd-networkd runs this interface and would remove a static address, so Seed changed nothing.",
+    "noFixedAddressHint": "Set the address in the configuration of systemd-networkd, on Ubuntu usually in `/etc/netplan`.",
     "currentUnreadable": "Seed could not read the present settings of this interface, so it changed nothing.",
     "currentUnreadableHint": "Restart Seed and try again. If it still fails, set the address in the network settings of the computer Seed runs on.",
     "neighbourCacheFailed": "Failed to read the neighbour cache.",
@@ -383,10 +390,10 @@
     "notFoundHint": "Refresh the report list; it may have expired or been deleted. Generate it again if you still need it."
   },
   "dhcp": {
-    "renewNotSupported": "Forcing a DHCP lease renewal is not supported on this operating system",
+    "noLease": "This interface has no address from DHCP, so there is no lease to renew.",
+    "noLeaseHint": "Switch the interface to DHCP first, or check that a DHCP server answers.",
     "renewFailed": "Failed to renew the DHCP lease",
-    "interfaceRequired": "An interface name is required to renew a DHCP lease",
-    "renewNotSupportedHint": "Renew the lease with the operating system's own network tools, or run Seed on Linux, where it can force a renewal."
+    "interfaceRequired": "An interface name is required to renew a DHCP lease"
   },
   "platform": {
     "unavailableTitle": "{{feature}}: not available on this platform",
