@@ -117,7 +117,13 @@ export function PathTimeline({
             <span className="body-small font-medium text-text-primary font-mono truncate">
               {destination}
             </span>
-            <span className="caption text-text-muted">{t('pathDiscovery.destination')}</span>
+            {result.l3Path?.completed ? (
+              <span className="caption text-text-muted">{t('pathDiscovery.destination')}</span>
+            ) : (
+              <span className="caption text-status-warning-strong">
+                {t('pathDiscovery.destinationNotReached')}
+              </span>
+            )}
           </div>
         </TimelineRow>
       ) : null}
@@ -229,6 +235,11 @@ function L3HopLine({ hop, maxRtt, t }: L3HopProps): React.ReactElement {
             <span className="body-small font-mono text-text-primary truncate">{hop.ip || '?'}</span>
             {hop.hostname && hop.hostname !== hop.ip ? (
               <span className="caption text-text-muted truncate">{hop.hostname}</span>
+            ) : null}
+            {hop.state === 'unreachable' ? (
+              <span className="caption text-status-warning-strong">
+                {t('pathDiscovery.hopUnreachable')}
+              </span>
             ) : null}
           </>
         )}

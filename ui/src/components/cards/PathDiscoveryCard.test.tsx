@@ -18,6 +18,7 @@ import { PathDiscoveryCard } from './PathDiscoveryCard';
 
 const api = vi.hoisted(() => ({
   post: vi.fn<(url: string, body: unknown) => Promise<PathResponse>>(),
+  get: vi.fn<(url: string) => Promise<unknown>>(),
 }));
 vi.mock('../../api', () => ({ api }));
 
@@ -25,6 +26,28 @@ describe('PathDiscoveryCard', () => {
   beforeEach(() => {
     api.post.mockReset();
     api.post.mockResolvedValue({} as PathResponse);
+    api.get.mockResolvedValue({
+      capabilities: [{ capability: 'traceroute_tcp_udp', title: 'Traceroute', level: 'full' }],
+    });
+  });
+
+  it('offers ICMP alone, and says why, where the system names no routers for TCP and UDP', async () => {
+    api.get.mockResolvedValue({
+      capabilities: [{ capability: 'traceroute_tcp_udp', title: 'Traceroute', level: 'none' }],
+    });
+    const user = userEvent.setup();
+    render(<PathDiscoveryCard />);
+    expect(await screen.findByText(i18n.t('cards:pathDiscovery.icmpOnly'))).toBeVisible();
+    expect(
+      screen.queryByRole('combobox', { name: i18n.t('cards:pathDiscovery.protocol') }),
+    ).toBeNull();
+    await user.click(screen.getByRole('button', { name: i18n.t('cards:pathDiscovery.dns') }));
+    await waitFor(() =>
+      expect(api.post).toHaveBeenCalledWith(
+        '/api/v1/path/path',
+        expect.objectContaining({ protocol: 'icmp', port: undefined }),
+      ),
+    );
   });
 
   it('posts the typed target with the chosen protocol and port', async () => {

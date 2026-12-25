@@ -41,6 +41,7 @@ setting a viewport — no horizontal scroll, and no interactive control under
 | PHY layer info | Full | Partial | Partial |
 | Digital Optical Monitoring | Partial | None | None |
 | Driver error counters | Full | None | None |
+| Traceroute over TCP and UDP | Full | Full | None |
 
 **Legend:**
 
@@ -76,6 +77,7 @@ setting a viewport — no horizontal scroll, and no interactive control under
 - **Digital Optical Monitoring**: No Windows API exposes transceiver diagnostics.
 - **Driver error counters**: ethtool is a Linux ioctl interface; Windows has no equivalent, so driver error counters
   cannot be read.
+- **Traceroute over TCP and UDP**: Windows does not tell a program which router answered a TCP or UDP probe. Use ICMP.
 
 <!-- END GENERATED MATRIX -->
 

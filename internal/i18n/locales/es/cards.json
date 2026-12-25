@@ -545,6 +545,7 @@
   },
   "pathDiscovery": {
     "destination": "Destino",
+    "destinationNotReached": "Destino, no alcanzado",
     "dns": "DNS",
     "egressPort": "Puerto de salida",
     "emptyHint": "Ingrese una IP o nombre de host para trazar la ruta de red.",
@@ -552,6 +553,8 @@
     "exportCSV": "Exportar CSV",
     "exportJSON": "Exportar JSON",
     "gateway": "Puerta de enlace",
+    "hopUnreachable": "no tiene ruta al destino",
+    "icmpOnly": "Traza con ICMP. Windows no indica a Seed qué router respondió por TCP o UDP.",
     "ingressPort": "Puerto de entrada",
     "internet": "Internet",
     "l3Unavailable": "Sin saltos de enrutador L3 — {{reason}}",

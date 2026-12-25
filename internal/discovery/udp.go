@@ -100,9 +100,13 @@ func (t *Tracer) processUDPResponse(
 	t.setHopFromPeer(hop, probe.peer)
 
 	if probe.messageType == ipv4.ICMPTypeDestinationUnreachable {
-		hop.State = hopStateReply
+		// The destination says that nothing listens on the port, a router that
+		// it cannot get there.
+		hop.State = hopStateUnreachable
+		if result.Completed = hop.IP == result.TargetIP; result.Completed {
+			hop.State = hopStateReply
+		}
 		result.Hops = append(result.Hops, *hop)
-		result.Completed = true
 		return true
 	}
 

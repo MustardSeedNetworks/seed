@@ -14,6 +14,7 @@ import (
 	"github.com/MustardSeedNetworks/roots/pkg/apierr/classify"
 	"github.com/MustardSeedNetworks/roots/pkg/logsafe"
 
+	"github.com/MustardSeedNetworks/seed/internal/capabilities"
 	"github.com/MustardSeedNetworks/seed/internal/discovery"
 	"github.com/MustardSeedNetworks/seed/internal/i18n"
 	"github.com/MustardSeedNetworks/seed/internal/logging"
@@ -243,7 +244,8 @@ func toPortInfo(port *discovery.PortInfo) *PortInfo {
 //   - 400: invalid input, including a destination name that does not resolve
 //   - 403: no raw-socket privilege for the traceroute (with the platform's fix)
 //   - 404: a device not discovered, or no LLDP/CDP neighbours for a switch path
-//   - 422: no local address to start a path from "self"
+//   - 422: no local address to start a path from "self", or a protocol this
+//     system cannot trace with
 //   - 502: no route to the destination, or it did not answer
 //   - 503: device discovery not running
 func (s *Server) handlePath(w http.ResponseWriter, r *http.Request) {
@@ -275,6 +277,11 @@ func (s *Server) handlePath(w http.ResponseWriter, r *http.Request) {
 	if req.Method != PathMethodL2 && req.Method != PathMethodL3 && req.Method != PathMethodBoth {
 		writeErr(w, r, apierr.Invalid("method", "The path method must be l2, l3 or both.",
 			"Send `l2` for the switch path, `l3` for the routed path, or `both`."))
+		return
+	}
+
+	if req.Method != PathMethodL2 && req.Protocol != protoICMP &&
+		!s.requirePlatform(w, r, capabilities.TracerouteTCPUDP) {
 		return
 	}
 

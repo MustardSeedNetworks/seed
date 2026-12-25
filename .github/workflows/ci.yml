@@ -162,6 +162,7 @@ jobs:
           - 'internal/platform/**'
           - 'internal/api/handlers_update.go'
           - 'internal/api/update_msi_windows_test.go'
+          - 'internal/discovery/*_windows*.go'
           - 'scripts/windows-admin-files-check.ps1'
           - 'scripts/windows-service-check.ps1'
           - 'go.mod'
@@ -357,6 +358,7 @@ jobs:
         run: |
           go test -count=1 ./internal/paths ./internal/license ./internal/netif/... ./internal/validation ./internal/platform/winnet ./internal/platform/neterr ./internal/platform/tcpprobe
           go test -count=1 -run TestCommand ./internal/ifapproval
+          go test -count=1 -v -run 'TestTrace|TestNoRoute|TestTCPAndUDPTraces' ./internal/discovery ./internal/api
           go test -count=1 -v -run 'TestCheckServiceExecutable|TestAnchorServicePaths|TestPrepareServiceDirs|TestVerifyDataDir|TestSavePrivateConfig|TestCheckElevation|TestCheckSystemTree|TestSetupInstallerVerbsExitCodes|TestSetupComplete|TestRestoreBringsTheCertificateBack|TestUpdateVerifiesWhatTheServiceDoes' ./cmd/seed
 
       # The Makefile's GO_LDFLAGS, with a version that names this run so the
