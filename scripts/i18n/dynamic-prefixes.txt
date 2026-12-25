@@ -276,3 +276,8 @@ settings:integrations.paloalto.
 
 # LicenseNotice.tsx looks up the reason GET /api/v1/license sends.
 common:licenseNotice.reason.
+
+# AuditLogSettings names the credentials that a change touched:
+#   t(`auditLog.credentialName.${field}`), t(`auditLog.credentialChange.${change}`)
+settings:auditLog.credentialName.
+settings:auditLog.credentialChange.

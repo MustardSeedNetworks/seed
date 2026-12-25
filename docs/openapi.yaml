@@ -15317,7 +15317,8 @@ paths:
             operationId: deleteApiV1DeviceCredentialsCredentialId
             responses:
                 "204":
-                    description: The credential was deleted. A credential a polling target still references is a 409.
+                    description: |
+                        The credential was deleted, or there was none with that ID. A credential a polling target still references is a 409.
                 "401":
                     content:
                         application/json:

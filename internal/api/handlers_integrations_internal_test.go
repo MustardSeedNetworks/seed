@@ -31,6 +31,7 @@ func newIntegrationsServer(t *testing.T) (*Server, *config.Config, string) {
 	discard := slog.New(slog.DiscardHandler)
 	// Never started: these tests reach no network.
 	s := &Server{
+		config: cfg,
 		meraki: merakiSettings,
 		merakiReader: outbound.NewReader("meraki", merakiSettings, meraki.NewClient(nil).Devices,
 			meraki.RefreshInterval, discard),

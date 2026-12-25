@@ -19,6 +19,14 @@ const auditResourceSettings = "settings"
 // discovered device.
 const auditResourceDevice = "device"
 
+// A device credential in the audit log, by ID.
+const (
+	auditResourceDeviceSignIn = "device_credential"
+	auditDeviceSignInCreated  = "device_credential.created"
+	auditDeviceSignInUpdated  = "device_credential.updated"
+	auditDeviceSignInDeleted  = "device_credential.deleted"
+)
+
 // auditResourceUser is the audit_log resource_type of a change to an account, by
 // username.
 const auditResourceUser = "user"
@@ -70,11 +78,35 @@ type mtuAudit struct {
 	MTU       int    `json:"mtu"`
 }
 
-// recordSettingsAudit is recordAudit for a settings change.
+// recordSettingsAudit is recordAudit for a settings change. A change that can
+// touch a stored credential passes what [Server.watchCredentials] found.
 func recordSettingsAudit[T any](
 	s *Server, r *http.Request, action settingsAction[T], resourceID string, before, after T,
+	changed ...config.CredentialChange,
 ) {
-	s.recordAudit(r, string(action), auditResourceSettings, resourceID, before, after)
+	s.recordAudit(r, string(action), auditResourceSettings, resourceID, before, after, changed...)
+}
+
+// watchCredentials notes the credentials in the settings and returns what to call
+// after a change to learn which of them it changed.
+func (s *Server) watchCredentials() func() []config.CredentialChange {
+	stored := func() []config.StoredCredential {
+		s.config.RLock()
+		defer s.config.RUnlock()
+		return s.config.StoredCredentials()
+	}
+	before := stored()
+	return func() []config.CredentialChange { return s.credentialChanges(before, stored()) }
+}
+
+func (s *Server) credentialChanges(before, after []config.StoredCredential) []config.CredentialChange {
+	return config.CredentialChanges(before, after, func(sealed string) (string, error) {
+		keyring, err := s.config.CredentialKeyring()
+		if err != nil {
+			return "", err
+		}
+		return keyring.DecryptValue(sealed)
+	})
 }
 
 // accountAudit is an account in the audit log: what the API serves, and
@@ -106,7 +138,9 @@ func (s *Server) recordAccountAudit(
 // no session, such as host-token recovery, is recorded with no user. A failed
 // write is logged and does not fail the request: the change has already been
 // applied.
-func (s *Server) recordAudit(r *http.Request, action, resourceType, resourceID string, before, after any) {
+func (s *Server) recordAudit(
+	r *http.Request, action, resourceType, resourceID string, before, after any, changed ...config.CredentialChange,
+) {
 	if s.auditLog == nil {
 		return
 	}
@@ -118,6 +152,7 @@ func (s *Server) recordAudit(r *http.Request, action, resourceType, resourceID s
 		ResourceID:   resourceID,
 		Before:       before,
 		After:        after,
+		Credentials:  changed,
 		IPAddress:    s.proxies.ClientIP(r),
 		UserAgent:    r.UserAgent(),
 	}); err != nil {

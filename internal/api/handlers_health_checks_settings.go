@@ -455,6 +455,7 @@ func (s *Server) updateHealthChecksSettings(w http.ResponseWriter, r *http.Reque
 		"probes",
 		testsSettingsResponse(before),
 		testsSettingsResponse(after),
+		s.credentialChanges(before.Endpoints.StoredCredentials(), after.Endpoints.StoredCredentials())...,
 	)
 
 	apierr.WriteJSON(w, r, logger, http.StatusOK, StatusMessageResponse{

@@ -161,7 +161,7 @@ func (s *Server) serveIntegrationSettings(
 		if !decodeJSONStrict(w, r, &in, MaxBodySizeConfig) {
 			return
 		}
-		before := integrationSettingsResponse(settings.Settings())
+		before, changed := integrationSettingsResponse(settings.Settings()), s.watchCredentials()
 		err := settings.Update(outbound.Update{
 			Choice:      in.Choice,
 			Endpoint:    strings.TrimSpace(in.Endpoint),
@@ -186,7 +186,7 @@ func (s *Server) serveIntegrationSettings(
 			"event", string(action), "enabled", in.Choice == outbound.ChoiceOn,
 			"user", usernameFromContext(r))
 		recordSettingsAudit(s, r, action, vendor,
-			before, integrationSettingsResponse(settings.Settings()))
+			before, integrationSettingsResponse(settings.Settings()), changed()...)
 		reader.Wake()
 	}
 

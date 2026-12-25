@@ -191,7 +191,7 @@ func (s *Server) handleLifecycleFeed(w http.ResponseWriter, r *http.Request) {
 		if !decodeJSONStrict(w, r, &in, MaxBodySizeConfig) {
 			return
 		}
-		before := lifecycleFeedResponse(s.lifecycleFeed.Settings())
+		before, changed := lifecycleFeedResponse(s.lifecycleFeed.Settings()), s.watchCredentials()
 		err := s.lifecycleFeed.Update(lifecycle.FeedUpdate{
 			Choice:            in.Choice,
 			Endpoint:          strings.TrimSpace(in.Endpoint),
@@ -216,7 +216,7 @@ func (s *Server) handleLifecycleFeed(w http.ResponseWriter, r *http.Request) {
 		logger.InfoContext(r.Context(), "EoX feed settings changed",
 			"event", "lifecycle.feed.updated", "enabled", enabled, "user", usernameFromContext(r))
 		recordSettingsAudit(s, r, auditLifecycleFeedUpdated, "lifecycle-feed",
-			before, lifecycleFeedResponse(s.lifecycleFeed.Settings()))
+			before, lifecycleFeedResponse(s.lifecycleFeed.Settings()), changed()...)
 		if enabled && s.lifecycleRefresher != nil {
 			s.lifecycleRefresher.Wake()
 		}

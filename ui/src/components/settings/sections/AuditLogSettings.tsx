@@ -13,6 +13,7 @@ import type React from 'react';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { api } from '../../../api/client';
+import type { SettingsTranslations } from '../../../i18n/types';
 import type {
   AuditEntryResponse,
   AuditTrailResponse,
@@ -90,9 +91,34 @@ export function AuditLogSettings(): React.ReactElement {
   );
 }
 
+type AuditLogTexts = SettingsTranslations['auditLog'];
+
+// The API's tests require a name in each language for every credential.
+interface CredentialChange {
+  field: keyof AuditLogTexts['credentialName'];
+  of?: string;
+  change: keyof AuditLogTexts['credentialChange'];
+}
+
+/**
+ * Takes the credentials that changed out of the values after a change. Their
+ * values are not in the log, so without this line the two sides look the same.
+ */
+function splitAfter(after: unknown): { changes: CredentialChange[]; after: unknown } {
+  if (typeof after !== 'object' || after === null || !('credentialChanges' in after)) {
+    return { changes: [], after };
+  }
+  const { credentialChanges, ...rest } = after;
+  return {
+    changes: Array.isArray(credentialChanges) ? credentialChanges : [],
+    after: Object.keys(rest).length > 0 ? rest : undefined,
+  };
+}
+
 function AuditEntry({ entry }: { entry: AuditEntryResponse }): React.ReactElement {
   const { t } = useTranslation('settings');
   const locale = useLocale();
+  const { changes, after } = splitAfter(entry.after);
   const resource = [entry.resourceType, entry.resourceId].filter(Boolean).join(' / ');
   return (
     <details className="py-2" data-testid="audit-log-entry">
@@ -109,10 +135,38 @@ function AuditEntry({ entry }: { entry: AuditEntryResponse }): React.ReactElemen
         <Detail label={t('auditLog.resource')} value={resource} />
         <Detail label={t('auditLog.address')} value={entry.ipAddress} />
         <Detail label={t('auditLog.client')} value={entry.userAgent} />
+        <CredentialChanges changes={changes} />
         <Values label={t('auditLog.before')} value={entry.before} />
-        <Values label={t('auditLog.after')} value={entry.after} />
+        <Values label={t('auditLog.after')} value={after} />
       </dl>
     </details>
+  );
+}
+
+function CredentialChanges({
+  changes,
+}: {
+  changes: CredentialChange[];
+}): React.ReactElement | null {
+  const { t } = useTranslation('settings');
+  // Two checks can have one name, and their lines are then the same.
+  const lines = new Set(
+    changes.map(({ field, of, change }) => {
+      const name = t(`auditLog.credentialName.${field}`);
+      return t(`auditLog.credentialChange.${change}`, {
+        name: of ? t('auditLog.credentialOf', { name, of }) : name,
+      });
+    }),
+  );
+  return lines.size === 0 ? null : (
+    <div data-testid="audit-log-credentials">
+      <dt className="text-text-muted">{t('auditLog.credentials')}</dt>
+      {[...lines].map((line) => (
+        <dd key={line} className="break-all">
+          {line}
+        </dd>
+      ))}
+    </div>
   );
 }
 

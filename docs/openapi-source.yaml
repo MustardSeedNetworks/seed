@@ -401,7 +401,9 @@ operations:
   DELETE /api/v1/device-credentials/{credentialId}:
     responses:
       "204":
-        description: The credential was deleted. A credential a polling target still references is a 409.
+        description: >
+          The credential was deleted, or there was none with that ID. A credential a
+          polling target still references is a 409.
   GET /api/v1/discovery/bonjour:
     responses:
       "200":

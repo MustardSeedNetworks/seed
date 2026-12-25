@@ -569,7 +569,33 @@
     "client": "Client",
     "before": "Before",
     "after": "After",
-    "older": "Load older"
+    "older": "Load older",
+    "credentials": "Passwords and keys",
+    "credentialChange": {
+      "added": "{{name}}: added",
+      "changed": "{{name}}: changed",
+      "removed": "{{name}}: removed"
+    },
+    "credentialOf": "{{name}} ({{of}})",
+    "credentialName": {
+      "defaultPassword": "First account's password",
+      "nvdApiKey": "NVD API key",
+      "webhookSecret": "Webhook signing secret",
+      "emailPassword": "Mail server password",
+      "trapCommunity": "SNMP trap community",
+      "merakiApiKey": "Meraki API key",
+      "paloAltoApiKey": "Palo Alto API key",
+      "lifecycleClientSecret": "Hardware lifecycle feed client secret",
+      "ssoClientSecret": "Single sign-on client secret",
+      "checkUsername": "Health check user name",
+      "checkPassword": "Health check password",
+      "checkToken": "Health check token",
+      "snmpCommunity": "SNMP community",
+      "snmpAuthSecret": "SNMPv3 authentication password",
+      "snmpPrivSecret": "SNMPv3 privacy password",
+      "sshPassword": "SSH password",
+      "winrmPassword": "WinRM password"
+    }
   },
   "guestAudit": {
     "title": "Guest Network Audit",

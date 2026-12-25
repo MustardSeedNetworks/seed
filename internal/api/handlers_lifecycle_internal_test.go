@@ -153,7 +153,7 @@ func newLifecycleFeedServer(t *testing.T) (*Server, *config.Config, string) {
 	cfg := &config.Config{}
 	require.NoError(t, cfg.InitCredentialKeyring(t.TempDir()))
 	path := filepath.Join(t.TempDir(), "config.json")
-	s := &Server{}
+	s := &Server{config: cfg}
 	s.lifecycleFeed = app.NewLifecycleFeed(cfg, path)
 	return s, cfg, path
 }

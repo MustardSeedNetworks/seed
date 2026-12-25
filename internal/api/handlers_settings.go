@@ -78,6 +78,7 @@ func (s *Server) updateSettings(w http.ResponseWriter, r *http.Request) {
 	}
 
 	before, _ := s.settingsManagement.Get()
+	changed := s.watchCredentials()
 	switch err := s.settingsManagement.Update(updates, parseIfMatch(r)); {
 	case errors.Is(err, management.ErrConflict):
 		writeErr(w, r, localErr(r, apierr.Precondition, "errors.settings.conflict", "errors.settings.conflictHint"))
@@ -107,7 +108,7 @@ func (s *Server) updateSettings(w http.ResponseWriter, r *http.Request) {
 		Settings:              after,
 		WebhookAddressChanged: before.Alerts.Webhook.URL != after.Alerts.Webhook.URL,
 		EmailUsernameChanged:  before.Alerts.Email.Username != after.Alerts.Email.Username,
-	})
+	}, changed()...)
 
 	// Emit the fresh token so the client can chain a subsequent conditional write.
 	w.Header().Set("ETag", etag)

@@ -302,7 +302,7 @@ func (s *Server) handleVulnerabilitySettings(w http.ResponseWriter, r *http.Requ
 			return
 		}
 
-		before := s.vulnerabilitySettings()
+		before, changed := s.vulnerabilitySettings(), s.watchCredentials()
 		err := s.securitySettings.UpdateVuln(securitysettings.VulnUpdate(settings))
 		if err != nil {
 			writeErr(w, r, osErr(r, err, "errors.settings.saveFailed"))
@@ -315,6 +315,7 @@ func (s *Server) handleVulnerabilitySettings(w http.ResponseWriter, r *http.Requ
 			"vulnerabilities",
 			before,
 			s.vulnerabilitySettings(),
+			changed()...,
 		)
 
 		apierr.WriteJSON(w, r, logger, http.StatusOK, StatusUpdatedResponse{Status: "updated"})

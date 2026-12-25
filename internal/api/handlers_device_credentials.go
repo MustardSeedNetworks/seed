@@ -186,6 +186,17 @@ func (s *Server) saveDeviceCredential(w http.ResponseWriter, r *http.Request, id
 		)
 		return
 	}
+	action, before := auditDeviceSignInCreated, (*polling.Credentials)(nil)
+	if id != "" {
+		// For the audit entry, which needs the old values. Save itself keeps to
+		// the client.
+		var err error
+		if before, err = s.deviceCredentials.Get(r.Context(), clientID, id); err != nil {
+			writeCredentialError(w, r, err)
+			return
+		}
+		action = auditDeviceSignInUpdated
+	}
 	// A blank id on POST means create; the repository generates it, so a
 	// caller cannot choose its own and collide with another tenant's.
 	saved, err := s.deviceCredentials.Save(r.Context(), credentials.Input{
@@ -213,6 +224,7 @@ func (s *Server) saveDeviceCredential(w http.ResponseWriter, r *http.Request, id
 		writeCredentialError(w, r, err)
 		return
 	}
+	s.recordDeviceCredentialAudit(r, action, before, saved)
 	// Devices already found were asked with the credentials that existed
 	// then; the new one reaches them only if they are asked again. A server
 	// built for credential storage alone has no profiler, and an SSH or
@@ -233,11 +245,68 @@ func (s *Server) deleteDeviceCredential(w http.ResponseWriter, r *http.Request, 
 		writeCredentialError(w, r, credentials.ErrUnavailable)
 		return
 	}
-	if err := s.deviceCredentials.Delete(r.Context(), clientID, id); err != nil {
+	before, err := s.deviceCredentials.Get(r.Context(), clientID, id)
+	if errors.Is(err, credentials.ErrNotFound) {
+		w.WriteHeader(http.StatusNoContent)
+		return
+	}
+	if err != nil {
 		writeCredentialError(w, r, err)
 		return
 	}
+	if err = s.deviceCredentials.Delete(r.Context(), clientID, id); err != nil {
+		writeCredentialError(w, r, err)
+		return
+	}
+	s.recordDeviceCredentialAudit(r, auditDeviceSignInDeleted, before, nil)
 	w.WriteHeader(http.StatusNoContent)
+}
+
+// deviceCredentialAudit is a device credential in the audit log. A new field of
+// [polling.Credentials] stays out until it is added here.
+type deviceCredentialAudit struct {
+	Name            string `json:"name"`
+	Kind            string `json:"kind"`
+	SecurityLevel   string `json:"securityLevel,omitempty"`
+	SNMPv3User      string `json:"snmpV3User,omitempty"`
+	SNMPv3AuthProto string `json:"snmpV3AuthProto,omitempty"`
+	SNMPv3PrivProto string `json:"snmpV3PrivProto,omitempty"`
+	SSHUser         string `json:"sshUser,omitempty"`
+	WinRMUser       string `json:"winrmUser,omitempty"`
+}
+
+func toDeviceCredentialAudit(c *polling.Credentials) deviceCredentialAudit {
+	return deviceCredentialAudit{
+		Name: c.Name, Kind: c.Kind, SecurityLevel: c.SecurityLevel,
+		SNMPv3User: c.SNMPv3User, SNMPv3AuthProto: c.SNMPv3AuthProto, SNMPv3PrivProto: c.SNMPv3PrivProto,
+		SSHUser: c.SSHUser, WinRMUser: c.WinRMUser,
+	}
+}
+
+// recordDeviceCredentialAudit is recordAudit for a device credential. before is
+// nil for a new one, after for a deleted one.
+func (s *Server) recordDeviceCredentialAudit(r *http.Request, action string, before, after *polling.Credentials) {
+	var (
+		id, old, current = "", any(nil), any(nil)
+		was, is          []config.StoredCredential
+	)
+	if before != nil {
+		id, old, was = before.ID, toDeviceCredentialAudit(before), deviceCredentialSecrets(before)
+	}
+	if after != nil {
+		id, current, is = after.ID, toDeviceCredentialAudit(after), deviceCredentialSecrets(after)
+	}
+	s.recordAudit(r, action, auditResourceDeviceSignIn, id, old, current, s.credentialChanges(was, is)...)
+}
+
+func deviceCredentialSecrets(c *polling.Credentials) []config.StoredCredential {
+	return config.OnlySet([]config.StoredCredential{
+		{Field: "snmpCommunity", Value: c.SNMPCommunityCT},
+		{Field: "snmpAuthSecret", Value: c.SNMPv3AuthCT},
+		{Field: "snmpPrivSecret", Value: c.SNMPv3PrivCT},
+		{Field: "sshPassword", Value: c.SSHPasswordCT},
+		{Field: "winrmPassword", Value: c.WinRMPasswordCT},
+	})
 }
 
 // writeCredentialError maps the use-case's sentinels onto status codes.
