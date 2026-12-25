@@ -16,7 +16,8 @@ import (
 )
 
 // TestRunDataRetentionScalesTheWindow pins the policy the maintenance loop
-// applies: speed tests keep the operator's window, audit logs three times it.
+// applies: speed tests keep the operator's window, audit logs three times it, Bluetooth devices five times it in days with a
+// scan.
 func TestRunDataRetentionScalesTheWindow(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()
@@ -35,14 +36,22 @@ func TestRunDataRetentionScalesTheWindow(t *testing.T) {
 		require.NoError(t, err)
 	}
 
+	for _, days := range []int{49, 50} {
+		_, err := db.Exec(ctx, `
+			INSERT INTO bluetooth_devices (address, id, type, rssi, first_seen, last_seen, missed_days)
+			VALUES (?1, ?1, 'ble', -60, ?2, ?2, ?1)`, days, ago(1000))
+		require.NoError(t, err)
+	}
+
 	result, err := app.RunDataRetention(ctx, app.NewPersistence(db), 10, 0)
 	require.NoError(t, err)
+	require.Equal(t, int64(1), result.BluetoothDevicesDeleted)
 	require.Equal(t, int64(1), result.SpeedTestsDeleted)
 	require.Equal(t, int64(1), result.AuditLogsDeleted)
 
 	var speedTests, auditLogs int
 	require.NoError(t, db.QueryRow(ctx, `SELECT COUNT(*) FROM speedtest_results`).Scan(&speedTests))
-	require.NoError(t, db.QueryRow(ctx, `SELECT COUNT(*) FROM audit_log`).Scan(&auditLogs))
+	require.NoError(t, db.QueryRow(ctx, `SELECT COUNT(*) FROM audit_log WHERE action = 'login'`).Scan(&auditLogs))
 	require.Equal(t, 1, speedTests)
 	require.Equal(t, 1, auditLogs)
 }

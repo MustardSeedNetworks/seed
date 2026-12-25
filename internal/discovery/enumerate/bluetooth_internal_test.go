@@ -220,7 +220,7 @@ type firstSeenStore struct {
 	err   error
 }
 
-func (f *firstSeenStore) RememberBluetoothDevices(_ context.Context, devices []BluetoothDevice) error {
+func (f *firstSeenStore) RememberBluetoothDevices(_ context.Context, devices []BluetoothDevice, _ time.Time) error {
 	if f.err != nil {
 		return f.err
 	}
@@ -242,7 +242,7 @@ func TestScanRemembersDevices(t *testing.T) {
 	kept, err := s.keep(context.Background(), store, defaultMinRSSI, []BluetoothDevice{
 		{Address: "74-da-cf-00-00-01", Type: BluetoothTypeBLE, RSSI: -60},
 		{Address: "7D:8E:03:2E:A3:3D", Type: BluetoothTypeBLE, RSSI: -95},
-	})
+	}, time.Now())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -263,7 +263,7 @@ func TestScanRemembersDevices(t *testing.T) {
 func TestScanFailsWhenDevicesCannotBeRecorded(t *testing.T) {
 	s := NewBluetoothScanner("hci0", nil, nil)
 	_, err := s.keep(context.Background(), &firstSeenStore{err: errors.New("disk full")}, defaultMinRSSI,
-		[]BluetoothDevice{{Address: "74:DA:CF:00:00:01", Type: BluetoothTypeBLE, RSSI: -60}})
+		[]BluetoothDevice{{Address: "74:DA:CF:00:00:01", Type: BluetoothTypeBLE, RSSI: -60}}, time.Now())
 	if err == nil || !strings.Contains(err.Error(), "disk full") {
 		t.Fatalf("err = %v, want the store's failure", err)
 	}

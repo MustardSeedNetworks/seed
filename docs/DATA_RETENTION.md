@@ -17,6 +17,7 @@ fails does not stop the others.
 | Alerts | twice `retention_days` |
 | Audit log | three times `retention_days` |
 | Inactive devices | four times `retention_days` |
+| Bluetooth devices | five times `retention_days`, counted in days with a scan |
 | Resolved anomalies | 90 days, fixed |
 
 When Seed drops to a lower edition, because a license expired, was removed or
@@ -36,6 +37,15 @@ those. Until then it keeps the rollups by Pro's limits. A new install has no
 earlier history, so its own edition's limits apply from the start.
 
 Setting `retention_days` to 0 keeps the data it controls forever.
+
+Seed deletes a Bluetooth device once it has scanned on that many days since it
+last heard the device: 450 by default. A day counts once however often Seed
+scans, and only if a scan heard some device. While Seed is off or does not scan,
+nothing counts, and hearing the device starts the count again. A device whose
+signal is below the scan's limit counts as not heard. A paired or connected
+device counts as heard, even if the system only listed it. The audit log says how
+many devices were deleted. After the update to the first version that counts
+this way, every device starts at 0.
 
 SNMP observations have a fixed 2-day window because each poll stores a full
 snapshot of every collector's table, and only the newest snapshots are read.

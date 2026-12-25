@@ -82,6 +82,11 @@ type RetentionPolicy struct {
 	// InactiveDeviceDays is how many days before removing inactive devices (0 = forever)
 	InactiveDeviceDays int
 
+	// BluetoothMissedDays is after how many days with a scan that did not hear a
+	// Bluetooth device it is removed (0 = never). Days without a scan do not
+	// count, so a Seed that was off deletes nothing.
+	BluetoothMissedDays int
+
 	// AuditLogDays is how many days to keep audit logs (0 = forever)
 	AuditLogDays int
 
@@ -209,7 +214,6 @@ func (db *DB) RunCleanup(ctx context.Context, policy RetentionPolicy) (*CleanupR
 		{policy.VoIPDays, db.VoIPStreams().DeleteOlderThan, "voip streams"},
 		{policy.SNMPObservationDays, db.SNMPObservations().DeleteOlderThan, "snmp observations"},
 		{policy.ListenerEventDays, db.ListenerEvents().DeleteOlderThan, "listener events"},
-		{policy.InactiveDeviceDays, db.BluetoothDevices().DeleteNotSeenSince, "bluetooth devices"},
 	}
 
 	results := make([]int64, len(tasks))
@@ -231,7 +235,13 @@ func (db *DB) RunCleanup(ctx context.Context, policy RetentionPolicy) (*CleanupR
 	result.VoIPStreamsDeleted = results[7]
 	result.SNMPObservationsDeleted = results[8]
 	result.ListenerEventsDeleted = results[9]
-	result.BluetoothDevicesDeleted = results[10]
+	if policy.BluetoothMissedDays > 0 {
+		deleted, err := db.BluetoothDevices().DeleteMissed(ctx, policy.BluetoothMissedDays)
+		if err != nil {
+			errs = append(errs, fmt.Errorf("failed to cleanup bluetooth devices: %w", err))
+		}
+		result.BluetoothDevicesDeleted = deleted
+	}
 	result.Duration = time.Since(start)
 
 	return result, errors.Join(errs...)

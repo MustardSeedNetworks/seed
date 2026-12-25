@@ -571,7 +571,10 @@ CREATE TABLE bluetooth_devices (
 				tx_power        INTEGER NOT NULL DEFAULT 0,
 				first_seen      TEXT NOT NULL,
 				last_seen       TEXT NOT NULL
-			) STRICT;
+			, missed_days INTEGER NOT NULL DEFAULT 0) STRICT;
+
+-- table: bluetooth_scan_days
+CREATE TABLE bluetooth_scan_days (day TEXT NOT NULL PRIMARY KEY) STRICT;
 
 -- table: clients
 CREATE TABLE clients (
@@ -1374,4 +1377,8 @@ CREATE TABLE wmi_targets (
 				FOREIGN KEY (client_id, credentials_id)
 					REFERENCES device_credentials(client_id, id) ON DELETE RESTRICT
 			) STRICT;
+
+-- trigger: bluetooth_device_heard
+CREATE TRIGGER bluetooth_device_heard AFTER UPDATE OF last_seen ON bluetooth_devices
+BEGIN UPDATE bluetooth_devices SET missed_days = 0 WHERE address = NEW.address; END;
 
