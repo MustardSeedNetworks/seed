@@ -5,6 +5,7 @@ import (
 	"context"
 	"os"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"testing"
 	"time"
@@ -1351,7 +1352,8 @@ func getBinaryTestCases() []binaryTestCase {
 			binaryPerm:  0o600,
 			versionPerm: 0o600,
 			version:     iperf.EmbeddedVersion,
-			expected:    false,
+			// Windows files carry no execute permission.
+			expected: runtime.GOOS == "windows",
 		},
 		{
 			name:        "valid binary and version",
