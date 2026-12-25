@@ -356,8 +356,19 @@ jobs:
           CGO_ENABLED: "0"
         run: |
           go test -count=1 ./internal/paths ./internal/license ./internal/netif/... ./internal/validation ./internal/platform/winnet
-          go test -count=1 -run TestCommand ./internal/ifapproval
+          go test -count=1 -run "TestCommand|TestEveryAdapterHasALine" ./internal/ifapproval
           go test -count=1 -v -run 'TestCheckServiceExecutable|TestAnchorServicePaths|TestPrepareServiceDirs|TestVerifyDataDir|TestSavePrivateConfig|TestCheckElevation|TestCheckSystemTree|TestSetupInstallerVerbsExitCodes|TestSetupComplete|TestRestoreBringsTheCertificateBack|TestUpdateVerifiesWhatTheServiceDoes' ./cmd/seed
+
+      # Docker's network is the second adapter.
+      - name: Approvals follow a renamed adapter
+        shell: pwsh
+        env:
+          CGO_ENABLED: "0"
+          SEED_TEST_RENAME_ADAPTERS: "1"
+        run: |
+          Start-Service docker
+          for ($i = 0; $i -lt 30 -and -not (Get-NetAdapter -IncludeHidden -Name 'vEthernet*' -ErrorAction SilentlyContinue); $i++) { Start-Sleep 2 }
+          go test -count=1 -v -run TestEveryAdapterKeepsItsApproval ./internal/ifapproval
 
       # The Makefile's GO_LDFLAGS, with a version that names this run so the
       # assertion below cannot be satisfied by a stale binary. The MSI drops

@@ -32,9 +32,10 @@ func initInterfaceCmd(state *cliState) {
 		Short: "List, approve or withdraw the interfaces Seed may send and capture on",
 		Long: fmt.Sprintf(`Seed sends and captures only on host interfaces an administrator approved:
 packet capture, active discovery, the DHCP test and renewal, TFTP, VLAN
-sub-interfaces and AutoTest. The approvals are one name per line in
-%s, which only the administrator account may write, so approve and
-remove run with sudo (an elevated prompt on Windows). The running daemon reads
+sub-interfaces and AutoTest. The approvals are one interface per line in
+%s, on Windows by the adapter's GUID, so it
+stays approved under a new name. Only the administrator account may write the
+file, so approve and remove run with sudo (an elevated prompt on Windows). The running daemon reads
 the file on every check: a change applies at once, with no restart. In the web
 UI, an administrator choosing an interface that is not approved confirms with
 the password and approves it there.`, ifapproval.DefaultPath()),
@@ -77,7 +78,8 @@ the running daemon applies the approval at once.`,
 		&cobra.Command{
 			Use:   "remove INTERFACE",
 			Short: "Withdraw an interface's approval (run as root)",
-			Long: `Withdraw INTERFACE's approval. Comments and every other approval in the file
+			Long: `Withdraw INTERFACE's approval; INTERFACE is what "seed interface list" shows,
+on Windows also the GUID of an adapter that is gone. Comments and every other approval in the file
 are kept; the next gated action on INTERFACE needs a new approval.`,
 			Example: "  sudo seed interface remove eth1",
 			Args:    cobra.ExactArgs(1),
@@ -141,16 +143,30 @@ func requireWritable(store ifapproval.Store, action, name string) error {
 }
 
 func listApprovals(store ifapproval.Store, out io.Writer) error {
-	names, err := store.Load()
+	approvals, err := store.Approvals()
 	if err != nil {
 		return err
 	}
-	if len(names) == 0 {
+	if len(approvals) == 0 {
 		_, _ = fmt.Fprintf(out, "No interface is approved (%s).\n", store.Path())
 		return nil
 	}
-	for _, name := range names {
-		_, _ = fmt.Fprintln(out, name)
+	for _, a := range approvals {
+		switch a.State {
+		case ifapproval.Approved:
+			_, _ = fmt.Fprintln(out, a.Name)
+		case ifapproval.NotPresent:
+			_, _ = fmt.Fprintf(out, "%s (not present, approved under this name, %s)\n", a.Name, a.GUID)
+		case ifapproval.SameName:
+			_, _ = fmt.Fprintf(
+				out,
+				"%s (not approved: several adapters have this name; rename one, %s)\n",
+				a.Name,
+				a.GUID,
+			)
+		case ifapproval.NameOnly:
+			_, _ = fmt.Fprintf(out, "%s (not approved: the file has only the name; approve it again)\n", a.Name)
+		}
 	}
 	return nil
 }
@@ -185,6 +201,9 @@ func removeInterface(store ifapproval.Store, name string, out io.Writer) error {
 	if _, err := store.Remove(name); err != nil {
 		if errors.Is(err, ifpolicy.ErrAbsent) {
 			return fmt.Errorf("%s is not approved", name)
+		}
+		if errors.Is(err, ifapproval.ErrSeveral) {
+			return fmt.Errorf("%w; name one of these instead", err)
 		}
 		return err
 	}

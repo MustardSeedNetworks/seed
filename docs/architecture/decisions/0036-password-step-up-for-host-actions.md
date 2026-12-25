@@ -135,7 +135,7 @@ now guards every change to who can use Seed:
 ## Amendment 2026-12-16: interface approval (D-SEED-128)
 
 Seed sends and captures only on host interfaces an administrator approved
-(owner §28 and §29). The approvals are one interface name per line in a file
+(owner §28 and §29). The approvals are one interface per line in a file
 only the operator account can write: `/etc/seed-policy/interfaces` on Linux,
 `/usr/local/seed/interfaces` on macOS and `interfaces` in Seed's ProgramData
 tree on Windows. The mechanism (trust, locking, the root helper's protocol) is
@@ -220,3 +220,21 @@ compromised daemon. Other local accounts cannot connect, a request without
 the step-up never reaches the helper, and nothing but one well-formed name for
 a real interface reaches a fixed root-owned file. Withdrawing an approval is
 `sudo seed interface remove NAME` until Settings manages approvals.
+
+### Amendment 2026-12-25: whose approval it is (D-SEED-337)
+
+An approval outlasts a new name of its adapter.
+
+- **Windows** adapters are often renamed, so a line holds the adapter's GUID,
+  with its name at the time as a comment for a person who reads the file:
+  `{GUID} # Ethernet 2`. Seed takes the present name
+  from Windows, never from the file. Another adapter of the same model in
+  the same port may get the same GUID; that is how Windows generally behaves,
+  not something tested here. A new driver or another USB port can give
+  an adapter a new GUID; Seed then asks again. A line with only a name is kept
+  and approves nothing. The grammar is `guidCodec` in `internal/ifapproval`.
+- **Linux and macOS** keep the name. Only root renames an interface there, and
+  root can edit the file itself. Check the approvals after a change of
+  hardware. The MAC address is no better on
+  Linux, because VLANs, bridges and tunnels have none of their own and it can
+  be changed.

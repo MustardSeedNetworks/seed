@@ -1,0 +1,1 @@
+- **Windows:** interface approvals now belong to the adapter instead of its name, so an adapter stays approved when it is renamed. Approvals made before this version no longer count: captures, scans and the DHCP test ask again. Sign in as an administrator, choose the interface in the interface list and confirm with the password. Linux and macOS keep their approvals.

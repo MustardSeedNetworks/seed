@@ -65,11 +65,11 @@ const (
 // any other, and a name this host does not have is refused as missing, since
 // approving it is impossible.
 func (s *Server) interfaceRefusal(loc *i18n.Localizer, name string, action hostAction) *apierr.Error {
-	approved, err := s.interfaces.IsApproved(name)
+	state, err := s.interfaces.Of(name)
 	if err != nil {
 		return s.approvalsUnreadable(loc, err)
 	}
-	if approved {
+	if state == ifapproval.Approved {
 		return nil
 	}
 	host, hostErr := ifpolicy.HostInterfaces()
@@ -84,8 +84,16 @@ func (s *Server) interfaceRefusal(loc *i18n.Localizer, name string, action hostA
 		data["command"] = command
 		hintKey = "errors.interfaceApproval.notApprovedHint"
 	}
+	message := "errors.interfaceApproval.notApproved"
+	switch state {
+	case ifapproval.NameOnly:
+		message = "errors.interfaceApproval.approvedByName"
+	case ifapproval.SameName:
+		message, hintKey = "errors.interfaceApproval.sameName", "errors.interfaceApproval.sameNameHint"
+	case ifapproval.Approved, ifapproval.NotPresent:
+	}
 	return apierr.New(apierr.InterfaceNotApproved,
-		loc.TWithData("errors.interfaceApproval.notApproved", data),
+		loc.TWithData(message, data),
 		loc.TWithData(hintKey, data),
 	).WithField("interface")
 }
@@ -218,6 +226,9 @@ func (s *Server) qosRefusal(loc *i18n.Localizer, req qos.SingleHostRequest) *api
 // approvalsUnreadable is an approvals file Seed will not trust or cannot
 // parse: nothing is approved until the operator fixes it.
 func (s *Server) approvalsUnreadable(loc *i18n.Localizer, err error) *apierr.Error {
+	if errors.Is(err, ifapproval.ErrAdaptersUnreadable) {
+		return apierr.Wrap(err, apierr.Internal, loc.T("errors.network.refreshFailed"), loc.T(internalHintKey))
+	}
 	data := map[string]any{"path": s.interfaces.Path()}
 	if errors.Is(err, ifpolicy.ErrUntrusted) {
 		return apierr.Wrap(err, apierr.ConfigInvalid,
@@ -308,7 +319,18 @@ func (s *Server) approvalFailure(loc *i18n.Localizer, name string, err error) *a
 			hint("errors.interfaceApproval.helperRefusedHint", "errors.interfaceApproval.helperRefusedHintRename"))
 	}
 	switch {
-	case errors.Is(err, ifpolicy.ErrUntrusted), errors.Is(err, ifpolicy.ErrMalformed):
+	case errors.Is(err, ifapproval.ErrNoAdapter):
+		return apierr.Wrap(err, apierr.InterfaceNotFound, loc.T("errors.network.interfaceNotFound"),
+			loc.T("errors.network.interfaceNotFoundHint")).WithField("name")
+	case errors.Is(err, ifapproval.ErrSameName):
+		data["interface"] = name
+		return apierr.Wrap(err, apierr.Precondition, loc.TWithData("errors.interfaceApproval.sameName", data),
+			loc.T("errors.interfaceApproval.sameNameHint")).WithField("name")
+	case errors.Is(err, ifapproval.ErrNoGUID):
+		return apierr.Wrap(err, apierr.Precondition, loc.T("errors.interfaceApproval.noGUID"),
+			loc.T("errors.interfaceApproval.noGUIDHint")).WithField("name")
+	case errors.Is(err, ifpolicy.ErrUntrusted), errors.Is(err, ifpolicy.ErrMalformed),
+		errors.Is(err, ifapproval.ErrAdaptersUnreadable):
 		return s.approvalsUnreadable(loc, err)
 	case errors.Is(err, ifpolicy.ErrBusy):
 		return apierr.Wrap(err, apierr.Unavailable,

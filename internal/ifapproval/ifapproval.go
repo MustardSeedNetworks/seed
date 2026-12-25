@@ -1,6 +1,6 @@
 // Package ifapproval is the administrator's approval of which host interfaces
 // Seed may send or capture on (D-SEED-128, ADR 0036). The approvals are one
-// interface name per line in a file only the operator can write; the daemon
+// interface per line, on Windows by its GUID, in a file only the operator can write; the daemon
 // reads it on every check, so an approval applies without a restart. The
 // mechanism (trust, locking, the root helper's protocol) is roots'
 // pkg/ifpolicy; the path, socket, service account and copy are Seed's.
@@ -14,7 +14,6 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
-	"slices"
 	"strconv"
 	"strings"
 	"unicode"
@@ -50,12 +49,22 @@ const SocketUnit = "seed-interface-approve.socket"
 // the caller shows Command(name).
 type Store struct {
 	ifpolicy.Store[string]
+
+	// adapters lists the adapters whose GUIDs the file holds; nil where it holds
+	// names.
+	adapters func() ([]adapter, error)
+	// removeLine takes one line out of the file.
+	removeLine func(line string) (ifpolicy.Outcome, error)
+}
+
+func newStore(file ifpolicy.Store[string]) Store {
+	return Store{Store: file, adapters: hostAdapters(), removeLine: file.Remove}
 }
 
 // Product is Seed's approvals file and root helper.
 func Product() ifpolicy.Product[string] {
 	return ifpolicy.Product[string]{
-		Codec:          ifpolicy.Names{},
+		Codec:          codec(),
 		Path:           DefaultPath(),
 		SocketPath:     SocketPath,
 		ServiceAccount: ServiceAccount,
@@ -78,22 +87,12 @@ func DefaultPath() string {
 
 // Installed is the installed daemon's store: the root-owned file at
 // DefaultPath and, on Linux, the root helper's socket.
-func Installed() Store { return Store{Product().Installed()} }
+func Installed() Store { return newStore(Product().Installed()) }
 
 // Own is a file this process owns, for a daemon run by hand (`seed
 // --interface-policy-file`), the browser suites and tests. Whoever writes the
 // daemon's command line already decides what it may do.
-func Own(path string) Store { return Store{Product().Own(path)} }
-
-// IsApproved reports whether name is approved now. A file that does not exist
-// approves nothing.
-func (s Store) IsApproved(name string) (bool, error) {
-	names, err := s.Load()
-	if err != nil {
-		return false, err
-	}
-	return slices.Contains(names, name), nil
-}
+func Own(path string) Store { return newStore(Product().Own(path)) }
 
 // RecordFromSocket is the Linux package's approval helper: it serves the one
 // connection systemd passes on stdin and logs the answer. A refused request is

@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"runtime"
+	"strings"
 	"unsafe"
 
 	"golang.org/x/sys/windows"
@@ -29,6 +30,8 @@ const (
 type Adapter struct {
 	// Name is the name net.Interface has, such as "Ethernet 2".
 	Name string
+	// GUID, in braces and capitals, stays when the adapter gets another name.
+	GUID string
 	// Description is what the driver calls it.
 	Description string
 	// LinkSpeed is in bits per second, the largest number when unknown.
@@ -77,6 +80,7 @@ func adaptersFrom(first *windows.IpAdapterAddresses) []Adapter {
 	for from := first; from != nil; from = from.Next {
 		adapters = append(adapters, Adapter{
 			Name:        windows.UTF16PtrToString(from.FriendlyName),
+			GUID:        strings.ToUpper(windows.BytePtrToString(from.AdapterName)),
 			Description: windows.UTF16PtrToString(from.Description),
 			LinkSpeed:   from.TransmitLinkSpeed,
 		})
