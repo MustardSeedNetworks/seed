@@ -25,7 +25,7 @@ func newGenerator(
 	as *reporting.AggregatorService,
 ) *reporting.GeneratorService {
 	reports := database.NewReportRepository(db)
-	return reporting.NewGeneratorService(cfg, reports, database.NewReportExportRepository(db), ts, as)
+	return reporting.NewGeneratorService(cfg, reports, ts, as)
 }
 
 // testDB creates a temporary database for testing.
@@ -433,44 +433,6 @@ func TestAggregatorService_AggregateWithData(t *testing.T) {
 
 	// Device count should be at least 1 (from setupTestData)
 	assert.GreaterOrEqual(t, data.DeviceCount, 0)
-}
-
-func TestAggregatorService_GetTrends(t *testing.T) {
-	db, cleanup := testDB(t)
-	defer cleanup()
-
-	cfg := testConfig()
-	as := reporting.NewAggregatorService(cfg, database.NewReportMetricsRepository(db))
-	ctx := context.Background()
-
-	tests := []struct {
-		name    string
-		metric  string
-		period  string
-		wantErr bool
-	}{
-		{name: "latency daily", metric: "latency", period: reporting.PeriodDaily, wantErr: false},
-		{name: "latency weekly", metric: "latency", period: reporting.PeriodWeekly, wantErr: false},
-		{name: "latency monthly", metric: "latency", period: reporting.PeriodMonthly, wantErr: false},
-		{name: "bandwidth daily", metric: "bandwidth", period: reporting.PeriodDaily, wantErr: false},
-		{name: "devices weekly", metric: "devices", period: reporting.PeriodWeekly, wantErr: false},
-		{name: "unsupported metric", metric: "unsupported", period: reporting.PeriodWeekly, wantErr: true},
-	}
-
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			points, err := as.GetTrends(ctx, tt.metric, tt.period)
-			if tt.wantErr {
-				require.Error(t, err)
-				assert.Contains(t, err.Error(), "unsupported")
-			} else {
-				require.NoError(t, err)
-				// Points may be nil or empty if no data, which is valid
-				// The important thing is no error was returned
-				_ = points // silence unused variable warning
-			}
-		})
-	}
 }
 
 // ----------------------------------------------------------------------------
@@ -1049,95 +1011,6 @@ func TestGeneratorService_GenerateFromTemplate(t *testing.T) {
 	}
 }
 
-func TestGeneratorService_Export(t *testing.T) {
-	db, cleanup := testDB(t)
-	defer cleanup()
-
-	cfg := testConfig()
-	ts := reporting.NewTemplateService(cfg)
-	require.NoError(t, ts.Load())
-
-	as := reporting.NewAggregatorService(cfg, database.NewReportMetricsRepository(db))
-
-	// Create generator with a temp directory for reports
-	gs := newGenerator(cfg, db, ts, as)
-
-	ctx := context.Background()
-
-	tests := []struct {
-		name      string
-		request   *reporting.ExportRequest
-		wantErr   bool
-		errSubstr string
-	}{
-		{
-			name: "export devices JSON",
-			request: &reporting.ExportRequest{
-				Type:   "devices",
-				Format: reporting.FormatJSON,
-			},
-			wantErr: false,
-		},
-		{
-			name: "export devices CSV",
-			request: &reporting.ExportRequest{
-				Type:   "devices",
-				Format: reporting.FormatCSV,
-			},
-			wantErr: false,
-		},
-		// Note: vulnerabilities export may fail if schema doesn't match
-		// This is expected as the schema may evolve
-		{
-			name:      "nil request",
-			request:   nil,
-			wantErr:   true,
-			errSubstr: "nil",
-		},
-		{
-			name: "unsupported type",
-			request: &reporting.ExportRequest{
-				Type:   "unsupported",
-				Format: reporting.FormatJSON,
-			},
-			wantErr:   true,
-			errSubstr: "unsupported",
-		},
-		{
-			name: "unsupported format",
-			request: &reporting.ExportRequest{
-				Type:   "devices",
-				Format: reporting.FormatPDF,
-			},
-			wantErr:   true,
-			errSubstr: "unsupported",
-		},
-	}
-
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			result, err := gs.Export(ctx, tt.request)
-			if tt.wantErr {
-				require.Error(t, err)
-				if tt.errSubstr != "" {
-					assert.Contains(t, err.Error(), tt.errSubstr)
-				}
-			} else {
-				require.NoError(t, err)
-				require.NotNil(t, result)
-				assert.NotEmpty(t, result.ID)
-				assert.NotEmpty(t, result.FilePath)
-				assert.Equal(t, tt.request.Format, result.Format)
-				assert.False(t, result.CreatedAt.IsZero())
-				assert.True(t, result.ExpiresAt.After(result.CreatedAt))
-
-				// Cleanup exported file
-				_ = os.Remove(result.FilePath)
-			}
-		})
-	}
-}
-
 func TestGeneratorService_ListReports(t *testing.T) {
 	db, cleanup := testDB(t)
 	defer cleanup()
@@ -1240,7 +1113,6 @@ func TestModule_New(t *testing.T) {
 			Reports:  database.NewReportRepository(db),
 			Schedule: database.NewReportScheduleRepository(db),
 			Metrics:  database.NewReportMetricsRepository(db),
-			Export:   database.NewReportExportRepository(db),
 		},
 	)
 
@@ -1262,7 +1134,6 @@ func TestModule_StartStop(t *testing.T) {
 			Reports:  database.NewReportRepository(db),
 			Schedule: database.NewReportScheduleRepository(db),
 			Metrics:  database.NewReportMetricsRepository(db),
-			Export:   database.NewReportExportRepository(db),
 		},
 	)
 
@@ -1286,7 +1157,6 @@ func TestModule_Accessors(t *testing.T) {
 			Reports:  database.NewReportRepository(db),
 			Schedule: database.NewReportScheduleRepository(db),
 			Metrics:  database.NewReportMetricsRepository(db),
-			Export:   database.NewReportExportRepository(db),
 		},
 	)
 
@@ -1319,7 +1189,6 @@ func TestModule_ConcurrentAccess(t *testing.T) {
 			Reports:  database.NewReportRepository(db),
 			Schedule: database.NewReportScheduleRepository(db),
 			Metrics:  database.NewReportMetricsRepository(db),
-			Export:   database.NewReportExportRepository(db),
 		},
 	)
 
@@ -1477,38 +1346,6 @@ func TestReportParams_DateRangeCalculation(t *testing.T) {
 			require.NotNil(t, report)
 		})
 	}
-}
-
-func TestExportResult_Fields(t *testing.T) {
-	db, cleanup := testDB(t)
-	defer cleanup()
-
-	cfg := testConfig()
-	ts := reporting.NewTemplateService(cfg)
-	require.NoError(t, ts.Load())
-
-	as := reporting.NewAggregatorService(cfg, database.NewReportMetricsRepository(db))
-	gs := newGenerator(cfg, db, ts, as)
-
-	ctx := context.Background()
-
-	result, err := gs.Export(ctx, &reporting.ExportRequest{
-		Type:   "devices",
-		Format: reporting.FormatJSON,
-	})
-	require.NoError(t, err)
-
-	// Verify all fields are populated
-	assert.NotEmpty(t, result.ID)
-	assert.NotEmpty(t, result.FilePath)
-	assert.GreaterOrEqual(t, result.FileSize, int64(0))
-	assert.GreaterOrEqual(t, result.RecordCount, 0)
-	assert.Equal(t, reporting.FormatJSON, result.Format)
-	assert.False(t, result.CreatedAt.IsZero())
-	assert.True(t, result.ExpiresAt.After(result.CreatedAt))
-
-	// Cleanup
-	_ = os.Remove(result.FilePath)
 }
 
 // ----------------------------------------------------------------------------

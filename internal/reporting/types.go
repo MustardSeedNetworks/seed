@@ -172,15 +172,14 @@ const (
 
 // AggregatedData contains pre-aggregated data for reports.
 type AggregatedData struct {
-	Period      string                 `json:"period"` // daily, weekly, monthly
-	StartDate   time.Time              `json:"startDate"`
-	EndDate     time.Time              `json:"endDate"`
-	DeviceCount int                    `json:"deviceCount"`
-	VulnCount   VulnCounts             `json:"vulnCounts"`
-	Performance PerformanceMetrics     `json:"performance"`
-	Incidents   []IncidentSummary      `json:"incidents,omitempty"`
-	TopIssues   []IssueSummary         `json:"topIssues,omitempty"`
-	Trends      map[string][]DataPoint `json:"trends,omitempty"`
+	Period      string             `json:"period"` // daily, weekly, monthly
+	StartDate   time.Time          `json:"startDate"`
+	EndDate     time.Time          `json:"endDate"`
+	DeviceCount int                `json:"deviceCount"`
+	VulnCount   VulnCounts         `json:"vulnCounts"`
+	Performance PerformanceMetrics `json:"performance"`
+	Incidents   []IncidentSummary  `json:"incidents,omitempty"`
+	TopIssues   []IssueSummary     `json:"topIssues,omitempty"`
 }
 
 // VulnCounts contains vulnerability counts by severity.
@@ -216,33 +215,6 @@ type IssueSummary struct {
 	Description string `json:"description"`
 	Count       int    `json:"count"`
 	Severity    string `json:"severity"`
-}
-
-// DataPoint represents a time-series data point.
-type DataPoint struct {
-	Timestamp time.Time `json:"timestamp"`
-	Value     float64   `json:"value"`
-}
-
-// ExportRequest represents a data export request.
-type ExportRequest struct {
-	Type      string            `json:"type"` // devices, vulnerabilities, etc.
-	Format    ExportFormat      `json:"format"`
-	Filters   map[string]string `json:"filters,omitempty"`
-	Fields    []string          `json:"fields,omitempty"`
-	DateRange *DateRange        `json:"dateRange,omitempty"`
-}
-
-// ExportResult contains export operation result.
-type ExportResult struct {
-	ID          string       `json:"id"`
-	FilePath    string       `json:"filePath"`
-	FileSize    int64        `json:"fileSize"`
-	RecordCount int          `json:"recordCount"`
-	Format      ExportFormat `json:"format"`
-	CreatedAt   time.Time    `json:"createdAt"`
-	ExpiresAt   time.Time    `json:"expiresAt"`
-	DownloadURL string       `json:"downloadUrl,omitempty"`
 }
 
 // IsValidReportType reports whether t is one of the defined report types.

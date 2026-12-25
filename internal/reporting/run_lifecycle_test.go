@@ -139,7 +139,7 @@ func TestSchedulerContainsAPanickingReport(t *testing.T) {
 	require.NoError(t, templates.Load())
 
 	reports := &panicOnTypeReportRepo{panicOn: reporting.ReportTypeExecutive}
-	gen := reporting.NewGeneratorService(cfg, reports, &nopExportRepo{}, templates,
+	gen := reporting.NewGeneratorService(cfg, reports, templates,
 		reporting.NewAggregatorService(cfg, &nopMetricsRepo{}))
 
 	past := time.Now().Add(-time.Hour)
@@ -160,15 +160,8 @@ func TestSchedulerContainsAPanickingReport(t *testing.T) {
 	stop()
 }
 
-// nopExportRepo and nopMetricsRepo are empty data sources: the test asserts
-// containment of a panic, not report content.
-type nopExportRepo struct{}
-
-func (nopExportRepo) ExportDevices(context.Context) ([]map[string]any, error) { return nil, nil }
-func (nopExportRepo) ExportVulnerabilities(context.Context) ([]map[string]any, error) {
-	return nil, nil
-}
-
+// nopMetricsRepo is an empty data source: the test asserts containment of a
+// panic, not report content.
 type nopMetricsRepo struct{}
 
 func (nopMetricsRepo) CountDevices(context.Context, time.Time) (int, error) { return 0, nil }
@@ -183,10 +176,6 @@ func (nopMetricsRepo) PerformanceMetrics(context.Context, time.Time) (reporting.
 }
 
 func (nopMetricsRepo) TopIssues(context.Context, time.Time) ([]reporting.IssueSummary, error) {
-	return nil, nil
-}
-
-func (nopMetricsRepo) Trends(context.Context, string, string) ([]reporting.DataPoint, error) {
 	return nil, nil
 }
 
@@ -230,7 +219,7 @@ func TestSchedulerSkipsDueReportsWithoutTheLicence(t *testing.T) {
 	require.NoError(t, templates.Load())
 
 	reports := &panicOnTypeReportRepo{}
-	gen := reporting.NewGeneratorService(cfg, reports, &nopExportRepo{}, templates,
+	gen := reporting.NewGeneratorService(cfg, reports, templates,
 		reporting.NewAggregatorService(cfg, &nopMetricsRepo{}))
 
 	past := time.Now().Add(-time.Hour)

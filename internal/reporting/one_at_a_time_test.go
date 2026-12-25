@@ -50,7 +50,7 @@ func newMetricsGenerator(
 ) *reporting.GeneratorService {
 	t.Helper()
 	cfg := testConfig()
-	gen := reporting.NewGeneratorService(cfg, reports, nopExportRepo{}, reporting.NewTemplateService(cfg),
+	gen := reporting.NewGeneratorService(cfg, reports, reporting.NewTemplateService(cfg),
 		reporting.NewAggregatorService(cfg, metrics), opts...)
 	gen.SetReportsPath(t.TempDir())
 	return gen
