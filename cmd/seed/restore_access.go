@@ -127,6 +127,10 @@ func (p *restorePlan) prepare(ctx context.Context, file io.ReadSeeker, choice re
 		NoCurrent:  p.current == noCurrentDatabase,
 		TOTPSecret: resealTOTPSecret(p.from.credentialKeyPath(), extracted.Files[support.EntryKeyring]),
 	})
+	if _, newer := errors.AsType[*database.NewerSchemaError](err); newer {
+		return fmt.Errorf("the backup's database cannot be used: %w; nothing was changed. "+
+			"Install the version that made the backup, or a later one, and restore it with that", err)
+	}
 	if err != nil {
 		return fmt.Errorf("the backup's database cannot be used: %w; nothing was changed", err)
 	}

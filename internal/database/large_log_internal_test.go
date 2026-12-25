@@ -137,6 +137,7 @@ func TestAnInterruptedUpgradeNeedsRoomToo(t *testing.T) {
 	copier := newUpgradeCopier(path)
 	kept, err := copier.copyBefore(t.Context(), previousSchema, 48)
 	require.NoError(t, err)
+	copier.reached = copier.now
 	copier.room = 1000
 	free := uint64(diskReserve + 999)
 	copier.free = func(string) (uint64, error) { return free, nil }

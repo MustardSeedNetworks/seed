@@ -14,6 +14,7 @@ import (
 	"github.com/MustardSeedNetworks/roots/pkg/supportbundle"
 	"github.com/spf13/cobra"
 
+	"github.com/MustardSeedNetworks/seed/internal/database"
 	"github.com/MustardSeedNetworks/seed/internal/fsutil"
 	"github.com/MustardSeedNetworks/seed/internal/support"
 	"github.com/MustardSeedNetworks/seed/internal/version"
@@ -83,6 +84,9 @@ func runBackup(cmd *cobra.Command, state *cliState) error {
 	}
 	defer release()
 	if err = checkState(l.DBPath); err != nil {
+		return err
+	}
+	if err = database.RefuseNewer(cmd.Context(), l.DBPath); err != nil {
 		return err
 	}
 	now := time.Now().UTC()

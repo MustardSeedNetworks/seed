@@ -161,3 +161,33 @@ show some.
 - **Reading a large log after a crash** reports progress too: SQLite extends the
   log's index file for every 4096 pages it has read, and only that growth counts
   (`followLogRead`).
+
+## Amendment: the database says which Seed may open it (2026-12-25, D-SEED-325)
+
+An older Seed used to open a database that a newer one had changed, without
+noticing. It happens when a package is installed by hand over a newer one, and
+when a Windows package puts the old version back because the new one did not
+start.
+
+- **`PRAGMA user_version` is the oldest schema whose Seed may open the
+  database.** Each migration after 56 sets it, in its own transaction, so the
+  change and the mark cannot part. A Seed whose newest migration is at least
+  that opens the database as usual. An older one refuses before it writes
+  anything, exits with 78 and says what to do. A database with a schema newer
+  than the Seed and no mark is refused too.
+- **There is no default.** A migration declares either `older Seed works` or
+  `older Seed refused`, and a test fails without it. "Works" needs evidence:
+  the release that has the schema named was run on a migrated database, and the
+  migration says which release and what was tried. The form is in
+  `schema_mark_internal_test.go`.
+- **`seed backup`, `seed restore` and `seed compact-database` use the same
+  check.** The one exception is the database that a restore replaces. It may be
+  newer, since that is the way back; the restore only reads who may sign in.
+- **An older Seed may go on for weeks where an upgrade was cut off.** The next
+  upgrade then makes a second copy, with what was written since
+  (`ranSinceMigration`), whether the database has a mark or not.
+- **A release with a migration that shuts the version before it out says on its
+  page** to update from Settings. That way keeps everything if the update fails;
+  a package installed by hand can leave the older version stopped.
+
+Seed 0.308.0 and earlier do not check.

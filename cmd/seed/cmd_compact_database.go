@@ -54,6 +54,9 @@ func runCompactDatabase(cmd *cobra.Command, state *cliState) error {
 	if err = checkSettled(l.DBPath); err != nil {
 		return err
 	}
+	if err = database.RefuseNewer(cmd.Context(), l.DBPath); err != nil {
+		return err
+	}
 	out := cmd.OutOrStdout()
 	if _, err = fmt.Fprintf(out, "Compacting %s\n", l.DBPath); err != nil {
 		return err

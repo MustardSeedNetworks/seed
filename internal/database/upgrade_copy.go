@@ -86,6 +86,8 @@ type upgradeCopier struct {
 	// ran is when a Seed last started on the database, zero unless that was
 	// after its last migration.
 	ran time.Time
+	// reached is when the database got to its schema.
+	reached time.Time
 
 	copies   uint64   // what the copy needs
 	room     uint64   // what the migrations need after it
@@ -201,7 +203,7 @@ func (c upgradeCopier) requireSpaceFor(from int64) error {
 	if err != nil {
 		return err
 	}
-	if first, newest := interrupted(earlier, from); c.finishes(first, newest) {
+	if first, newest := interrupted(earlier, from, c.reached); c.finishes(first, newest) {
 		return c.requireSpaceToFinish(newest.name)
 	}
 	return c.requireSpace(c.copies)
@@ -225,7 +227,7 @@ func (c upgradeCopier) copyBefore(ctx context.Context, from, to int64) (string, 
 	if err != nil {
 		return "", err
 	}
-	first, newest := interrupted(earlier, from)
+	first, newest := interrupted(earlier, from, c.reached)
 	if c.finishes(first, newest) {
 		logging.GetLogger().
 			InfoContext(ctx, "Finishing an interrupted database upgrade; the copy from before it is kept", "copy", newest.name)
@@ -266,13 +268,14 @@ type upgradeCopy struct {
 
 // interrupted finds the copies of an upgrade that stopped at schema version
 // from: the one from before it began, and the newest. Without such an upgrade
-// first is "".
-func interrupted(copies []upgradeCopy, from int64) (string, upgradeCopy) {
+// first is "". A copy of an earlier schema that was made after the database had
+// reached from is of another one, which a restored backup has replaced.
+func interrupted(copies []upgradeCopy, from int64, reached time.Time) (string, upgradeCopy) {
 	var first string
 	var newest upgradeCopy
 	lowest := from
 	for _, made := range copies {
-		if made.from > from || from >= made.to {
+		if made.from > from || from >= made.to || made.from < from && made.at.After(reached) {
 			continue
 		}
 		if made.from < lowest {
@@ -293,7 +296,7 @@ func (c upgradeCopier) describe(ctx context.Context, archive string) string {
 		logging.GetLogger().WarnContext(ctx, "Earlier copies of the database could not be listed", "error", err)
 	}
 	made, _ := c.parse(archive)
-	if first, _ := interrupted(copies, made.from); first != "" {
+	if first, _ := interrupted(copies, made.from, c.reached); first != "" {
 		return fmt.Sprintf(
 			"%s holds the database from before this upgrade began; %s also holds what Seed wrote after that",
 			first,
@@ -433,6 +436,9 @@ func (c upgradeCopier) copyRows(ctx context.Context) error {
 	if err = copyObjects(ctx, tx, objects); err != nil {
 		return fmt.Errorf("copy the database: %w", err)
 	}
+	if err = copySchemaMark(ctx, tx); err != nil {
+		return fmt.Errorf("copy the database: %w", err)
+	}
 	beginStep(ctx, c.progress, "checking the copy of the database")
 	if err = checkCopy(ctx, tx, objects, c.progress); err != nil {
 		return fmt.Errorf("check the copy of the database: %w", err)
@@ -565,6 +571,17 @@ func copyObjects(ctx context.Context, tx *sql.Tx, objects []schemaObject) error 
 	// Row numbers carry on where they were, for the emptied tables too.
 	_, err := tx.ExecContext(ctx, `DELETE FROM main.sqlite_sequence;
 		INSERT INTO main.sqlite_sequence (name, seq) SELECT name, seq FROM src.sqlite_sequence`)
+	return err
+}
+
+// copySchemaMark takes over which Seed may open the database.
+func copySchemaMark(ctx context.Context, tx *sql.Tx) error {
+	var oldest int64
+	if err := tx.QueryRowContext(ctx, "PRAGMA src.user_version").Scan(&oldest); err != nil {
+		return err
+	}
+	// A pragma takes no parameters.
+	_, err := tx.ExecContext(ctx, "PRAGMA main.user_version = "+strconv.FormatInt(oldest, 10))
 	return err
 }
 
