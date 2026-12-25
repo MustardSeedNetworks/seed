@@ -350,3 +350,14 @@ func TestTheAddressesOfAProfileBesideDHCP(t *testing.T) {
 		}
 	}
 }
+
+func TestTheDNSServersOfSystemdNetworkd(t *testing.T) {
+	c := computer{link: "ADMIN_STATE=configured\nDNS=10.77.0.53 fe80::1 10.77.0.54:53#name\n"}
+	link, err := c.of(t)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := []netip.Addr{netip.MustParseAddr("10.77.0.53")}; !slices.Equal(link.DNS(), want) {
+		t.Errorf("%v, want %v", link.DNS(), want)
+	}
+}

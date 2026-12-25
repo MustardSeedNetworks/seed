@@ -79,7 +79,9 @@
     "vlanTag": "Etiqueta VLAN (802.1Q)",
     "mtuSetting": "Configuración MTU",
     "applyIpSettings": "Aplicar configuración IP",
+    "ipSettingsApplied": "Configuración IP aplicada",
     "applying": "Aplicando...",
+    "modeUnknown": "Esta interfaz no está configurada con DHCP ni con una dirección estática, o el sistema no lo indica. Elija el modo que quiere usar.",
     "staticIsTemporary": "Esta dirección es temporal. Si la conexión se pierde durante más de unos segundos o el equipo se reinicia, vuelve la configuración propia del sistema, normalmente DHCP, y es posible que Seed tenga entonces otra dirección.",
     "requiresRoot": "Nota: Requiere privilegios de root/admin para aplicar",
     "vlan": {

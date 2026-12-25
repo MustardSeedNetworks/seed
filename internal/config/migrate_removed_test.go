@@ -107,6 +107,13 @@ func TestRemovedKeysAreStripped(t *testing.T) {
 			document: map[string]any{"pipeline": map[string]any{"phases": map[string]any{}}},
 		},
 		{
+			name: "the interface's address, now read from the system",
+			document: map[string]any{"ip": map[string]any{
+				"interface": "eth0", "mode": "static",
+				"static": map[string]any{"address": "192.0.2.10", "netmask": "24", "gateway": "", "dns": nil},
+			}},
+		},
+		{
 			name:     "link speed, never applied (#4456)",
 			document: map[string]any{"link": map[string]any{"mode": "100/full", "available_modes": []any{"100/full"}}},
 		},

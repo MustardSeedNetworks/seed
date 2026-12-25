@@ -22,6 +22,7 @@ func TestWhatAsksANetworkManager(t *testing.T) {
 	want := []string{
 		"internal/diagnostics/dhcp/renew_linux.go",
 		"internal/netif/current_linux.go",
+		"internal/netif/settings_linux.go",
 		"internal/platform/linuxnet/linuxnet_linux.go",
 		"internal/wifi/wifi_linux.go",
 	}

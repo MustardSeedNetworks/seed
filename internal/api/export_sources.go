@@ -38,7 +38,14 @@ func (a serverExportSources) DeviceMAC(iface string) string {
 	return ""
 }
 
-func (a serverExportSources) IPMode() string { return a.s.config.IP.Mode }
+// IPMode is empty where the system does not tell.
+func (a serverExportSources) IPMode(iface string) string {
+	settings, err := a.s.networkIP.Settings(iface)
+	if err != nil {
+		return ""
+	}
+	return settings.Mode
+}
 
 // Cards gathers every present diagnostic card for iface. The dashboard cards it
 // leaves out are listed, with the reason, in export_coverage_test.go.

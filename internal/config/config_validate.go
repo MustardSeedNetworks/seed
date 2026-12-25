@@ -19,7 +19,6 @@ func (c *Config) Validate() error {
 	errs = append(errs, c.validateServerConfig()...)
 	errs = append(errs, c.validateInterfaceConfig()...)
 	errs = append(errs, c.validateVLANConfig()...)
-	errs = append(errs, c.validateIPConfig()...)
 	errs = append(errs, c.validateTimeouts()...)
 	errs = append(errs, c.validateAuthConfig()...)
 	errs = append(errs, c.validateSNMPConfig()...)
@@ -124,35 +123,6 @@ func (c *Config) validateVLANConfig() []string {
 	var errs []string
 	if c.VLAN.Enabled && (c.VLAN.ID < 1 || c.VLAN.ID > 4094) {
 		errs = append(errs, fmt.Sprintf("vlan.id must be between 1-4094, got %d", c.VLAN.ID))
-	}
-	return errs
-}
-
-// validateIPConfig checks IP mode and static IP configuration.
-func (c *Config) validateIPConfig() []string {
-	var errs []string
-	if c.IP.Mode != ipModeDHCP && c.IP.Mode != ipModeStatic {
-		errs = append(errs, fmt.Sprintf("ip.mode must be 'dhcp' or 'static', got '%s'", c.IP.Mode))
-	}
-	if c.IP.Mode != ipModeStatic {
-		return errs
-	}
-	// Fixes #896: Check for nil Static config before accessing fields
-	if c.IP.Static == nil {
-		return append(errs, "ip.static is required when ip.mode is 'static'")
-	}
-	errs = append(errs, c.validateStaticIPFields()...)
-	return errs
-}
-
-// validateStaticIPFields validates individual static IP configuration fields.
-func (c *Config) validateStaticIPFields() []string {
-	var errs []string
-	if c.IP.Static.Address == "" {
-		errs = append(errs, "ip.static.address is required when ip.mode is 'static'")
-	}
-	if c.IP.Static.Netmask == "" {
-		errs = append(errs, "ip.static.netmask is required when ip.mode is 'static'")
 	}
 	return errs
 }

@@ -10,7 +10,6 @@ export interface Config {
   server: ServerConfig;
   interface: InterfaceConfig;
   vlan: VLANConfig;
-  ip: IPConfig;
   discovery: DiscoveryConfig;
   networkDiscovery: NetworkDiscoveryConfig;
   dns: DNSConfig;
@@ -50,17 +49,6 @@ export interface InterfaceConfig {
 export interface VLANConfig {
   enabled: boolean;
   id: number;
-}
-export interface IPConfig {
-  interface?: string;
-  mode: string;
-  static?: StaticIP;
-}
-export interface StaticIP {
-  address: string;
-  netmask: string;
-  gateway: string;
-  dns: string[];
 }
 export interface DiscoveryConfig {
   protocol: string;

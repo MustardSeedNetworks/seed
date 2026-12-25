@@ -71,6 +71,12 @@ export function SettingsDrawerNetworkSection({
     target = t('network.changes', { interface: ipSettings.interface });
   }
 
+  const refusal = {
+    '': undefined,
+    dhcp: ipSettings.noDhcp,
+    static: ipSettings.noStatic,
+  }[ipSettings.mode];
+
   return (
     <CollapsibleSection
       data-testid="network-settings-section"
@@ -103,6 +109,12 @@ export function SettingsDrawerNetworkSection({
             { value: 'static', label: t('network.static') },
           ]}
         />
+        {ipSettings.interface && !ipSettings.mode ? (
+          <p className="body-small" data-testid="ip-mode-unknown">
+            {t('network.modeUnknown')}
+          </p>
+        ) : null}
+        <ApiActionError error={refusal ?? null} data-testid="ip-mode-refused" />
 
         {/* Static IP Fields */}
         {ipSettings.mode === 'static' && (
@@ -169,7 +181,7 @@ export function SettingsDrawerNetworkSection({
                 />
               )}
             </FormField>
-            {ipSettings.staticIsTemporary ? (
+            {ipSettings.staticIsTemporary && !refusal ? (
               <p className="body-small" data-testid="static-is-temporary">
                 {t('network.staticIsTemporary')}
               </p>
@@ -185,6 +197,8 @@ export function SettingsDrawerNetworkSection({
           onClick={saveIpSettings}
           disabled={
             !ipSettings.interface ||
+            !ipSettings.mode ||
+            refusal !== undefined ||
             savingIp ||
             (ipSettings.mode === 'static' && !ipSettings.address)
           }
@@ -193,16 +207,7 @@ export function SettingsDrawerNetworkSection({
         </Button>
 
         {ipMessage ? (
-          <p
-            className={cn(
-              'caption text-center',
-              ipMessage.includes('Failed') || ipMessage.includes('Error')
-                ? statusColor.text.error
-                : statusColor.text.success,
-            )}
-          >
-            {ipMessage}
-          </p>
+          <p className={cn('caption text-center', statusColor.text.success)}>{ipMessage}</p>
         ) : null}
 
         <p className="caption">{t('network.requiresRoot')}</p>

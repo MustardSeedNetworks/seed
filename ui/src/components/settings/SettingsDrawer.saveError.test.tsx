@@ -145,6 +145,60 @@ describe('SettingsDrawer network changes', () => {
     expect(section.queryByTestId('static-is-temporary') !== null).toBe(temporary);
   });
 
+  it('offers no change that is not possible, and says why', async () => {
+    addressSettings.load = (): unknown => ({
+      interface: 'eth0',
+      mode: '',
+      staticIsTemporary: true,
+      noStatic: { message: 'No static address here.', hint: 'Use the system.' },
+    });
+    render(drawer('eth0'));
+    await tick(0);
+    fireEvent.click(screen.getByRole('tab', { name: 'Network & Discovery' }));
+    const section = within(screen.getByTestId('network-settings-section'));
+    fireEvent.click(section.getByRole('button', { expanded: false }));
+    await tick(0);
+    const apply = section.getByRole('button', { name: 'Apply IP Settings' });
+    expect(section.getByTestId('ip-mode-unknown')).toBeInTheDocument();
+    expect(apply).toBeDisabled();
+
+    fireEvent.click(section.getByRole('radio', { name: 'Static' }));
+    fireEvent.change(section.getByLabelText(/^IP Address/), { target: { value: '192.0.2.10' } });
+    expect(section.queryByTestId('ip-mode-unknown')).toBeNull();
+    expect(section.getByTestId('ip-mode-refused')).toHaveTextContent(
+      /No static address here\..*Use the system\./,
+    );
+    expect(section.queryByTestId('static-is-temporary')).toBeNull();
+    expect(apply).toBeDisabled();
+
+    fireEvent.click(section.getByRole('radio', { name: 'DHCP' }));
+    expect(section.queryByTestId('ip-mode-refused')).toBeNull();
+    expect(apply).toBeEnabled();
+  });
+
+  it('shows what the interface has after a change', async () => {
+    render(drawer('eth0'));
+    await tick(0);
+    fireEvent.click(screen.getByRole('tab', { name: 'Network & Discovery' }));
+    const section = within(screen.getByTestId('network-settings-section'));
+    fireEvent.click(section.getByRole('button', { expanded: false }));
+    await tick(0);
+    fireEvent.click(section.getByRole('radio', { name: 'Static' }));
+    fireEvent.change(section.getByLabelText(/^IP Address/), { target: { value: '192.0.2.10' } });
+
+    addressSettings.load = (): unknown => ({
+      interface: 'eth0',
+      mode: 'static',
+      address: '192.0.2.10',
+      netmask: '255.255.255.0',
+      dns: ['192.0.2.53'],
+    });
+    fireEvent.click(section.getByRole('button', { name: 'Apply IP Settings' }));
+    await tick(0);
+    expect(section.getByText('IP settings applied')).toBeInTheDocument();
+    expect(section.getByLabelText(/^DNS/)).toHaveValue('192.0.2.53');
+  });
+
   it('says why the settings could not be loaded, and loads them again', async () => {
     addressSettings.load = (): unknown =>
       Promise.reject(

@@ -48,6 +48,8 @@ func (f fakeSnapshotter) Snapshot(string) (*savedConfig, error) {
 	return f.cfg, f.err
 }
 
+func (fakeSnapshotter) Settings(string) (Settings, error) { return Settings{}, nil }
+
 func previousConfig() *savedConfig {
 	return &savedConfig{
 		Address: "192.168.1.10",

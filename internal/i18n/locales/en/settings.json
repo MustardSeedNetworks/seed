@@ -79,7 +79,9 @@
     "vlanTag": "VLAN Tag (802.1Q)",
     "mtuSetting": "MTU Setting",
     "applyIpSettings": "Apply IP Settings",
+    "ipSettingsApplied": "IP settings applied",
     "applying": "Applying...",
+    "modeUnknown": "This interface is set to neither DHCP nor a static address, or the system does not say. Choose the mode you want to use.",
     "staticIsTemporary": "This address is temporary. If the connection is lost for more than a few seconds or the computer restarts, the system's own settings return, usually DHCP, and Seed may then have another address.",
     "requiresRoot": "Note: Requires root/admin privileges to apply",
     "vlan": {

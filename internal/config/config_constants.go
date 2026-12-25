@@ -4,12 +4,6 @@ package config
 // constants used by DefaultConfig and friends. They live in their own file so
 // config.go can stay focused on the Config struct itself.
 
-// IP configuration mode constants.
-const (
-	ipModeDHCP   = "dhcp"
-	ipModeStatic = "static"
-)
-
 // Default configuration value constants.
 const (
 	// DefaultHTTPSPort is the default port for HTTPS server (standard HTTPS alternate port).

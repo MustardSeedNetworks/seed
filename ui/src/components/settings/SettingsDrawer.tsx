@@ -189,7 +189,7 @@ export function SettingsDrawer({
   });
   const [ipSettings, setIpSettings] = useState<IpSettings>({
     interface: '',
-    mode: 'dhcp',
+    mode: '',
     address: '',
     netmask: '24',
     gateway: '',
@@ -389,7 +389,8 @@ export function SettingsDrawer({
       }),
     );
     if (result.ok) {
-      setIpMessage('IP settings applied');
+      setIpMessage(t('network.ipSettingsApplied'));
+      reloadIpSettings();
     }
     setSavingIp(false);
   };

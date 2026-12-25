@@ -15,7 +15,8 @@ import (
 type DeviceInfo struct {
 	Interface string `json:"interface"`
 	MAC       string `json:"mac,omitempty"`
-	IPMode    string `json:"ipMode"`
+	// IPMode is "dhcp" or "static", or empty when the system does not tell.
+	IPMode string `json:"ipMode"`
 }
 
 // Data is the full diagnostic export document.
@@ -228,7 +229,7 @@ type DeviceRecord struct {
 type Sources interface {
 	RefreshInterfaces() error
 	DeviceMAC(iface string) string
-	IPMode() string
+	IPMode(iface string) string
 	Cards(ctx context.Context, iface string) (Cards, error)
 }
 
@@ -257,7 +258,7 @@ func (s *Service) Build(ctx context.Context, iface, ver string) (Data, error) {
 		Device: DeviceInfo{
 			Interface: iface,
 			MAC:       s.src.DeviceMAC(iface),
-			IPMode:    s.src.IPMode(),
+			IPMode:    s.src.IPMode(iface),
 		},
 		Cards: cards,
 	}, nil

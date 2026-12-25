@@ -124,7 +124,7 @@ func plainAuditFields() map[string][]string {
 			".alerts.email.from", ".alerts.email.host", ".alerts.email.tls", ".alerts.email.to",
 			".alerts.escalations.rule", ".alerts.escalations.stages.channels", ".alerts.syslog.host",
 			".alerts.syslog.transport", ".alerts.trap.host", ".displayOptions.unitSystem", ".identity.location",
-			".identity.name", ".ip.mode", ".iperf.direction", ".iperf.protocol", ".iperf.server", ".speedtest.serverId",
+			".identity.name", ".iperf.direction", ".iperf.protocol", ".iperf.server", ".speedtest.serverId",
 		},
 		"config.sso.updated": {
 			".providers.clientId", ".providers.displayName", ".providers.groupsClaim", ".providers.id",

@@ -100,7 +100,8 @@ type IPSettingsRequest struct {
 	DNS       []string `json:"dns"`       // DNS servers (static mode, optional)
 }
 
-// IPSettingsResponse represents the current IP configuration settings.
+// IPSettingsResponse is what the interface is set to, whoever set it. Mode is
+// empty when it is neither DHCP nor a fixed address, or the system does not tell.
 type IPSettingsResponse struct {
 	Interface string   `json:"interface"` // the interface they belong to
 	Mode      string   `json:"mode"`
@@ -112,6 +113,23 @@ type IPSettingsResponse struct {
 	// StaticIsTemporary says that a static address lasts only until the
 	// connection starts again, as on Linux.
 	StaticIsTemporary bool `json:"staticIsTemporary"`
+
+	// NoDHCP and NoStatic say why the interface cannot be set so.
+	NoDHCP   *IPSettingsRefusal `json:"noDhcp,omitempty"`
+	NoStatic *IPSettingsRefusal `json:"noStatic,omitempty"`
+}
+
+// audited are the settings as the audit log keeps them, without the refusals.
+func (r IPSettingsResponse) audited() IPSettingsRequest {
+	return IPSettingsRequest{
+		Interface: r.Interface, Mode: r.Mode, Address: r.Address, Netmask: r.Netmask, Gateway: r.Gateway, DNS: r.DNS,
+	}
+}
+
+// IPSettingsRefusal is a change that is not possible, and what to do instead.
+type IPSettingsRefusal struct {
+	Message string `json:"message"`
+	Hint    string `json:"hint,omitempty"`
 }
 
 // handleIPConfig returns IP configuration for the specified or current interface.
@@ -197,17 +215,22 @@ func (s *Server) handleIPSettings(w http.ResponseWriter, r *http.Request) {
 
 // handleIPSettingsGet returns the current IP configuration settings.
 func (s *Server) handleIPSettingsGet(w http.ResponseWriter, r *http.Request) {
-	apierr.WriteJSON(
-		w,
-		r,
-		logging.FromContext(r.Context()),
-		http.StatusOK,
-		s.ipSettingsResponse(s.netManager().GetCurrentInterface()),
-	)
+	settings, err := s.ipSettings(r, s.netManager().GetCurrentInterface())
+	if err != nil {
+		s.writeIPApplyError(w, r, i18n.FromRequest(r), &ipconfig.UnreadableError{Cause: err})
+		return
+	}
+	apierr.WriteJSON(w, r, logging.FromContext(r.Context()), http.StatusOK, settings)
 }
 
-func (s *Server) ipSettingsResponse(iface string) IPSettingsResponse {
-	st := s.networkIP.Settings(iface)
+func (s *Server) ipSettings(r *http.Request, iface string) (IPSettingsResponse, error) {
+	if iface == "" {
+		return IPSettingsResponse{}, nil
+	}
+	st, err := s.networkIP.Settings(iface)
+	if err != nil {
+		return IPSettingsResponse{Interface: iface}, err
+	}
 	return IPSettingsResponse{
 		Interface: iface,
 		Mode:      st.Mode,
@@ -217,7 +240,18 @@ func (s *Server) ipSettingsResponse(iface string) IPSettingsResponse {
 		DNS:       st.DNS,
 
 		StaticIsTemporary: runtime.GOOS == "linux",
+
+		NoDHCP:   refusalOf(r, st.NoDHCP),
+		NoStatic: refusalOf(r, st.NoStatic),
+	}, nil
+}
+
+func refusalOf(r *http.Request, err error) *IPSettingsRefusal {
+	refused := ipRefusal(r, err)
+	if refused == nil {
+		return nil
 	}
+	return &IPSettingsRefusal{Message: refused.Message, Hint: refused.Hint}
 }
 
 // handleIPSettingsPut updates the IP configuration settings.
@@ -235,7 +269,8 @@ func (s *Server) handleIPSettingsPut(
 	if !s.requireChangeTarget(w, r, req.Interface, s.netManager().GetCurrentInterface(), actionSettings) {
 		return
 	}
-	before := s.ipSettingsResponse(req.Interface)
+	// Seed refuses a change of settings that cannot be read, and says why.
+	before, _ := s.ipSettings(r, req.Interface)
 	err := s.networkIP.Apply(req.Interface, req.Mode, ipconfig.StaticIP{
 		Address: req.Address, Netmask: req.Netmask, Gateway: req.Gateway, DNS: req.DNS,
 	})
@@ -243,7 +278,11 @@ func (s *Server) handleIPSettingsPut(
 		s.writeIPApplyError(w, r, localizer, err)
 		return
 	}
-	recordSettingsAudit(s, r, auditIPUpdated, "ip", before, s.ipSettingsResponse(req.Interface))
+	after := req
+	if now, readErr := s.ipSettings(r, req.Interface); readErr == nil {
+		after = now.audited()
+	}
+	recordSettingsAudit(s, r, auditIPUpdated, "ip", before.audited(), after)
 
 	apierr.WriteJSON(w, r, logger, http.StatusOK, StatusMessageResponse{
 		Status:  statusSuccess,
@@ -263,6 +302,10 @@ func (s *Server) writeIPApplyError(
 		writeErr(w, r, apierr.Wrap(err, apierr.Precondition,
 			withReason(localizer, "errors.network.currentUnreadable", unread.Cause.Error()),
 			localizer.T("errors.network.currentUnreadableHint")))
+		return
+	}
+	if refused := ipRefusal(r, err); refused != nil {
+		writeErr(w, r, refused)
 		return
 	}
 	switch {
@@ -287,30 +330,36 @@ func (s *Server) writeIPApplyError(
 			apierr.New(apierr.InvalidInput, withReason(localizer, "errors.network.invalidConfig", err.Error()),
 				localizer.T("errors.api.correctAndResendHint")),
 		)
-	case errors.Is(err, ipconfig.ErrNoLink):
-		writeErr(w, r, localErr(r, apierr.Precondition, "errors.network.noLink", "errors.network.noLinkHint"))
-	case errors.Is(err, ipconfig.ErrNoManager):
-		writeErr(w, r, noManagerErr(r, err))
-	case errors.Is(err, ipconfig.ErrNotAllowed):
-		writeErr(w, r, notAllowedErr(r, err))
-	case errors.Is(err, ipconfig.ErrNoFixedAddress):
-		writeErr(w, r, localErr(r, apierr.Precondition,
-			"errors.network.noFixedAddress", "errors.network.noFixedAddressHint").WithCause(err))
-	case errors.Is(err, ipconfig.ErrFixedBySystem):
-		writeErr(w, r, localErr(r, apierr.Precondition,
-			"errors.network.fixedBySystem", "errors.network.fixedBySystemHint").WithCause(err))
-	case errors.Is(err, ipconfig.ErrNotPossible):
-		writeErr(w, r, localErr(r, apierr.Precondition,
-			"errors.network.notPossible", "errors.network.notPossibleHint").WithCause(err))
 	case errors.Is(err, ipconfig.ErrStaticConfig):
 		writeErr(w, r, ipChangeErr(r, localizer, err, "errors.network.staticConfigFailed"))
 	case errors.Is(err, ipconfig.ErrDHCPConfig):
 		writeErr(w, r, ipChangeErr(r, localizer, err, "errors.network.dhcpConfigFailed"))
-	case errors.Is(err, ipconfig.ErrSave):
-		writeErr(w, r, osErr(r, err, "errors.config.failedToSave"))
 	default: // ErrRefresh
 		writeErr(w, r, osErr(r, err, "errors.network.refreshFailed"))
 	}
+}
+
+// ipRefusal is a change that Seed did not begin because it cannot make it on
+// this interface, or nil.
+func ipRefusal(r *http.Request, err error) *apierr.Error {
+	switch {
+	case errors.Is(err, ipconfig.ErrNoLink):
+		return localErr(r, apierr.Precondition, "errors.network.noLink", "errors.network.noLinkHint")
+	case errors.Is(err, ipconfig.ErrNoManager):
+		return noManagerErr(r, err)
+	case errors.Is(err, ipconfig.ErrNotAllowed):
+		return notAllowedErr(r, err)
+	case errors.Is(err, ipconfig.ErrNoFixedAddress):
+		return localErr(r, apierr.Precondition,
+			"errors.network.noFixedAddress", "errors.network.noFixedAddressHint").WithCause(err)
+	case errors.Is(err, ipconfig.ErrFixedBySystem):
+		return localErr(r, apierr.Precondition,
+			"errors.network.fixedBySystem", "errors.network.fixedBySystemHint").WithCause(err)
+	case errors.Is(err, ipconfig.ErrNotPossible):
+		return localErr(r, apierr.Precondition,
+			"errors.network.notPossible", "errors.network.notPossibleHint").WithCause(err)
+	}
+	return nil
 }
 
 // noManagerErr and notAllowedErr are refusals of the system on Linux, also when

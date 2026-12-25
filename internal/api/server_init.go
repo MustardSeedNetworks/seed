@@ -534,7 +534,7 @@ func (s *Server) initSettingsUseCases() {
 		func() *alertdelivery.Manager { return s.alertDelivery })
 	s.securitySettings = app.NewSecuritySettings(s.config, s.configPath, s.rogueDetector)
 	s.profiles = app.NewProfiles(s.persistence, s.config, s.configPath)
-	s.networkIP = app.NewNetworkIP(s.netManager, s.config, s.configPath)
+	s.networkIP = app.NewNetworkIP(s.netManager)
 	s.alertRules = app.NewAlertRules(s.persistence)
 }
 

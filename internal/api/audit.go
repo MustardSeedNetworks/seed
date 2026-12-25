@@ -51,7 +51,7 @@ const (
 	auditGuestAuditUpdated      settingsAction[config.GuestNetworkAuditConfig]   = "config.guest_audit.updated"
 	auditInterfaceApproved      settingsAction[interfaceApprovalAudit]           = "interface.approved"
 	auditInterfaceUpdated       settingsAction[InterfaceSelectionResponse]       = "config.interface.updated"
-	auditIPUpdated              settingsAction[IPSettingsResponse]               = "config.ip.updated"
+	auditIPUpdated              settingsAction[IPSettingsRequest]                = "config.ip.updated"
 	auditLifecycleFeedUpdated   settingsAction[LifecycleFeedResponse]            = "lifecycle.feed.updated"
 	auditMerakiUpdated          settingsAction[IntegrationSettingsResponse]      = "integrations.meraki.updated"
 	auditMTUUpdated             settingsAction[mtuAudit]                         = "config.mtu.updated"

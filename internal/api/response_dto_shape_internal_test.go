@@ -549,7 +549,6 @@ func TestSettingsResponseShape(t *testing.T) {
 	require.NotEmpty(t, w.Header().Get("ETag"))
 	require.JSONEq(t, `{
 		"vlan": {"enabled": false, "id": 0},
-		"ip": {"mode": "dhcp"},
 		"thresholds": {
 			"dns": {"good": 50, "warning": 200},
 			"gateway": {"good": 10, "warning": 50},

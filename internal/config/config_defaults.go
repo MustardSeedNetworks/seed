@@ -22,7 +22,6 @@ func DefaultConfig() *Config {
 			StartupRetryWait: defaultStartupRetryWaitSec * time.Second,
 		},
 		VLAN: VLANConfig{Enabled: false, ID: 0},
-		IP:   IPConfig{Mode: ipModeDHCP},
 		Discovery: DiscoveryConfig{
 			Protocol: "auto",
 			Timeout:  defaultDiscoveryTimeoutSec * time.Second,
