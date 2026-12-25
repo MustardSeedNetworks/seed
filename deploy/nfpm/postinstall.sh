@@ -64,8 +64,8 @@ if [ "$start_service" = yes ] && command -v systemctl >/dev/null 2>&1; then
     # or stop seed-update.service here: when an update installs this package,
     # this script runs inside it.
     systemctl enable --now seed-update.timer >/dev/null 2>&1 || true
-    # The service starts this one. reenable also takes it off paths.target, where
-    # earlier releases had it.
+    # The service starts this one. enable only adds links; reenable makes them match
+    # the [Install] section of the unit installed now.
     systemctl reenable seed-update.path >/dev/null 2>&1 || true
     # Enabled, not started: its time since the boot has passed, so it would run
     # at once, in the middle of this installation.
