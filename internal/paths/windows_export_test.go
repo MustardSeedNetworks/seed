@@ -4,5 +4,8 @@ package paths
 
 import "github.com/MustardSeedNetworks/roots/pkg/securedir"
 
-// ExportInside exports inside for testing.
-func ExportInside(root, dir string, own securedir.Options) bool { return inside(root, dir, own) }
+// ExportInside is inside as ServiceTrust takes it, for testing.
+func ExportInside(root, dir string, own securedir.Options) bool {
+	in, err := inside(root, dir, own)
+	return in || err != nil
+}
