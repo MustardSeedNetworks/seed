@@ -31,13 +31,25 @@ update mirror's can be all that the other side checks, so theirs goes. When the
 hidden part of a webhook's address or the mail user name changes, the entry says so
 in a field of its own.
 
+**An entry names each stored credential that changed.** Both sides of a replaced
+password read `set`, so `credentialChanges` lists the credential, what it belongs to
+and `added`, `changed` or `removed`. Seed opens the sealed values to compare them:
+the same password entered again is no change. Nothing made from a value, such as a
+hash or its length, is kept. If the list cannot be added, the entry is still written
+and the log says why it lacks the list.
+
 A field named only `key` or `pass` is not taken for a credential. A name such as `Rack#3`
 stays whole: only a dot, colon or slash before a `?` or `#` marks an address.
 
 ## Consequences
 
+- When two administrators save at the same moment, the entry of one can also name a
+  credential that the other changed. It never holds a value, so that is accepted.
 - `TestAuditedFieldsHoldNoSecret` puts a secret into every text field of every
   audited setting. A field that is stored as entered has to be listed there.
+- A new stored credential goes into `StoredCredentials` in `internal/config`, or into
+  `deviceCredentialSecrets`, and gets a name in both languages on the audit log page.
+  `TestStoredCredentialsMissesNone` and `TestEveryStoredCredentialHasACase` ask for it.
 - `recordSettingsAudit` takes a `settingsAction`, which carries the type that is
   stored, so that the test goes through the types the handlers record.
 - A password can hold spaces, so a text such as "22:00 contact ops@example.com" is

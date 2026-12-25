@@ -143,6 +143,7 @@ func (s *Server) updateSSOSettings(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	changed := s.watchCredentials()
 	s.config.Lock()
 	previous := s.config.Auth.SSO.Providers
 	stored := make(map[string]config.SSOProviderConfig, len(previous))
@@ -188,7 +189,8 @@ func (s *Server) updateSSOSettings(w http.ResponseWriter, r *http.Request) {
 	s.initSSOProviders()
 	logger.InfoContext(r.Context(), "SSO settings updated", "providers", len(next),
 		"username", usernameFromContext(r), "event", "config.sso.updated")
-	recordSettingsAudit(s, r, auditSSOUpdated, "sso", ssoSettingsResponse(previous), ssoSettingsResponse(next))
+	recordSettingsAudit(s, r, auditSSOUpdated, "sso", ssoSettingsResponse(previous), ssoSettingsResponse(next),
+		changed()...)
 	s.endChangedAdmissions(r, previous, next)
 	apierr.WriteJSON(w, r, logger, http.StatusOK, StatusUpdatedResponse{Status: "updated"})
 }

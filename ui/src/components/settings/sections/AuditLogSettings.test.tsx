@@ -68,6 +68,44 @@ describe('AuditLogSettings', () => {
     }
   });
 
+  it.each([
+    ['en', /audit log/i, 'Single sign-on client secret (corp): changed', 'SSH password: removed'],
+    [
+      'es',
+      /registro de auditoría/i,
+      'Secreto de cliente del inicio de sesión único (corp): valor cambiado',
+      'Contraseña SSH: valor eliminado',
+    ],
+  ])('names the passwords and keys that changed in %s', async (language, title, ...lines) => {
+    await i18n.changeLanguage(language);
+    try {
+      get.mockResolvedValue({
+        entries: [
+          {
+            ...roleChange,
+            after: {
+              credentialChanges: [
+                { field: 'ssoClientSecret', of: 'corp', change: 'changed' },
+                { field: 'sshPassword', change: 'removed' },
+              ],
+            },
+          },
+        ],
+      });
+      show();
+      await userEvent.click(screen.getByRole('button', { name: title }));
+      await userEvent.click(await screen.findByText('auth.user.updated'));
+      const details = within(screen.getByTestId('audit-log-entry'));
+      for (const line of lines) {
+        expect(details.getByText(line)).toBeVisible();
+      }
+      expect(details.queryByText(/credentialChanges/)).toBeNull();
+      expect(details.queryByText(i18n.t('settings:auditLog.after'))).toBeNull();
+    } finally {
+      await i18n.changeLanguage('en');
+    }
+  });
+
   it("writes the time in the language picked in Seed, not the browser's", async () => {
     await i18n.changeLanguage('es');
     try {

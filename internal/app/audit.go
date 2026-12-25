@@ -9,15 +9,18 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"strings"
 	"time"
 
+	"github.com/MustardSeedNetworks/seed/internal/config"
 	"github.com/MustardSeedNetworks/seed/internal/database"
 )
 
 // AuditRecord is one change to a setting, user, token or other persistent
 // resource. Before and After are the masked read views an operator is
 // shown, never the request body, so a secret never reaches the log. Either
-// is nil when the resource did not exist on that side of the change.
+// is nil when the resource did not exist on that side of the change. They look
+// the same when only a secret changed, so Credentials names those that did.
 type AuditRecord struct {
 	Action       string
 	User         string
@@ -25,6 +28,7 @@ type AuditRecord struct {
 	ResourceID   string
 	Before       any
 	After        any
+	Credentials  []config.CredentialChange
 	IPAddress    string
 	UserAgent    string
 }
@@ -46,7 +50,9 @@ func NewAuditLog(persist func() *Persistence) func(context.Context, AuditRecord)
 		if err != nil {
 			return fmt.Errorf("encode audit after value: %w", err)
 		}
-		return d.RecordAuditLog(ctx, &database.AuditLogEntry{
+		// A change is recorded even when its list of credentials cannot be.
+		after, listErr := withCredentialChanges(after, rec.Credentials)
+		return errors.Join(listErr, d.RecordAuditLog(ctx, &database.AuditLogEntry{
 			Action:       rec.Action,
 			User:         rec.User,
 			ResourceType: rec.ResourceType,
@@ -55,8 +61,31 @@ func NewAuditLog(persist func() *Persistence) func(context.Context, AuditRecord)
 			NewValueJSON: after,
 			IPAddress:    rec.IPAddress,
 			UserAgent:    rec.UserAgent,
-		})
+		}))
 	}
+}
+
+// withCredentialChanges adds changes to after, which is an object or "". The
+// audit log takes the value of a field named for a credential out, so each field
+// is named in a value. With an error, after comes back as it was.
+func withCredentialChanges(after string, changes []config.CredentialChange) (string, error) {
+	if len(changes) == 0 {
+		return after, nil
+	}
+	added, err := json.Marshal(struct {
+		CredentialChanges []config.CredentialChange `json:"credentialChanges"`
+	}{changes})
+	if err != nil {
+		return after, fmt.Errorf("encode the changed credentials: %w", err)
+	}
+	if after == "" || after == "null" || after == "{}" {
+		return string(added), nil
+	}
+	fields, isObject := strings.CutSuffix(after, "}")
+	if !isObject {
+		return after, errors.New("the changed credentials are not listed: the value after the change is not an object")
+	}
+	return fields + "," + string(added[1:]), nil
 }
 
 func auditJSON(v any) (string, error) {

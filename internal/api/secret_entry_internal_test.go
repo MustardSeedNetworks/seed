@@ -47,7 +47,10 @@ func TestEoXClientSecretStaysWithItsAddresses(t *testing.T) {
 	t.Parallel()
 	cfg := &config.Config{}
 	require.NoError(t, cfg.InitCredentialKeyring(t.TempDir()))
-	s := &Server{lifecycleFeed: app.NewLifecycleFeed(cfg, filepath.Join(t.TempDir(), "config.json"))}
+	s := &Server{
+		config:        cfg,
+		lifecycleFeed: app.NewLifecycleFeed(cfg, filepath.Join(t.TempDir(), "config.json")),
+	}
 	update := func(extra string) int {
 		w := httptest.NewRecorder()
 		s.handleLifecycleFeed(w, newAuthedRequest(http.MethodPut, "/api/v1/lifecycle/feed",

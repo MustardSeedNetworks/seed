@@ -569,7 +569,33 @@
     "client": "Cliente",
     "before": "Antes",
     "after": "Después",
-    "older": "Cargar anteriores"
+    "older": "Cargar anteriores",
+    "credentials": "Contraseñas y claves",
+    "credentialChange": {
+      "added": "{{name}}: valor añadido",
+      "changed": "{{name}}: valor cambiado",
+      "removed": "{{name}}: valor eliminado"
+    },
+    "credentialOf": "{{name}} ({{of}})",
+    "credentialName": {
+      "defaultPassword": "Contraseña de la primera cuenta",
+      "nvdApiKey": "Clave API de NVD",
+      "webhookSecret": "Secreto de firma del webhook",
+      "emailPassword": "Contraseña del servidor de correo",
+      "trapCommunity": "Comunidad de traps SNMP",
+      "merakiApiKey": "Clave API de Meraki",
+      "paloAltoApiKey": "Clave API de Palo Alto",
+      "lifecycleClientSecret": "Secreto de cliente del servicio de ciclo de vida del hardware",
+      "ssoClientSecret": "Secreto de cliente del inicio de sesión único",
+      "checkUsername": "Usuario de la comprobación",
+      "checkPassword": "Contraseña de la comprobación",
+      "checkToken": "Token de la comprobación",
+      "snmpCommunity": "Comunidad SNMP",
+      "snmpAuthSecret": "Contraseña de autenticación SNMPv3",
+      "snmpPrivSecret": "Contraseña de privacidad SNMPv3",
+      "sshPassword": "Contraseña SSH",
+      "winrmPassword": "Contraseña de WinRM"
+    }
   },
   "guestAudit": {
     "title": "Auditoría de red de invitados",
