@@ -7,7 +7,7 @@ import { cn, radius } from '../../styles/theme';
 
 interface HostStepCommandProps {
   /** From the daemon: the exact command for its platform and account. */
-  step: HostStep;
+  step: Pick<HostStep, 'command' | 'shell'>;
   /** Why this step has to happen on the host, in the page's own words. */
   reason: string;
   testId: string;
