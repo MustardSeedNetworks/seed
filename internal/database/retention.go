@@ -443,7 +443,11 @@ func maskAuditValue(value string) string {
 	if err != nil {
 		return strconv.Quote(redact.Placeholder)
 	}
-	masked, _, err := support.RedactJSON(prepared)
+	var counts []string
+	if onlyNumbersUnder(revokedCount, document[0]) {
+		counts = []string{revokedCount}
+	}
+	masked, _, err := support.RedactJSONExcept(prepared, counts...)
 	if err != nil {
 		return strconv.Quote(redact.Placeholder)
 	}

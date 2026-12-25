@@ -129,6 +129,54 @@ func TestAuditLogKnowsACredentialByItsName(t *testing.T) {
 	require.NotContains(t, stored, "SENTINEL")
 }
 
+// The number of revoked API tokens is shown, although the field is named after
+// them. A token is hidden in every field, that one included.
+func TestAuditLogShowsHowManyTokensWereRevoked(t *testing.T) {
+	t.Parallel()
+	const hidden = `[REDACTED]`
+	for _, tc := range []struct{ name, value, want string }{
+		{"count", `{"apiTokensRevoked":3,"accountsDeactivated":["bob"]}`, `{"accountsDeactivated":["bob"],"apiTokensRevoked":3}`},
+		{"count further down", `{"a":[{"apiTokensRevoked":12}]}`, `{"a":[{"apiTokensRevoked":12}]}`},
+		{"token in the count's field", `{"apiTokensRevoked":"SENTINEL"}`, `{"apiTokensRevoked":"` + hidden + `"}`},
+		{"tokens in the count's field", `{"apiTokensRevoked":["SENTINEL"]}`, `{"apiTokensRevoked":["` + hidden + `"]}`},
+		{"token beside a count", `{"a":{"apiTokensRevoked":3},"b":{"apiTokensRevoked":"SENTINEL"}}`, `{"a":{"apiTokensRevoked":"` + hidden + `"},"b":{"apiTokensRevoked":"` + hidden + `"}}`},
+		{"other fields", `{"apiTokensRevoked":3,"apiTokenValue":"SENTINEL","tokenNumber":4711}`, `{"apiTokenValue":"` + hidden + `","apiTokensRevoked":3,"tokenNumber":"` + hidden + `"}`},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			db, err := database.Open(dbtest.Path(t))
+			require.NoError(t, err)
+			t.Cleanup(func() { _ = db.Close() })
+			entry := &database.AuditLogEntry{Action: "x", NewValueJSON: tc.value}
+			require.NoError(t, db.RecordAuditLog(t.Context(), entry))
+			entries, err := db.GetAuditLogs(t.Context(), database.AuditLogOptions{})
+			require.NoError(t, err)
+			require.Len(t, entries, 1)
+			require.Equal(t, tc.want, entries[0].NewValueJSON)
+		})
+	}
+}
+
+// What a restore records reaches the reader with its number.
+func TestAuditLogShowsTheCountOfARestore(t *testing.T) {
+	t.Parallel()
+	db, err := database.Open(dbtest.Path(t))
+	require.NoError(t, err)
+	t.Cleanup(func() { _ = db.Close() })
+	for _, changes := range []any{database.AccessChanges{TokensRevoked: 2}, database.ForwardChanges{TokensRevoked: 2}} {
+		encoded, marshalErr := json.Marshal(changes)
+		require.NoError(t, marshalErr)
+		entry := &database.AuditLogEntry{Action: "x", NewValueJSON: string(encoded)}
+		require.NoError(t, db.RecordAuditLog(t.Context(), entry))
+	}
+	entries, err := db.GetAuditLogs(t.Context(), database.AuditLogOptions{})
+	require.NoError(t, err)
+	require.Len(t, entries, 2)
+	for _, entry := range entries {
+		require.Contains(t, entry.NewValueJSON, `"apiTokensRevoked":2`)
+	}
+}
+
 // Entries of older releases are cleaned once more, also where that was done
 // before the audit log kept this little.
 func TestUpgradeCleansTheAuditLogAgain(t *testing.T) {
