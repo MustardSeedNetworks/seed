@@ -12,4 +12,6 @@ export const logStorageRefused: StorageRefused = (access, key, error) => {
   });
 };
 
-export const { getItem: safeGetItem, setItem: safeSetItem } = createSafeStorage(logStorageRefused);
+export const safeStorage = createSafeStorage(logStorageRefused);
+
+export const { getItem: safeGetItem, setItem: safeSetItem } = safeStorage;

@@ -117,6 +117,8 @@
     "skipToMainContent": "Saltar al contenido principal",
     "collapseSidebar": "Contraer barra lateral",
     "expandSidebar": "Expandir barra lateral",
+    "navigationRail": "Navegación",
+    "navigationMenu": "Menú de navegación",
     "manageProfiles": "Crear, editar y eliminar perfiles",
     "pageHelpHint": "¿Qué es {{title}}?",
     "openPageHelp": "Abrir ayuda para {{title}}",

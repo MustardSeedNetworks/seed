@@ -9,8 +9,8 @@
  * the botanical name only as a parenthetical aside ("Path analysis (Roots)").
  * The sidebar was the lone surface still leading with bare metaphors — and the
  * least self-evident one for a network engineer — so it now leads with the
- * function too (M1, #1452). The botanical names survive as the module accent
- * colour (`module-*` tokens) and in marketing; they are not sidebar headers.
+ * function too (M1, #1452). The botanical names survive in marketing; they are
+ * not sidebar headers, and the rail's icons carry no module colour.
  *
  * Grouping is by user intent (owner-approved layout, 2026-11-30):
  *   - Overview           — the dashboard and the alert feed, first.
@@ -18,13 +18,12 @@
  *   - Tests              — on-demand runs: discover & trace, performance, security.
  *   - Devices            — the SNMP devices Seed polls, their configs and lifecycle.
  *   - Network monitoring — what polling shows across them.
- *   - Results & reports  — reports; one item, so the rail shows no heading.
+ *   - Results & reports  — reports.
  *   - System             — logs, last, above the rail footer.
+ * The rail shows no heading over a single item, which would only repeat it.
  *
  * Every routable page in pageRegistry must appear here so it is reachable
  * from the sidebar; navGroups.test.ts asserts that parity (guards H3 drift).
- * The sibling projects (niac, stem) ship the same shape via their own
- * navGroups files; mirror this function-first move there as separate PRs.
  *
  * Item labels resolve from the same pages.{i18nKey}.label keys the page
  * registry uses, so the rail and the page header cannot disagree and a
@@ -32,34 +31,30 @@
  * pages.groups.* rather than common.sections.*, whose keys name a grouping
  * this file stopped using.
  */
+import type { AppNavGroup } from '@mustardseednetworks/ui-shared/AppNav';
+import { productIcons } from '@mustardseednetworks/ui-shared/productIcons';
 import {
   Activity,
   AppWindow,
   ArrowLeftRight,
-  BarChart3,
-  Bell,
   CalendarClock,
   ClipboardCheck,
   EthernetPort,
   FileDiff,
+  Globe,
   Grid3X3,
-  LayoutDashboard,
   Network,
   Route,
   ScrollText,
-  Server,
-  Share2,
   Shield,
-  Target,
   Timer,
   Wifi,
 } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import type { NavGroupKey } from './pageRegistry';
-import type { SidebarNavGroup } from './ui/Sidebar';
 
 /** A rail group whose id is its registry group, so tests can hold the two together. */
-export interface SeedNavGroup extends SidebarNavGroup {
+export interface SeedNavGroup extends AppNavGroup {
   id: NavGroupKey;
 }
 
@@ -73,24 +68,22 @@ export function useNavGroups(): SeedNavGroup[] {
         {
           path: '/dashboard',
           label: t('dashboard.label'),
-          icon: LayoutDashboard,
-          accent: 'text-module-telemetry',
+          icon: productIcons.dashboard,
         },
-        { path: '/alerts', label: t('alerts.label'), icon: Bell },
+        { path: '/alerts', label: t('alerts.label'), icon: productIcons.alerts },
       ],
     },
     {
       id: 'thisDevice',
       label: t('groups.thisDevice'),
       items: [
-        { path: '/link', label: t('link.label'), icon: Network, accent: 'text-module-telemetry' },
+        { path: '/link', label: t('link.label'), icon: Network },
         {
           path: '/network',
           label: t('network.label'),
-          icon: Server,
-          accent: 'text-module-telemetry',
+          icon: Globe,
         },
-        { path: '/wifi', label: t('wifi.label'), icon: Wifi, accent: 'text-module-wifi' },
+        { path: '/wifi', label: t('wifi.label'), icon: Wifi },
       ],
     },
     {
@@ -101,29 +94,25 @@ export function useNavGroups(): SeedNavGroup[] {
           path: '/autotest',
           label: t('autotest.label'),
           icon: ClipboardCheck,
-          accent: 'text-module-telemetry',
         },
-        { path: '/path', label: t('path.label'), icon: Route, accent: 'text-module-path' },
+        { path: '/path', label: t('path.label'), icon: Route },
         {
           path: '/performance',
           label: t('performance.label'),
           icon: Activity,
-          accent: 'text-module-telemetry',
         },
         {
           path: '/security',
           label: t('security.label'),
           icon: Shield,
-          accent: 'text-module-security',
         },
       ],
     },
     {
-      // NMS pages have no botanical module; they keep the neutral colouring.
       id: 'devices',
       label: t('groups.devices'),
       items: [
-        { path: '/polling-targets', label: t('pollingTargets.label'), icon: Target },
+        { path: '/polling-targets', label: t('pollingTargets.label'), icon: productIcons.devices },
         { path: '/device-configs', label: t('deviceConfigs.label'), icon: FileDiff },
         { path: '/windows-inventory', label: t('windowsInventory.label'), icon: AppWindow },
         { path: '/lifecycle', label: t('lifecycle.label'), icon: CalendarClock },
@@ -133,7 +122,7 @@ export function useNavGroups(): SeedNavGroup[] {
       id: 'networkMonitoring',
       label: t('groups.networkMonitoring'),
       items: [
-        { path: '/topology', label: t('topology.label'), icon: Share2 },
+        { path: '/topology', label: t('topology.label'), icon: productIcons.topology },
         { path: '/interfaces', label: t('interfaces.label'), icon: EthernetPort },
         { path: '/flows', label: t('flows.label'), icon: ArrowLeftRight },
         { path: '/ip-sla', label: t('ipSla.label'), icon: Timer },
@@ -143,13 +132,11 @@ export function useNavGroups(): SeedNavGroup[] {
     {
       id: 'reports',
       label: t('groups.reports'),
-      hideHeading: true,
       items: [
         {
           path: '/reports',
           label: t('reports.label'),
-          icon: BarChart3,
-          accent: 'text-module-reporting',
+          icon: productIcons.reports,
         },
       ],
     },

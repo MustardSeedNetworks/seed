@@ -118,7 +118,7 @@ describe('a route names itself the same way everywhere', () => {
     await renderAt('/dashboard');
 
     for (const page of PAGES) {
-      await userEvent.click(screen.getByTestId(`sidebar-nav-${page.path.slice(1)}`));
+      await userEvent.click(screen.getByTestId(`nav-item-${page.path.slice(1)}`));
 
       await waitFor(() => expect(document.title, page.path).toBe(`${page.label} · Seed`), SLOW);
       const crumbs = screen.getByRole('navigation', { name: 'Breadcrumb' });
@@ -148,10 +148,7 @@ describe('a route names itself the same way everywhere', () => {
   it('keeps Devices current in the rail on the Groups tab', async () => {
     await renderAt('/polling-targets?tab=groups');
 
-    expect(screen.getByTestId('sidebar-nav-polling-targets')).toHaveAttribute(
-      'aria-current',
-      'page',
-    );
+    expect(screen.getByTestId('nav-item-polling-targets')).toHaveAttribute('aria-current', 'page');
   });
 });
 
@@ -221,7 +218,7 @@ describe('footer Help follows the route', () => {
     expect(await openHelp()).toBe(enHelp.sections.network);
 
     await userEvent.click(screen.getByTestId('help-drawer-close'));
-    await userEvent.click(screen.getByTestId('sidebar-nav-security'));
+    await userEvent.click(screen.getByTestId('nav-item-security'));
     expect(await openHelp()).toBe(enHelp.sections.security);
 
     act(() => window.history.back());
@@ -240,7 +237,7 @@ describe('footer Help follows the route', () => {
     await userEvent.type(search, 'glossary');
 
     await userEvent.click(screen.getByTestId('help-drawer-close'));
-    await userEvent.click(screen.getByTestId('sidebar-nav-security'));
+    await userEvent.click(screen.getByTestId('nav-item-security'));
     const heading = await openHelp();
 
     expect(screen.getByPlaceholderText(enHelp.modal.searchPlaceholder)).toHaveValue('');
@@ -248,7 +245,7 @@ describe('footer Help follows the route', () => {
   });
 
   it('keeps the collapsed rail button named and opens the route section', async () => {
-    localStorage.setItem('seed-sidebar-collapsed', 'true');
+    localStorage.setItem('msn-rail-collapsed', 'true');
     await renderAt('/network');
     const help = screen.getByTestId('rail-help');
     expect(help).toHaveAccessibleName('Open help');

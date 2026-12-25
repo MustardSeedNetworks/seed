@@ -37,11 +37,11 @@ test.beforeEach(async ({ page }) => {
 test('the rail lists exactly the pages this sweep covers', async ({ page }) => {
   await page.goto('/dashboard');
   const rail = page.getByTestId('sidebar-desktop');
-  await expect(rail.locator('[data-testid^="sidebar-nav-"]').first()).toBeVisible();
+  await expect(rail.locator('[data-testid^="nav-item-"]').first()).toBeVisible();
   const ids = await rail
-    .locator('[data-testid^="sidebar-nav-"]')
+    .locator('[data-testid^="nav-item-"]')
     .evaluateAll((items) => items.map((item) => item.getAttribute('data-testid') ?? ''));
-  expect(ids.map((id) => id.replace(/^sidebar-nav-/, ''))).toEqual(RAIL_PAGES);
+  expect(ids.map((id) => id.replace(/^nav-item-/, ''))).toEqual(RAIL_PAGES);
 });
 
 /**
