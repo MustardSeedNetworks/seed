@@ -34,32 +34,6 @@ func ServiceTrust(dir string) securedir.Options {
 	return own
 }
 
-// CreateArchive creates path as [securedir.CreateFile] does, for an archive that an
-// operator puts where they like. In the service's tree it leaves out the operator's
-// own account, since the service refuses to start on a file another account can
-// change, and the commands and the uninstaller refuse to work on it.
-func CreateArchive(path string) (*os.File, error) {
-	path, err := filepath.Abs(path)
-	if err != nil {
-		return nil, err
-	}
-	dir := filepath.Dir(path)
-	own, err := ownTrust()
-	if err != nil {
-		return nil, err
-	}
-	in, err := inside(Resolve(ModeSystem).Root, dir, own)
-	// A volume that keeps no access control cannot be judged, and is not the tree.
-	if err != nil || !in {
-		return securedir.CreateFile(path)
-	}
-	service := securedir.Options{}
-	if dir, err = securedir.Canonical(dir, service); err != nil {
-		return nil, err
-	}
-	return securedir.OpenFile(filepath.Join(dir, filepath.Base(path)), os.O_WRONLY|os.O_CREATE|os.O_EXCL, service)
-}
-
 func ownTrust() (securedir.Options, error) {
 	user, err := windows.GetCurrentProcessToken().GetTokenUser()
 	if err != nil {

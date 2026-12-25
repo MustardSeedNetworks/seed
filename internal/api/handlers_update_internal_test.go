@@ -527,6 +527,7 @@ func TestInstallerMatchesTheUpdatePolicy(t *testing.T) {
 			"upgrade-code: " + pkg.UpgradeCode + "\n",
 			"install-dir-name: " + pkg.InstallDir + "\n",
 			"update-task-name: " + WindowsUpdateTask + "\n",
+			"service-name: " + UpdateProduct().WindowsService + "\n",
 		} {
 			if !strings.Contains(string(raw), want) {
 				t.Errorf("%s does not build the MSI with %q", workflow, want)

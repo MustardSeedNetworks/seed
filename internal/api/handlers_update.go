@@ -48,7 +48,7 @@ func UpdateProduct() update.Product {
 		Repository:     "MustardSeedNetworks/seed",
 		LaunchdLabel:   "com.seed",
 		DarwinBinary:   "/usr/local/seed/seed",
-		WindowsService: "SeedNetworkDiagnostics",
+		WindowsService: paths.WindowsServiceName,
 		// upgrade-code and install-dir-name in release.yml.
 		WindowsPackage: update.WindowsPackage{
 			UpgradeCode: "30FD0766-C044-453A-8E22-0E96F336FEDE",

@@ -222,8 +222,10 @@ It finds the installed service's certificate from any directory
 (`/var/lib/seed/certs/server.crt` on Linux, `/usr/local/seed/certs/server.crt`
 on macOS, `%ProgramData%\Seed\certs\server.crt` on Windows) and never trusts
 a certificate from the directory you run it in; pass `--cert` to trust another
-file. A `seed serve` run by hand on a host where the service is installed
-uses that same directory.
+file. A `seed serve` run by hand on a Linux or macOS host where the service is
+installed uses that same directory. On Windows it does not start on the
+service's directories: give it `--config`, `--cert-dir` and `--data-dir` of its
+own.
 
 This adds that authority to the macOS Keychain, the Linux system
 CA bundle (Debian/Ubuntu via `update-ca-certificates`, RHEL/Fedora via

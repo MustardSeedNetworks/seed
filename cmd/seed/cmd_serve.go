@@ -20,6 +20,7 @@ import (
 	"github.com/MustardSeedNetworks/roots/pkg/instance"
 	"github.com/MustardSeedNetworks/roots/pkg/ratelimit"
 	"github.com/MustardSeedNetworks/roots/pkg/reexec"
+	"github.com/MustardSeedNetworks/roots/pkg/winservice"
 
 	api "github.com/MustardSeedNetworks/seed/internal/api"
 	"github.com/MustardSeedNetworks/seed/internal/app"
@@ -124,6 +125,9 @@ func runServe(_ *cobra.Command, _ []string, state *cliState) error {
 
 	locator := certLocator("")
 	locator.Dir = state.certDir
+	if err := checkStartedByHand(configPath, state.dataDir, locator.Resolve().Dir); err != nil {
+		return withExitCode(exitNeedsOperator, err)
+	}
 	certDir, certErr := daemonCertDir(locator, runtime.GOOS)
 	if certErr != nil {
 		fmt.Fprintf(os.Stderr, "Error: %v\n", certErr)
@@ -219,6 +223,43 @@ func checkServicePlace(configPath, dataDir string) error {
 			hostservice.ErrMovedData, configPath, system.ConfigFile, system.ConfigFile)
 	}
 	return nil
+}
+
+// checkStartedByHand refuses the installed Windows service's directories to a
+// `seed serve` that is not that service: it would leave files there that the service
+// then refuses. The configuration file is read only to see where it puts the data.
+func checkStartedByHand(configPath, dataDir, certDir string) error {
+	used := []string{configPath, ".", dataDir}
+	cfg, err := config.Load(configPath)
+	if err == nil {
+		own := layoutFor(cfg, configPath, ".")
+		used = append(used, own.DBPath, own.LogFile)
+	}
+	if err != nil || cfg.Server.CertFile == "" || cfg.Server.KeyFile == "" {
+		used = append(used, certDir)
+	}
+	return packagedService(paths.Resolve(paths.ModeSystem)).CheckByHand(hostservice.ByHand{
+		Service: serviceDirs(), Used: used,
+		Own: `seed serve --config "C:\folder\seed.json" --cert-dir "C:\folder\certs" ` +
+			`--data-dir "C:\folder\data", run in C:\folder`,
+	})
+}
+
+// serviceDirs are the directories of the installed Windows service: its tree, and
+// where a configuration file of its own and the database that one names are. Its
+// settings are for administrators to read; to anybody else it seems to have none.
+func serviceDirs() []string {
+	if runtime.GOOS != "windows" {
+		return nil
+	}
+	system := paths.Resolve(paths.ModeSystem)
+	env, _ := winservice.InstalledEnvironment(paths.WindowsServiceName)
+	configPath := firstSet(winservice.Setting(env, "SEED_CONFIG_PATH"), system.ConfigFile)
+	dirs := []string{system.Root, filepath.Dir(configPath)}
+	if cfg, err := config.Load(configPath); err == nil {
+		dirs = append(dirs, filepath.Dir(layoutFor(cfg, configPath, system.Root).DBPath))
+	}
+	return dirs
 }
 
 func packagedService(system *paths.Paths) hostservice.Service {

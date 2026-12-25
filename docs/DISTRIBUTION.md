@@ -82,7 +82,7 @@ The service keeps its data in `/var/lib/seed`, reads `/etc/seed/seed.json`, and
 starts with no other directory or file, because its updates copy and restore
 those. To keep the data on another disk, mount the disk at `/var/lib/seed`, or
 bind a directory of it there. A `seed` run by hand takes any `--config` and
-`--data-dir`. One in a container that does not show the service's control group,
+`--data-dir`, on Windows any but the installed service's. One in a container that does not show the service's control group,
 or under a copy of the unit with another name, counts as run by hand. On macOS a
 change to `/Library/LaunchDaemons/com.seed.plist` lasts until the next update,
 which installs the file again.
