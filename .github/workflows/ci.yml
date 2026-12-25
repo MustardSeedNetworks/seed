@@ -608,7 +608,8 @@ jobs:
   # checking: it is C translated to Go, and most of the cost here. Our own code
   # and the driver stay checked, functions and hooks SQLite calls included, and
   # the database shard proves that on races made on purpose. The nightly run
-  # checks the engine too. ci-go-cache.yml compiles with the same flag.
+  # checks the engine too, which takes the slow packages to Go's 10 minutes, so
+  # it gives each package 20. ci-go-cache.yml compiles with the same flag.
   race:
     name: race (${{ matrix.shard }})
     needs: [changes, build-ui]
@@ -641,10 +642,11 @@ jobs:
       go-cache: true
       test-command: |
         sqlite='-gcflags=${{ (github.event_name == 'merge_group' || github.event_name == 'pull_request') && 'modernc.org/sqlite/lib=-race=false' || '' }}'
+        limit=${{ (github.event_name == 'merge_group' || github.event_name == 'pull_request') && '10m' || '20m' }}
         ${{ matrix.proof }}
-        go test -race "$sqlite" ${{ matrix.packages }}
+        go test -race -timeout "$limit" "$sqlite" ${{ matrix.packages }}
       skip-network-tests: true
-      timeout-minutes: 20
+      timeout-minutes: 30
 
   # ===========================================================================
   # Benchmark regression gate
