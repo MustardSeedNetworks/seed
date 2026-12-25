@@ -24,8 +24,11 @@ import (
 type VLANResponse struct {
 	NativeVlan  *int  `json:"nativeVlan"`
 	TaggedVlans []int `json:"taggedVlans"`
-	VoiceVlan   *int  `json:"voiceVlan"`
-	Configured  struct {
+	// TaggedVlansUnknown is true when the system does not say which they are, as
+	// with some Windows drivers.
+	TaggedVlansUnknown bool `json:"taggedVlansUnknown"`
+	VoiceVlan          *int `json:"voiceVlan"`
+	Configured         struct {
 		Enabled bool `json:"enabled"`
 		ID      int  `json:"id"`
 	} `json:"configured"`
@@ -65,15 +68,20 @@ func (s *Server) handleVLAN(w http.ResponseWriter, r *http.Request) {
 	// Get VLAN info (including detected subinterfaces)
 	info := s.vlanManager().GetInfoWithLLDP(nativeVlan, voiceVlan)
 
+	apierr.WriteJSON(w, r, logging.FromContext(r.Context()), http.StatusOK, vlanResponse(info))
+}
+
+func vlanResponse(info *vlan.Info) VLANResponse {
 	resp := VLANResponse{
 		NativeVlan:  info.NativeVlan,
-		TaggedVlans: info.TaggedVlans,
+		TaggedVlans: emptyIfNil(info.TaggedVlans),
 		VoiceVlan:   info.VoiceVlan,
+
+		TaggedVlansUnknown: info.TaggedVlans == nil,
 	}
 	resp.Configured.Enabled = info.Configured.Enabled
 	resp.Configured.ID = info.Configured.ID
-
-	apierr.WriteJSON(w, r, logging.FromContext(r.Context()), http.StatusOK, resp)
+	return resp
 }
 
 // getVLANsFromDiscovery extracts VLAN information from LLDP/CDP neighbors.

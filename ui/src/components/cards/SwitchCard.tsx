@@ -45,6 +45,8 @@ export interface SwitchData {
 export interface VlanData {
   nativeVlan: number | null;
   taggedVlans: number[];
+  /** The system does not say which they are, so an empty list is not "none". */
+  taggedVlansUnknown?: boolean;
   voiceVlan: number | null;
   configured: {
     enabled: boolean;
@@ -142,6 +144,9 @@ export function SwitchCard({ data, vlanData, loading }: SwitchCardProps): React.
           )}
           {vlanData.voiceVlan !== null ? (
             <CardRow label={t('switch.voiceVlan')} value={vlanData.voiceVlan.toString()} />
+          ) : null}
+          {vlanData.taggedVlansUnknown ? (
+            <CardRow label={t('switch.taggedVlans')} value={t('switch.taggedVlansUnknown')} />
           ) : null}
           {vlanData.taggedVlans.length > 0 ? (
             <div className={spacing.margin.top.inline}>

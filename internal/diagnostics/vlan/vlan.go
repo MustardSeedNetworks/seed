@@ -7,7 +7,8 @@ import (
 
 // Info contains VLAN information for an interface.
 type Info struct {
-	NativeVlan  *int  `json:"nativeVlan"`
+	NativeVlan *int `json:"nativeVlan"`
+	// TaggedVlans is nil when the system does not say, and empty without any.
 	TaggedVlans []int `json:"taggedVlans"`
 	VoiceVlan   *int  `json:"voiceVlan"`
 	Configured  struct {
@@ -54,15 +55,11 @@ func (m *Manager) GetInfo() *Info {
 	configuredID := m.configuredID
 	m.mu.RUnlock()
 
-	info := &Info{
-		TaggedVlans: make([]int, 0),
-	}
+	info := &Info{}
 	info.Configured.Enabled = enabled
 	info.Configured.ID = configuredID
 
-	// Detect VLAN subinterfaces
-	taggedVlans := m.detectVlanSubinterfaces(iface)
-	info.TaggedVlans = taggedVlans
+	info.TaggedVlans = m.detectVlanSubinterfaces(iface)
 
 	return info
 }
@@ -75,8 +72,8 @@ func (m *Manager) GetInfoWithLLDP(nativeVlan, voiceVlan *int) *Info {
 	return info
 }
 
-// detectVlanSubinterfaces finds 802.1Q VLAN subinterfaces.
-// Implementation is platform-specific (vlan_linux.go, vlan_darwin.go).
+// detectVlanSubinterfaces finds 802.1Q VLAN subinterfaces, and answers nil when
+// the system does not say.
 func (m *Manager) detectVlanSubinterfaces(iface string) []int {
 	return detectVlanSubinterfacesPlatform(iface)
 }

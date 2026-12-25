@@ -8,6 +8,7 @@
 export interface VLANResponse {
   nativeVlan: number;
   taggedVlans: number[];
+  taggedVlansUnknown: boolean;
   voiceVlan: number;
   configured: {
     enabled: boolean;

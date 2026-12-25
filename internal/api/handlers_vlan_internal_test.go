@@ -156,3 +156,17 @@ func TestVLANInterfaceRouteServesDelete(t *testing.T) {
 	require.Equal(t, http.StatusMethodNotAllowed, w.Code, w.Body.String())
 	require.Equal(t, "POST, DELETE", w.Header().Get("Allow"))
 }
+
+// An empty list says that there are no VLANs, so a system that does not say
+// answers with a flag beside it.
+func TestVLANResponseTellsNoneFromUnknown(t *testing.T) {
+	for _, tagged := range [][]int{nil, {}, {42}} {
+		resp := vlanResponse(&vlan.Info{TaggedVlans: tagged})
+		if resp.TaggedVlans == nil || len(resp.TaggedVlans) != len(tagged) {
+			t.Errorf("%v became %v", tagged, resp.TaggedVlans)
+		}
+		if resp.TaggedVlansUnknown != (tagged == nil) {
+			t.Errorf("%v: unknown = %t", tagged, resp.TaggedVlansUnknown)
+		}
+	}
+}

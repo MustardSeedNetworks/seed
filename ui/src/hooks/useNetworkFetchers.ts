@@ -342,6 +342,7 @@ export function useNetworkFetchers({
           vlan: {
             nativeVlan: data.nativeVlan || null,
             taggedVlans: data.taggedVlans || [],
+            taggedVlansUnknown: data.taggedVlansUnknown === true,
             voiceVlan: data.voiceVlan || null,
             configured: data.configured || { enabled: false, id: 0 },
           },

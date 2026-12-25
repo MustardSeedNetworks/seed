@@ -458,6 +458,7 @@
     "untagged": "Sin etiqueta",
     "voiceVlan": "VLAN de voz",
     "taggedVlans": "VLANs etiquetadas",
+    "taggedVlansUnknown": "El controlador no las indica",
     "configuredTag": "Etiqueta configurada"
   },
   "vlan": {

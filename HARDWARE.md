@@ -281,7 +281,12 @@ ethtool --show-features eth0 | grep -i cable
 sudo modprobe 8021q
 ```
 
-**Windows:** Use vendor tools or Hyper-V Virtual Switch Manager for VLAN support.
+**Windows:** Seed shows the VLAN that is set in the adapter's advanced properties
+(`VLAN ID`). Some drivers don't have this property, and then Seed says that the
+driver does not report it. Seed shows the setting: with "Packet Priority & VLAN"
+switched off, some drivers do not use it. A VLAN on a Hyper-V virtual switch is
+not shown. Set VLANs with the vendor's tools or the Hyper-V
+Virtual Switch Manager.
 
 ### "Bluetooth scanning limited"
 
