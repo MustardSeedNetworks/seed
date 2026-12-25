@@ -10,6 +10,7 @@ import (
 
 	"github.com/MustardSeedNetworks/roots/pkg/apierr"
 
+	"github.com/MustardSeedNetworks/seed/internal/capabilities"
 	"github.com/MustardSeedNetworks/seed/internal/config"
 	"github.com/MustardSeedNetworks/seed/internal/discovery"
 	"github.com/MustardSeedNetworks/seed/internal/discovery/fingerprint"
@@ -237,6 +238,10 @@ func (s *Server) handleTraceroute(w http.ResponseWriter, r *http.Request) {
 				localizer.T("errors.api.correctAndResendHint"),
 			),
 		)
+		return
+	}
+
+	if protocol != protoICMP && !s.requirePlatform(w, r, capabilities.TracerouteTCPUDP) {
 		return
 	}
 

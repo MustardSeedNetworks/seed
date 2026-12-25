@@ -49,7 +49,7 @@ export interface TracerouteHop {
   ip?: string;
   hostname?: string;
   rtt: number; // nanoseconds
-  state: 'reply' | 'timeout' | 'error';
+  state: 'reply' | 'timeout' | 'unreachable' | 'error';
   /** The route the hop's own SNMP table holds toward the target (D-SEED-11). */
   route?: HopRoute;
 }

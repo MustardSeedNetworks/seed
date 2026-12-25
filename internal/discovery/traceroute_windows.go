@@ -7,10 +7,13 @@ import (
 	"errors"
 	"fmt"
 	"net"
+	"net/netip"
 	"strings"
 	"time"
 
-	"github.com/MustardSeedNetworks/seed/internal/platform/neterr"
+	"golang.org/x/sys/windows"
+
+	"github.com/MustardSeedNetworks/seed/internal/platform/winnet"
 )
 
 // Traceroute timing constants.
@@ -124,286 +127,95 @@ func TraceFlow(_ context.Context, _ string, _, _ int, _ time.Duration) (*Tracero
 }
 
 // TraceICMP performs an ICMP-based traceroute.
-// On Windows, this uses a simplified approach since raw ICMP requires admin privileges.
 func (t *Tracer) TraceICMP(ctx context.Context, target string) *TracerouteResult {
-	result := &TracerouteResult{
-		Target:   target,
-		Protocol: "icmp",
-		Hops:     make([]TracerouteHop, 0),
-	}
-
-	// Resolve target
-	targetIP, err := resolveIPv4Windows(target)
-	if err != nil {
-		result.Error = err.Error()
-		return result
-	}
-	result.TargetIP = targetIP.String()
-
-	// On Windows, full ICMP traceroute requires Administrator privileges
-	// For non-admin mode, we do a simplified TCP-based path probe
-	for ttl := 1; ttl <= t.maxHops; ttl++ {
-		select {
-		case <-ctx.Done():
-			result.Error = "traceroute cancelled"
-			return result
-		default:
-		}
-
-		hop := TracerouteHop{
-			TTL:   ttl,
-			State: hopStateTimeout,
-		}
-
-		// Try TCP connect with timeout as a proxy for reachability
-		start := time.Now()
-		dialer := net.Dialer{Timeout: t.timeout}
-		conn, dialErr := dialer.DialContext(ctx, "tcp", fmt.Sprintf("%s:80", result.TargetIP))
-		hop.RTT = time.Since(start)
-
-		if dialErr == nil {
-			_ = conn.Close()
-			hop.IP = result.TargetIP
-			hop.State = hopStateReply
-			hop.Hostname = t.resolveHostname(hop.IP)
-			result.Hops = append(result.Hops, hop)
-			result.Completed = true
-			break
-		}
-
-		// Check if we got a response (even if error)
-		if opErr, ok := errors.AsType[*net.OpError](dialErr); ok {
-			if opErr.Timeout() {
-				hop.State = hopStateTimeout
-			} else {
-				// Got some kind of response
-				hop.State = hopStateReply
-				hop.IP = result.TargetIP
-			}
-		}
-
-		result.Hops = append(result.Hops, hop)
-
-		// Break early if we've reached the target
-		if hop.IP == result.TargetIP {
-			result.Completed = true
-			break
-		}
-	}
-
-	return result
+	return t.TraceICMPStreaming(ctx, target, nil)
 }
 
 // TraceICMPStreaming performs an ICMP-based traceroute with per-hop callbacks.
-// This enables real-time UI updates as each hop is discovered.
 func (t *Tracer) TraceICMPStreaming(ctx context.Context, target string, onHop HopCallback) *TracerouteResult {
-	result := &TracerouteResult{
-		Target:   target,
-		Protocol: "icmp",
-		Hops:     make([]TracerouteHop, 0),
-	}
-
-	// Resolve target
-	targetIP, err := resolveIPv4Windows(target)
+	result := &TracerouteResult{Target: target, Protocol: "icmp", Hops: []TracerouteHop{}}
+	ip, err := resolveIPv4Windows(target)
 	if err != nil {
 		result.Error = err.Error()
 		return result
 	}
-	result.TargetIP = targetIP.String()
+	to := netip.AddrFrom4([net.IPv4len]byte(ip))
+	result.TargetIP = to.String()
 
 	for ttl := 1; ttl <= t.maxHops; ttl++ {
-		select {
-		case <-ctx.Done():
+		if ctx.Err() != nil {
 			result.Error = "traceroute cancelled"
 			return result
-		default:
 		}
-
-		hop := TracerouteHop{
-			TTL:   ttl,
-			State: hopStateTimeout,
-		}
-
-		start := time.Now()
-		dialer := net.Dialer{Timeout: t.timeout}
-		conn, dialErr := dialer.DialContext(ctx, "tcp", fmt.Sprintf("%s:80", result.TargetIP))
-		hop.RTT = time.Since(start)
-
-		if dialErr == nil {
-			_ = conn.Close()
-			hop.IP = result.TargetIP
-			hop.State = hopStateReply
-			hop.Hostname = t.resolveHostname(hop.IP)
-			result.Hops = append(result.Hops, hop)
-			result.Completed = true
-			if onHop != nil {
-				onHop(hop, result)
-			}
-			break
-		}
-
-		if opErr, ok := errors.AsType[*net.OpError](dialErr); ok {
-			if opErr.Timeout() {
-				hop.State = hopStateTimeout
-			} else {
-				hop.State = hopStateReply
-				hop.IP = result.TargetIP
-			}
-		}
-
-		result.Hops = append(result.Hops, hop)
-
-		// Call the hop callback
-		if onHop != nil && !onHop(hop, result) {
+		hop, last, hopErr := t.echoHop(to, ttl)
+		if hopErr != nil {
+			result.Error = hopErr.Error()
 			return result
 		}
-
-		if hop.IP == result.TargetIP {
-			result.Completed = true
-			break
+		result.Hops = append(result.Hops, hop)
+		result.Completed = last && hop.IP == result.TargetIP
+		if (onHop != nil && !onHop(hop, result)) || last {
+			return result
 		}
 	}
-
 	return result
 }
 
-// TraceUDP performs a UDP-based traceroute.
-// On Windows, this requires Administrator privileges for raw sockets.
-func (t *Tracer) TraceUDP(ctx context.Context, target string, port int) *TracerouteResult {
-	if port == 0 {
-		port = 33434 // Traditional traceroute start port
-	}
-	result := &TracerouteResult{
-		Target:   target,
-		Protocol: "udp",
-		Port:     port,
-		Hops:     make([]TracerouteHop, 0),
-	}
-
-	// Resolve target
-	targetIP, err := resolveIPv4Windows(target)
-	if err != nil {
-		result.Error = err.Error()
-		return result
-	}
-	result.TargetIP = targetIP.String()
-
-	// UDP traceroute requires raw sockets on Windows (Administrator privileges)
-	// Fall back to simplified TCP-based approach
-	for ttl := 1; ttl <= t.maxHops; ttl++ {
-		select {
-		case <-ctx.Done():
-			result.Error = "traceroute cancelled"
-			return result
-		default:
-		}
-
-		hop := TracerouteHop{
-			TTL:   ttl,
-			State: hopStateTimeout,
-		}
-
+// echoHop asks who is ttl hops away, and reports whether the trace ends there.
+// An error means that Windows did not send the request.
+func (t *Tracer) echoHop(to netip.Addr, ttl int) (TracerouteHop, bool, error) {
+	hop := TracerouteHop{TTL: ttl, State: hopStateTimeout}
+	for range t.retries {
 		start := time.Now()
-		dialer := net.Dialer{Timeout: t.timeout}
-		conn, dialErr := dialer.DialContext(ctx, "udp", fmt.Sprintf("%s:%d", result.TargetIP, port))
-		hop.RTT = time.Since(start)
-
-		if dialErr == nil {
-			_ = conn.Close()
-			hop.IP = result.TargetIP
-			hop.State = hopStateReply
-			hop.Hostname = t.resolveHostname(hop.IP)
-			result.Hops = append(result.Hops, hop)
-			result.Completed = true
-			break
+		answer, err := winnet.SendEcho(to, ttl, t.timeout)
+		if errors.Is(err, winnet.ErrNoEcho) {
+			continue
 		}
-
-		result.Hops = append(result.Hops, hop)
+		if err != nil {
+			return hop, false, noRoute(err)
+		}
+		hop.RTT = time.Since(start)
+		hop.IP = answer.From.String()
+		hop.Hostname = t.resolveHostname(hop.IP)
+		switch {
+		case answer.Status == winnet.EchoReply:
+			hop.State = hopStateReply
+			return hop, true, nil
+		case answer.Status == winnet.EchoExpired:
+			hop.State = hopStateReply
+		case answer.Status.Unreachable() && answer.From == to:
+			hop.State = hopStateReply
+			return hop, true, nil
+		case answer.Status.Unreachable():
+			hop.State = hopStateUnreachable
+			return hop, true, nil
+		default:
+			hop.State = hopStateError
+		}
+		return hop, false, nil
 	}
-
-	return result
+	return hop, false, nil
 }
 
-// TraceTCP performs a TCP-based traceroute.
-func (t *Tracer) TraceTCP(ctx context.Context, target string, port int) *TracerouteResult {
-	if port == 0 {
-		port = 80 // Default to HTTP
+// noRoute names a missing route in the words the API explains: Windows' own
+// text is in the language of the system.
+func noRoute(err error) error {
+	if errors.Is(err, windows.ERROR_NETWORK_UNREACHABLE) || errors.Is(err, windows.ERROR_HOST_UNREACHABLE) {
+		return errors.New("no route to host")
 	}
-	result := &TracerouteResult{
-		Target:   target,
-		Protocol: "tcp",
-		Port:     port,
-		Hops:     make([]TracerouteHop, 0),
-	}
-
-	// Resolve target
-	targetIP, err := resolveIPv4Windows(target)
-	if err != nil {
-		result.Error = err.Error()
-		return result
-	}
-	result.TargetIP = targetIP.String()
-
-	// TCP traceroute - try to connect
-	for ttl := 1; ttl <= t.maxHops; ttl++ {
-		select {
-		case <-ctx.Done():
-			result.Error = "traceroute cancelled"
-			return result
-		default:
-		}
-
-		hop := TracerouteHop{
-			TTL:   ttl,
-			State: hopStateTimeout,
-		}
-
-		start := time.Now()
-		dialer := net.Dialer{Timeout: t.timeout}
-		conn, dialErr := dialer.DialContext(ctx, "tcp", fmt.Sprintf("%s:%d", result.TargetIP, port))
-		hop.RTT = time.Since(start)
-
-		if dialErr == nil {
-			_ = conn.Close()
-			hop.IP = result.TargetIP
-			hop.State = hopStateReply
-			hop.Hostname = t.resolveHostname(hop.IP)
-			result.Hops = append(result.Hops, hop)
-			result.Completed = true
-			break
-		}
-
-		// Analyze error
-		if opErr, ok := errors.AsType[*net.OpError](dialErr); ok {
-			if opErr.Timeout() {
-				hop.State = hopStateTimeout
-			} else if neterr.Refused(dialErr) {
-				hop.State = hopStateReply
-				hop.IP = result.TargetIP
-				result.Completed = true
-			}
-		}
-
-		result.Hops = append(result.Hops, hop)
-
-		if result.Completed {
-			break
-		}
-	}
-
-	return result
+	return err
 }
 
-// TraceWithCallback performs traceroute with per-hop callback.
-func (t *Tracer) TraceWithCallback(ctx context.Context, target string, callback HopCallback) *TracerouteResult {
-	result := t.TraceICMP(ctx, target)
+// errOnlyICMP: Windows does not tell a program which router answered its TCP or
+// UDP probe, so these two are not offered (capabilities.TracerouteTCPUDP).
+const errOnlyICMP = "TCP and UDP traceroute are not available on Windows; use ICMP"
 
-	// Call callback for each hop
-	for _, hop := range result.Hops {
-		if !callback(hop, result) {
-			break
-		}
-	}
+// TraceUDP reports that this platform has no UDP traceroute.
+func (t *Tracer) TraceUDP(_ context.Context, target string, port int) *TracerouteResult {
+	return &TracerouteResult{Target: target, Protocol: "udp", Port: port, Hops: []TracerouteHop{}, Error: errOnlyICMP}
+}
 
-	return result
+// TraceTCP reports that this platform has no TCP traceroute.
+func (t *Tracer) TraceTCP(_ context.Context, target string, port int) *TracerouteResult {
+	return &TracerouteResult{Target: target, Protocol: "tcp", Port: port, Hops: []TracerouteHop{}, Error: errOnlyICMP}
 }

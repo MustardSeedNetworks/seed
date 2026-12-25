@@ -116,7 +116,7 @@
       "features": {
         "path_analysis": {
           "name": "Análisis de rutas",
-          "pitch": "Rastree una ruta salto a salto en ambas capas: los conmutadores que atraviesa una trama, según LLDP, CDP y SNMP, y los enrutadores que atraviesa después, con el tiempo de ida y vuelta de cada salto."
+          "pitch": "Rastree una ruta salto a salto en ambas capas: los conmutadores que atraviesa una trama, según LLDP, CDP y SNMP, y los routers que atraviesa después, con el tiempo de ida y vuelta de cada salto."
         },
         "export_csv_json": {
           "name": "Informes",

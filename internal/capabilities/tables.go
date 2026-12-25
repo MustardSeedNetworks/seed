@@ -45,6 +45,7 @@ func levelsByPlatform() map[string]map[Capability]Level {
 			PHYInfo:           LevelFull,
 			OpticalMonitoring: LevelPartial,
 			DriverStatistics:  LevelFull,
+			TracerouteTCPUDP:  LevelFull,
 		},
 		"darwin": {
 			InterfaceListing:  LevelFull,
@@ -67,6 +68,7 @@ func levelsByPlatform() map[string]map[Capability]Level {
 			PHYInfo:           LevelPartial,
 			OpticalMonitoring: LevelNone,
 			DriverStatistics:  LevelNone,
+			TracerouteTCPUDP:  LevelFull,
 		},
 		"windows": {
 			InterfaceListing:  LevelFull,
@@ -89,6 +91,7 @@ func levelsByPlatform() map[string]map[Capability]Level {
 			PHYInfo:           LevelPartial,
 			OpticalMonitoring: LevelNone,
 			DriverStatistics:  LevelNone,
+			TracerouteTCPUDP:  LevelNone,
 		},
 	}
 }
@@ -134,6 +137,7 @@ func notesByPlatform() map[string]map[Capability]string {
 			CableDiagnostics:  "No Windows API exposes TDR.",
 			OpticalMonitoring: "No Windows API exposes transceiver diagnostics.",
 			DriverStatistics:  "ethtool is a Linux ioctl interface; Windows has no equivalent, so driver error counters cannot be read.",
+			TracerouteTCPUDP:  "Windows does not tell a program which router answered a TCP or UDP probe. Use ICMP.",
 		},
 	}
 }

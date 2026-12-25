@@ -217,14 +217,13 @@ func (t *Tracer) probeWithRetries(
 }
 
 // processStreamingICMPResponse processes an ICMP response for streaming traceroute.
-// Returns (completed, shouldStop) - completed indicates destination reached,
-// shouldStop indicates whether the callback requested to stop.
+// It reports whether the trace ends with this hop.
 func (t *Tracer) processStreamingICMPResponse(
 	hop *TracerouteHop,
 	probe icmpProbeResult,
 	result *TracerouteResult,
 	onHop HopCallback,
-) (bool, bool) {
+) bool {
 	hop.RTT = probe.rtt
 	t.setHopFromPeer(hop, probe.peer)
 
@@ -234,22 +233,25 @@ func (t *Tracer) processStreamingICMPResponse(
 		result.Hops = append(result.Hops, *hop)
 		result.Completed = true
 		invokeCallback(onHop, *hop, result)
-		return true, true
+		return true
 	}
 
 	if probe.messageType == ipv4.ICMPTypeDestinationUnreachable {
+		// A router says that it cannot get there, or the destination answers.
 		hop.State = hopStateUnreachable
+		if result.Completed = hop.IP == result.TargetIP; result.Completed {
+			hop.State = hopStateReply
+		}
 		result.Hops = append(result.Hops, *hop)
-		result.Completed = true
 		invokeCallback(onHop, *hop, result)
-		return true, true
+		return true
 	}
 
 	if probe.messageType == ipv4.ICMPTypeTimeExceeded {
 		hop.State = hopStateReply
 	}
 
-	return false, false
+	return false
 }
 
 // finalizeStreamingHop appends hop, invokes callback, and checks destination.
@@ -322,7 +324,7 @@ func (t *Tracer) TraceICMPStreaming(
 
 		probe := t.probeWithRetries(conn, dst, &seq, privileged)
 		if probe.success {
-			_, shouldStop := t.processStreamingICMPResponse(&hop, probe, result, onHop)
+			shouldStop := t.processStreamingICMPResponse(&hop, probe, result, onHop)
 			if shouldStop {
 				return result
 			}
