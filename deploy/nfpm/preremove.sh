@@ -67,10 +67,13 @@ if [ -x /usr/bin/seed ]; then
         echo "warning: not every interface that Seed changed is as it was before; see above" >&2
 fi
 
-# Remove the trust `sudo seed install-ca` may have added, while the binary and
-# its certificate are still installed. Not trusted is not an error.
-if [ -x /usr/bin/seed ] && [ -f /var/lib/seed/certs/server.crt ]; then
-    /usr/bin/seed install-ca --uninstall >/dev/null 2>&1 || true
+# Remove the trust `sudo seed install-ca` may have added, while the binary that
+# knows how is still installed. Not trusted is not an error, and a failure does
+# not stop the removal, but whatever it says is shown: it names certificates that
+# stay trusted.
+if [ -x /usr/bin/seed ]; then
+    /usr/bin/seed install-ca --uninstall ||
+        echo "warning: could not remove Seed's certificate from the trust store (reason above); the removal goes on" >&2
 fi
 
 if command -v systemctl >/dev/null 2>&1; then

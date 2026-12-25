@@ -990,6 +990,10 @@ jobs:
         if: ${{ !cancelled() }}
         run: ./scripts/test-deploy-validate.sh
 
+      - name: Verify what the package removal shows
+        if: ${{ !cancelled() }}
+        run: ./scripts/test-preremove-trust.sh
+
       - name: Verify validate-touched's package and gate selection
         if: ${{ !cancelled() }}
         run: python3 scripts/test-validate-touched.py
