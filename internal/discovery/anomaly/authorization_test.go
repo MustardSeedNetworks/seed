@@ -181,6 +181,13 @@ func TestAnUnauthorizedDeviceClearsAfterADayUnheard(t *testing.T) {
 	require.Empty(t, s.open())
 	require.Equal(t, []string{id}, s.raised, "a restart raised a second alert")
 	require.Equal(t, []string{id}, s.resolved)
+
+	// Its class waits for it, however long it is gone.
+	back := last.AddDate(2, 0, 0)
+	s.hear(back)
+	require.NoError(t, s.auths.Sweep(t.Context(), s.devices, back))
+	require.Equal(t, []string{id}, s.open())
+	require.Equal(t, []string{id, id}, s.raised)
 }
 
 func TestSetRefusesWhatItCannotStore(t *testing.T) {

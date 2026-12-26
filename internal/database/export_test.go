@@ -113,3 +113,10 @@ func (db *DB) CleanOneAuditBatch(ctx context.Context) error {
 	}
 	return errors.New("the audit log is not cleaned")
 }
+
+// DeleteMissedStepwise is DeleteMissed with a call after each batch.
+func (r *DeviceRepository) DeleteMissedStepwise(
+	ctx context.Context, days int, now time.Time, afterBatch func(),
+) (int64, error) {
+	return r.deleteMissed(ctx, days, now, afterBatch)
+}

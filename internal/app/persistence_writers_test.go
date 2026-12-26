@@ -156,6 +156,39 @@ func TestDeviceWriterFlushSurvivesOneFailure(t *testing.T) {
 	require.Equal(t, "02:00:00:00:00:09", got.MACAddress)
 }
 
+// A scan that began before the clean-up has an old copy of the device.
+func TestAVulnerabilityScanDoesNotBringADeletedDeviceBack(t *testing.T) {
+	t.Parallel()
+	db := dbtest.Open(t)
+	store := app.NewVulnStore(app.NewPersistence(db))
+	result := &discovery.DeviceVulnerabilities{
+		ScanTime: time.Now(), Vulnerabilities: []discovery.Vulnerability{{CVEID: "CVE-2025-1", Severity: "HIGH"}},
+	}
+	count := func(table string) int {
+		var n int
+		require.NoError(t, db.QueryRow(t.Context(), "SELECT COUNT(*) FROM "+table).Scan(&n))
+		return n
+	}
+	for _, mac := range []string{"02:00:00:00:00:07", ""} {
+		device := &discovery.DiscoveredDevice{IP: "192.0.2.7", MAC: mac, LastSeen: time.Now().Add(-48 * time.Hour)}
+		require.NoError(t, store.SaveScan(t.Context(), device, result))
+		require.Zero(t, count("devices"))
+
+		require.NoError(t, persistDevices(t.Context(), app.NewDeviceWriter(app.NewPersistence(db)),
+			[]*discovery.DiscoveredDevice{device}))
+		require.NoError(t, store.SaveScan(t.Context(), device, result))
+		require.Equal(t, 1, count("device_vulnerabilities"), "it is stored, however long it has been silent")
+		_, err := db.Exec(t.Context(), "DELETE FROM devices")
+		require.NoError(t, err)
+
+		device.LastSeen = time.Now().Add(-time.Hour)
+		require.NoError(t, store.SaveScan(t.Context(), device, result))
+		require.Equal(t, 1, count("device_vulnerabilities"), "a new device is stored with its scan")
+		_, err = db.Exec(t.Context(), "DELETE FROM devices")
+		require.NoError(t, err)
+	}
+}
+
 func TestStoredAddresses(t *testing.T) {
 	t.Parallel()
 	db := dbtest.Open(t)

@@ -75,16 +75,40 @@ func (r *DeviceRepository) UpsertByMAC(ctx context.Context, device *Device) erro
 	return r.db.WithTx(ctx, func(tx *sql.Tx) error { return r.upsertByMAC(ctx, tx, device) })
 }
 
+// ErrDeviceDeleted is for a device that is stored no longer and was not heard lately.
+var ErrDeviceDeleted = errors.New("the device has been deleted")
+
+// UpsertHeardSince is UpsertByMAC for a copy of a device that may be old: it does not
+// bring back one that is stored no longer, unless it was heard since cutoff.
+func (r *DeviceRepository) UpsertHeardSince(ctx context.Context, device *Device, cutoff time.Time) error {
+	return r.db.WithTx(ctx, func(tx *sql.Tx) error {
+		if !device.LastSeen.IsZero() && device.LastSeen.Before(cutoff) {
+			query, key := storedDeviceQuery(device.MACAddress, device.IPAddress)
+			if _, err := r.scanDevice(tx.QueryRowContext(ctx, query, key)); errors.Is(err, ErrDeviceNotFound) {
+				return ErrDeviceDeleted
+			} else if err != nil {
+				return fmt.Errorf("failed to check existing device: %w", err)
+			}
+		}
+		return r.upsertByMAC(ctx, tx, device)
+	})
+}
+
+// storedDeviceQuery finds the record of a device: by its MAC address if it has one.
+func storedDeviceQuery(mac, ip string) (string, string) {
+	if mac == "" {
+		return deviceWithoutMAC, ip
+	}
+	return deviceForMAC, strings.ToUpper(mac)
+}
+
 func (r *DeviceRepository) upsertByMAC(ctx context.Context, tx *sql.Tx, device *Device) error {
 	mac := strings.ToUpper(device.MACAddress)
 	if device.ID == device.MACAddress {
 		device.ID = mac
 	}
 	device.MACAddress = mac
-	query, key := deviceForMAC, mac
-	if mac == "" {
-		query, key = deviceWithoutMAC, device.IPAddress
-	}
+	query, key := storedDeviceQuery(mac, device.IPAddress)
 	existing, err := r.scanDevice(tx.QueryRowContext(ctx, query, key))
 	if errors.Is(err, ErrDeviceNotFound) {
 		// Before 0.240.0 the record of an IP address went on to the next device

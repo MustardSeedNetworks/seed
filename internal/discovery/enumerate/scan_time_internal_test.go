@@ -262,3 +262,22 @@ func TestEveryNetworkIsFinishedWithTheShortestLimit(t *testing.T) {
 		}
 	})
 }
+
+// Seed deletes a silent device from the database after 90 days at the earliest. The
+// scans must not bring it back from memory.
+func TestASilentDeviceLeavesTheMemoryAfterADay(t *testing.T) {
+	stored := &sweepRecorder{}
+	d := NewDeviceDiscovery("lo")
+	d.SetDBWriter(stored)
+	d.arpScanner = sweptSite()
+	for mac, silent := range map[string]time.Duration{goneMAC: 25 * time.Hour, phoneMAC: 23 * time.Hour} {
+		d.devices[mac] = &DiscoveredDevice{MAC: mac, LastSeen: time.Now().Add(-silent)}
+	}
+	d.aggregateResults(ndpSweep{})
+	var written []string
+	for _, device := range stored.sweeps[0].Devices {
+		written = append(written, device.MAC)
+	}
+	require.Contains(t, written, phoneMAC)
+	require.NotContains(t, written, goneMAC)
+}

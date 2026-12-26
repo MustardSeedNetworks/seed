@@ -47,7 +47,7 @@ func TestPurgeInBatchesOnAFullDisk(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
 			left, restarts, tries := int64(120_000), 0, 0
-			deleted, err := purgeInBatches(func(limit int64) (int64, error) {
+			deleted, err := purgeInBatches(purgeBatch, func(limit int64) (int64, error) {
 				tries++
 				if limit > tt.fits {
 					return 0, full
@@ -73,7 +73,7 @@ func TestPurgeInBatchesStopsOnOtherErrors(t *testing.T) {
 	t.Parallel()
 	broken := errors.New("no such table")
 	tries := 0
-	_, err := purgeInBatches(func(int64) (int64, error) { tries++; return 0, broken },
+	_, err := purgeInBatches(purgeBatch, func(int64) (int64, error) { tries++; return 0, broken },
 		func() error { return nil })
 	require.ErrorIs(t, err, broken)
 	require.Equal(t, 1, tries)
