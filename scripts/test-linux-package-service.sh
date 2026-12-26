@@ -353,12 +353,39 @@ for way in deb rpm; do
 
   name="$way: a removal takes back the addresses and leaves no unit on"
   installed
+  mkdir "$TEST_ROOT/run/seed-interface"
+  touch "$TEST_ROOT/run/seed-interface/"{lock,eth0.system}
   for unit in seed-interface-check.path seed-interface-check.timer; do state "$unit" active; done
   do_it "${way}_remove"
   grep -qx "interface reset --all" "$TEST_ROOT/systemd/program" || fail "the addresses were not taken back"
   for unit in "${UNITS[@]}" seed-interface-check.path seed-interface-check.timer; do
     expect "$unit" disabled inactive
   done
+  [ ! -e "$TEST_ROOT/run/seed-interface" ] || fail "the helper's folder is left"
+
+  name="$way: a removal keeps the notes of an interface that is not as it was before"
+  installed
+  mkdir "$TEST_ROOT/run/seed-interface"
+  touch "$TEST_ROOT/run/seed-interface/"{lock,eth0.back,eth1.system}
+  do_it "${way}_remove"
+  [ "$(ls "$TEST_ROOT/run/seed-interface")" = $'eth0.back\neth1.system\nlock' ] || fail "a note is gone"
+
+  name="$way: a removal follows no link"
+  installed
+  mkdir "$TEST_ROOT/elsewhere"
+  touch "$TEST_ROOT/elsewhere/lock"
+  ln -s "$TEST_ROOT/elsewhere" "$TEST_ROOT/run/seed-interface"
+  do_it "${way}_remove"
+  [ -e "$TEST_ROOT/elsewhere/lock" ] || fail "a file behind the link is gone"
+  rm -rf "${TEST_ROOT:?}/elsewhere"
+
+  name="$way: an upgrade leaves the helper's folder and does not stop its socket"
+  installed
+  mkdir "$TEST_ROOT/run/seed-interface"
+  touch "$TEST_ROOT/run/seed-interface/"{lock,eth0.back}
+  do_it "${way}_upgrade"
+  [ -e "$TEST_ROOT/run/seed-interface/eth0.back" ] || fail "the note of a trial is gone"
+  expect_starts 0 "$ADDRESS"
 
   name="$way: an upgrade that was cut off is finished as the first one began"
   installed
