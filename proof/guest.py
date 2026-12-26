@@ -9,6 +9,7 @@ DHCP = "10.77.0.100/24"
 PASSWORD = open("/root/password").read().strip()
 BEFORE = "/root/before.json"
 UBUNTU = os.path.exists("/usr/bin/apt-get")
+os.environ["DEBIAN_FRONTEND"] = "noninteractive"
 FOLDERS = ("/run/systemd/network", "/etc/systemd/network", "/run/NetworkManager/system-connections",
            "/etc/NetworkManager/system-connections")
 
@@ -222,7 +223,6 @@ def put_package(folder):
     print("      package:", os.path.basename(package), out("dpkg-deb", "-f", package, "Version") if UBUNTU
           else out("rpm", "-qp", "--qf", "%{VERSION}-%{RELEASE}", package))
     if UBUNTU:
-        os.environ["DEBIAN_FRONTEND"] = "noninteractive"
         # A test build has a lower number than the last release.
         out("apt-get", "install", "-y", "--allow-downgrades", package)
     elif os.path.exists("/usr/bin/seed"):
@@ -370,6 +370,13 @@ def on_free(first):
         check("it says on which edition it ran before", now.get("previousTier"), now)
 
 
+def helpers():
+    for name in ("approve", "address"):
+        unit = f"seed-interface-{name}.socket"
+        check(f"{unit} listens", out("systemctl", "is-active", unit, ok=False) == "active")
+        check("and its file is there", os.path.exists(f"/run/seed-interface-{name}.sock"))
+
+
 def unchanged():
     before = json.load(open(BEFORE))
     check("another version is installed", out("seed", "version") != before["version"], before["version"])
@@ -400,8 +407,7 @@ def unchanged():
     check("addresses, how they were given, routes and network files are those of a restart with the last release",
           not diff, diff)
     check("the interface is still approved", NAME in out("seed", "interface", "list").split())
-    for unit in ("seed-interface-approve.socket", "seed-interface-address.socket"):
-        check(f"{unit} listens", out("systemctl", "is-active", unit, ok=False) == "active")
+    helpers()
     no_failed_units()
     # Only now: the selection of the start itself was measured above.
     seed.select().shows_dhcp()
@@ -435,6 +441,17 @@ def trial():
     now = seed.settings()["seeds"]
     check("the page shows the trial, and that it can be kept", now["onTrial"] and now["canKeep"], now)
     check("the timer that goes back runs", reverting())
+    # The same package once more goes through the scripts of an update.
+    again = glob.glob("/root/new/*")[0]
+    if UBUNTU:
+        out("apt-get", "install", "-y", "--reinstall", again)
+    else:
+        out("rpm", "-U", "--replacepkgs", again)
+    seed = ready()
+    now = seed.settings()["seeds"]
+    check("an update leaves the trial as it is", now["onTrial"] and reverting()
+          and addresses() == ["10.77.0.70/24"], (now, addresses()))
+    helpers()
     time.sleep(max(0, began + 270 - time.monotonic()))
     check("still there after four and a half minutes", addresses() == ["10.77.0.70/24"], addresses())
     want("back by itself when the five minutes are over", DHCP, 90)
@@ -499,19 +516,25 @@ def keep_again():
 
 
 def uninstall():
-    print(out(*(("apt-get", "remove", "-y", "seed") if UBUNTU else ("dnf", "remove", "-y", "seed")))[-1200:])
+    said = out(*(("apt-get", "remove", "-y", "seed") if UBUNTU else ("dnf", "remove", "-y", "seed")))
+    print(said[-1200:])
     want("the system's own address again", DHCP)
-    nothing_left()
+    nothing_left("not every interface that Seed changed is as it was before" in said)
 
 
-def nothing_left():
+def nothing_left(warned=False):
     check("no file of Seed's addresses", not files(), files())
     units = out("systemctl", "list-units", "--all", "--no-legend", "--plain", "seed*")
     check("no unit of Seed is loaded", not units, units)
     links = [p for p in glob.glob("/etc/systemd/system/**/seed*", recursive=True)]
     check("no link to a unit of Seed", not links, links)
     check("no program", not os.path.exists("/usr/bin/seed"))
-    left = [p for p in glob.glob("/run/seed*")]
+    left = glob.glob("/run/seed*")
+    # On purpose: a removal that warns of an interface that could not go back keeps the
+    # helper's folder, with the note that Seed installed again needs to finish that.
+    if warned and left == ["/run/seed-interface"] and glob.glob("/run/seed-interface/*.back"):
+        print("      the helper's folder stays, as the removal warned:", *os.listdir("/run/seed-interface"))
+        return
     check("nothing in /run", not left, left)
 
 
