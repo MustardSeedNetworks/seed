@@ -1,6 +1,13 @@
 package enumerate
 
-import "testing"
+import (
+	"errors"
+	"fmt"
+	"testing"
+	"time"
+
+	"github.com/MustardSeedNetworks/seed/internal/wifi"
+)
 
 // The authorized-BSSID set decides whether a scanned access point is reported
 // as authorized. It is keyed on a normalized MAC, so an operator who enters
@@ -91,5 +98,50 @@ func TestDefaultWiFiBridgeConfig(t *testing.T) {
 	// Non-nil so a caller can append without a nil check.
 	if cfg.AuthorizedSSIDs == nil || cfg.AuthorizedBSSIDs == nil {
 		t.Error("authorization lists are nil, want empty slices")
+	}
+}
+
+type fakeScanner struct {
+	networks []*wifi.ScannedNetwork
+	err      error
+}
+
+func (f *fakeScanner) Scan() ([]*wifi.ScannedNetwork, error) { return f.networks, f.err }
+
+// Without a new scan the networks of the last one stay, as old as they are.
+func TestABridgeKeepsNetworksWithoutANewScan(t *testing.T) {
+	seen := time.Now().Add(-2 * time.Minute)
+	radio := &fakeScanner{networks: []*wifi.ScannedNetwork{{
+		SSID: "corp", BSSID: "00:00:5E:00:53:0A", Signal: -50, Channel: 36, LastSeen: seen,
+	}}}
+	b := NewWiFiBridge(nil, nil, nil, nil)
+	b.scanner = radio
+	first, err := b.Scan(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	radio.err = fmt.Errorf("%w on wlan0", wifi.ErrNotScanned)
+	again, err := b.Scan(t.Context())
+	if err != nil {
+		t.Fatalf("Scan = %v, want the earlier results", err)
+	}
+	if len(again.Networks) != 1 || !again.Networks[0].LastSeen.Equal(seen) ||
+		len(again.APs) != 1 || !again.APs[0].LastSeen.Equal(seen) {
+		t.Errorf("got %+v and %+v, want the network as last seen at %v", again.Networks, again.APs, seen)
+	}
+	if !again.ScanTime.Equal(first.ScanTime) || !b.GetStats().LastScanTime.Equal(first.ScanTime) {
+		t.Errorf("scanned at %v, want the time of the last real scan, %v", again.ScanTime, first.ScanTime)
+	}
+
+	radio.err = errors.New("radio gone")
+	if _, err = b.Scan(t.Context()); err == nil {
+		t.Error("a scan that failed gave no error")
+	}
+}
+
+func TestABridgeWithoutAScannerSaysSo(t *testing.T) {
+	if _, err := NewWiFiBridge(nil, nil, nil, nil).Scan(t.Context()); !errors.Is(err, ErrScannerNotAvailable) {
+		t.Errorf("Scan = %v, want ErrScannerNotAvailable", err)
 	}
 }

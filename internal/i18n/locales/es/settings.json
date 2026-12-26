@@ -317,6 +317,7 @@
     "signalThreshold": "Umbral de señal",
     "scanning": "Buscando redes...",
     "noNetworks": "No se encontraron redes",
+    "oldNetworks": "No se pudo hacer un nuevo escaneo. Estas redes son de uno anterior.",
     "savedNetworks": "Redes guardadas",
     "password": "Contraseña",
     "show": "Mostrar",

@@ -71,16 +71,16 @@ func scanPlatform(iface string, _ Helper) ([]*ScannedNetwork, error) {
 		return nil, fmt.Errorf("read scan results on %s: %w", iface, err)
 	}
 	now := time.Now()
-	networks := make([]*ScannedNetwork, 0, len(found))
-	for _, b := range found {
-		networks = append(networks, networkFromBSS(b, now))
-	}
+	networks := networksFrom(found, now)
 
 	// Survey noise is per channel and most drivers report it only for the one
 	// the radio is tuned to; elsewhere NoiseFloor stays 0, never a guess.
 	// roots' nl80211 has no survey, so this read stays on mdlayher/wifi.
 	if surveys, surveyErr := surveyInfo(ifi); surveyErr == nil {
 		applySurveyNoise(networks, surveys)
+	}
+	if scanErr != nil {
+		return networks, fmt.Errorf("%w on %s: %w", ErrNotScanned, iface, scanErr)
 	}
 	return networks, nil
 }
@@ -111,6 +111,20 @@ func surveyInfo(ifi nl80211.Interface) ([]*wifi.SurveyInfo, error) {
 		survey.HardwareAddr = netIfi.HardwareAddr
 	}
 	return client.SurveyInfo(survey)
+}
+
+// networksFrom reads the kernel's scan table at now, each network with when it
+// was last heard, or no time if the kernel does not say.
+func networksFrom(found []nl80211.BSS, now time.Time) []*ScannedNetwork {
+	networks := make([]*ScannedNetwork, 0, len(found))
+	for _, b := range found {
+		var seen time.Time
+		if b.HasSeenAgo {
+			seen = now.Add(-b.SeenAgo)
+		}
+		networks = append(networks, networkFromBSS(b, seen))
+	}
+	return networks
 }
 
 // networkFromBSS reads one kernel scan entry. The probe response's elements

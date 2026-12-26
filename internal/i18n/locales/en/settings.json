@@ -317,6 +317,7 @@
     "signalThreshold": "Signal Threshold",
     "scanning": "Scanning for networks...",
     "noNetworks": "No networks found",
+    "oldNetworks": "No new scan could be made. These networks are from an earlier one.",
     "savedNetworks": "Saved Networks",
     "password": "Password",
     "show": "Show",

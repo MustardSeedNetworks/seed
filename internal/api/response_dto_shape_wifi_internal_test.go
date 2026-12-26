@@ -82,6 +82,13 @@ func (scanRadio) Disconnect(string) (*wifi.ConnectionResult, error) {
 	return &wifi.ConnectionResult{Success: true, Message: "Disconnected", SSID: "lab"}, nil
 }
 
+// oldScanRadio cannot scan now, and has one earlier result of unknown age.
+type oldScanRadio struct{ scanRadio }
+
+func (oldScanRadio) Scan(string) ([]*wifi.ScannedNetwork, error) {
+	return []*wifi.ScannedNetwork{{SSID: "lab", BSSID: "aa:bb:cc:dd:ee:ff"}}, wifi.ErrNotScanned
+}
+
 func TestWiFiScanResponseShape(t *testing.T) {
 	t.Parallel()
 	tests := []struct {
@@ -95,6 +102,15 @@ func TestWiFiScanResponseShape(t *testing.T) {
 			want: `{"interface":"wlan0","available":true,"networks":[{"ssid":"lab","bssid":"aa:bb:cc:dd:ee:ff",` +
 				`"signal":-51,"channel":36,"frequency":5180,"security":"WPA2","channelWidth":80,"noiseFloor":0,` +
 				`"snr":0,"htMode":"","isDFS":false,"lastSeen":"1970-01-01T00:00:00Z","hidden":false,` +
+				`"pmfRequired":false,"wpsEnabled":false,"rrmNeighbor":false,"btmSupported":false,` +
+				`"ftSupported":false,"hasBssLoad":false,"channelUtil":0,"advertisedStations":0}]}`,
+		},
+		{
+			name:  "earlier results of unknown age",
+			radio: oldScanRadio{},
+			want: `{"interface":"wlan0","available":true,"old":true,"networks":[{"ssid":"lab",` +
+				`"bssid":"aa:bb:cc:dd:ee:ff","signal":0,"channel":0,"frequency":0,"security":"","channelWidth":0,` +
+				`"noiseFloor":0,"snr":0,"htMode":"","isDFS":false,"hidden":false,` +
 				`"pmfRequired":false,"wpsEnabled":false,"rrmNeighbor":false,"btmSupported":false,` +
 				`"ftSupported":false,"hasBssLoad":false,"channelUtil":0,"advertisedStations":0}]}`,
 		},

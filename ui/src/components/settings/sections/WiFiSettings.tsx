@@ -117,6 +117,7 @@ export function WiFiSettings({ wifiSettings, setWifiSettings, wifiStatus }: WiFi
 
   // State for network scanning and connection
   const [networks, setNetworks] = useState<ScannedNetwork[]>([]);
+  const [oldNetworks, setOldNetworks] = useState(false);
   const [scanning, setScanning] = useState(false);
   const [scanError, setScanError] = useState<ActionErrorValue | null>(null);
   // connect / disconnect / forget all POST or DELETE against routes the
@@ -152,6 +153,7 @@ export function WiFiSettings({ wifiSettings, setWifiSettings, wifiStatus }: WiFi
             .filter((n) => n.ssid && n.ssid.trim() !== '')
             .sort((a, b) => b.signal - a.signal);
           setNetworks(visibleNetworks);
+          setOldNetworks(response.old ?? false);
         }
         if (response?.error) {
           setScanError({
@@ -365,6 +367,12 @@ export function WiFiSettings({ wifiSettings, setWifiSettings, wifiStatus }: WiFi
               {/* No networks found */}
               {networks.length === 0 && !scanning && !scanError && (
                 <p className="caption text-text-muted mt-inline">{t('wifi.noNetworks')}</p>
+              )}
+
+              {oldNetworks && networks.length > 0 && (
+                <p className="caption text-text-muted mt-inline" data-testid="wifi-old-networks">
+                  {t('wifi.oldNetworks')}
+                </p>
               )}
 
               {/* Network List */}

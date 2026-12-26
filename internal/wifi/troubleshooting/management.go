@@ -99,6 +99,8 @@ type ScanResult struct {
 	// identifiers from this process (#2670).
 	Remediation string
 	Networks    []*wifi.ScannedNetwork
+	// Old means no new scan could be started, so Networks are earlier results.
+	Old bool
 }
 
 // Scan performs a neighbor-AP scan on the requested interface, falling back to
@@ -141,7 +143,8 @@ func (m *Management) Scan(requestedIface string) ScanResult {
 	}
 
 	networks, err := m.hw.Scan(iface)
-	if err != nil {
+	old := errors.Is(err, wifi.ErrNotScanned)
+	if err != nil && !old {
 		// Withheld scan results cannot establish that the airspace is empty.
 		if errors.Is(err, wifi.ErrDetailsWithheld) {
 			reason, remediation := wifi.WithheldExplanation()
@@ -155,7 +158,7 @@ func (m *Management) Scan(requestedIface string) ScanResult {
 		}
 		return scanFailure(iface, err)
 	}
-	return ScanResult{Interface: iface, Available: true, Networks: networks}
+	return ScanResult{Interface: iface, Available: true, Networks: networks, Old: old}
 }
 
 // StatusResult is the adapter-status read model returned by Status.

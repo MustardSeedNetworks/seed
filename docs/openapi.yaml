@@ -760,7 +760,6 @@ components:
                 - signalDbm
                 - beacons
                 - recentDeauths
-                - lastSeen
                 - stations
             type: object
         BackupInfo:
@@ -9669,7 +9668,6 @@ components:
                 - snr
                 - htMode
                 - isDFS
-                - lastSeen
                 - hidden
                 - pmfRequired
                 - wpsEnabled
@@ -13145,6 +13143,8 @@ components:
                     items:
                         $ref: '#/components/schemas/ScannedNetwork'
                     type: array
+                old:
+                    type: boolean
                 remediation:
                     type: string
             required:
