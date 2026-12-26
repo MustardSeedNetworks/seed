@@ -187,62 +187,10 @@ func TestParseMDNSResponse(t *testing.T) {
 	}
 }
 
-func TestParseMDNSResponseForIP(t *testing.T) {
-	a := aResource(t, "printer.local.", [4]byte{192, 168, 0, 1})
-	ptr := ptrResource(t, "1.0.168.192.in-addr.arpa.", "printer.local.")
-
-	for _, tc := range []struct {
-		name    string
-		data    []byte
-		want    string
-		wantErr bool
-	}{
-		{
-			name: "A in the answer section",
-			data: packResponse(t, []dnsmessage.Resource{a}, nil),
-			want: "192.168.0.1",
-		},
-		{
-			name: "A in the additional section",
-			data: packResponse(t, nil, []dnsmessage.Resource{a}),
-			want: "192.168.0.1",
-		},
-		{
-			name:    "a response carrying only a PTR record",
-			data:    packResponse(t, []dnsmessage.Resource{ptr}, nil),
-			wantErr: true,
-		},
-		{
-			name:    "bytes that are not a DNS message",
-			data:    []byte{0x00},
-			wantErr: true,
-		},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			got, err := parseMDNSResponseForIP(tc.data)
-			if tc.wantErr {
-				if err == nil {
-					t.Fatalf("parseMDNSResponseForIP returned %q, want an error", got)
-				}
-				return
-			}
-			if err != nil {
-				t.Fatalf("parseMDNSResponseForIP: %v", err)
-			}
-			if got != tc.want {
-				t.Errorf("got %q, want %q", got, tc.want)
-			}
-			if net.ParseIP(got) == nil {
-				t.Errorf("got %q, which is not a parseable IP", got)
-			}
-		})
-	}
-}
-
 // TestMDNSResolverCache covers the cache accessors, which are the part of the
 // resolver reachable without a network.
 func TestMDNSResolverCache(t *testing.T) {
-	r := NewMDNSResolver("en0")
+	r := NewMDNSResolver()
 
 	if name, ok := r.GetCached("192.168.0.1"); ok {
 		t.Errorf("a fresh resolver returned %q for an unseen IP", name)

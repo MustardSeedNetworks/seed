@@ -56,12 +56,12 @@ func TestGetDeviceByIP(t *testing.T) {
 func TestClearDevices(t *testing.T) {
 	dd := enumerate.NewDeviceDiscovery("lo")
 
-	// Clear should work even with no devices
+	// Forget should work even with no devices
 	dd.ClearDevices()
 
 	// Verify devices are cleared
 	if dd.Count() != 0 {
-		t.Errorf("Expected 0 devices after clear, got %d", dd.Count())
+		t.Errorf("Expected 0 devices after Forget, got %d", dd.Count())
 	}
 }
 
@@ -106,8 +106,8 @@ func TestDeviceProfiler(t *testing.T) {
 		t.Error("Expected false for non-queued device")
 	}
 
-	// Test ClearProfiles
-	profiler.ClearProfiles()
+	// Test Forget
+	profiler.Forget()
 }
 
 func TestProfilerConfig(t *testing.T) {
@@ -257,7 +257,7 @@ func TestClearDevicesService(t *testing.T) {
 	// Verify cleared
 	devices := service.GetDevices()
 	if len(devices) != 0 {
-		t.Errorf("Expected 0 devices after clear, got %d", len(devices))
+		t.Errorf("Expected 0 devices after Forget, got %d", len(devices))
 	}
 }
 

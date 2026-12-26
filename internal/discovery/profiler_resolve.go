@@ -10,12 +10,11 @@ import (
 	"strings"
 	"time"
 
-	"github.com/MustardSeedNetworks/seed/internal/discovery/resolve"
 	"github.com/MustardSeedNetworks/seed/internal/logging"
 )
 
 // resolveDeviceNames performs DNS, NetBIOS, and mDNS name resolution for a device.
-func (p *DeviceProfiler) resolveDeviceNames(ctx context.Context, ip string) {
+func (p *DeviceProfiler) resolveDeviceNames(ctx context.Context, network int, ip string) {
 	if !p.config.EnableNameResolution {
 		return
 	}
@@ -32,7 +31,7 @@ func (p *DeviceProfiler) resolveDeviceNames(ctx context.Context, ip string) {
 	}
 
 	// NetBIOS name query
-	if p.config.ResolveNetBIOS && p.netbiosResolver != nil {
+	if p.config.ResolveNetBIOS {
 		if nbName := p.resolveNetBIOS(ctx, ip); nbName != "" {
 			names.NetBIOSName = nbName
 			resolved = true
@@ -40,7 +39,7 @@ func (p *DeviceProfiler) resolveDeviceNames(ctx context.Context, ip string) {
 	}
 
 	// mDNS name query
-	if p.config.ResolveMDNS && p.mdnsResolver != nil {
+	if p.config.ResolveMDNS {
 		if mdnsName := p.resolveMDNS(ctx, ip); mdnsName != "" {
 			names.MDNSName = mdnsName
 			resolved = true
@@ -49,9 +48,7 @@ func (p *DeviceProfiler) resolveDeviceNames(ctx context.Context, ip string) {
 
 	// Only store if we resolved at least one name
 	if resolved {
-		p.mu.Lock()
-		p.resolvedNames[ip] = names
-		p.mu.Unlock()
+		p.keep(network, func() { p.resolvedNames[ip] = names })
 
 		logging.GetLogger().DebugContext(ctx, "Name resolution completed",
 			"ip", ip,
@@ -87,11 +84,14 @@ func (p *DeviceProfiler) resolveDNS(ctx context.Context, ip string) string {
 
 // resolveNetBIOS performs NetBIOS name query for an IP.
 func (p *DeviceProfiler) resolveNetBIOS(ctx context.Context, ip string) string {
-	if p.netbiosResolver == nil {
+	p.mu.RLock()
+	resolver := p.netbiosResolver
+	p.mu.RUnlock()
+	if resolver == nil {
 		return ""
 	}
 
-	name, err := p.netbiosResolver.ResolveIP(ctx, ip)
+	name, err := resolver.ResolveIP(ctx, ip)
 	if err != nil {
 		logging.GetLogger().DebugContext(ctx, "NetBIOS lookup failed", "ip", ip, "error", err)
 		return ""
@@ -104,11 +104,14 @@ func (p *DeviceProfiler) resolveNetBIOS(ctx context.Context, ip string) string {
 
 // resolveMDNS performs mDNS name query for an IP.
 func (p *DeviceProfiler) resolveMDNS(ctx context.Context, ip string) string {
-	if p.mdnsResolver == nil {
+	p.mu.RLock()
+	resolver := p.mdnsResolver
+	p.mu.RUnlock()
+	if resolver == nil {
 		return ""
 	}
 
-	name, err := p.mdnsResolver.ResolveIP(ctx, ip)
+	name, err := resolver.ResolveIP(ctx, ip)
 	if err != nil {
 		logging.GetLogger().DebugContext(ctx, "mDNS lookup failed", "ip", ip, "error", err)
 		return ""
@@ -124,21 +127,4 @@ func (p *DeviceProfiler) GetResolvedNames(ip string) *ResolvedNames {
 	p.mu.RLock()
 	defer p.mu.RUnlock()
 	return p.resolvedNames[ip]
-}
-
-// SetInterface sets the interface name for mDNS resolver.
-func (p *DeviceProfiler) SetInterface(interfaceName string) {
-	p.mu.Lock()
-	defer p.mu.Unlock()
-	p.interfaceName = interfaceName
-	if p.mdnsResolver != nil {
-		p.mdnsResolver = resolve.NewMDNSResolver(interfaceName)
-	}
-}
-
-// ClearResolvedNames removes all stored resolved names.
-func (p *DeviceProfiler) ClearResolvedNames() {
-	p.mu.Lock()
-	defer p.mu.Unlock()
-	p.resolvedNames = make(map[string]*ResolvedNames)
 }

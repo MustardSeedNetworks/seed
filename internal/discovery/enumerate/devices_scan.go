@@ -263,6 +263,7 @@ func (d *DeviceDiscovery) mergeARPResults() map[*DiscoveredDevice]bool {
 		device.TTL = arp.TTL
 		device.OSGuess = arp.OSGuess
 		device.LastSeen = discovery.LastHeard(device.LastSeen, arp.LastSeen, time.Now())
+		device.AddressSeen = arp.LastSeen
 		device.IsLocal = arp.IsLocal
 		if arp.Hostname != "" {
 			device.Hostname = arp.Hostname
@@ -357,6 +358,9 @@ func mergeNeighbor(device *DiscoveredDevice, method Method, hostname, address st
 		device.IP = address
 	}
 	device.LastSeen = discovery.LastHeard(device.LastSeen, heard, time.Now())
+	if device.IP == address {
+		device.AddressSeen = discovery.LastHeard(device.AddressSeen, heard, time.Now())
+	}
 	if !containsMethod(device.DiscoveryMethod, method) {
 		device.DiscoveryMethod = append(device.DiscoveryMethod, method)
 	}
@@ -525,7 +529,7 @@ func (d *DeviceDiscovery) detectDuplicateIPs() {
 	for _, device := range d.devices {
 		device.HasDuplicateIP, device.DuplicateMACs = false, nil
 		macs := d.conflicts[device.IP]
-		if device.MAC == "" || len(macs) == 0 {
+		if device.MAC == "" || len(macs) == 0 || !d.hasAddress(device) {
 			continue
 		}
 		device.HasDuplicateIP = true
@@ -611,7 +615,7 @@ func (d *DeviceDiscovery) mergeMDNSNames() {
 
 	mdnsNames := d.mdnsListener.GetNames()
 	for _, device := range d.devices {
-		if device.IP != "" && device.MDNSName == "" {
+		if d.hasAddress(device) && device.MDNSName == "" {
 			if name, ok := mdnsNames[device.IP]; ok {
 				device.MDNSName = name
 				if !containsMethod(device.DiscoveryMethod, MethodMDNS) {

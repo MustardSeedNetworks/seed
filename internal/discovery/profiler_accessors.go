@@ -25,13 +25,6 @@ func (p *DeviceProfiler) GetAllProfiles() map[string]*DeviceProfile {
 	return result
 }
 
-// ClearProfiles removes all stored profiles.
-func (p *DeviceProfiler) ClearProfiles() {
-	p.mu.Lock()
-	defer p.mu.Unlock()
-	p.profiles = make(map[string]*DeviceProfile)
-}
-
 // IsProfiled returns true if the IP has been profiled.
 func (p *DeviceProfiler) IsProfiled(ip string) bool {
 	p.mu.RLock()
@@ -62,13 +55,6 @@ func (p *DeviceProfiler) GetAllSNMPData() map[string]*SNMPFullData {
 	result := make(map[string]*SNMPFullData, len(p.snmpData))
 	maps.Copy(result, p.snmpData)
 	return result
-}
-
-// ClearSNMPData removes all stored SNMP data.
-func (p *DeviceProfiler) ClearSNMPData() {
-	p.mu.Lock()
-	defer p.mu.Unlock()
-	p.snmpData = make(map[string]*SNMPFullData)
 }
 
 // GetProfilingStatus returns comprehensive status about profiling operations.
