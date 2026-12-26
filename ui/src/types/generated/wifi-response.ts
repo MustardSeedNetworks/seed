@@ -24,4 +24,5 @@ export interface WiFiResponse {
   rxRateMbps?: number;
   reason?: string;
   remediation?: string;
+  withheldBy?: 'macos' | 'windows';
 }

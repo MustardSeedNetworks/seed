@@ -3,6 +3,7 @@ package api
 import (
 	"encoding/json"
 	"reflect"
+	"runtime"
 	"testing"
 
 	"github.com/MustardSeedNetworks/seed/internal/wifi"
@@ -10,6 +11,10 @@ import (
 
 func TestWiFiObservationResponse(t *testing.T) {
 	t.Parallel()
+	withheldBy := "macos"
+	if runtime.GOOS == "windows" {
+		withheldBy = "windows"
+	}
 	tests := []struct {
 		name        string
 		observation wifi.Observation
@@ -63,6 +68,7 @@ func TestWiFiObservationResponse(t *testing.T) {
 				"status":      "detailsWithheld",
 				"reason":      "location denied",
 				"remediation": "check System Settings",
+				"withheldBy":  withheldBy,
 			},
 		},
 		{

@@ -21,7 +21,12 @@ interface WiFiAssociation {
 
 export type WiFiData =
   | WiFiAssociation
-  | { status: 'detailsWithheld'; reason: string; remediation: string }
+  | {
+      status: 'detailsWithheld';
+      reason: string;
+      remediation: string;
+      withheldBy: 'macos' | 'windows';
+    }
   | { status: 'notAssociated' };
 
 /**
@@ -126,8 +131,12 @@ export function WiFiCard({
       ) : data?.status === 'detailsWithheld' ? (
         <div data-testid="wifi-details-withheld" className={spacing.stack.sm}>
           <CardValue value={tr('wifi.detailsWithheld.title')} size="md" />
-          <p className="body-small text-text-muted">{tr('wifi.detailsWithheld.reason')}</p>
-          <p className="body-small text-text-muted">{tr('wifi.detailsWithheld.remediation')}</p>
+          <p className="body-small text-text-muted">
+            {tr(`wifi.detailsWithheld.${data.withheldBy}.reason`)}
+          </p>
+          <p className="body-small text-text-muted">
+            {tr(`wifi.detailsWithheld.${data.withheldBy}.remediation`)}
+          </p>
         </div>
       ) : (
         <div data-testid="wifi-not-associated">
