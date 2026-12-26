@@ -49,7 +49,22 @@ this way, every device starts at 0.
 
 To find out whether a device that uses only IPv6 is still there, each scan sends
 one empty packet (UDP, port 9) to every IPv6 neighbour in the system's table
-that the system has not just confirmed. No router passes the packet on.
+that the system has not just confirmed, and to IPv6 addresses at which it heard a
+device before: all its link-local ones (`fe80::`), and the three others asked longest
+ago. After 11 scans all of them had their turn. It also sends one ping (ICMPv6 echo) to all
+devices on the link (`ff02::1`). Linux, macOS and phones answer it, Windows does not.
+No router passes these packets on. Seed stores up to 32 IPv6 addresses of a device.
+Devices last heard behind another gateway are not asked.
+
+Seed counts the days on which it scanned a device's network and did not hear the device.
+Nothing is deleted by that count yet. For a device last heard over IPv6 only, or stored
+before the update to this version, a day counts only if nobody answers at its link-local
+address, so one whose link-local address Seed does not know does not count until it is
+heard over IPv4 again. One case is left: a device last heard over IPv4 that has used only
+IPv6 since. If it does not answer the ping, as Windows, and the address it uses is not
+among those Seed stored for it, its days count although it is there. A day does not
+count while another device claims the address of a silent one, so a device that has gone can
+stay listed.
 
 SNMP observations have a fixed 2-day window because each poll stores a full
 snapshot of every collector's table, and only the newest snapshots are read.

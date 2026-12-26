@@ -107,13 +107,21 @@ func (d *DeviceDiscovery) scanRound(ctx, life context.Context, awaitAddress bool
 	if awaitAddress {
 		d.arpScanner.awaitAddress(ctx)
 	}
+	d.mu.RLock()
+	iface, storedIPv6 := d.interfaceName, d.storedIPv6
+	d.mu.RUnlock()
+	site := d.networks().gatewayMAC // as of the last scan
+	var stored func(context.Context) ([]discovery.IPv6Address, error)
+	if storedIPv6 != nil {
+		stored = func(ctx context.Context) ([]discovery.IPv6Address, error) { return storedIPv6(ctx, site) }
+	}
 	ndpCtx, endNDP := context.WithCancel(ctx)
 	var (
 		ndp  ndpSweep
 		ipv6 sync.WaitGroup
 	)
 	defer ipv6.Wait()
-	ipv6.Go(func() { ndp = d.ndpScanner.sweep(ndpCtx, d.GetInterfaceName()) })
+	ipv6.Go(func() { ndp = d.ndpScanner.sweep(ndpCtx, iface, stored) })
 	defer endNDP()
 	if err := d.arpScanner.Scan(ctx); err != nil {
 		return err
@@ -130,6 +138,7 @@ func (d *DeviceDiscovery) scanRound(ctx, life context.Context, awaitAddress bool
 		return nil
 	}
 
+	ndp.gatewayMAC = site
 	d.aggregateResults(ndp)
 
 	// NetBIOS for Windows, mDNS for Apple/Linux
@@ -172,8 +181,8 @@ func untilStopped(ctx, life context.Context) (context.Context, func()) {
 	}
 }
 
-// aggregateResults combines ARP scan results with protocol discovery.
-func (d *DeviceDiscovery) aggregateResults(ndp ndpSweep) {
+// networks are those of the last sweep.
+func (d *DeviceDiscovery) networks() sweepNetworks {
 	d.mu.RLock()
 	gatewayOf, iface := d.gatewayOf, d.interfaceName
 	d.mu.RUnlock()
@@ -184,7 +193,15 @@ func (d *DeviceDiscovery) aggregateResults(ndp ndpSweep) {
 			logging.GetLogger().Debug("No gateway to tell the network by", "interface", iface, "error", err)
 		}
 	}
-	networks := d.arpScanner.networks(gateway, ownAddresses())
+	return d.arpScanner.networks(gateway, ownAddresses())
+}
+
+// aggregateResults combines ARP scan results with protocol discovery.
+func (d *DeviceDiscovery) aggregateResults(ndp ndpSweep) {
+	networks := d.networks()
+	if ndp.gatewayMAC != "" && ndp.gatewayMAC != networks.gatewayMAC {
+		networks.covered = nil // the devices here were not asked over IPv6
+	}
 	if ndp.err != nil {
 		logging.GetLogger().Warn("Cannot tell which IPv6 devices are there, so no device counts as missed",
 			"error", ndp.err)
@@ -207,17 +224,20 @@ func (d *DeviceDiscovery) aggregateResults(ndp ndpSweep) {
 	sweep := discovery.DeviceSweep{
 		At: time.Now(), Heard: make(map[*DiscoveredDevice]discovery.Hearing, len(heard)),
 		Covered: networks.covered, NotAsked: append(d.arpScanner.addressesNotAsked(), ndp.notAsked...),
+		LinkLocalGone: ndp.linkLocalGone, AskedIPv6: ndp.asked,
 		NoSNMP: d.arpScanner.noSNMP(),
 	}
 	dbWriter := d.dbWriter
 	if dbWriter != nil {
 		sweep.Devices = slices.Collect(maps.Values(d.devices))
 		for device, snmpOnly := range heard {
-			sweep.Heard[device] = discovery.Hearing{Network: networks.of(device.IP), SNMPOnly: snmpOnly}
+			sweep.Heard[device] = discovery.Hearing{
+				Network: networks.of(device.IP), SNMPOnly: snmpOnly, IPv6: overIPv6[device],
+			}
 		}
-		for device := range overIPv6 {
+		for device, addresses := range overIPv6 {
 			if _, alsoOverIPv4 := heard[device]; !alsoOverIPv4 {
-				sweep.Heard[device] = discovery.Hearing{IPv6Only: true}
+				sweep.Heard[device] = discovery.Hearing{IPv6Only: true, IPv6: addresses}
 			}
 		}
 	}
@@ -388,9 +408,10 @@ func mergeNeighbor(device *DiscoveredDevice, method Method, hostname, address st
 }
 
 // mergeNDPNeighbors folds IPv6 addresses into the device map, and returns the devices
-// heard at one. One that was not heard makes no device. Must be called with mu held.
-func (d *DeviceDiscovery) mergeNDPNeighbors(neighbors []NDPNeighbor) map[*DiscoveredDevice]bool {
-	heard := make(map[*DiscoveredDevice]bool)
+// heard, each with the addresses. One that was not heard makes no device. Must be called
+// with mu held.
+func (d *DeviceDiscovery) mergeNDPNeighbors(neighbors []NDPNeighbor) map[*DiscoveredDevice][]string {
+	heard := make(map[*DiscoveredDevice][]string)
 	for _, ndp := range neighbors {
 		if _, known := d.devices[ndp.MAC]; !known && ndp.LastSeen.IsZero() {
 			continue
@@ -398,7 +419,7 @@ func (d *DeviceDiscovery) mergeNDPNeighbors(neighbors []NDPNeighbor) map[*Discov
 		device := d.getOrCreateDevice(ndp.MAC)
 		d.mergeNDPNeighborIntoDevice(device, ndp)
 		if !ndp.LastSeen.IsZero() {
-			heard[device] = true
+			heard[device] = append(heard[device], ndp.IPv6)
 		}
 	}
 	return heard

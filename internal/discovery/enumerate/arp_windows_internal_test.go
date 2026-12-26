@@ -33,3 +33,15 @@ func TestWindowsReadsTheNeighbourTable(t *testing.T) {
 	}
 	require.True(t, reachable, "only entries that Windows made itself: %v", entries)
 }
+
+// The IPv6 sweep has to know on whom Windows gave up. For IPv4 no device comes of it.
+func TestAnAddressOnWhichWindowsGaveUpIsNoIPv4Device(t *testing.T) {
+	table := windowsTable(0, 0, 5)
+	withoutMAC := table[netTableHeaderLen:]
+	clear(withoutMAC[netRowOffMAC : netRowOffMACLen+4])
+	rows, err := netRows(table, familyIPv4)
+	require.NoError(t, err)
+	entries := arpEntries(rows, map[uint32]string{7: "Ethernet"})
+	require.Len(t, entries, 1)
+	require.Equal(t, "192.0.2.2", entries[0].IP)
+}

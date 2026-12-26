@@ -22,6 +22,11 @@ const (
 	// Default values.
 	defaultTimeout = 1 * time.Second
 
+	// protocolICMPv6 is the ICMPv6 protocol number.
+	protocolICMPv6 = 58
+
+	maxPacketSize = 1500
+
 	// TTL-based OS detection results.
 	ttlOSUnknown       = "Unknown"
 	ttlOSLinuxMacOS    = "Linux/macOS"

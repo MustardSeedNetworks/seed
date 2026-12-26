@@ -283,7 +283,7 @@ jobs:
       windows-vet-command: GOOS=windows CGO_ENABLED=0 go vet ./internal/api/...
       darwin-test-command: |
         go test -race ./internal/netif/ ./internal/system/ ./internal/wifi/...
-        SEED_NEIGHBOURS_VISIBLE=1 go test ./internal/discovery/enumerate/ -run 'StatesMatch|ReadARPTablePlatform' -v
+        SEED_NEIGHBOURS_VISIBLE=1 go test ./internal/discovery/enumerate/ -run 'StatesMatch|ReadARPTablePlatform|SenderIsTold' -v
         ./scripts/test-macos-untrust.sh
       windows-test-command: |
         go test ./internal/system/ ./internal/wifi/ ./cmd/seed/ -run 'SameSecond|ChooseName|NamedByItsFile|Netsh' -v

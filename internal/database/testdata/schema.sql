@@ -130,6 +130,9 @@ CREATE INDEX idx_device_group_members_target ON device_group_members(target_id);
 -- index: idx_device_image_stagings_image
 CREATE INDEX idx_device_image_stagings_image ON device_image_stagings(image_id);
 
+-- index: idx_device_ipv6_addresses_address
+CREATE INDEX idx_device_ipv6_addresses_address ON device_ipv6_addresses(address);
+
 -- index: idx_device_vulns_cve
 CREATE INDEX idx_device_vulns_cve ON device_vulnerabilities(cve_id);
 
@@ -791,6 +794,15 @@ CREATE TABLE device_images (
 				UNIQUE (client_id, name)
 			) STRICT;
 
+-- table: device_ipv6_addresses
+CREATE TABLE device_ipv6_addresses (
+	device_id  TEXT NOT NULL REFERENCES devices(id) ON DELETE CASCADE,
+	address    TEXT NOT NULL,
+	last_heard TEXT NOT NULL,
+	last_asked TEXT NOT NULL,
+	PRIMARY KEY (device_id, address)
+) STRICT, WITHOUT ROWID;
+
 -- table: device_networks
 CREATE TABLE device_networks (
 	id          INTEGER PRIMARY KEY,
@@ -840,7 +852,7 @@ CREATE TABLE devices (
 				is_active INTEGER DEFAULT 1 CHECK (is_active IN (0,1)),
 				ports_json TEXT,
 				metadata_json TEXT
-			, network_id INTEGER REFERENCES device_networks(id), missed_days INTEGER NOT NULL DEFAULT 0, snmp_only INTEGER NOT NULL DEFAULT 0, missed_on TEXT) STRICT;
+			, network_id INTEGER REFERENCES device_networks(id), missed_days INTEGER NOT NULL DEFAULT 0, snmp_only INTEGER NOT NULL DEFAULT 0, missed_on TEXT, heard_over_ipv4 INTEGER NOT NULL DEFAULT 0) STRICT;
 
 -- table: flow_applications_daily
 CREATE TABLE flow_applications_daily (

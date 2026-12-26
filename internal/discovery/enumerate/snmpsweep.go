@@ -73,7 +73,7 @@ type snmpProber struct {
 	creds    discovery.SNMPCredentialProvider
 	query    systemQuery
 	interval time.Duration
-	turns    turns
+	turns    turns[netip.Addr]
 }
 
 // probe asks each address, at most snmpProbeMaxHosts of them. It returns an entry for

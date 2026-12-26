@@ -1,6 +1,8 @@
 package database_test
 
 import (
+	"fmt"
+	"slices"
 	"testing"
 	"time"
 
@@ -282,5 +284,248 @@ func TestADeviceHeardOverIPv6OnlyKeepsItsPlace(t *testing.T) {
 
 	s.now = s.now.Add(24 * time.Hour)
 	require.NoError(t, s.sweep(siteA(), true, nil, liveMAC))
-	require.Equal(t, 1, s.missed(quietMAC), "it counts again once it is silent")
+	require.Zero(t, s.missed(quietMAC), "Seed knows no address of it, so nothing shows that it has gone")
+	s.now = s.now.Add(24 * time.Hour)
+	require.NoError(t, s.db.Devices().RecordSweep(t.Context(), database.DeviceSweep{
+		At: s.now, Covered: []discovery.DeviceNetwork{siteA()}, LinkLocalGone: []string{quietMAC},
+	}))
+	require.Equal(t, 1, s.missed(quietMAC), "the system gave up on the address that it keeps")
+}
+
+// overIPv6 stores a sweep in which mac was heard at these addresses only.
+func (s *sweepTest) overIPv6(mac string, addresses ...string) {
+	s.Helper()
+	require.NoError(s, s.db.Devices().RecordSweep(s.Context(), database.DeviceSweep{
+		At: s.now, Covered: []discovery.DeviceNetwork{siteA()}, Devices: []database.SweptDevice{{
+			Heard: true, Hearing: discovery.Hearing{IPv6Only: true, IPv6: addresses},
+			Device: database.Device{ID: mac, MACAddress: mac, LastSeen: s.now},
+		}},
+	}))
+}
+
+func (s *sweepTest) remembered(mac string) []string {
+	s.Helper()
+	all, err := s.db.Devices().IPv6Addresses(s.Context(), "")
+	require.NoError(s, err)
+	var out []string
+	for _, a := range all {
+		if a.MAC == mac {
+			out = append(out, a.Address)
+		}
+	}
+	return out
+}
+
+func TestTheIPv6AddressesOfADevice(t *testing.T) {
+	t.Parallel()
+	s := newSweepTest(t)
+	require.NoError(t, s.sweep(siteA(), true, nil, liveMAC, quietMAC))
+	require.Empty(t, s.remembered(quietMAC))
+	for day := range 40 { // a new address every day
+		s.now = s.now.Add(24 * time.Hour)
+		s.overIPv6(quietMAC, "fe80::2", fmt.Sprintf("2001:db8::%x", day+1))
+	}
+	require.Zero(t, s.missed(quietMAC))
+	require.Equal(t, []string{"fe80::2", "2001:db8::a", "2001:db8::b", "2001:db8::c"}, s.remembered(quietMAC))
+	require.Equal(t, 32, countRows(t, s.db, "SELECT COUNT(*) FROM device_ipv6_addresses"))
+
+	s.overIPv6(liveMAC, "fe80::2", "2001:db8::28")
+	require.Equal(t, []string{"fe80::2", "2001:db8::28"}, s.remembered(liveMAC))
+	require.Equal(t, []string{"fe80::2", "2001:db8::a", "2001:db8::b", "2001:db8::c"}, s.remembered(quietMAC),
+		"the link-local address can be at both, at two sites")
+
+	_, err := s.db.Exec(t.Context(), "DELETE FROM devices WHERE id = ?", quietMAC)
+	require.NoError(t, err)
+	require.Equal(t, 2, countRows(t, s.db, "SELECT COUNT(*) FROM device_ipv6_addresses"))
+}
+
+// silence stores a sweep in which only liveMAC was heard, and nothing shows that quietMAC
+// is not at its link-local address.
+func (s *sweepTest) silence(asked ...discovery.IPv6Address) {
+	s.Helper()
+	s.now = s.now.Add(24 * time.Hour)
+	require.NoError(s, s.db.Devices().RecordSweep(s.Context(), database.DeviceSweep{
+		At: s.now, Covered: []discovery.DeviceNetwork{siteA()}, AskedIPv6: asked,
+		Devices: []database.SweptDevice{
+			{
+				Heard: true, Hearing: discovery.Hearing{Network: siteA()},
+				Device: database.Device{ID: liveMAC, MACAddress: liveMAC, IPAddress: "192.0.2.1", LastSeen: s.now},
+			},
+			// discovery still remembers its address
+			{
+				Device: database.Device{
+					ID:         quietMAC,
+					MACAddress: quietMAC,
+					IPAddress:  "192.0.2.2",
+					LastSeen:   s.inMemory[quietMAC],
+				},
+			},
+		},
+	}))
+}
+
+// A Windows computer that has left would stay for ever if its link-local address, which
+// Seed may never learn, were asked for.
+func TestWithoutItsLinkLocalAddressTheLastHearingDecides(t *testing.T) {
+	t.Parallel()
+	s := newSweepTest(t)
+	require.NoError(t, s.sweep(siteA(), true, nil, liveMAC, quietMAC))
+	s.silence()
+	require.Equal(t, 1, s.missed(quietMAC), "ARP heard it last")
+
+	s.overIPv6(quietMAC, "2001:db8::2")
+	s.inMemory[quietMAC] = s.now
+	s.silence()
+	s.silence()
+	require.Zero(t, s.missed(quietMAC), "it may use only IPv6 now, at another address")
+
+	s.overIPv6(liveMAC, "2001:db8::2")
+	require.Empty(t, s.remembered(quietMAC), "another device got its only address")
+	s.silence()
+	require.Zero(t, s.missed(quietMAC))
+
+	s.now = s.now.Add(24 * time.Hour)
+	require.NoError(t, s.sweep(siteA(), true, nil, liveMAC, quietMAC))
+	s.silence()
+	require.Equal(t, 1, s.missed(quietMAC))
+}
+
+// All addresses of a device are asked in turn. What was asked is in the database, so a
+// restart changes nothing.
+func TestAllIPv6AddressesOfADeviceHaveTheirTurn(t *testing.T) {
+	t.Parallel()
+	s := newSweepTest(t)
+	require.NoError(t, s.sweep(siteA(), true, nil, liveMAC, quietMAC))
+	addresses := []string{"fe80::2"}
+	for i := range 31 {
+		addresses = append(addresses, fmt.Sprintf("2001:db8::%x", i+1))
+	}
+	s.overIPv6(quietMAC, addresses...)
+	asked, sweeps := map[string]int{}, 0
+	for ; len(asked) < len(addresses); sweeps++ {
+		require.Less(t, sweeps, 11)
+		offered := s.remembered(quietMAC)
+		require.Len(t, offered, 4)
+		require.Contains(t, offered, "fe80::2")
+		var turn []discovery.IPv6Address
+		for _, address := range offered {
+			asked[address]++
+			turn = append(turn, discovery.IPv6Address{MAC: quietMAC, Address: address})
+		}
+		s.silence(turn...)
+	}
+	require.Equal(t, 11, sweeps)
+
+	offered := s.remembered(quietMAC)
+	s.silence() // the time ran out before their turn
+	require.Equal(t, offered, s.remembered(quietMAC))
+}
+
+// An address that was asked while the clock was years ahead has its turn like the others.
+func TestAClockThatWasAheadTakesNoTurnAway(t *testing.T) {
+	t.Parallel()
+	s := newSweepTest(t)
+	require.NoError(t, s.sweep(siteA(), true, nil, liveMAC, quietMAC))
+	now := s.now
+	s.now = now.AddDate(20, 0, 0)
+	s.overIPv6(quietMAC, "2001:db8::1")
+	s.now = now
+	s.overIPv6(quietMAC, "fe80::2", "2001:db8::2", "2001:db8::3", "2001:db8::4", "2001:db8::5")
+	offered := map[string]bool{}
+	for range 4 {
+		var turn []discovery.IPv6Address
+		for _, address := range s.remembered(quietMAC) {
+			offered[address] = true
+			turn = append(turn, discovery.IPv6Address{MAC: quietMAC, Address: address})
+		}
+		s.silence(turn...)
+	}
+	require.Len(t, offered, 6)
+}
+
+// A device can be gone from one link-local address and there at another, where it answers
+// no ping. Its silence would count if a sweep asked only the first.
+func TestAllLinkLocalAddressesOfADeviceAreAsked(t *testing.T) {
+	t.Parallel()
+	s := newSweepTest(t)
+	require.NoError(t, s.sweep(siteA(), true, nil, liveMAC, quietMAC))
+	s.overIPv6(quietMAC, "2001:db8::1", "2001:db8::2", "2001:db8::3", "2001:db8::4", "2001:db8::5",
+		"fe80::1", "fe80::2", "fe80::3", "fe80::4", "fe80::5")
+	require.Equal(t, []string{
+		"fe80::1", "fe80::2", "fe80::3", "fe80::4", "fe80::5", "2001:db8::1", "2001:db8::2", "2001:db8::3",
+	}, s.remembered(quietMAC))
+}
+
+// A computer that goes from site to site knows many devices that cannot answer here.
+func TestOnlyDevicesOfTheSiteAreAsked(t *testing.T) {
+	t.Parallel()
+	s, siteB := newSweepTest(t), siteA()
+	siteB.GatewayMAC = "02:00:00:00:00:BB"
+	require.NoError(t, s.sweep(siteA(), true, nil, liveMAC))
+	require.NoError(t, s.sweep(siteB, true, nil, quietMAC))
+	const nowhere = "02:00:00:00:00:03"
+	for i, mac := range []string{liveMAC, quietMAC, nowhere} {
+		s.overIPv6(mac, fmt.Sprintf("fe80::%d", i+1))
+	}
+	for gateway, want := range map[string][]string{
+		siteA().GatewayMAC: {liveMAC, nowhere}, siteB.GatewayMAC: {quietMAC, nowhere},
+		"02:00:00:00:00:CC": {nowhere}, "": {liveMAC, quietMAC, nowhere},
+	} {
+		asked, err := s.db.Devices().IPv6Addresses(t.Context(), gateway)
+		require.NoError(t, err)
+		var macs []string
+		for _, a := range asked {
+			macs = append(macs, a.MAC)
+		}
+		require.ElementsMatch(t, want, macs, gateway)
+	}
+}
+
+func TestAnAddressHeardByAWrongClockLosesItsPlace(t *testing.T) {
+	t.Parallel()
+	s := newSweepTest(t)
+	require.NoError(t, s.sweep(siteA(), true, nil, liveMAC, quietMAC))
+	now := s.now
+	s.now = now.AddDate(20, 0, 0)
+	s.overIPv6(quietMAC, "2001:db8:9::1")
+	for day := range 33 {
+		s.now = now.AddDate(0, 0, day)
+		s.overIPv6(quietMAC, fmt.Sprintf("2001:db8::%x", day+1))
+	}
+	require.Zero(t, countRows(t, s.db, "SELECT COUNT(*) FROM device_ipv6_addresses WHERE address = '2001:db8:9::1'"))
+}
+
+// Anybody on the link can claim addresses with the MAC address of another device. If they
+// take the places of its own, nobody asks where it is.
+func TestClaimedAddressesDoNotMakeADeviceSilent(t *testing.T) {
+	t.Parallel()
+	for name, tc := range map[string]struct {
+		format string
+		claims int
+		missed int
+	}{
+		"other addresses leave the link-local one": {"2001:db8::%x", 40, 1},
+		"room for all link-local ones":             {"fe80::1:%x", 30, 1},
+		"its own may be lost":                      {"fe80::1:%x", 40, 0},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			s := newSweepTest(t)
+			require.NoError(t, s.sweep(siteA(), true, nil, liveMAC, quietMAC))
+			s.overIPv6(quietMAC, "fe80::2")
+			s.now = s.now.Add(time.Hour)
+			claimed := make([]string, tc.claims)
+			for i := range claimed {
+				claimed[i] = fmt.Sprintf(tc.format, i+1)
+			}
+			s.overIPv6(quietMAC, claimed...)
+			require.Equal(t, tc.missed == 1, slices.Contains(s.remembered(quietMAC), "fe80::2"))
+
+			s.now = s.now.Add(24 * time.Hour)
+			require.NoError(t, s.db.Devices().RecordSweep(t.Context(), database.DeviceSweep{
+				At: s.now, Covered: []discovery.DeviceNetwork{siteA()}, LinkLocalGone: []string{quietMAC},
+			}))
+			require.Equal(t, tc.missed, s.missed(quietMAC))
+		})
+	}
 }

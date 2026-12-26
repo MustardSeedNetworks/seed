@@ -37,6 +37,7 @@ type DeviceDiscovery struct {
 	oui             *resolve.OUIDatabase
 	arpScanner      *ARPScanner
 	ndpScanner      *NDPScanner
+	storedIPv6      func(ctx context.Context, gatewayMAC string) ([]discovery.IPv6Address, error)
 	protoManager    *Manager
 	netbiosResolver *resolve.NetBIOSResolver
 	mdnsResolver    *resolve.MDNSResolver // Active mDNS resolution
@@ -182,6 +183,7 @@ func (d *DeviceDiscovery) SetDBWriter(w DBDeviceWriter) {
 	defer d.mu.Unlock()
 	d.dbWriter = w
 	d.arpScanner.setStoredAddresses(w.StoredAddresses)
+	d.storedIPv6 = w.StoredIPv6
 }
 
 // SetGatewayLookup sets how the default gateway of an interface is found. Its MAC
