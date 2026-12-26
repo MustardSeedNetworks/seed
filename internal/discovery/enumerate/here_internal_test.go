@@ -173,7 +173,10 @@ func TestTheNetworkIsFollowed(t *testing.T) {
 		m.follow(t, func() {
 			mu.Lock()
 			defer mu.Unlock()
-			seen = append(seen, m.Here())
+			// For a moment only the range is known, before the router has answered.
+			if here := m.Here(); here.Prefix == "" || here.GatewayMAC != "" {
+				seen = append(seen, here)
+			}
 		})
 		synctest.Wait()
 
