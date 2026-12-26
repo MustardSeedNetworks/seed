@@ -934,7 +934,7 @@
       }
     },
     "flows": {
-      "description": "See which hosts, host pairs and applications carried the most traffic over a window. Seed builds these lists from the NetFlow, IPFIX and sFlow records that routers and switches export to it. The collector is a Pro feature and listens on the address in SEED_FLOW_BIND.",
+      "description": "See which hosts, host pairs and applications carried the most traffic over a window. Seed builds these lists from the NetFlow, IPFIX and sFlow(R) records that routers and switches export to it. The collector is a Pro feature and listens on the address in SEED_FLOW_BIND. sFlow is a registered trademark of InMon Corp.",
       "terms": {
         "talker": {
           "term": "Talker",

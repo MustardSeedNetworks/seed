@@ -934,7 +934,7 @@
       }
     },
     "flows": {
-      "description": "Vea qué hosts, pares de hosts y aplicaciones llevaron más tráfico en un periodo. Seed crea estas listas a partir de los registros NetFlow, IPFIX y sFlow que le exportan routers y switches. El colector es una función Pro y escucha en la dirección de SEED_FLOW_BIND.",
+      "description": "Vea qué hosts, pares de hosts y aplicaciones llevaron más tráfico en un periodo. Seed crea estas listas a partir de los registros NetFlow, IPFIX y sFlow(R) que le exportan routers y switches. El colector es una función Pro y escucha en la dirección de SEED_FLOW_BIND. sFlow es una marca registrada de InMon Corp.",
       "terms": {
         "talker": {
           "term": "Host con tráfico",

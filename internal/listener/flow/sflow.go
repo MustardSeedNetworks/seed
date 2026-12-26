@@ -8,7 +8,7 @@ import (
 	"time"
 )
 
-// sFlow v5 (sflow.org/sflow_version_5.txt) is XDR: every field is a
+// sFlow(R) version 5 (sflow.org/sflow_version_5.txt) is XDR: every field is a
 // four-byte big-endian word or an opaque padded to four bytes. A datagram
 // carries samples; a flow sample is one packet the agent sampled 1-in-N,
 // described by one or more flow records. Counter samples are interface
@@ -31,7 +31,8 @@ const (
 	sflowHeaderIPv6     = 12
 
 	// A compact interface word keeps its format in the top two bits;
-	// format 0 is an ifIndex, and the all-ones index means unknown.
+	// format 0 is an ifIndex, 0 is unknown, and the all-ones index means that
+	// the packet did not pass through the device but began or ended there.
 	sflowIfFormatShift = 30
 	sflowIfIndexMask   = 0x3FFFFFFF
 

@@ -5,6 +5,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/MustardSeedNetworks/seed/internal/i18n"
@@ -20,6 +21,17 @@ func TestGetSupportedLanguages(t *testing.T) {
 	// English must be supported
 	if !slices.Contains(languages, "en") {
 		t.Error("expected English (en) to be supported")
+	}
+}
+
+// InMon's licence for sFlow asks for "sFlow(R)" in the documentation of a
+// product that reads it.
+func TestHelpNamesTheSFlowTrademark(t *testing.T) {
+	for _, lang := range i18n.GetSupportedLanguages() {
+		text := i18n.NewLocalizer(lang).T("help.content.flows.description")
+		if !strings.Contains(text, "sFlow(R)") || !strings.Contains(text, "InMon Corp.") {
+			t.Errorf("%s: %q", lang, text)
+		}
 	}
 }
 
