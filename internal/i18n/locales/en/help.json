@@ -279,7 +279,7 @@
       "terms": {
         "networkScan": {
           "term": "Network Scan",
-          "description": "Discovers active devices on your network subnet using ARP/ICMP ping sweeps."
+          "description": "Discovers active devices on your network subnet using ARP/ICMP ping sweeps. IPv6 neighbors the system already knows are each asked with one empty packet."
         },
         "macAddress": {
           "term": "MAC Address",

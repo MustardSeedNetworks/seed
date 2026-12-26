@@ -20,6 +20,7 @@ const (
 	neighStale     = "STALE"
 	neighDelay     = "DELAY"
 	neighProbe     = "PROBE"
+	neighFailed    = "FAILED"
 	neighPermanent = "PERMANENT"
 	neighUnknown   = "UNKNOWN"
 )

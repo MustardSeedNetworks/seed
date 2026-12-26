@@ -181,6 +181,9 @@ type DeviceNetwork struct {
 type Hearing struct {
 	Network  DeviceNetwork
 	SNMPOnly bool
+	// IPv6Only is set if it was heard at an IPv6 address only. That does not tell the
+	// network, so the one it was heard in before stays.
+	IPv6Only bool
 }
 
 // DeviceSweep is what one sweep found out.
@@ -192,7 +195,8 @@ type DeviceSweep struct {
 	// Covered are the networks whose silence counts: swept whole, with a neighbour
 	// table that can be read, and at least one other device than the gateway heard.
 	Covered []DeviceNetwork
-	// NotAsked are silent addresses that the SNMP probe did not get to.
+	// NotAsked are silent IPv4 addresses that the SNMP probe did not get to, and the MAC
+	// addresses of silent devices whose IPv6 addresses were not all asked.
 	NotAsked []string
 	// NoSNMP is set if there was no credential to ask any address with.
 	NoSNMP bool

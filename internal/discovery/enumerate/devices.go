@@ -110,7 +110,7 @@ func NewDeviceDiscoveryWithOUI(interfaceName, ouiPath string, opts ...Option) *D
 		interfaceName:   interfaceName,
 		oui:             oui,
 		arpScanner:      NewARPScanner(interfaceName, oui),
-		ndpScanner:      NewNDPScanner(interfaceName),
+		ndpScanner:      NewNDPScanner(),
 		protoManager:    NewManager(interfaceName, opts...),
 		netbiosResolver: resolve.NewNetBIOSResolver(),
 		mdnsResolver:    resolve.NewMDNSResolver(),
@@ -142,12 +142,6 @@ func (d *DeviceDiscovery) RefreshOUI(ouiPath string, maxAge time.Duration) {
 
 // Start begins background protocol captures.
 func (d *DeviceDiscovery) Start() error {
-	// Start NDP scanner for IPv6 discovery
-	if err := d.ndpScanner.Start(); err != nil {
-		logging.GetLogger().Warn("Failed to start NDP scanner", "error", err)
-		// Continue even if NDP fails (may be on macOS or no IPv6)
-	}
-
 	// Start mDNS listener for passive name discovery
 	if d.nameResolution {
 		d.mdnsListener.Start()
@@ -176,7 +170,6 @@ func (d *DeviceDiscovery) Stop() {
 	// Wait for name resolution goroutines to complete (fixes #836)
 	d.nameResWg.Wait()
 
-	_ = d.ndpScanner.Stop()
 	_ = d.arpScanner.Close() // Close ICMP pinger (fixes #818)
 	d.mdnsListener.Stop()
 	d.protoManager.Stop()
@@ -223,7 +216,9 @@ func (d *DeviceDiscovery) SetInterface(name string) error {
 	// Update all sub-components that can accept interface changes (fixes #840)
 	d.arpScanner.SetInterface(name)
 	d.mdnsListener.SetInterface(name)
-	d.ndpScanner.SetInterface(name)
+
+	// A scan that is running would mix the two networks.
+	d.StartOver()
 
 	return d.protoManager.SetInterface(name)
 }

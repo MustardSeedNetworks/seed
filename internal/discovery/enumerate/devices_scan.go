@@ -10,6 +10,7 @@ import (
 	"maps"
 	"net/netip"
 	"slices"
+	"sync"
 	"time"
 
 	"github.com/MustardSeedNetworks/seed/internal/discovery"
@@ -106,6 +107,14 @@ func (d *DeviceDiscovery) scanRound(ctx, life context.Context, awaitAddress bool
 	if awaitAddress {
 		d.arpScanner.awaitAddress(ctx)
 	}
+	ndpCtx, endNDP := context.WithCancel(ctx)
+	var (
+		ndp  ndpSweep
+		ipv6 sync.WaitGroup
+	)
+	defer ipv6.Wait()
+	ipv6.Go(func() { ndp = d.ndpScanner.sweep(ndpCtx, d.GetInterfaceName()) })
+	defer endNDP()
 	if err := d.arpScanner.Scan(ctx); err != nil {
 		return err
 	}
@@ -113,6 +122,7 @@ func (d *DeviceDiscovery) scanRound(ctx, life context.Context, awaitAddress bool
 		return nil // the duplicate addresses would be those of the network before
 	}
 	d.probeConflicts(ctx)
+	ipv6.Wait()
 	if err := life.Err(); err != nil {
 		return err // half a sweep, and nobody is left to read it
 	}
@@ -120,7 +130,7 @@ func (d *DeviceDiscovery) scanRound(ctx, life context.Context, awaitAddress bool
 		return nil
 	}
 
-	d.aggregateResults()
+	d.aggregateResults(ndp)
 
 	// NetBIOS for Windows, mDNS for Apple/Linux
 	d.startNameLookups(life)
@@ -163,7 +173,7 @@ func untilStopped(ctx, life context.Context) (context.Context, func()) {
 }
 
 // aggregateResults combines ARP scan results with protocol discovery.
-func (d *DeviceDiscovery) aggregateResults() {
+func (d *DeviceDiscovery) aggregateResults(ndp ndpSweep) {
 	d.mu.RLock()
 	gatewayOf, iface := d.gatewayOf, d.interfaceName
 	d.mu.RUnlock()
@@ -175,13 +185,18 @@ func (d *DeviceDiscovery) aggregateResults() {
 		}
 	}
 	networks := d.arpScanner.networks(gateway, ownAddresses())
+	if ndp.err != nil {
+		logging.GetLogger().Warn("Cannot tell which IPv6 devices are there, so no device counts as missed",
+			"error", ndp.err)
+		networks.covered = nil
+	}
 
 	d.mu.Lock()
 	heard := d.mergeARPResults()
 	d.mergeLLDPResults()
 	d.mergeCDPResults()
 	d.mergeEDPResults()
-	d.mergeNDPResults()
+	overIPv6 := d.mergeNDPNeighbors(ndp.neighbors)
 	d.mergeMDNSNames()
 	d.expireStaleDevices() // Remove old devices to prevent unbounded growth (fixes #829)
 	d.detectDuplicateIPs()
@@ -191,7 +206,7 @@ func (d *DeviceDiscovery) aggregateResults() {
 	// Copy devices for persistence (must be done under lock)
 	sweep := discovery.DeviceSweep{
 		At: time.Now(), Heard: make(map[*DiscoveredDevice]discovery.Hearing, len(heard)),
-		Covered: networks.covered, NotAsked: d.arpScanner.addressesNotAsked(),
+		Covered: networks.covered, NotAsked: append(d.arpScanner.addressesNotAsked(), ndp.notAsked...),
 		NoSNMP: d.arpScanner.noSNMP(),
 	}
 	dbWriter := d.dbWriter
@@ -199,6 +214,11 @@ func (d *DeviceDiscovery) aggregateResults() {
 		sweep.Devices = slices.Collect(maps.Values(d.devices))
 		for device, snmpOnly := range heard {
 			sweep.Heard[device] = discovery.Hearing{Network: networks.of(device.IP), SNMPOnly: snmpOnly}
+		}
+		for device := range overIPv6 {
+			if _, alsoOverIPv4 := heard[device]; !alsoOverIPv4 {
+				sweep.Heard[device] = discovery.Hearing{IPv6Only: true}
+			}
 		}
 	}
 	d.mu.Unlock()
@@ -367,29 +387,21 @@ func mergeNeighbor(device *DiscoveredDevice, method Method, hostname, address st
 	}
 }
 
-// mergeNDPResults merges NDP neighbor data (IPv6) into devices. Must be called with mu held.
-func (d *DeviceDiscovery) mergeNDPResults() {
-	d.mergeNDPNeighbors(d.ndpScanner.GetNeighbors())
-}
-
-// mergeNDPNeighbors folds a neighbour table into the device map. Split from
-// the scanner so it is testable without a neighbour table in front of it,
-// the same way parseNDPTable is split from the ndp command.
-func (d *DeviceDiscovery) mergeNDPNeighbors(neighbors map[string]*NDPNeighbor) {
+// mergeNDPNeighbors folds IPv6 addresses into the device map, and returns the devices
+// heard at one. One that was not heard makes no device. Must be called with mu held.
+func (d *DeviceDiscovery) mergeNDPNeighbors(neighbors []NDPNeighbor) map[*DiscoveredDevice]bool {
+	heard := make(map[*DiscoveredDevice]bool)
 	for _, ndp := range neighbors {
-		mac := normalizeMac(ndp.MAC)
-		// A neighbour whose link layer never resolved is not a device. Every
-		// such row normalises to the same empty MAC, so without this they
-		// collapse into one phantom carrying IPv6 addresses from unrelated
-		// interfaces (#2337).
-		if mac == "" {
+		if _, known := d.devices[ndp.MAC]; !known && ndp.LastSeen.IsZero() {
 			continue
 		}
-
-		device := d.getOrCreateDevice(mac)
-
-		d.mergeNDPNeighborIntoDevice(device, *ndp)
+		device := d.getOrCreateDevice(ndp.MAC)
+		d.mergeNDPNeighborIntoDevice(device, ndp)
+		if !ndp.LastSeen.IsZero() {
+			heard[device] = true
+		}
 	}
+	return heard
 }
 
 // mergeNDPNeighborIntoDevice updates a device with NDP neighbor information.

@@ -47,6 +47,10 @@ device counts as heard, even if the system only listed it. The audit log says ho
 many devices were deleted. After the update to the first version that counts
 this way, every device starts at 0.
 
+To find out whether a device that uses only IPv6 is still there, each scan sends
+one empty packet (UDP, port 9) to every IPv6 neighbour in the system's table
+that the system has not just confirmed. No router passes the packet on.
+
 SNMP observations have a fixed 2-day window because each poll stores a full
 snapshot of every collector's table, and only the newest snapshots are read.
 Topology, alerting and IP-SLA work from the latest state, and the metric
