@@ -999,6 +999,8 @@ components:
                     type: string
                 retryAfter:
                     type: integer
+                text:
+                    $ref: '#/components/schemas/Text'
             required:
                 - code
                 - message
@@ -3255,6 +3257,20 @@ components:
                     type: string
                 retryAfter:
                     type: integer
+                text:
+                    description: 'Names the message for a client that words it itself: a code for the cause and the values in the sentence. message and hint are always sent in English; show those for a code you do not know. Values are not escaped.'
+                    properties:
+                        code:
+                            type: string
+                        values:
+                            additionalProperties:
+                                oneOf:
+                                    - type: string
+                                    - type: number
+                            type: object
+                    required:
+                        - code
+                    type: object
             required:
                 - code
                 - message
@@ -11088,6 +11104,16 @@ components:
                 - runIperf
                 - runDiscovery
             type: object
+        Text:
+            additionalProperties: false
+            properties:
+                code:
+                    type: string
+                values:
+                    $ref: '#/components/schemas/Values'
+            required:
+                - code
+            type: object
         Threshold:
             additionalProperties: false
             properties:
@@ -11942,6 +11968,8 @@ components:
             required:
                 - enabled
                 - id
+            type: object
+        Values:
             type: object
         VendorAPIConfig:
             additionalProperties: false

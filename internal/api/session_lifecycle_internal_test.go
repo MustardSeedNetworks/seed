@@ -79,9 +79,10 @@ func TestRefreshRotatesBothCookies(t *testing.T) {
 	}
 }
 
-// TestRefreshClearsDeadCookies: a refresh token of a session that is over is
-// refused as signed out, and the browser stops holding its cookies.
-func TestRefreshClearsDeadCookies(t *testing.T) {
+// TestRefreshOfAnEndedSessionLeavesTheCookiesAlone: a refresh token of a session
+// that is over is refused as signed out. Another tab can have signed in meanwhile,
+// and the tabs share the cookies.
+func TestRefreshOfAnEndedSessionLeavesTheCookiesAlone(t *testing.T) {
 	s, _ := stepUpServer(t)
 	tokens := s.TestSession(t, "oper")
 	s.sessions.RevokeAll()
@@ -90,11 +91,8 @@ func TestRefreshClearsDeadCookies(t *testing.T) {
 	if w.Code != http.StatusUnauthorized {
 		t.Fatalf("refresh of an ended session = %d, want 401: %s", w.Code, w.Body)
 	}
-	set := cookiesOf(w)
-	for _, name := range []string{CookieAccess, CookieRefresh} {
-		if c := set[name]; c == nil || c.MaxAge >= 0 {
-			t.Errorf("cookie %s was not cleared: %+v", name, c)
-		}
+	if set := cookiesOf(w); len(set) != 0 {
+		t.Errorf("the refusal touched the shared cookies: %v", set)
 	}
 }
 

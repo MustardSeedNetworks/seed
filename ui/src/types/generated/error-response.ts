@@ -13,8 +13,14 @@ export interface Body {
   requestId: string;
   retryAfter?: number;
   details?: Detail[];
+  text?: Text;
 }
 export interface Detail {
   field?: string;
   reason: string;
 }
+export interface Text {
+  code: string;
+  values?: Values;
+}
+export interface Values {}

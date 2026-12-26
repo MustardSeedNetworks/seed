@@ -217,8 +217,11 @@ func (*fakeInstall) Fetch(_ context.Context, _ release.Source, _, asset, dir str
 // updaterFor is Seed's updater over in, running version, with install doing
 // what a package manager would.
 func updaterFor(in *opsInstall, u *updateAccess, install *fakeInstall, version string) *update.Updater {
+	product := api.UpdateProduct()
+	// An update on macOS writes out the installed files. A Seed on this Mac is not the test's.
+	product.DarwinBinary, product.LaunchdLabel = filepath.Join(filepath.Dir(in.configPath), "seed"), "seed.test"
 	updater := &update.Updater{
-		Product: api.UpdateProduct(), Verifier: install, Source: install, Method: install,
+		Product: product, Verifier: install, Source: install, Method: install,
 		DataDir: filepath.Dir(in.dbPath), LockDir: filepath.Dir(in.configPath), Running: version, GOARCH: "amd64",
 		Health: func(context.Context, string) error { return nil }, Log: u.log,
 	}
