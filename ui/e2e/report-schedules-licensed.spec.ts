@@ -1,6 +1,6 @@
-import { setLanguage } from '@mustardseednetworks/ui-shared/e2e/languageLayout';
 import { expect, type Page } from '@playwright/test';
 import type { ReportSchedulesResponse } from '../src/types/generated/report-schedules-response';
+import { setLanguage } from './helpers/language';
 import { test } from './helpers/own-daemon';
 
 /**
@@ -86,7 +86,7 @@ test('a schedule set up in Spanish stays Spanish when someone edits it in Englis
   page,
 }) => {
   test.slow();
-  await setLanguage(page, 'language', 'es');
+  await setLanguage(page, 'es');
   await openReports(page);
   await page.getByTestId('schedule-new').click();
   await page.getByTestId('schedule-name').fill('Cierre de mes');
@@ -94,7 +94,7 @@ test('a schedule set up in Spanish stays Spanish when someone edits it in Englis
   await expect(page.getByTestId('schedule-editor')).toHaveCount(0);
   expect(await languages(page)).toEqual(['es']);
 
-  await setLanguage(page, 'language', 'en');
+  await setLanguage(page, 'en');
   await openReports(page);
   const row = page.getByTestId('schedule-row');
   await row.getByRole('button', { name: 'Edit' }).click();
