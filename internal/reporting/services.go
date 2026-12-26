@@ -174,6 +174,17 @@ func (s *GeneratorService) Generate(
 	format ExportFormat,
 	params ReportParams,
 ) (*Report, error) {
+	return s.start(ctx, reportType, format, params, func(error) {})
+}
+
+// errReportDeleted ends the generation of a report somebody deleted meanwhile.
+var errReportDeleted = errors.New("the report was deleted before it was finished")
+
+// start is Generate, and calls done once the report returned here is finished:
+// with nil when its file is there, or with what stopped it.
+func (s *GeneratorService) start(
+	ctx context.Context, reportType ReportType, format ExportFormat, params ReportParams, done func(error),
+) (*Report, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
@@ -208,7 +219,7 @@ func (s *GeneratorService) Generate(
 	// through s.mu.
 	// WithoutCancel inherits logging values from the caller but detaches
 	// lifecycle so the generation outlives the originating request/op.
-	go s.generateReport(context.WithoutCancel(ctx), report)
+	go func() { done(s.generateReport(context.WithoutCancel(ctx), report)) }()
 
 	snapshot := *report
 	return &snapshot, nil
@@ -216,7 +227,7 @@ func (s *GeneratorService) Generate(
 
 // generateReport performs the actual report generation, once the reports asked
 // for before it are done.
-func (s *GeneratorService) generateReport(ctx context.Context, report *Report) {
+func (s *GeneratorService) generateReport(ctx context.Context, report *Report) error {
 	s.slot <- struct{}{}
 	defer func() { <-s.slot }()
 
@@ -243,19 +254,21 @@ func (s *GeneratorService) generateReport(ctx context.Context, report *Report) {
 	// Deleted between Generate returning and its turn: stop
 	// rather than do the work and write a row nobody asked to keep.
 	if !live {
-		return
+		return errReportDeleted
 	}
 
 	content, err := s.withinTimeLimit(ctx, report, generate)
 	if err != nil {
-		s.failReport(ctx, report, fmt.Errorf("rendering report: %w", err))
-		return
+		err = fmt.Errorf("rendering report: %w", err)
+		s.failReport(ctx, report, err)
+		return err
 	}
 
 	// Save to file
-	if saveErr := s.saveReportFile(report, content); saveErr != nil {
-		s.failReport(ctx, report, fmt.Errorf("saving report file: %w", saveErr))
-		return
+	if err = s.saveReportFile(report, content); err != nil {
+		err = fmt.Errorf("saving report file: %w", err)
+		s.failReport(ctx, report, err)
+		return err
 	}
 
 	// Update report status
@@ -269,7 +282,10 @@ func (s *GeneratorService) generateReport(ctx context.Context, report *Report) {
 	report.ExpiresAt = &expires
 	report.FileSize = int64(len(content))
 
-	s.updateReport(ctx, report)
+	if !s.updateReport(ctx, report) {
+		return errReportDeleted
+	}
+	return nil
 }
 
 // withinTimeLimit runs generate for at most the time limit. The limit's own
@@ -281,7 +297,7 @@ func (s *GeneratorService) withinTimeLimit(
 	defer cancel()
 	content, err := generate(limited, report)
 	if err != nil && errors.Is(limited.Err(), context.DeadlineExceeded) {
-		return nil, apierr.Wrap(err, apierr.Unavailable,
+		return nil, apierr.Wrap(&timeLimitError{after: s.timeLimit, cause: err}, apierr.Unavailable,
 			fmt.Sprintf("it took too long and was stopped after %s.", limitText(s.timeLimit)),
 			"Try again when Seed is less busy. Capacity and summary reports can also be limited to one device group.")
 	}

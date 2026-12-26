@@ -116,6 +116,8 @@ func Explain(c Cluster) (Narrative, bool) {
 		return interfaceDown(c)
 	case alerts.RuleBGPFlap:
 		return bgpFlap(c.Cause, c.Device)
+	case alerts.RuleReportScheduleFailed:
+		return reportSchedule(c.Cause)
 	default:
 		return Narrative{}, false
 	}
@@ -243,6 +245,22 @@ func bgpFlap(cause *alerts.Alert, device string) (Narrative, bool) {
 			"time":  cause.CreatedAt.UTC().Format(time.RFC3339),
 		})},
 		NextCheck: msg("bgpFlap.next."+bgpStateName(ev.State), where),
+	}, true
+}
+
+// reportSchedule leaves the reason to the schedule's own page: the alert stays
+// open over later failures, which can have other reasons.
+func reportSchedule(cause *alerts.Alert) (Narrative, bool) {
+	var ev alerts.ReportScheduleEvidence
+	if !decode(cause, &ev) {
+		return Narrative{}, false
+	}
+	return Narrative{
+		Summary: msg("reportSchedule.summary", map[string]any{"name": ev.Name}),
+		Evidence: []Message{msg("reportSchedule.evidence", map[string]any{
+			"time": cause.CreatedAt.UTC().Format(time.RFC3339),
+		})},
+		NextCheck: msg("reportSchedule.next", nil),
 	}, true
 }
 

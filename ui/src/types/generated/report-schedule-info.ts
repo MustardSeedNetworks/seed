@@ -15,6 +15,7 @@ export interface ReportScheduleInfo {
   groupId?: string;
   language: 'en' | 'es';
   lastRun?: string;
+  lastOutcome?: ReportRunOutcome;
   nextRun?: string;
   createdAt: string;
   updatedAt: string;
@@ -26,4 +27,11 @@ export interface Schedule {
   hour: number;
   minute: number;
   timezone: string;
+}
+export interface ReportRunOutcome {
+  result: 'running' | 'worked' | 'failed';
+  due?: string;
+  reason?: 'noLanguage' | 'groupUnavailable' | 'tookTooLong' | 'diskFull' | 'notWritable' | 'interrupted' | 'other';
+  minutes?: number;
+  path?: string;
 }

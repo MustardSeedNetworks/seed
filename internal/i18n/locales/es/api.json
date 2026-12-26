@@ -54,6 +54,11 @@
     "validationFailed": "Validación fallida"
   },
   "narrative": {
+    "reportSchedule": {
+      "summary": "El informe programado «{{name}}» falló.",
+      "evidence": "Falló a las {{time}}.",
+      "next": "Abra Informes. La programación muestra por qué falló su última ejecución y qué hacer. Esta alerta se resuelve con la próxima ejecución correcta."
+    },
     "interfaceDown": {
       "summary": "La interfaz {{interface}} de {{device}} se desactivó mientras estaba habilitada administrativamente.",
       "summaryWithBgp": "La interfaz {{interface}} de {{device}} se desactivó mientras estaba habilitada administrativamente. Sesiones BGP de {{device}} que cayeron después: {{peers}}.",

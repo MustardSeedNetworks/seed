@@ -2,6 +2,7 @@ import type { ActionErrorValue } from '@mustardseednetworks/ui-shared/ActionErro
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import type { ScheduleDraft } from '../../hooks/useReportSchedules';
+import i18n from '../../i18n';
 import type { ReportScheduleInfo } from '../../types/generated/report-schedule-info';
 import { ScheduledReportsCard } from './ScheduledReportsCard';
 
@@ -26,6 +27,76 @@ describe('ScheduledReportsCard', () => {
     expect(screen.getByTestId('schedule-row').textContent).toContain('Monday at 06:00 (UTC)');
     expect(screen.getByTestId('schedule-row').textContent).toContain('Executive summary · PDF');
   });
+
+  it('says that a run worked, and when it ran late', () => {
+    const ran = { ...weekly, lastRun: '2026-10-05T06:00:30Z' };
+    const { rerender } = render(
+      <ScheduledReportsCard
+        schedules={[{ ...ran, lastOutcome: { result: 'worked', due: '2026-10-05T06:00:00Z' } }]}
+      />,
+    );
+    const shown = (): string | null => screen.getByTestId('schedule-last-run-s1').textContent;
+    expect(shown()).toContain('worked');
+    expect(shown()).not.toContain('It was due');
+    rerender(
+      <ScheduledReportsCard
+        schedules={[{ ...ran, lastOutcome: { result: 'worked', due: '2026-10-03T06:00:00Z' } }]}
+      />,
+    );
+    expect(shown()).toContain('It was due');
+    // Nobody noted how it went: the time alone.
+    rerender(<ScheduledReportsCard schedules={[ran]} />);
+    expect(shown()).toMatch(/^Last run/);
+    expect(shown()).not.toContain('worked');
+  });
+
+  it.each(['en', 'es'])(
+    'says why each kind of run failed and what to do, in %s',
+    async (language) => {
+      const reasons = {
+        noLanguage: '',
+        groupUnavailable: '',
+        tookTooLong: '15',
+        diskFull: '',
+        notWritable: '/var/reports',
+        interrupted: '',
+        other: 'schedule_id=s1',
+      } as const;
+      await i18n.changeLanguage(language);
+      try {
+        const { rerender } = render(<ScheduledReportsCard schedules={[]} />);
+        const seen = new Set<string | null>();
+        for (const [reason, names] of Object.entries(reasons)) {
+          rerender(
+            <ScheduledReportsCard
+              schedules={[
+                {
+                  ...weekly,
+                  lastRun: '2026-10-05T06:00:00Z',
+                  lastOutcome: {
+                    result: 'failed',
+                    reason: reason as keyof typeof reasons,
+                    minutes: 15,
+                    path: '/var/reports',
+                  },
+                },
+              ]}
+            />,
+          );
+          const text = screen.getByTestId('schedule-failure-s1').textContent;
+          expect(text).toContain(names);
+          expect(text).toContain(
+            language === 'en' ? 'The last run failed' : 'La última ejecución falló',
+          );
+          expect(text).not.toMatch(/reportSchedules\.|\{\{/);
+          seen.add(text);
+        }
+        expect(seen.size).toBe(Object.keys(reasons).length);
+      } finally {
+        await i18n.changeLanguage('en');
+      }
+    },
+  );
 
   it('gives a viewer no way to change a schedule', () => {
     render(<ScheduledReportsCard schedules={[weekly]} />);

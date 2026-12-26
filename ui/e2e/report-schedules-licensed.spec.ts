@@ -106,3 +106,40 @@ test('a schedule set up in Spanish stays Spanish when someone edits it in Englis
   await row.getByRole('button', { name: 'Delete' }).click();
   await expect(page.getByTestId('schedules-empty')).toBeVisible();
 });
+
+test('a failed run shows at its schedule in the language of the page', async ({ page }) => {
+  test.slow();
+  await openReports(page);
+  await page.getByTestId('schedule-new').click();
+  await page.getByTestId('schedule-name').fill('Nightly');
+  await save(page);
+  await expect(page.getByTestId('schedule-editor')).toHaveCount(0);
+
+  // A run is due once a day at most, so its end is put into the daemon's answer.
+  await page.route('**/api/v1/report-schedules', async (route) => {
+    const response = await route.fetch();
+    const { schedules } = (await response.json()) as ReportSchedulesResponse;
+    await route.fulfill({
+      response,
+      json: {
+        schedules: schedules.map((schedule) => ({
+          ...schedule,
+          lastRun: '2026-12-01T06:00:00Z',
+          lastOutcome: { result: 'failed', reason: 'notWritable', path: '/var/reports' },
+        })),
+      } satisfies ReportSchedulesResponse,
+    });
+  });
+  const row = page.getByTestId('schedule-row');
+  for (const [language, text] of [
+    ['es', 'Seed no puede escribir en /var/reports'],
+    ['en', 'Seed cannot write to /var/reports'],
+  ] as const) {
+    await setLanguage(page, language);
+    await openReports(page);
+    await expect(row).toContainText(text);
+  }
+
+  await row.getByRole('button', { name: 'Delete' }).click();
+  await expect(row).toHaveCount(0);
+});

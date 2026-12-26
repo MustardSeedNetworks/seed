@@ -36,7 +36,8 @@ type Alert struct {
 	Rule string `json:"rule,omitempty"`
 	// AnomalyID is the anomaly instance (internal/anomaly RecordID) this
 	// alert was raised for, empty for an alert raised by a pipeline rule. It
-	// is how the alert is resolved when the instance clears.
+	// is how the alert is resolved when the instance clears. The alert of a
+	// failed scheduled report has a key of its own (ReportScheduleAlertKey).
 	AnomalyID string `json:"anomalyId,omitempty"`
 	// RootCauseID names an earlier alert that probably caused this one — set
 	// by internal/alerts/correlation, nil when nothing explains it.
@@ -109,6 +110,19 @@ const RuleVoIPQuality = "voip.quality"
 // RuleConfigChange is the alert raised when a device's backed-up configuration
 // differs from the one stored before it (P-D2).
 const RuleConfigChange = "config.change"
+
+// RuleReportScheduleFailed is the alert raised when a scheduled report fails. A
+// schedule has one, which the next good run resolves.
+const RuleReportScheduleFailed = "report.schedule_failed"
+
+// ReportScheduleEvidence is the Metadata of a RuleReportScheduleFailed alert.
+type ReportScheduleEvidence struct {
+	ScheduleID string `json:"scheduleId"`
+	Name       string `json:"name"`
+}
+
+// ReportScheduleAlertKey is the AnomalyID of a schedule's alert.
+func ReportScheduleAlertKey(scheduleID string) string { return "report-schedule:" + scheduleID }
 
 // ConfigChangeEvidence is the Metadata of a RuleConfigChange alert: the two
 // backups compared and the size of the change. It never carries configuration

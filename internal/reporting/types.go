@@ -135,12 +135,14 @@ type ScheduledReport struct {
 	Recipients []Recipient  `json:"recipients,omitempty"`
 	// GroupID scopes a capacity or summary schedule to a device group. Each
 	// run reads the group's members as they stand then.
-	GroupID   string     `json:"groupId,omitempty"`
-	Enabled   bool       `json:"enabled"`
-	LastRun   *time.Time `json:"lastRun,omitempty"`
-	NextRun   *time.Time `json:"nextRun,omitempty"`
-	CreatedAt time.Time  `json:"createdAt"`
-	UpdatedAt time.Time  `json:"updatedAt"`
+	GroupID string     `json:"groupId,omitempty"`
+	Enabled bool       `json:"enabled"`
+	LastRun *time.Time `json:"lastRun,omitempty"`
+	// Outcome is how the run of LastRun went, nil when nobody noted it.
+	Outcome   *RunOutcome `json:"outcome,omitempty"`
+	NextRun   *time.Time  `json:"nextRun,omitempty"`
+	CreatedAt time.Time   `json:"createdAt"`
+	UpdatedAt time.Time   `json:"updatedAt"`
 }
 
 // Schedule defines when a report runs.

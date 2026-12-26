@@ -29,6 +29,7 @@ import (
 	"github.com/MustardSeedNetworks/seed/internal/platform/events"
 	"github.com/MustardSeedNetworks/seed/internal/platform/jobs"
 	"github.com/MustardSeedNetworks/seed/internal/platform/outbox"
+	"github.com/MustardSeedNetworks/seed/internal/reporting"
 	"github.com/MustardSeedNetworks/seed/internal/timeseries/retention"
 	"github.com/MustardSeedNetworks/seed/internal/topology"
 )
@@ -231,6 +232,7 @@ func (s *Server) initSSEAndLogging() {
 			return s.hasFeature("scheduled_reports")
 		})
 		sched.SetGroupResolver(s.resolveReportGroup)
+		sched.SetAlertWriter(func() reporting.AlertWriter { return s.alertWriter })
 	}
 
 	// Wire up database persistence for logs if database is available

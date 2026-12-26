@@ -665,6 +665,43 @@
     "when": "Cuándo",
     "nextRun": "Próxima ejecución",
     "paused": "En pausa",
+    "outcome": {
+      "lastRun": "Última ejecución",
+      "running": "{{time}} · en curso",
+      "worked": "{{time}} · correcta",
+      "failed": "{{time}} · con error",
+      "late": "Debía ejecutarse el {{due}} y se ejecutó el {{ran}}.",
+      "reasons": {
+        "noLanguage": {
+          "message": "La última ejecución falló: la programación no tiene idioma.",
+          "hint": "Seleccione Editar y después Guardar. Sus informes usarán entonces el idioma de esta página."
+        },
+        "groupUnavailable": {
+          "message": "La última ejecución falló: Seed no pudo leer el grupo de dispositivos de la programación.",
+          "hint": "Compruebe que el grupo todavía existe. La próxima ejecución lo intentará de nuevo."
+        },
+        "tookTooLong": {
+          "message": "La última ejecución falló: el informe tardó más de {{minutes}} minutos y se detuvo.",
+          "hint": "Elija una hora en la que Seed esté menos ocupado. Los informes de capacidad y de resumen también se pueden limitar a un grupo de dispositivos."
+        },
+        "diskFull": {
+          "message": "La última ejecución falló: el disco está lleno.",
+          "hint": "Libere espacio en el equipo donde se ejecuta Seed. La próxima ejecución lo intentará de nuevo."
+        },
+        "notWritable": {
+          "message": "La última ejecución falló: Seed no puede escribir en {{path}}.",
+          "hint": "Compruebe que el disco no sea de solo lectura y que la cuenta de servicio de Seed pueda escribir ahí."
+        },
+        "interrupted": {
+          "message": "La última ejecución falló: Seed se detuvo antes de terminar el informe.",
+          "hint": "La próxima ejecución creará un informe nuevo."
+        },
+        "other": {
+          "message": "La última ejecución falló.",
+          "hint": "El registro del servicio indica la causa en event=report.schedule.failed, schedule_id={{id}}."
+        }
+      }
+    },
     "templates": {
       "executive": "Resumen ejecutivo",
       "vulnerability": "Informe de vulnerabilidades",

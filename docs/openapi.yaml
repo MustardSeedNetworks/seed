@@ -8633,6 +8633,34 @@ components:
                 - status
                 - createdAt
             type: object
+        ReportRunOutcome:
+            additionalProperties: false
+            properties:
+                due:
+                    type: string
+                minutes:
+                    type: number
+                path:
+                    type: string
+                reason:
+                    enum:
+                        - noLanguage
+                        - groupUnavailable
+                        - tookTooLong
+                        - diskFull
+                        - notWritable
+                        - interrupted
+                        - other
+                    type: string
+                result:
+                    enum:
+                        - running
+                        - worked
+                        - failed
+                    type: string
+            required:
+                - result
+            type: object
         ReportScheduleInfo:
             additionalProperties: false
             properties:
@@ -8651,6 +8679,8 @@ components:
                         - en
                         - es
                     type: string
+                lastOutcome:
+                    $ref: '#/components/schemas/ReportRunOutcome'
                 lastRun:
                     type: string
                 name:
