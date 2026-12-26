@@ -240,8 +240,12 @@ func TestThisComputer(t *testing.T) {
 			t.Errorf("scan on %s = %v, %v", adapter.Name, networks, scanErr)
 		}
 		t.Logf("scan on %s: %v", adapter.Name, scanErr)
-		if got := observePlatform(adapter.Name, nil); got.Status != StatusNotAssociated || got.Info != nil {
-			t.Errorf("%s is observed as %+v", adapter.Name, got)
+		cause := CauseNoAdapter
+		if errors.Is(scanErr, wlanapi.ErrServiceOff) {
+			cause = CauseServiceOff
+		}
+		if got := observePlatform(adapter.Name, nil); got.Status != StatusUnknown || got.Cause != cause || got.Info != nil {
+			t.Errorf("%s is observed as %+v, want the cause %q", adapter.Name, got, cause)
 		}
 		if _, connectErr := connectPlatform(adapter.Name, "corp", "made-up password"); connectErr == nil {
 			t.Errorf("%s joined a network", adapter.Name)
