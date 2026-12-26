@@ -129,31 +129,50 @@ func appendTo(t *testing.T, path, content string) {
 	}
 }
 
+// follow starts followLog at the end of dir's seed.log. Before every opening
+// of the log it calls before, if set. stop ends the follower and checks how.
+func follow(t *testing.T, dir string, before func()) (*lockedBuffer, func()) {
+	t.Helper()
+	root, err := os.OpenRoot(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = root.Close() })
+	file, err := root.Open("seed.log")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = file.Close() })
+	if _, err = file.Seek(0, io.SeekEnd); err != nil {
+		t.Fatal(err)
+	}
+	open := func() (*os.File, error) {
+		if before != nil {
+			before()
+		}
+		return root.Open("seed.log")
+	}
+
+	ctx, cancel := context.WithCancel(t.Context())
+	out := new(lockedBuffer)
+	done := make(chan error, 1)
+	go func() { done <- followLog(ctx, open, file, out, 2*time.Millisecond) }()
+	return out, func() {
+		t.Helper()
+		cancel()
+		if stopErr := <-done; stopErr != nil {
+			t.Errorf("followLog = %v, want a clean stop on cancel", stopErr)
+		}
+	}
+}
+
 // TestFollowLogSurvivesRotation proves -f keeps following when the file grows,
 // is truncated in place, and is rotated away and recreated.
 func TestFollowLogSurvivesRotation(t *testing.T) {
 	dir := t.TempDir()
 	logPath := filepath.Join(dir, "seed.log")
 	appendTo(t, logPath, "before follow\n")
-
-	root, err := os.OpenRoot(dir)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer func() { _ = root.Close() }()
-	file, err := root.Open("seed.log")
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer func() { _ = file.Close() }()
-	if _, err = file.Seek(0, io.SeekEnd); err != nil {
-		t.Fatal(err)
-	}
-
-	ctx, cancel := context.WithCancel(t.Context())
-	out := new(lockedBuffer)
-	done := make(chan error, 1)
-	go func() { done <- followLog(ctx, root, "seed.log", file, out, 2*time.Millisecond) }()
+	out, stop := follow(t, dir, nil)
 
 	steps := []struct {
 		name  string
@@ -162,12 +181,12 @@ func TestFollowLogSurvivesRotation(t *testing.T) {
 	}{
 		{"append", func() { appendTo(t, logPath, "grown line\n") }, "grown line"},
 		{"truncate in place", func() {
-			if err = os.WriteFile(logPath, []byte("after truncate\n"), 0o600); err != nil {
+			if err := os.WriteFile(logPath, []byte("after truncate\n"), 0o600); err != nil {
 				t.Fatal(err)
 			}
 		}, "after truncate"},
 		{"rotate and recreate", func() {
-			if err = os.Rename(logPath, logPath+".1"); err != nil {
+			if err := os.Rename(logPath, logPath+".1"); err != nil {
 				t.Fatal(err)
 			}
 			appendTo(t, logPath, "after rotation\n")
@@ -181,8 +200,41 @@ func TestFollowLogSurvivesRotation(t *testing.T) {
 	if strings.Contains(out.String(), "before follow") {
 		t.Error("follow replayed what was already shown")
 	}
-	cancel()
-	if err = <-done; err != nil {
-		t.Errorf("followLog = %v, want a clean stop on cancel", err)
+	stop()
+}
+
+// TestFollowLogWhileItRotates puts the rotation at the worst moment, right
+// before the follower opens the log.
+func TestFollowLogWhileItRotates(t *testing.T) {
+	for _, tc := range []struct {
+		name    string
+		missing bool // the new file is not there yet when the follower looks
+	}{
+		{name: "the new file is there"},
+		{name: "the log is missing for a moment", missing: true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			dir := t.TempDir()
+			logPath := filepath.Join(dir, "seed.log")
+			appendTo(t, logPath, "before follow\n")
+			opened := 0
+			out, stop := follow(t, dir, func() {
+				opened++
+				if opened == 1 {
+					appendTo(t, logPath, "last line\n")
+					if err := os.Rename(logPath, logPath+".1"); err != nil {
+						t.Error(err)
+					}
+				}
+				if (opened == 1) != tc.missing && opened <= 2 {
+					appendTo(t, logPath, "first line\n")
+				}
+			})
+			out.waitFor(t, "first line\n")
+			stop()
+			if got := out.String(); got != "last line\nfirst line\n" {
+				t.Errorf("followed %q, want the old file's last line and then the new file", got)
+			}
+		})
 	}
 }
