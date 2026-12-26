@@ -31,9 +31,12 @@ function isUpdateMode(value: string): value is UpdateMode {
 }
 
 // The undone notice says the same and more, so the attempt that led to it, or
-// that passed the release over since, is not repeated below it.
+// that passed the release over since, is not repeated below it. Another copy that
+// had the data is news that the notice does not have.
 function attemptBesideUndone({ lastAttempt, undone }: UpdateResponse): UpdateAttempt | null {
-  const told = lastAttempt?.outcome === 'held' || lastAttempt?.cause !== undefined;
+  const told =
+    lastAttempt?.cause !== 'in_use' &&
+    (lastAttempt?.outcome === 'held' || lastAttempt?.cause !== undefined);
   return told && lastAttempt?.to === undone?.version ? null : lastAttempt;
 }
 

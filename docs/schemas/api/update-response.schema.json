@@ -18,6 +18,7 @@
             "start_limit",
             "start_silent",
             "cut_short",
+            "no_room",
             "failed"
           ]
         },
@@ -27,6 +28,9 @@
         "until": {
           "type": "string",
           "format": "date-time"
+        },
+        "room": {
+          "type": "integer"
         }
       },
       "additionalProperties": false,
@@ -73,8 +77,13 @@
             "start_limit",
             "start_silent",
             "cut_short",
+            "no_room",
+            "in_use",
             "failed"
           ]
+        },
+        "process": {
+          "type": "integer"
         },
         "cutShort": {
           "type": "boolean"

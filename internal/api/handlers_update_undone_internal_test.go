@@ -24,6 +24,9 @@ func plantUndone(t *testing.T, s *Server, version string, cause update.Cause, un
 	t.Helper()
 	at := time.Now().Add(-time.Hour).UTC().Truncate(time.Second)
 	record := update.UndoneUpdate{Version: version, At: at, Reason: "it did not come up", Cause: cause, Until: until}
+	if cause == update.CauseNoRoom {
+		record.Room = 1 << 30
+	}
 	for name, v := range map[string]any{
 		update.UndoneName:    record,
 		update.UndoneLogName: map[string]any{"at": at, "lines": []string{"opening the database", "<b>out of memory</b>"}},
@@ -65,6 +68,10 @@ func TestUpdateStateShowsAnUndoneRelease(t *testing.T) {
 			mode: update.ModeOff, version: "0.301.0", cause: update.CauseFailed, until: ahead,
 			want: &UndoneUpdate{Version: "0.301.0", Cause: "failed"},
 		},
+		"waits for room": {
+			mode: update.ModeAutomatic, version: "0.301.0", cause: update.CauseNoRoom,
+			want: &UndoneUpdate{Version: "0.301.0", Cause: "no_room", Held: true, Room: 1 << 30},
+		},
 		"this version runs now": {mode: update.ModeAutomatic, version: "0.300.0", cause: update.CauseFailed, until: ahead},
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -89,27 +96,33 @@ func TestUpdateStateShowsAnUndoneRelease(t *testing.T) {
 	}
 }
 
-// The attempt names its cause too: a cut-off that is tried again leaves no
-// undone release to show.
+// The attempt names its cause too, and the other copy that had the data: a cut-off
+// that is tried again leaves no undone release to show.
 func TestUpdateAttemptNamesItsCause(t *testing.T) {
 	t.Parallel()
 
 	s := newUpdateTestServer(t, newReleaseMirror(t, "v0.301.0", false), update.Settings{Mode: update.ModeCheck})
 	for outcome, cause := range map[update.Outcome]update.Cause{
 		update.OutcomeRolledBack: update.CauseCutShort, update.OutcomeInstalled: "",
+		update.OutcomeFailed: update.CauseInUse,
 	} {
 		st := update.Status{At: time.Now().UTC(), Outcome: outcome, From: "0.300.0", To: "0.301.0", Cause: cause}
+		if cause == update.CauseInUse {
+			st.Process = 4711
+		}
 		if err := update.SaveStatus(s.updates.dir, st); err != nil {
 			t.Fatal(err)
 		}
 		_, resp := updateCall(t, s, http.MethodGet, "", "viewer1", "")
-		if resp.LastAttempt == nil || resp.LastAttempt.Cause != string(cause) || resp.Undone != nil {
+		if resp.LastAttempt == nil || resp.LastAttempt.Cause != string(cause) ||
+			resp.LastAttempt.Process != st.Process || resp.Undone != nil {
 			t.Errorf(
-				"%s: lastAttempt = %+v, undone = %+v, want cause %q alone",
+				"%s: lastAttempt = %+v, undone = %+v, want cause %q, process %d alone",
 				outcome,
 				resp.LastAttempt,
 				resp.Undone,
 				cause,
+				st.Process,
 			)
 		}
 	}

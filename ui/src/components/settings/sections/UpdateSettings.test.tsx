@@ -236,6 +236,7 @@ describe('UpdateSettings', () => {
     ['start_limit', /the database is large.*Install it by hand/],
     ['start_silent', /stopped getting on while it updated its database/],
     ['cut_short', /cut off before 0\.302\.0 was running/],
+    ['no_room', /0\.302\.0 changed no data/],
     ['failed', /did not start as it should/],
   ] as const)('says why an update was undone: %s', async (cause, text) => {
     state = makeState({ ...automatic, undone: { ...undone, cause } });
@@ -245,6 +246,12 @@ describe('UpdateSettings', () => {
 
   it.each([
     ['until a newer release', {}, 'automatic', /until a newer release is out/],
+    [
+      'until there is room',
+      { cause: 'no_room', room: 1_500_000_000 },
+      'automatic',
+      /again once .* has 1\.4 GB free/,
+    ],
     ['until a date', { until: '2026-12-22T03:10:00Z' }, 'automatic', /alone until .*2026/],
     ['is over', { held: false }, 'automatic', /next automatic update tries 0\.302\.0 again/],
     ['is not asked in Check', {}, 'check', /does not try 0\.302\.0 again by itself/],
@@ -257,6 +264,30 @@ describe('UpdateSettings', () => {
     renderSection();
     expect(await screen.findByTestId('undone-update-next')).toHaveTextContent(text);
   });
+
+  it.each([
+    [4711, /\(process 4711\).*Stop that copy/],
+    [undefined, /running on this computer, so its data.*Stop that copy/],
+  ])(
+    'names another copy that had the data, also beside an undone update: %s',
+    async (process, text) => {
+      state = makeState({
+        ...automatic,
+        undone,
+        lastAttempt: {
+          ...passedOver,
+          outcome: 'failed',
+          cause: 'in_use',
+          error: 'raw error',
+          process,
+        },
+      });
+      renderSection();
+      const attempt = await screen.findByText(text);
+      expect(attempt).toHaveAttribute('data-outcome', 'failed');
+      expect(attempt).not.toHaveTextContent('raw error');
+    },
+  );
 
   it('gives an admin Install and the log as text, and says it once', async () => {
     state = makeState({ ...automatic, undone, lastAttempt: passedOver });

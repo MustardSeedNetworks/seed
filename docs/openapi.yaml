@@ -11607,10 +11607,13 @@ components:
                         - start_limit
                         - start_silent
                         - cut_short
+                        - no_room
                         - failed
                     type: string
                 held:
                     type: boolean
+                room:
+                    type: integer
                 until:
                     format: date-time
                     type: string
@@ -11633,6 +11636,8 @@ components:
                         - start_limit
                         - start_silent
                         - cut_short
+                        - no_room
+                        - in_use
                         - failed
                     type: string
                 cutShort:
@@ -11653,6 +11658,8 @@ components:
                         - held
                         - unsettled
                     type: string
+                process:
+                    type: integer
                 to:
                     type: string
             required:
