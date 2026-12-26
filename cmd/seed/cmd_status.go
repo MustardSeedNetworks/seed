@@ -96,6 +96,9 @@ func writeJSON(w io.Writer, value any) error {
 func printStatus(w io.Writer, status daemonStatus, l layout) error {
 	if !status.Running {
 		_, err := fmt.Fprintf(w, "Status: NOT RUNNING\nNo seed serve holds %s\n", l.lockDir())
+		if err == nil && status.Error != "" {
+			_, err = fmt.Fprintln(w, status.Error)
+		}
 		return err
 	}
 	state := "RUNNING"

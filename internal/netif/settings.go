@@ -2,6 +2,10 @@
 
 package netif
 
+import (
+	"github.com/MustardSeedNetworks/seed/internal/ifaddress"
+)
+
 // Mode is how an interface gets its IPv4 address.
 type Mode string
 
@@ -22,6 +26,9 @@ type Settings struct {
 	// NoDHCP and NoStatic say why Seed cannot set the interface to DHCP or to a
 	// fixed address, as far as the system tells before a change.
 	NoDHCP, NoStatic error
+	// Seeds is what Seed itself has set, on trial or kept. Only Linux has it,
+	// where the root helper keeps it.
+	Seeds *ifaddress.State
 }
 
 // Settings reads what an interface is set to. It changes nothing.

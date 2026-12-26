@@ -9,6 +9,8 @@ import (
 	"net/netip"
 	"reflect"
 	"testing"
+
+	"github.com/MustardSeedNetworks/seed/internal/ifaddress"
 )
 
 func TestWhatAnInterfaceIsSetTo(t *testing.T) {
@@ -31,11 +33,8 @@ func TestWhatAnInterfaceIsSetTo(t *testing.T) {
 		}, Settings{Mode: ModeDHCP}},
 		"fixed": {systemSettings{addresses: []netip.Prefix{first}, gateways: router, dns: server}, static},
 		"DHCP with an address of the system's configuration": {systemSettings{
-			addresses: []netip.Prefix{leased, first}, lease: leased.Addr(), profile: []netip.Prefix{first},
+			addresses: []netip.Prefix{leased, first}, lease: leased.Addr(),
 			gateways: router, dns: server,
-		}, Settings{Mode: ModeDHCP}},
-		"another address beside DHCP": {systemSettings{
-			addresses: []netip.Prefix{leased, first}, lease: leased.Addr(), gateways: router, dns: server,
 		}, Settings{Mode: ModeDHCP}},
 		"no address": {systemSettings{}, Settings{}},
 	} {
@@ -50,7 +49,7 @@ func TestWhatAnInterfaceIsSetTo(t *testing.T) {
 func TestAnInterfaceSaysThatItCannotBeSet(t *testing.T) {
 	settings, err := settingsPlatform("lo")
 	if err != nil || settings.Mode != ModeOther ||
-		!errors.Is(settings.NoDHCP, ErrNoManager) || !errors.Is(settings.NoStatic, ErrNoManager) {
+		!errors.Is(settings.NoDHCP, ifaddress.ErrNoManager) || !errors.Is(settings.NoStatic, ErrNotPossible) {
 		t.Errorf("%+v, %v", settings, err)
 	}
 }

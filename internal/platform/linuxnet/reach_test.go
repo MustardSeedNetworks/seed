@@ -12,8 +12,9 @@ import (
 )
 
 // The polkit rule of the package covers every interface where NetworkManager
-// runs them, so what asks a network manager stays in the places that work on
-// the interface a request named and an administrator approved.
+// runs them, and the root helper is not bound by one, so what asks a network
+// manager stays in the places that work on the interface a request named and an
+// administrator approved.
 // This finds a new place that names a manager. It does not show that the places
 // listed ask for the approval first: the tests of their routes in internal/api
 // do. It does not see scripts, or a program whose name is put together.

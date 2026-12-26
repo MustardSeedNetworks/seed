@@ -41,7 +41,7 @@ export function ConnectionNotice({
         spacing.gap.tight,
         spacing.pad.sm,
         radius.lg,
-        'mb-default border',
+        'border',
         connecting
           ? 'border-status-warning/40 bg-status-warning/10 text-status-warning-strong'
           : 'border-status-error/40 bg-status-error/10 text-status-error-strong',

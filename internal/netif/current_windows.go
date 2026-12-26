@@ -133,3 +133,8 @@ func sameSettings(a, b *savedConfig) bool {
 
 // systemSettings is empty here: see current_darwin.go.
 type systemSettings struct{}
+
+// sameElements compares two lists whose order does not matter.
+func sameElements[T comparable](a, b []T) bool {
+	return len(a) == len(b) && !slices.ContainsFunc(a, func(e T) bool { return !slices.Contains(b, e) })
+}

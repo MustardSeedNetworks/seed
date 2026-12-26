@@ -363,7 +363,7 @@ export function AutotestPage(): JSX.Element {
       {run.error ? <ApiActionError error={run.error} data-testid="autotest-run-error" /> : null}
 
       {shown ? (
-        <section className="stack-md" aria-labelledby="autotest-stages-heading">
+        <section className="stack" aria-labelledby="autotest-stages-heading">
           <div className="flex flex-wrap items-center justify-between gap-compact">
             <h2 id="autotest-stages-heading" className="heading-3">
               {t('autotest.stagesCaption')}
@@ -386,7 +386,7 @@ export function AutotestPage(): JSX.Element {
                   key={stage.stage}
                   data-testid={`autotest-stage-${stage.stage}`}
                   data-outcome={stage.outcome}
-                  className="rounded-lg border border-hairline bg-surface-raised pad-md"
+                  className="rounded-lg border border-hairline bg-surface-raised pad"
                 >
                   <div className="flex flex-wrap items-center gap-compact">
                     <span className="min-w-24 font-semibold text-text-primary">
@@ -446,7 +446,7 @@ export function AutotestPage(): JSX.Element {
         </section>
       ) : null}
 
-      <section className="stack-md" aria-labelledby="autotest-records-heading">
+      <section className="stack" aria-labelledby="autotest-records-heading">
         <h2 id="autotest-records-heading" className="heading-3">
           {t('autotest.records')}
         </h2>

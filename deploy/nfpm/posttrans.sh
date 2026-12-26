@@ -6,22 +6,34 @@ set -e
 # postinstall.sh leaves the service to this script on RPM (#2861).
 if command -v systemctl >/dev/null 2>&1; then
     systemctl daemon-reload || true
+    SERVICE=seed
+    # shellcheck source=deploy/nfpm/service-units.sh
+    . /usr/share/seed/service-units.sh
     # Idle until updates are turned on; see postinstall.sh.
-    systemctl enable --now seed-update.timer >/dev/null 2>&1 || true
-    systemctl reenable seed-update.path >/dev/null 2>&1 || true
-    systemctl enable seed-update-boot.timer >/dev/null 2>&1 || true
+    keep_unit seed-update.timer enable --now || true
+    keep_unit seed-update.path reenable || true
+    keep_unit seed-update-boot.timer enable || true
     # The root helper that records interface approvals for the seed account
     # (ADR 0036): socket-activated, so nothing runs until one is asked for.
-    systemctl enable --now seed-interface-approve.socket >/dev/null 2>&1 || true
-    # The one that sets interface addresses, and its check at each start. The
+    keep_unit seed-interface-approve.socket enable --now || true
+    # The one that sets interface addresses, and its check at each start. A new
     # check runs now too: it starts the regular one again if an address is kept.
-    systemctl enable --now seed-interface-address.socket seed-interface-check.service >/dev/null 2>&1 || true
-    systemctl enable seed.service >/dev/null 2>&1 || true
-    if systemctl is-active --quiet seed.service 2>/dev/null; then
+    # An upgrade does not stop the regular one.
+    keep_unit seed-interface-address.socket enable --now || true
+    keep_unit seed-interface-check.service enable --now || true
+    keep_unit seed.service enable || true
+    state=$(service_state)
+    if [ "$state" = start ] && systemctl is-active --quiet seed.service 2>/dev/null; then
         systemctl stop seed.service || true
     fi
     # See postinstall.sh: the service recreates its setup-code directory.
-    /usr/bin/seed setup reset >/dev/null || true
+    [ "$state" = masked ] || /usr/bin/seed setup reset >/dev/null || true
+    if [ "$state" != start ]; then
+        say_state "$state"
+        rm -f "$NOTE"
+        exit 0
+    fi
+    rm -f "$NOTE"
     systemctl start seed.service || true
 
     # `systemctl start` returns before the service can refuse to run, so watch it for a

@@ -97,13 +97,13 @@ test('a walk through every route calls no rate-limited route and logs no 501 or 
   await page.goto('/link', { waitUntil: 'domcontentloaded' });
   await expect(page.getByTestId('page-header-title')).toBeVisible({ timeout: 20000 });
   for (const route of ROUTES) {
-    await page.getByTestId(`sidebar-nav-${route.slice(1)}`).click();
+    await page.getByTestId(`nav-item-${route.slice(1)}`).click();
     await expect(page).toHaveURL(new RegExp(`${route}$`));
     await expect(page.getByTestId('page-header-title')).toBeVisible();
   }
   // Back to Performance last: the Health Check card has mounted again and
   // says it has not run, which is the state its old mount run replaced.
-  await page.getByTestId('sidebar-nav-performance').click();
+  await page.getByTestId('nav-item-performance').click();
   await expect(page.getByTestId('health-check-run')).toBeEnabled();
 
   await Promise.all(pending);

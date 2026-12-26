@@ -10,6 +10,7 @@ INSTALL_DIR="/usr/local/seed"
 BINARY_NAME="seed"
 PLIST_NAME="com.seed.plist"
 PLIST_DEST="/Library/LaunchDaemons/$PLIST_NAME"
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 
 # Colors for output
 RED='\033[0;31m'
@@ -97,10 +98,13 @@ log_info "Created $INSTALL_DIR"
 
 # Step 2: Stop existing service if running
 log_step "2/6 Checking for existing service..."
-if launchctl list | grep -q "com.seed"; then
-    log_info "Stopping existing service..."
-    launchctl unload "$PLIST_DEST" 2>/dev/null || true
-    sleep 2
+PRODUCT=seed
+log() { log_info "$1"; }
+# shellcheck source=deploy/launchd/launchd-jobs.sh
+. "$SCRIPT_DIR/launchd-jobs.sh"
+note_jobs
+if [[ "$(noted_service)" != idle ]]; then
+    stop_service
 fi
 
 # Step 3: Copy binary
@@ -121,7 +125,6 @@ fi
 
 # Step 4: Install launchd plist
 log_step "4/6 Installing launchd service..."
-SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 if [[ -f "$SCRIPT_DIR/$PLIST_NAME" ]]; then
     cp "$SCRIPT_DIR/$PLIST_NAME" "$PLIST_DEST"
 else
@@ -168,7 +171,11 @@ log_info "Launchd plist installed"
 
 # Step 5: Load and start service
 log_step "5/6 Starting service..."
-launchctl load "$PLIST_DEST"
+start_jobs || exit 1
+if [[ "$SERVICE_WANTED" != yes ]]; then
+    log_info "Installation successful"
+    exit 0
+fi
 
 # Wait for startup
 sleep 3

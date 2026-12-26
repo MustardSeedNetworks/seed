@@ -2338,6 +2338,26 @@ operations:
           application/json:
             schema:
               $ref: '#/components/schemas/UpdateChangelogResponse'
+  GET /api/v1/update/undone/log:
+    summary: The last log lines of a release whose update was undone
+    responses:
+      "200":
+        description: >
+          Requires an administrator. The lines are plain text; never render them
+          as markup. Up to five lines the release that failed wrote to its log,
+          oldest first, with the secrets Seed could recognize removed; no
+          redaction is certain. `lines` is empty when none were kept, which is
+          always so on Windows.
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateUndoneLogResponse'
+      "403":
+        description: The caller is not an administrator.
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Error'
   POST /api/v1/update/rollback:
     summary: Return to the release installed before the last update
     requestBody:
@@ -2620,6 +2640,48 @@ operations:
     responses:
       "200":
         description: The IP configuration was applied to the named interface, which must be approved and selected.
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/StatusMessageResponse'
+  POST /api/v1/telemetry/ipconfig/settings/keep:
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/IPKeepRequest'
+    responses:
+      "200":
+        description: The address on trial on the named interface is kept, also after a restart of the computer. Linux only.
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/StatusMessageResponse'
+  POST /api/v1/telemetry/ipconfig/settings/end-trial:
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/IPResetRequest'
+    responses:
+      "200":
+        description: The change on trial on the named interface is gone. An address that was kept before applies again, otherwise the system's own settings. Linux only.
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/StatusMessageResponse'
+  POST /api/v1/telemetry/ipconfig/settings/reset:
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/IPResetRequest'
+    responses:
+      "200":
+        description: What Seed has set on the named interface, on trial and kept, is gone, and the system's own settings apply. Linux only.
         content:
           application/json:
             schema:

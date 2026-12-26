@@ -23,6 +23,7 @@ import (
 	"github.com/MustardSeedNetworks/roots/pkg/update"
 
 	"github.com/MustardSeedNetworks/seed/internal/identity/roles"
+	"github.com/MustardSeedNetworks/seed/internal/identity/users"
 	"github.com/MustardSeedNetworks/seed/internal/ifapproval"
 	"github.com/MustardSeedNetworks/seed/internal/platform/jobs"
 )
@@ -60,6 +61,10 @@ func newUpdateTestServer(t *testing.T, mirror *releaseMirror, settings update.Se
 	s, _, db := usersTestSetup(t)
 	seedRoledUser(t, db, "operator1", roles.Operator)
 	seedRoledUser(t, db, "viewer1", roles.Viewer)
+	seedRoledUser(t, db, "inactive", roles.Admin)
+	if _, err := db.ChangeUser(t.Context(), "inactive", users.Change{Active: new(false)}); err != nil {
+		t.Fatal(err)
+	}
 	dir := t.TempDir()
 	settings.Source = mirror.URL
 	if err := update.SaveSettings(dir, settings); err != nil {
@@ -67,6 +72,7 @@ func newUpdateTestServer(t *testing.T, mirror *releaseMirror, settings update.Se
 	}
 	s.updates = &updater{
 		dir:       dir,
+		running:   "0.300.0",
 		checker:   newMirrorChecker(t, mirror, dir, func() (bool, error) { return true, nil }),
 		runs:      newRunLock(dir),
 		startTask: func(context.Context, string) error { return nil },

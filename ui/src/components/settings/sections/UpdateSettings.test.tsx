@@ -24,6 +24,7 @@ function makeState(over: Partial<UpdateResponse> = {}): UpdateResponse {
     settings: { mode: 'off', source: '' },
     availability: null,
     lastAttempt: null,
+    undone: null,
     requestPending: false,
     runActive: false,
     rollback: null,
@@ -57,6 +58,9 @@ vi.mock('../../../api/client', async (importOriginal) => {
         gets.push(path);
         if (path.includes('/users/me')) {
           return { username: 'u', role, isActive: true };
+        }
+        if (path.endsWith('/update/undone/log')) {
+          return { lines: ['opening the database', '<b>out of memory</b>'] };
         }
         if (path.endsWith('/update/changelog')) {
           return changelog;
@@ -211,5 +215,88 @@ describe('UpdateSettings', () => {
 
     await waitFor(() => expect(screen.getByTestId('update-mode-off')).toBeEnabled());
     expect(screen.queryByTestId('update-rollback')).not.toBeInTheDocument();
+  });
+
+  const undone = {
+    version: '0.302.0',
+    at: '2026-12-15T03:10:00Z',
+    cause: 'failed',
+    held: true,
+  } as const;
+  const passedOver = {
+    at: '2026-12-16T03:10:00Z',
+    outcome: 'held',
+    from: '0.300.0',
+    to: '0.302.0',
+    cutShort: false,
+  } as const;
+  const automatic = { ...found, settings: { mode: 'automatic', source: '' } } as const;
+
+  it.each([
+    ['start_limit', /the database is large.*Install it by hand/],
+    ['start_silent', /stopped getting on while it updated its database/],
+    ['cut_short', /cut off before 0\.302\.0 was running/],
+    ['failed', /did not start as it should/],
+  ] as const)('says why an update was undone: %s', async (cause, text) => {
+    state = makeState({ ...automatic, undone: { ...undone, cause } });
+    renderSection();
+    expect(await screen.findByTestId('undone-update-cause')).toHaveTextContent(text);
+  });
+
+  it.each([
+    ['until a newer release', {}, 'automatic', /until a newer release is out/],
+    ['until a date', { until: '2026-12-22T03:10:00Z' }, 'automatic', /alone until .*2026/],
+    ['is over', { held: false }, 'automatic', /next automatic update tries 0\.302\.0 again/],
+    ['is not asked in Check', {}, 'check', /does not try 0\.302\.0 again by itself/],
+  ] as const)('says what comes next when the hold %s', async (_name, over, mode, text) => {
+    state = makeState({
+      ...automatic,
+      settings: { mode, source: '' },
+      undone: { ...undone, ...over },
+    });
+    renderSection();
+    expect(await screen.findByTestId('undone-update-next')).toHaveTextContent(text);
+  });
+
+  it('gives an admin Install and the log as text, and says it once', async () => {
+    state = makeState({ ...automatic, undone, lastAttempt: passedOver });
+    renderSection();
+
+    const log = await screen.findByTestId('undone-update-log');
+    expect(log).toHaveTextContent('opening the database <b>out of memory</b>');
+    expect(log.querySelector('b')).toBeNull();
+    expect(screen.queryByTestId('update-last-attempt')).not.toBeInTheDocument();
+
+    await userEvent.setup().click(screen.getByTestId('undone-update-install'));
+    await waitFor(() => expect(posts).toEqual(['/api/v1/update/install']));
+    await waitFor(() => expect(screen.getByTestId('undone-update-install')).toBeDisabled());
+  });
+
+  it('gives a viewer the reason, and neither asks for the log nor offers Install', async () => {
+    role = 'viewer';
+    state = makeState({ ...automatic, undone });
+    renderSection();
+
+    expect(await screen.findByTestId('undone-update-cause')).toBeInTheDocument();
+    expect(screen.queryByTestId('undone-update-install')).not.toBeInTheDocument();
+    expect(gets.filter((path) => path.includes('/undone/log'))).toEqual([]);
+  });
+
+  it('keeps a later attempt that is about something else', async () => {
+    state = makeState({
+      ...automatic,
+      undone,
+      lastAttempt: { ...passedOver, outcome: 'run_active' },
+    });
+    renderSection();
+    expect(await screen.findByTestId('update-last-attempt')).toHaveTextContent(/was running/);
+  });
+
+  it('says only what happened while updates are off', async () => {
+    state = makeState({ undone: { ...undone, held: false } });
+    renderSection();
+    expect(await screen.findByTestId('undone-update-cause')).toBeInTheDocument();
+    expect(screen.queryByTestId('undone-update-next')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('undone-update-install')).not.toBeInTheDocument();
   });
 });

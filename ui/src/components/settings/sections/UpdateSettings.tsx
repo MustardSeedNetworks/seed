@@ -18,15 +18,23 @@ import { useTranslation } from 'react-i18next';
 import { useRole } from '../../../contexts/RoleContext';
 import { type UpdateMode, useUpdateActions, useUpdateState } from '../../../hooks/useUpdate';
 import { cn, icon as iconTokens, layout } from '../../../styles/theme';
-import type { UpdateResponse } from '../../../types/generated/update-response';
+import type { UpdateAttempt, UpdateResponse } from '../../../types/generated/update-response';
 import { ApiActionError, useApiActionError } from '../../ui/ApiActionError';
 import { RefreshCw } from '../../ui/Icons';
 import { UpdateChangelog } from './UpdateChangelog';
 import { UpdateLastAttempt } from './UpdateLastAttempt';
 import { UpdateRollback } from './UpdateRollback';
+import { UpdateUndone } from './UpdateUndone';
 
 function isUpdateMode(value: string): value is UpdateMode {
   return value === 'off' || value === 'check' || value === 'automatic';
+}
+
+// The undone notice says the same and more, so the attempt that led to it, or
+// that passed the release over since, is not repeated below it.
+function attemptBesideUndone({ lastAttempt, undone }: UpdateResponse): UpdateAttempt | null {
+  const told = lastAttempt?.outcome === 'held' || lastAttempt?.cause !== undefined;
+  return told && lastAttempt?.to === undone?.version ? null : lastAttempt;
 }
 
 function CheckResult({ state }: { state: UpdateResponse }): JSX.Element | null {
@@ -64,7 +72,7 @@ export function UpdateSettings(): JSX.Element {
   const { t } = useTranslation('settings');
   const { isAdmin } = useRole();
   const query = useUpdateState();
-  const { setMode, checkNow } = useUpdateActions();
+  const { setMode, checkNow, install } = useUpdateActions();
   const [busy, setBusy] = useState(false);
   const action = useApiActionError([]);
   const state = query.data;
@@ -145,7 +153,32 @@ export function UpdateSettings(): JSX.Element {
               </p>
             ) : null}
             <CheckResult state={state} />
-            <UpdateLastAttempt attempt={state.lastAttempt} data-testid="update-last-attempt" />
+            {state.undone ? (
+              <UpdateUndone
+                undone={state.undone}
+                mode={state.settings.mode}
+                action={
+                  isAdmin && latest === state.undone.version ? (
+                    <Button
+                      variant="secondary"
+                      size="sm"
+                      data-testid="undone-update-install"
+                      disabled={busy || state.requestPending || state.runActive}
+                      onClick={(): void => {
+                        void run(install);
+                      }}
+                    >
+                      {t('update.install')}
+                    </Button>
+                  ) : null
+                }
+              />
+            ) : null}
+            <UpdateLastAttempt
+              attempt={attemptBesideUndone(state)}
+              undone={state.undone}
+              data-testid="update-last-attempt"
+            />
           </>
         ) : null}
 

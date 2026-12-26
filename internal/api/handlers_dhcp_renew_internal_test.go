@@ -11,6 +11,7 @@ import (
 	"testing"
 
 	"github.com/MustardSeedNetworks/seed/internal/diagnostics/dhcp"
+	"github.com/MustardSeedNetworks/seed/internal/ifaddress"
 )
 
 // stubRenew swaps the package's renewal seam for the duration of a test. The
@@ -82,8 +83,9 @@ func TestHandleRenewDHCPLease_RenewsTheNamedInterface(t *testing.T) {
 // A renewal that the system refuses says why, and is not a fault of Seed.
 func TestHandleRenewDHCPLease_SaysWhyItIsRefused(t *testing.T) {
 	for refusal, want := range map[error]string{
-		dhcp.ErrRenewUnsupported: "Neither systemd-networkd nor NetworkManager runs this interface",
-		dhcp.ErrRenewNotAllowed:  "This computer does not allow Seed this change",
+		ifaddress.ErrNoManager:   "Neither systemd-networkd nor NetworkManager runs this interface",
+		ifaddress.ErrNoHelper:    "The part of Seed that changes network settings does not answer",
+		dhcp.ErrRenewUnsupported: "Seed cannot make this change",
 		dhcp.ErrNoLease:          "there is no lease to renew",
 	} {
 		var called string

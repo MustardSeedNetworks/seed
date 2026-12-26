@@ -15,15 +15,11 @@ func TestOutcomeOfAFailedChange(t *testing.T) {
 	t.Parallel()
 	cause := errors.New("netsh")
 	for from, want := range map[error]error{
-		netif.ErrNoLink:         ipconfig.ErrNoLink,
-		netif.ErrNotPossible:    ipconfig.ErrNotPossible,
-		netif.ErrPutBack:        ipconfig.ErrPutBack,
-		netif.ErrNoManager:      ipconfig.ErrNoManager,
-		netif.ErrNotAllowed:     ipconfig.ErrNotAllowed,
-		netif.ErrFixedBySystem:  ipconfig.ErrFixedBySystem,
-		netif.ErrNoFixedAddress: ipconfig.ErrNoFixedAddress,
-		netif.ErrNotPutBack:     ipconfig.ErrNotPutBack,
-		netif.ErrAddressInUse:   ipconfig.ErrAddressInUse,
+		netif.ErrNoLink:       ipconfig.ErrNoLink,
+		netif.ErrNotPossible:  ipconfig.ErrNotPossible,
+		netif.ErrPutBack:      ipconfig.ErrPutBack,
+		netif.ErrNotPutBack:   ipconfig.ErrNotPutBack,
+		netif.ErrAddressInUse: ipconfig.ErrAddressInUse,
 	} {
 		if err := outcomeOf(fmt.Errorf("%w: %w", from, cause)); !errors.Is(err, want) || !errors.Is(err, cause) {
 			t.Errorf("%v became %v", from, err)

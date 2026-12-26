@@ -1,3 +1,4 @@
+import type { AppNavGroup } from '@mustardseednetworks/ui-shared/AppNav';
 import { Button } from '@mustardseednetworks/ui-shared/Button';
 import type { Decorator, Meta, StoryObj } from '@storybook/react-vite';
 import { Activity, BookOpen, Home, Sparkles } from 'lucide-react';
@@ -5,10 +6,9 @@ import { useState } from 'react';
 import { expect, waitFor, within } from 'storybook/test';
 import { StoryRouter } from '../../test/StoryRouter';
 import { expectTabStaysWithin, press } from '../../test/storybook/keyboard';
-import type { SidebarNavGroup } from '../../ui/Sidebar';
 import { CommandPalette } from './CommandPalette';
 
-const navGroups: SidebarNavGroup[] = [
+const navGroups: AppNavGroup[] = [
   {
     id: 'diagnostics',
     label: 'Diagnostics',

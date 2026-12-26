@@ -5,42 +5,27 @@
 package netif
 
 import (
-	"errors"
 	"net/netip"
 	"reflect"
 	"testing"
 
 	"github.com/vishvananda/netlink"
 
-	"github.com/MustardSeedNetworks/seed/internal/platform/linuxnet"
+	"github.com/MustardSeedNetworks/seed/internal/ifaddress"
 )
 
-// Neither network manager runs the loopback interface.
-func TestAnInterfaceThatNoManagerRunsIsLeftAlone(t *testing.T) {
-	if _, err := savedSettings("lo", nil); !errors.Is(err, ErrNoManager) || !errors.Is(err, ErrNotPossible) {
-		t.Errorf("a change: %v", err)
-	}
-	static := &StaticIPConfig{Address: "127.0.0.2", Netmask: "255.0.0.0"}
-	if err := configureStaticIPPlatform("lo", static); !errors.Is(err, ErrNoManager) {
-		t.Errorf("a fixed address: %v", err)
-	}
-	if err := configureDHCPPlatform("lo"); !errors.Is(err, ErrNoManager) {
-		t.Errorf("DHCP: %v", err)
-	}
-}
-
-func TestWhatTheManagerIsAskedFor(t *testing.T) {
-	fixed, err := fixedFrom(&StaticIPConfig{
+func TestWhatTheHelperIsAskedFor(t *testing.T) {
+	got, err := fixedFrom("seed0", &StaticIPConfig{
 		Address: "10.77.0.60", Netmask: "255.255.255.0", Gateway: "10.77.0.1", DNS: []string{"10.77.0.53"},
 	})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if want := (linuxnet.Fixed{
-		Addresses: []netip.Prefix{netip.MustParsePrefix("10.77.0.60/24")},
-		Gateway:   netip.MustParseAddr("10.77.0.1"), DNS: []netip.Addr{netip.MustParseAddr("10.77.0.53")},
-	}); !reflect.DeepEqual(fixed, want) {
-		t.Errorf("%+v, want %+v", fixed, want)
+	if want := (ifaddress.Request{
+		Op: ifaddress.Set, Interface: "seed0", Address: netip.MustParsePrefix("10.77.0.60/24"),
+		Gateway: netip.MustParseAddr("10.77.0.1"), DNS: []netip.Addr{netip.MustParseAddr("10.77.0.53")},
+	}); !reflect.DeepEqual(got, want) {
+		t.Errorf("%+v, want %+v", got, want)
 	}
 	for name, wrong := range map[string]StaticIPConfig{
 		"address":    {Address: "10.77.0", Netmask: "255.255.255.0"},
@@ -51,7 +36,7 @@ func TestWhatTheManagerIsAskedFor(t *testing.T) {
 		"mapped":     {Address: "10.77.0.60", Netmask: "255.255.255.0", Gateway: "::ffff:10.77.0.1"},
 		"DNS server": {Address: "10.77.0.60", Netmask: "255.255.255.0", DNS: []string{"10.77.0.53 ipv4.routes"}},
 	} {
-		if _, err = fixedFrom(&wrong); err == nil {
+		if _, err = fixedFrom("seed0", &wrong); err == nil {
 			t.Errorf("took a wrong %s", name)
 		}
 	}

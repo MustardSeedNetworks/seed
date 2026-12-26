@@ -148,6 +148,8 @@ archives:
       # install.sh copies com.seed.plist from its own directory.
       - src: deploy/launchd/com.seed.plist
         dst: com.seed.plist
+      - src: deploy/launchd/launchd-jobs.sh
+        dst: launchd-jobs.sh
       - src: deploy/launchd/install.sh
         dst: install.sh
         info:
@@ -284,6 +286,10 @@ nfpms:
       # Package-owned: it goes with the package and an upgrade replaces it.
       - src: ./deploy/polkit/50-seed.rules
         dst: /usr/share/polkit-1/rules.d/50-seed.rules
+        file_info:
+          mode: 0o644
+      - src: ./deploy/nfpm/service-units.sh
+        dst: /usr/share/seed/service-units.sh
         file_info:
           mode: 0o644
       # The app-menu entry runs `seed open` (LS-SEED). Package-owned, so

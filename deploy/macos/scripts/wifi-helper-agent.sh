@@ -41,18 +41,22 @@ stop_wifi_helper() {
 }
 
 # start_wifi_helper loads the agent into every GUI session. Users who are not
-# logged in get it from /Library/LaunchAgents at their next login.
+# logged in get it from /Library/LaunchAgents at their next login. A user who has
+# disabled it keeps it so.
 start_wifi_helper() {
-    local uid started=0
+    local uid sessions=0
     for uid in $(gui_uids); do
-        if /bin/launchctl bootstrap "gui/$uid" "$WIFI_HELPER_PLIST" 2>/dev/null; then
+        sessions=1
+        if /bin/launchctl print-disabled "gui/$uid" 2>/dev/null |
+            /usr/bin/grep -E "\"$WIFI_HELPER_LABEL\" => (disabled|true)" >/dev/null; then
+            log "The Wi-Fi helper is disabled for uid $uid, so it was not started"
+        elif /bin/launchctl bootstrap "gui/$uid" "$WIFI_HELPER_PLIST" 2>/dev/null; then
             log "Wi-Fi helper started for uid $uid"
-            started=1
         else
             log "Warning: could not start the Wi-Fi helper for uid $uid; it will start at next login"
         fi
     done
-    if [ "$started" -eq 0 ]; then
+    if [ "$sessions" -eq 0 ]; then
         log "No GUI session - Wi-Fi helper will start at next login"
     fi
 }

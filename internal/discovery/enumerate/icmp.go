@@ -765,14 +765,23 @@ func TTLToOS(ttl int) string {
 // ErrICMPPrivileges is returned when raw ICMP socket privileges are unavailable.
 var ErrICMPPrivileges = errors.New("raw ICMP socket privileges unavailable")
 
+// icmpPrivilegeHint is how an operator gives Seed raw ICMP sockets on goos.
+func icmpPrivilegeHint(goos string) string {
+	if goos == "windows" {
+		return "run as administrator"
+	}
+	return "run with sudo or grant CAP_NET_RAW capability"
+}
+
 // CheckICMPPrivilegesWithMessage checks if the current process has privileges to use raw ICMP sockets.
 // Returns nil if privileged, a descriptive error otherwise.
 func CheckICMPPrivilegesWithMessage() error {
 	if err := CheckICMPPrivileges(); err != nil {
 		return fmt.Errorf(
-			"%w: %w (run with sudo or grant CAP_NET_RAW capability)",
+			"%w: %w (%s)",
 			ErrICMPPrivileges,
 			err,
+			icmpPrivilegeHint(runtime.GOOS),
 		)
 	}
 	return nil

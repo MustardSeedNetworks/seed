@@ -7,14 +7,16 @@ import (
 	"errors"
 	"log/slog"
 	"net/http"
-	"runtime"
+	"net/netip"
 	"strings"
+	"time"
 
 	"github.com/MustardSeedNetworks/roots/pkg/apierr"
 
 	"github.com/MustardSeedNetworks/seed/internal/dhcp"
 	"github.com/MustardSeedNetworks/seed/internal/diagnostics/dns"
 	"github.com/MustardSeedNetworks/seed/internal/i18n"
+	"github.com/MustardSeedNetworks/seed/internal/ifaddress"
 	"github.com/MustardSeedNetworks/seed/internal/logging"
 	"github.com/MustardSeedNetworks/seed/internal/network/ipconfig"
 )
@@ -33,6 +35,17 @@ const (
 	// minUniqueLocalAddrLen is the minimum length for IPv6 unique local address prefix check.
 	minUniqueLocalAddrLen = 2
 )
+
+// addressChangeWindow is how long an address change may take to answer: it can
+// wait for another one before its own begins, longer than the server's limit.
+const addressChangeWindow = 2*ifaddress.AnswerTimeout + time.Minute
+
+func waitForAddressChange(w http.ResponseWriter, r *http.Request) {
+	if err := http.NewResponseController(w).SetWriteDeadline(time.Now().Add(addressChangeWindow)); err != nil {
+		logging.FromContext(r.Context()).WarnContext(r.Context(),
+			"address change keeps the server's write timeout", "error", err)
+	}
+}
 
 // ============================================================================
 // Request/Response Types
@@ -110,13 +123,50 @@ type IPSettingsResponse struct {
 	Gateway   string   `json:"gateway,omitempty"`
 	DNS       []string `json:"dns,omitempty"`
 
-	// StaticIsTemporary says that a static address lasts only until the
-	// connection starts again, as on Linux.
-	StaticIsTemporary bool `json:"staticIsTemporary"`
+	// Seeds is what Seed itself has set on Linux, where a change is on trial until
+	// someone keeps it.
+	Seeds *IPSettingsSeeds `json:"seeds,omitempty"`
 
 	// NoDHCP and NoStatic say why the interface cannot be set so.
 	NoDHCP   *IPSettingsRefusal `json:"noDhcp,omitempty"`
 	NoStatic *IPSettingsRefusal `json:"noStatic,omitempty"`
+}
+
+// IPSettingsSeeds is a change that Seed made: on trial, kept, or gone because the
+// system's own configuration changed.
+type IPSettingsSeeds struct {
+	OnTrial     bool   `json:"onTrial"`
+	Kept        bool   `json:"kept"`
+	Address     string `json:"address,omitempty"` // with its prefix, none for DHCP
+	SecondsLeft int    `json:"secondsLeft"`       // of the trial; 0 on the way back
+	CanKeep     bool   `json:"canKeep"`
+	Removed     bool   `json:"removed"`
+}
+
+func seedsOf(st *ifaddress.State) *IPSettingsSeeds {
+	if st == nil {
+		return nil
+	}
+	seeds := &IPSettingsSeeds{
+		OnTrial: st.OnTrial, Kept: st.Kept, SecondsLeft: st.SecondsLeft, CanKeep: st.CanKeep, Removed: st.Removed,
+	}
+	if st.Address.IsValid() {
+		seeds.Address = st.Address.String()
+	}
+	return seeds
+}
+
+// IPKeepRequest makes a change on trial permanent. Address is the one on trial,
+// empty for DHCP, so that nobody keeps another than the one they saw.
+type IPKeepRequest struct {
+	Interface string `json:"interface"`
+	Address   string `json:"address"`
+}
+
+// IPResetRequest names the interface whose trial ends, or that goes back to the
+// system's own settings.
+type IPResetRequest struct {
+	Interface string `json:"interface"`
 }
 
 // audited are the settings as the audit log keeps them, without the refusals.
@@ -239,7 +289,7 @@ func (s *Server) ipSettings(r *http.Request, iface string) (IPSettingsResponse, 
 		Gateway:   st.Gateway,
 		DNS:       st.DNS,
 
-		StaticIsTemporary: runtime.GOOS == "linux",
+		Seeds: seedsOf(st.Seeds),
 
 		NoDHCP:   refusalOf(r, st.NoDHCP),
 		NoStatic: refusalOf(r, st.NoStatic),
@@ -269,6 +319,7 @@ func (s *Server) handleIPSettingsPut(
 	if !s.requireChangeTarget(w, r, req.Interface, s.netManager().GetCurrentInterface(), actionSettings) {
 		return
 	}
+	waitForAddressChange(w, r)
 	// Seed refuses a change of settings that cannot be read, and says why.
 	before, _ := s.ipSettings(r, req.Interface)
 	err := s.networkIP.Apply(req.Interface, req.Mode, ipconfig.StaticIP{
@@ -287,6 +338,79 @@ func (s *Server) handleIPSettingsPut(
 	apierr.WriteJSON(w, r, logger, http.StatusOK, StatusMessageResponse{
 		Status:  statusSuccess,
 		Message: "IP configuration updated",
+	})
+}
+
+// handleIPSettingsKeep handles POST /api/v1/telemetry/ipconfig/settings/keep.
+func (s *Server) handleIPSettingsKeep(w http.ResponseWriter, r *http.Request) {
+	logger, localizer := logging.FromContext(r.Context()), i18n.FromRequest(r)
+	var req IPKeepRequest
+	if !decodeJSONStrictLocalized(w, r, &req, MaxBodySizeJSON, logger, localizer) ||
+		!s.requireChangeTarget(w, r, req.Interface, s.netManager().GetCurrentInterface(), actionSettings) {
+		return
+	}
+	var address netip.Prefix
+	if req.Address != "" {
+		var err error
+		if address, err = netip.ParsePrefix(req.Address); err != nil {
+			writeErr(w, r, localErr(r, apierr.InvalidInput,
+				"errors.network.noTrial", "errors.network.noTrialHint").WithField("address").WithCause(err))
+			return
+		}
+	}
+	waitForAddressChange(w, r)
+	if err := s.networkIP.Keep(req.Interface, address); err != nil {
+		if refused := ipRefusal(r, err); refused != nil {
+			writeErr(w, r, refused)
+			return
+		}
+		writeErr(w, r, osErr(r, err, "errors.network.keepFailed"))
+		return
+	}
+	recordSettingsAudit(s, r, auditIPKept, "ip", IPKeepRequest{Interface: req.Interface}, req)
+	apierr.WriteJSON(w, r, logger, http.StatusOK, StatusMessageResponse{
+		Status: statusSuccess, Message: "IP configuration kept",
+	})
+}
+
+// handleIPSettingsEndTrial handles POST /api/v1/telemetry/ipconfig/settings/end-trial.
+func (s *Server) handleIPSettingsEndTrial(w http.ResponseWriter, r *http.Request) {
+	s.ipSettingsBack(w, r, s.networkIP.EndTrial, auditIPTrialEnded)
+}
+
+// handleIPSettingsReset handles POST /api/v1/telemetry/ipconfig/settings/reset.
+func (s *Server) handleIPSettingsReset(w http.ResponseWriter, r *http.Request) {
+	s.ipSettingsBack(w, r, s.networkIP.Reset, auditIPReset)
+}
+
+// ipSettingsBack answers both ways back, which differ in what stays.
+func (s *Server) ipSettingsBack(
+	w http.ResponseWriter, r *http.Request, back func(iface string) error, action settingsAction[IPSettingsRequest],
+) {
+	logger, localizer := logging.FromContext(r.Context()), i18n.FromRequest(r)
+	var req IPResetRequest
+	if !decodeJSONStrictLocalized(w, r, &req, MaxBodySizeJSON, logger, localizer) ||
+		!s.requireChangeTarget(w, r, req.Interface, s.netManager().GetCurrentInterface(), actionSettings) {
+		return
+	}
+	waitForAddressChange(w, r)
+	before, _ := s.ipSettings(r, req.Interface)
+	err := back(req.Interface)
+	// Without an address what was to go is gone all the same.
+	if err == nil || errors.Is(err, ifaddress.ErrNoAddress) {
+		after, _ := s.ipSettings(r, req.Interface)
+		recordSettingsAudit(s, r, action, "ip", before.audited(), after.audited())
+	}
+	if err != nil {
+		if refused := ipRefusal(r, err); refused != nil {
+			writeErr(w, r, refused)
+			return
+		}
+		writeErr(w, r, ipChangeErr(r, err, "errors.network.resetFailed"))
+		return
+	}
+	apierr.WriteJSON(w, r, logger, http.StatusOK, StatusMessageResponse{
+		Status: statusSuccess, Message: "IP configuration reset",
 	})
 }
 
@@ -342,22 +466,15 @@ func (s *Server) writeIPApplyError(
 // ipRefusal is a change that Seed did not begin because it cannot make it on
 // this interface, or an address that is in use, or nil.
 func ipRefusal(r *http.Request, err error) *apierr.Error {
+	if refused := helperRefusal(r, err); refused != nil {
+		return refused
+	}
 	switch {
 	case errors.Is(err, ipconfig.ErrAddressInUse):
 		return withOutcome(r, err, localErr(r, apierr.Precondition,
 			"errors.network.addressInUse", "errors.network.addressInUseHint").WithCause(err))
 	case errors.Is(err, ipconfig.ErrNoLink):
 		return localErr(r, apierr.Precondition, "errors.network.noLink", "errors.network.noLinkHint")
-	case errors.Is(err, ipconfig.ErrNoManager):
-		return noManagerErr(r, err)
-	case errors.Is(err, ipconfig.ErrNotAllowed):
-		return notAllowedErr(r, err)
-	case errors.Is(err, ipconfig.ErrNoFixedAddress):
-		return localErr(r, apierr.Precondition,
-			"errors.network.noFixedAddress", "errors.network.noFixedAddressHint").WithCause(err)
-	case errors.Is(err, ipconfig.ErrFixedBySystem):
-		return localErr(r, apierr.Precondition,
-			"errors.network.fixedBySystem", "errors.network.fixedBySystemHint").WithCause(err)
 	case errors.Is(err, ipconfig.ErrNotPossible):
 		return localErr(r, apierr.Precondition,
 			"errors.network.notPossible", "errors.network.notPossibleHint").WithCause(err)
@@ -365,14 +482,34 @@ func ipRefusal(r *http.Request, err error) *apierr.Error {
 	return nil
 }
 
-// noManagerErr and notAllowedErr are refusals of the system on Linux, also when
-// a lease is renewed.
-func noManagerErr(r *http.Request, err error) *apierr.Error {
-	return localErr(r, apierr.Precondition, "errors.network.noManager", "errors.network.noManagerHint").WithCause(err)
-}
-
-func notAllowedErr(r *http.Request, err error) *apierr.Error {
-	return localErr(r, apierr.Precondition, "errors.network.notAllowed", "errors.network.notAllowedHint").WithCause(err)
+// helperRefusal is why the root helper on Linux did not do it, or nil. A change
+// that failed is none, except where the interface has no address after it.
+func helperRefusal(r *http.Request, err error) *apierr.Error {
+	code, ok := errors.AsType[ifaddress.CodeError](err)
+	if !ok {
+		return nil
+	}
+	key := map[ifaddress.CodeError]string{
+		ifaddress.ErrRefused:         "noHelper",
+		ifaddress.ErrNoHelper:        "noHelper",
+		ifaddress.ErrNoManager:       "noManager",
+		ifaddress.ErrNoProfile:       "noProfile",
+		ifaddress.ErrFixedBySystem:   "fixedBySystem",
+		ifaddress.ErrNoDHCP:          "noDhcp",
+		ifaddress.ErrUnsupported:     "profileUnsupported",
+		ifaddress.ErrOldNetworkd:     "networkdTooOld",
+		ifaddress.ErrNotStored:       "profileNotStored",
+		ifaddress.ErrSecretElsewhere: "secretElsewhere",
+		ifaddress.ErrTrialRunning:    "trialRunning",
+		ifaddress.ErrNoTrial:         "noTrial",
+		ifaddress.ErrNoHardware:      "noHardware",
+		ifaddress.ErrSystemChanged:   "systemChanged",
+		ifaddress.ErrNoAddress:       "noAddress",
+	}[code]
+	if key == "" {
+		return nil
+	}
+	return localErr(r, apierr.Precondition, "errors.network."+key, "errors.network."+key+"Hint").WithCause(err)
 }
 
 // ipChangeErr is a change that failed, and what became of the interface.

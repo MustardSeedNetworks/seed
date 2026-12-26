@@ -36,7 +36,7 @@ export function WiFiAirspaceCard() {
           {t('wifi.airspaceUnavailable')}
         </p>
       ) : (
-        <div className="stack-md">
+        <div className="stack">
           <WiFiCaptureStatus status={data.status} clientsWithheld={data.clientsWithheld} />
           <WiFiRulesNotRun status={data.status} />
           <WiFiAirspaceTree ssids={data.ssids} clientsWithheld={data.clientsWithheld} />

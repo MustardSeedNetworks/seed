@@ -23,6 +23,7 @@ const (
 	secretEnvKey    = "env-keyring-SENTINEL-4455"
 	secretBearer    = "bearerSENTINELtokenvalue123"
 	secretWebhook   = "T0SENTINEL/B1SENTINEL/webhook"
+	secretUndoneLog = "undone-log-SENTINEL-line"
 )
 
 func TestSupportBundleNeverCarriesSecrets(t *testing.T) {
@@ -39,6 +40,7 @@ func TestSupportBundleNeverCarriesSecrets(t *testing.T) {
 	in.writeFile(in.keyringPath(), secretKeyring)
 	in.writeFile(in.keyFile, "-----BEGIN PRIVATE KEY-----\n"+secretTLSKey+"\n-----END PRIVATE KEY-----\n")
 	in.writeFile(in.dbPath, secretDB)
+	in.plantUndoneLog()
 	in.writeFile(in.logFile, strings.Join([]string{
 		"time=2026-11-21 level=INFO msg=\"Seed starting\" port=8443",
 		"time=2026-11-21 level=WARN msg=\"auth failed\" jwt=" + secretJWT,
@@ -70,6 +72,7 @@ func TestSupportBundleNeverCarriesSecrets(t *testing.T) {
 		"nvd api key": secretNVD, "trap community": secretCommunity, "keyring file": secretKeyring,
 		"tls private key": secretTLSKey, "database": secretDB, "keyring env override": secretEnvKey,
 		"bearer token": secretBearer, "webhook address": secretWebhook,
+		"undone release's log": secretUndoneLog,
 	} {
 		if strings.Contains(everything, secret) {
 			t.Errorf("the bundle carries the %s (%q)", name, secret)

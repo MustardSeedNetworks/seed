@@ -44,7 +44,7 @@ export function DeviceAnomalyList({ anomalies }: { anomalies: Anomaly[] }): JSX.
           key={`${a.defKey}:${a.subject.id}`}
           data-testid="device-anomaly-row"
           data-def={a.defKey}
-          className="rounded-md border border-surface-border bg-surface-base pad-sm stack-2xs"
+          className="rounded-md border border-surface-border bg-surface-base pad-sm stack-xs"
         >
           <div className="flex items-center gap-compact flex-wrap">
             <span

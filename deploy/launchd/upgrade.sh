@@ -16,6 +16,11 @@ BINARY_NAME="seed"
 PLIST_NAME="com.seed.plist"
 PLIST_PATH="/Library/LaunchDaemons/$PLIST_NAME"
 
+PRODUCT=seed
+log() { log_info "$1"; }
+# shellcheck source=deploy/launchd/launchd-jobs.sh
+. "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/launchd-jobs.sh"
+
 # Colors for output
 RED='\033[0;31m'
 GREEN='\033[0;32m'
@@ -146,18 +151,16 @@ do_upgrade() {
 
     # Step 1: Stop service
     log_step "1/4 Stopping service..."
+    if updating; then
+        log_error "An update is running. Try again when it has ended."
+        exit 1
+    fi
+    note_jobs
+    [[ "$(noted_service)" == idle ]] || stop_service
     if is_service_running; then
-        launchctl unload "$PLIST_PATH" 2>/dev/null || true
-        sleep 2
-        # Force kill if still running
-        if is_service_running; then
-            log_warn "Force stopping..."
-            pkill -f "/usr/local/seed/seed" || true
-            sleep 1
-        fi
-        log_info "Service stopped"
-    else
-        log_warn "Service was not running"
+        log_warn "Force stopping..."
+        pkill -f "/usr/local/seed/seed" || true
+        sleep 1
     fi
 
     # Step 2: Backup current binary
@@ -175,14 +178,19 @@ do_upgrade() {
 
     # Step 4: Start service
     log_step "4/4 Starting service..."
-    launchctl load "$PLIST_PATH"
+    local started=yes
+    start_jobs || started=no
+    if [[ "$SERVICE_WANTED" != yes ]]; then
+        log_info "Upgrade successful"
+        return 0
+    fi
 
     # Wait for startup
     sleep 3
 
     # Verify
     echo ""
-    if is_service_running; then
+    if [[ "$started" == yes ]] && is_service_running; then
         log_info "Upgrade successful!"
         echo ""
         echo "┌────────────────────────────────────────────────────────┐"
@@ -199,7 +207,9 @@ do_upgrade() {
         log_warn "Rolling back to previous version..."
         if [[ -f "$INSTALL_DIR/${BINARY_NAME}.bak" ]]; then
             cp "$INSTALL_DIR/${BINARY_NAME}.bak" "$INSTALL_DIR/$BINARY_NAME"
-            launchctl load "$PLIST_PATH"
+            stop_service
+            start_service running || true
+            rm -f "$NOTE"
             sleep 2
             if is_service_running; then
                 log_info "Rollback successful - running previous version"

@@ -25,6 +25,7 @@ function makeState(over: Partial<UpdateResponse> = {}): UpdateResponse {
       notesUrl: 'https://github.com/MustardSeedNetworks/seed/releases/tag/v0.301.0',
     },
     lastAttempt: null,
+    undone: null,
     requestPending: false,
     runActive: false,
     rollback: null,
@@ -146,5 +147,23 @@ describe('UpdateNotice', () => {
     );
     await waitFor(() => expect(screen.getByTestId('update-mode-off')).toBeEnabled());
     expect(screen.queryByTestId('update-notice')).not.toBeInTheDocument();
+  });
+
+  it.each([
+    ['whose update failed here', '0.301.0', /whose update failed here before/],
+    ['an administrator rolled back', '0.302.0', /an administrator rolled back/],
+  ])('names the skipped release as one %s', async (_name, version, text) => {
+    state = makeState({
+      undone: { version, at: '2026-12-13T03:10:00Z', cause: 'failed', held: true },
+      lastAttempt: {
+        at: '2026-12-14T03:10:00Z',
+        outcome: 'held',
+        from: '0.300.0',
+        to: '0.301.0',
+        cutShort: false,
+      },
+    });
+    renderWith(<UpdateNotice />);
+    expect(await screen.findByTestId('update-notice-last-attempt')).toHaveTextContent(text);
   });
 });

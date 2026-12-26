@@ -57,7 +57,7 @@ import { EMPTY_PROTOCOL_ENDPOINTS } from '../../types/settings';
 import { ApiActionError, useApiActionError } from '../ui/ApiActionError';
 import { RequireAdmin } from '../ui/RequireRole';
 import { SettingsDrawerFooter } from './SettingsDrawerFooter';
-import { SettingsDrawerNetworkSection } from './SettingsDrawerNetworkSection';
+import { type MovedTo, SettingsDrawerNetworkSection } from './SettingsDrawerNetworkSection';
 import { AccountSettings } from './sections/AccountSettings';
 import { AlertDeliverySettings } from './sections/AlertDeliverySettings';
 import { AlertEmailSettings } from './sections/AlertEmailSettings';
@@ -194,7 +194,6 @@ export function SettingsDrawer({
     netmask: '24',
     gateway: '',
     dns: [],
-    staticIsTemporary: false,
   });
   const [testsSettings, setTestsSettings] = useState<TestsSettings>({
     dnsHostname: 'google.com',
@@ -316,6 +315,9 @@ export function SettingsDrawer({
 
   // Legacy state (keep for IP settings which still needs manual apply)
   const [savingIp, setSavingIp] = useState(false);
+  // Where Seed is after a change that can cut this very connection: shown until
+  // the settings load again, or the server refuses.
+  const [movedTo, setMovedTo] = useState<MovedTo | null>(null);
   const [ipMessage, setIpMessage] = useExpiringState<string | null>(null, 3000);
 
   // Per-section fetch callbacks + open-time orchestration live in their hook
@@ -369,28 +371,49 @@ export function SettingsDrawer({
   });
 
   const ipAction = useApiActionError([ipSettings, dnsInput]);
+  const { interface: loadedFor } = ipSettings;
+  useEffect(() => {
+    if (loadedFor) {
+      setMovedTo(null);
+    }
+  }, [loadedFor]);
 
   const saveIpSettings = async (): Promise<void> => {
     setSavingIp(true);
     setIpMessage(null);
+    setMovedTo(
+      ipSettings.mode === 'static' && ipSettings.seeds
+        ? { address: ipSettings.address, canKeep: ipSettings.seeds.canKeep }
+        : null,
+    );
+    let answered = true;
     const dns = dnsInput
       .split(',')
       .map((s) => s.trim())
       .filter((s) => s.length > 0);
 
     const result = await ipAction.run(() =>
-      api.put('/api/v1/telemetry/ipconfig/settings', {
-        interface: ipSettings.interface,
-        mode: ipSettings.mode,
-        address: ipSettings.address,
-        netmask: ipSettings.netmask,
-        gateway: ipSettings.gateway,
-        dns,
-      }),
+      api
+        .put('/api/v1/telemetry/ipconfig/settings', {
+          interface: ipSettings.interface,
+          mode: ipSettings.mode,
+          address: ipSettings.address,
+          netmask: ipSettings.netmask,
+          gateway: ipSettings.gateway,
+          dns,
+        })
+        .catch((error: unknown) => {
+          answered = !(error instanceof TypeError); // fetch got no answer
+          throw error;
+        }),
     );
     if (result.ok) {
       setIpMessage(t('network.ipSettingsApplied'));
+    }
+    if (result.ok || !answered) {
       reloadIpSettings();
+    } else {
+      setMovedTo(null);
     }
     setSavingIp(false);
   };
@@ -477,6 +500,7 @@ export function SettingsDrawer({
               setDnsInput={setDnsInput}
               saveIpSettings={saveIpSettings}
               savingIp={savingIp}
+              movedTo={movedTo}
               ipMessage={ipMessage}
               displayOptions={displayOptions}
               setDisplayOptions={setDisplayOptions}

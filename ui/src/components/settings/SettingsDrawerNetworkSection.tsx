@@ -22,9 +22,16 @@ import { cn, icon as iconTokens, spacing, status as statusColor } from '../../st
 import type { DisplayOptions, IpSettings, SaveStatus } from '../../types/settings';
 import { ApiActionError } from '../ui/ApiActionError';
 import { Network } from '../ui/Icons';
+import { AddressTrial } from './AddressTrial';
 import { AutoSaveIndicator } from './sections/AutoSaveIndicator';
 import { MtuControl } from './sections/MtuControl';
 import { VlanControl } from './sections/VlanControl';
+
+/** Where a change that is under way may have moved Seed to. */
+export interface MovedTo {
+  address: string;
+  canKeep: boolean;
+}
 
 interface SettingsDrawerNetworkSectionProps {
   /** The selected interface, or empty. */
@@ -37,6 +44,7 @@ interface SettingsDrawerNetworkSectionProps {
   setDnsInput: React.Dispatch<React.SetStateAction<string>>;
   saveIpSettings: () => Promise<void>;
   savingIp: boolean;
+  movedTo: MovedTo | null;
   ipMessage: string | null;
   displayOptions: DisplayOptions;
   setDisplayOptions: React.Dispatch<React.SetStateAction<DisplayOptions>>;
@@ -54,6 +62,7 @@ export function SettingsDrawerNetworkSection({
   setDnsInput,
   saveIpSettings,
   savingIp,
+  movedTo,
   ipMessage,
   displayOptions,
   setDisplayOptions,
@@ -69,6 +78,8 @@ export function SettingsDrawerNetworkSection({
     target = t('network.noInterface');
   } else if (ipSettings.interface) {
     target = t('network.changes', { interface: ipSettings.interface });
+  } else if (!loadError) {
+    target = t('network.loading');
   }
 
   const refusal = {
@@ -76,6 +87,9 @@ export function SettingsDrawerNetworkSection({
     dhcp: ipSettings.noDhcp,
     static: ipSettings.noStatic,
   }[ipSettings.mode];
+
+  const { seeds } = ipSettings;
+  const port = window.location.port ? `:${window.location.port}` : '';
 
   return (
     <CollapsibleSection
@@ -97,6 +111,9 @@ export function SettingsDrawerNetworkSection({
           </p>
         ) : null}
         <ApiActionError error={loadError} onRetry={onReload} data-testid="ip-load-error" />
+        {seeds && (seeds.onTrial || seeds.kept || seeds.removed) ? (
+          <AddressTrial interfaceName={ipSettings.interface} seeds={seeds} onReload={onReload} />
+        ) : null}
         {/* Mode Toggle */}
         <SegmentedControl
           label={t('network.title')}
@@ -181,13 +198,25 @@ export function SettingsDrawerNetworkSection({
                 />
               )}
             </FormField>
-            {ipSettings.staticIsTemporary && !refusal ? (
-              <p className="body-small" data-testid="static-is-temporary">
-                {t('network.staticIsTemporary')}
-              </p>
-            ) : null}
           </div>
         )}
+
+        {seeds && !seeds.onTrial && ipSettings.mode && !refusal ? (
+          <p className="body-small" data-testid="address-trial-hint">
+            {t(seeds.canKeep ? 'network.trial.hint' : 'network.trial.hintCannotKeep', {
+              interface: ipSettings.interface,
+            })}
+          </p>
+        ) : null}
+        {movedTo ? (
+          <p className="body-small" data-testid="address-trial-moved">
+            {t(movedTo.canKeep ? 'network.trial.moved' : 'network.trial.movedCannotKeep')}{' '}
+            <a
+              className="underline"
+              href={`${window.location.protocol}//${movedTo.address}${port}`}
+            >{`${movedTo.address}${port}`}</a>
+          </p>
+        ) : null}
 
         {/* Apply Button */}
         <Button
@@ -199,6 +228,7 @@ export function SettingsDrawerNetworkSection({
             !ipSettings.interface ||
             !ipSettings.mode ||
             refusal !== undefined ||
+            seeds?.onTrial ||
             savingIp ||
             (ipSettings.mode === 'static' && !ipSettings.address)
           }
@@ -209,8 +239,6 @@ export function SettingsDrawerNetworkSection({
         {ipMessage ? (
           <p className={cn('caption text-center', statusColor.text.success)}>{ipMessage}</p>
         ) : null}
-
-        <p className="caption">{t('network.requiresRoot')}</p>
       </div>
       {/* Display Options */}
       <div

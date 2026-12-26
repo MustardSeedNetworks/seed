@@ -42,7 +42,7 @@ export function UpdateNotice(): JSX.Element | null {
       className={cn(
         spacing.pad.sm,
         radius.lg,
-        'mb-default border border-status-info/40 bg-status-info/10 body-small stack',
+        'border border-status-info/40 bg-status-info/10 body-small stack',
       )}
     >
       <div className={cn(layout.inline.default, 'flex-wrap justify-between')}>
@@ -90,7 +90,11 @@ export function UpdateNotice(): JSX.Element | null {
           {t('update.runActive')}
         </p>
       ) : null}
-      <UpdateLastAttempt attempt={state.lastAttempt} data-testid="update-notice-last-attempt" />
+      <UpdateLastAttempt
+        attempt={state.lastAttempt}
+        undone={state.undone}
+        data-testid="update-notice-last-attempt"
+      />
       <ApiActionError error={action.error} data-testid="update-install-error" />
     </div>
   );
