@@ -8,7 +8,6 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"io/fs"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -307,21 +306,19 @@ func writeArchive(output, stem string, write func(io.Writer) error) (string, err
 }
 
 // createArchive creates the archive at output, which must not exist. Without an
-// output it is named stem, or the first of stem-2, stem-3 and so on that is
-// free: two can be made within the second that stem names.
+// output it is named stem, with a number behind it if that is taken: two can be
+// made within the second that stem names.
 func createArchive(output, stem string) (*os.File, string, error) {
-	name := output
 	if output == "" {
-		name = stem + archiveSuffix
-	}
-	for number := 2; ; number++ {
-		file, err := securedir.CreateFile(name, serviceDirs())
-		if err == nil {
-			return file, name, nil
+		file, path, err := securedir.CreateNextFile(stem, archiveSuffix, serviceDirs())
+		if err != nil {
+			return nil, "", fmt.Errorf("create %s: %w", stem+archiveSuffix, err)
 		}
-		if output != "" || !errors.Is(err, fs.ErrExist) {
-			return nil, "", fmt.Errorf("create %s: %w", name, err)
-		}
-		name = fmt.Sprintf("%s-%d%s", stem, number, archiveSuffix)
+		return file, path, nil
 	}
+	file, err := securedir.CreateFile(output, serviceDirs())
+	if err != nil {
+		return nil, "", fmt.Errorf("create %s: %w", output, err)
+	}
+	return file, output, nil
 }
