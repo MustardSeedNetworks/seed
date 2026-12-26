@@ -160,8 +160,10 @@ jobs:
       fail-fast: false
       matrix:
         include:
+          # It takes the C library from the system, and an iperf3 that was built on a
+          # newer Ubuntu asks for a newer one than the oldest supported Linux has.
           - arch: amd64
-            runner: ubuntu-latest
+            runner: ubuntu-24.04
           - arch: arm64
             runner: ubuntu-24.04-arm
     steps:
@@ -207,18 +209,35 @@ jobs:
           tar -xzf iperf3.tar.gz
           cd "iperf-${IPERF3_VERSION}"
           if [ ! -f configure ]; then ./bootstrap.sh || autoreconf -i; fi
-          ./configure --prefix=/tmp/iperf3-install --disable-shared --enable-static-bin
+          ./configure --prefix=/tmp/iperf3-install --disable-shared --without-openssl --without-sctp
           make -j"$(nproc)"
           make install
           mkdir -p ../dist
           cp /tmp/iperf3-install/bin/iperf3 ../dist/iperf3-linux-${{ matrix.arch }}
           chmod +x ../dist/iperf3-linux-${{ matrix.arch }}
+          cp LICENSE ../dist/iperf3-linux-${{ matrix.arch }}.LICENSE
+
+      - name: It needs the C library alone, and starts on the supported systems
+        shell: bash
+        env:
+          PROGRAM: dist/iperf3-linux-${{ matrix.arch }}
+        run: |
+          set -euo pipefail
+          needs=$(readelf --dynamic --wide "$PROGRAM" | sed -n 's/.*(NEEDED).*\[\(.*\)\]/\1/p')
+          echo "needs: ${needs//$'\n'/ }"
+          grep -qx 'libc\.so\.6' <<<"$needs" || { echo "::error::$PROGRAM is linked statically"; exit 1; }
+          other=$(grep -vxE '(libc|libm)\.so\.6|ld-linux[a-z0-9-]*\.so\.[0-9]' <<<"$needs") || true
+          [ -z "$other" ] || { echo "::error::$PROGRAM also needs $other"; exit 1; }
+          for image in ubuntu:24.04 debian:13 registry.fedoraproject.org/fedora:44; do
+            version=$(docker run --rm -v "$PWD/$PROGRAM:/iperf3:ro" "$image" /iperf3 --version)
+            echo "$image: ${version%%$'\n'*}"
+          done
 
       - name: Upload iperf3 artifact
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: iperf3-linux-${{ matrix.arch }}
-          path: dist/iperf3-linux-${{ matrix.arch }}
+          path: dist/iperf3-linux-${{ matrix.arch }}*
           retention-days: 1
 
   # =========================================================================
