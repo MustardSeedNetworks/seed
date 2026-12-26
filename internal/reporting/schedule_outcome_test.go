@@ -265,6 +265,37 @@ func TestARunWhoseReportEndedIsNotInterrupted(t *testing.T) {
 	}
 }
 
+// unsavedReports loses the end of every report, as a store that fails does.
+type unsavedReports struct{ *database.ReportRepository }
+
+func (r unsavedReports) UpdateReport(ctx context.Context, report *reporting.Report) (bool, error) {
+	if report.Status == reporting.StatusComplete {
+		return false, errRead
+	}
+	return r.ReportRepository.UpdateReport(ctx, report)
+}
+
+// A report whose end cannot be saved is not in the list as finished. That is a
+// failed run, not a report somebody deleted.
+func TestAReportThatCannotBeSavedIsAFailedRun(t *testing.T) {
+	s := newScheduled(t)
+	cfg := testConfig()
+	templates := reporting.NewTemplateService(cfg)
+	require.NoError(t, templates.Load())
+	s.reports = reporting.NewGeneratorService(cfg, unsavedReports{database.NewReportRepository(s.db)}, templates,
+		reporting.NewAggregatorService(cfg, s.metrics))
+	s.reports.SetReportsPath(t.TempDir())
+	s.start(t)
+	id := s.create(t, "Nightly")
+	s.run(t, id)
+	s.finish(nil)
+	o := s.get(t, id).Outcome
+	require.NotNil(t, o)
+	assert.Equal(t, reporting.RunFailed, o.Result)
+	assert.Equal(t, reporting.ReasonOther, o.Reason)
+	assert.Len(t, s.openAlerts(t), 1)
+}
+
 // A report that hangs does not hold up the scheduler: the next schedule runs on
 // time, and its report follows when the first one's time is up.
 func TestAHangingReportHoldsUpNothing(t *testing.T) {
