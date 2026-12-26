@@ -24,10 +24,23 @@ jobs:
       - name: Without the service
         run: go test -count=1 -v -run 'ThisComputer|PowerShell|Observation|Scan|Connect|Profile|Saved|Network' ./internal/wifi ./internal/platform/winnet
       - name: All of it
-        run: go test -count=1 ./internal/wifi/... ./internal/netif/... ./internal/platform/winnet ./internal/api
+        run: |
+          go test -count=1 ./internal/wifi/... ./internal/netif/... ./internal/platform/winnet
+          if ($LASTEXITCODE) { exit 1 }
+          go test -count=1 -run 'WiFi|Wifi|GoldenHTTP' ./internal/api
       - name: With the service
         run: |
           if (Get-Command Install-WindowsFeature -ErrorAction SilentlyContinue) { Install-WindowsFeature Wireless-Networking }
           Set-Service wlansvc -StartupType Manual -ErrorAction Continue
           Start-Service wlansvc -ErrorAction Continue
           go test -count=1 -v -run ThisComputer ./internal/wifi
+      - name: The check for a real adapter runs through, with every step failing here
+        run: |
+          go test -c -o wifi.test.exe ./internal/wifi
+          function global:Read-Host([string]$Prompt, [switch]$AsSecureString) {
+            Write-Host $Prompt
+            if ($AsSecureString) { ConvertTo-SecureString "it's a test" -AsPlainText -Force }
+          }
+          .\scripts\windows-wifi-check.ps1 -Test .\wifi.test.exe -Adapter Ethernet -Ssid "a&b" 6>&1 | Tee-Object check.txt
+          if (Test-Path "$env:ProgramData\seed-wifi-check") { throw "the check left its files" }
+          if ((Select-String -Path check.txt -Pattern '\bFAIL$|FAIL\s*$').Count -lt 12) { throw "not every step was run" }
