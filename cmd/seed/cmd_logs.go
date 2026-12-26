@@ -97,7 +97,8 @@ func runLogs(cmd *cobra.Command, state *cliState) error {
 
 	ctx, stop := signal.NotifyContext(cmd.Context(), os.Interrupt)
 	defer stop()
-	return followLog(ctx, root, base, file, out, followPoll)
+	reopen := func() (*os.File, error) { return root.Open(base) }
+	return followLog(ctx, reopen, file, out, followPoll)
 }
 
 func noLogError(logFile string, err error) error {
@@ -108,10 +109,12 @@ func noLogError(logFile string, err error) error {
 	return fmt.Errorf("open %s: %w", logFile, err)
 }
 
-// followLog copies what is appended to file to w until ctx ends, reopening
-// base under root when rotation replaces the file or truncates it. file must be
-// positioned where following should begin.
-func followLog(ctx context.Context, root *os.Root, base string, file *os.File, w io.Writer, every time.Duration) error {
+// followLog copies what is appended to file to w until ctx ends. open opens the
+// log at its path, for when rotation replaces the file or truncates it. file
+// must be positioned where following should begin.
+func followLog(
+	ctx context.Context, open func() (*os.File, error), file *os.File, w io.Writer, every time.Duration,
+) error {
 	current := file
 	reopened := false
 	defer func() {
@@ -127,11 +130,16 @@ func followLog(ctx context.Context, root *os.Root, base string, file *os.File, w
 			return nil
 		case <-ticker.C:
 		}
-		if _, err := io.Copy(w, current); err != nil {
+		next, rotated, err := rotatedFile(open, current)
+		if err != nil {
 			return err
 		}
-		next, rotated, err := rotatedFile(root, base, current)
-		if err != nil {
+		// Only now is the old file complete: a line can arrive right up to
+		// the rotation.
+		if _, err = io.Copy(w, current); err != nil {
+			if rotated {
+				_ = next.Close()
+			}
 			return err
 		}
 		if !rotated {
@@ -144,32 +152,40 @@ func followLog(ctx context.Context, root *os.Root, base string, file *os.File, w
 	}
 }
 
-// rotatedFile returns a freshly opened base when it is no longer the file
+// rotatedFile returns the log freshly opened when it is no longer the file
 // current reads from (rotation renamed or replaced it), or when it has shrunk
 // below current's read position (truncation). rotated is false when nothing
 // changed or the log is briefly absent mid-rotation.
-func rotatedFile(root *os.Root, base string, current *os.File) (*os.File, bool, error) {
-	onDisk, err := root.Stat(base)
+//
+// It opens the log before it compares, so that no rotation can fall between.
+func rotatedFile(open func() (*os.File, error), current *os.File) (*os.File, bool, error) {
+	next, err := open()
 	if errors.Is(err, os.ErrNotExist) {
 		return nil, false, nil
 	}
 	if err != nil {
 		return nil, false, err
 	}
-	held, err := current.Stat()
-	if err != nil {
-		return nil, false, err
-	}
-	position, err := current.Seek(0, io.SeekCurrent)
-	if err != nil {
-		return nil, false, err
-	}
-	if os.SameFile(onDisk, held) && onDisk.Size() >= position {
-		return nil, false, nil
-	}
-	next, err := root.Open(base)
-	if err != nil {
+	replaced, err := replaces(next, current)
+	if err != nil || !replaced {
+		_ = next.Close()
 		return nil, false, err
 	}
 	return next, true, nil
+}
+
+func replaces(next, current *os.File) (bool, error) {
+	onDisk, err := next.Stat()
+	if err != nil {
+		return false, err
+	}
+	held, err := current.Stat()
+	if err != nil {
+		return false, err
+	}
+	position, err := current.Seek(0, io.SeekCurrent)
+	if err != nil {
+		return false, err
+	}
+	return !os.SameFile(onDisk, held) || onDisk.Size() < position, nil
 }

@@ -149,6 +149,7 @@ jobs:
           - 'cmd/seed/cmd_install_ca*'
           - 'cmd/seed/secret_restart_*'
           - 'cmd/seed/cmd_open*'
+          - 'cmd/seed/cmd_logs*'
           - 'deploy/windows/**'
           - 'cmd/seed/service_*'
           - 'internal/config/keyring*'
@@ -388,7 +389,7 @@ jobs:
           go test -count=1 -v ./internal/platform/neterr ./internal/platform/tcpprobe
           go test -count=1 -run "TestCommand|TestEveryAdapterHasALine" ./internal/ifapproval
           go test -count=1 -v -run 'TestTrace|TestNoRoute|TestTCPAndUDPTraces' ./internal/discovery ./internal/api
-          go test -count=1 -v -run 'TestAnchorServicePaths|TestPrepareServiceDirs|TestVerifyDataDir|TestSavePrivateConfig|TestCheckElevation|TestCheckSystemTree|TestSetupInstallerVerbsExitCodes|TestSetupComplete|TestRestoreBringsTheCertificateBack|TestUpdateVerifiesWhatTheServiceDoes|TestAnUpdateOfTheService' ./cmd/seed
+          go test -count=1 -v -run 'TestAnchorServicePaths|TestPrepareServiceDirs|TestVerifyDataDir|TestSavePrivateConfig|TestCheckElevation|TestCheckSystemTree|TestSetupInstallerVerbsExitCodes|TestSetupComplete|TestRestoreBringsTheCertificateBack|TestUpdateVerifiesWhatTheServiceDoes|TestAnUpdateOfTheService|TestLogs|TestFollowLog' ./cmd/seed
 
       # Docker's network is the second adapter.
       - name: Approvals follow a renamed adapter
