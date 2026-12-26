@@ -114,9 +114,9 @@ func extractEmbeddedBinary() (string, error) {
 
 // isValidExtractedBinary checks if the extracted binary exists and matches expected version.
 func isValidExtractedBinary(binaryPath, versionFile string) bool {
-	// Check binary exists and is executable
+	// Windows files carry no execute permission.
 	info, err := os.Stat(binaryPath)
-	if err != nil || info.Mode()&0o111 == 0 {
+	if err != nil || runtime.GOOS != osWindows && info.Mode()&0o111 == 0 {
 		return false
 	}
 
