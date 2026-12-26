@@ -168,7 +168,7 @@ func (s *Server) handleDeviceGroupSummary(w http.ResponseWriter, r *http.Request
 	members := make([]DeviceGroupMemberResponse, 0, len(sum.Members))
 	for _, m := range sum.Members {
 		members = append(members, DeviceGroupMemberResponse{
-			Target:     encodePollingTarget(&m.Target),
+			Target:     s.encodePollingTarget(&m.Target),
 			OpenAlerts: m.OpenAlerts,
 		})
 	}

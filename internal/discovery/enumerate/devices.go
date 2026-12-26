@@ -43,17 +43,20 @@ type DeviceDiscovery struct {
 	// addressesSince is when the computer came to this network: who was heard before had
 	// an address of another one. Zero for the first network.
 	addressesSince  time.Time
-	place           place             // Of the last sweep that could tell
-	holders         map[string]holder // Who has an address, by the address
-	announced       map[string]string // The address in a neighbor's frames, by the neighbor's MAC
-	linkUp          time.Time         // Until a sweep has ended since, the network may be another
-	undecided       bool              // No sweep has ended since linkUp
-	downInterface   string            // The interface that has no link, see linkDown
-	linkChange      uint64            // The last event of the link, see setLink. LinkEvent.Change must never start again
-	passiveOnly     bool              // Nobody sweeps: who is there is known from frames only
-	changes         int               // Counts the times an address became another device's
-	networkChange   int               // Of changes, the last one that was of every address
-	profiler        *DeviceProfiler   // Keeps what is known by address; may be nil
+	place           discovery.DeviceNetwork // Of the last sweep that could tell
+	here            discovery.DeviceNetwork // See Here
+	onHere          func()                  // Runs whenever here may have changed; may be nil
+	locating        context.CancelFunc      // Ends the search for here that is running
+	holders         map[string]holder       // Who has an address, by the address
+	announced       map[string]string       // The address in a neighbor's frames, by the neighbor's MAC
+	linkUp          time.Time               // Until a sweep has ended since, the network may be another
+	undecided       bool                    // No sweep has ended since linkUp
+	downInterface   string                  // The interface that has no link, see linkDown
+	linkChange      uint64                  // The last event of the link, see setLink. LinkEvent.Change must never start again
+	passiveOnly     bool                    // Nobody sweeps: who is there is known from frames only
+	changes         int                     // Counts the times an address became another device's
+	networkChange   int                     // Of changes, the last one that was of every address
+	profiler        *DeviceProfiler         // Keeps what is known by address; may be nil
 	oui             *resolve.OUIDatabase
 	arpScanner      *ARPScanner
 	ndpScanner      *NDPScanner
@@ -266,6 +269,7 @@ func (d *DeviceDiscovery) SetInterface(name string) error {
 		d.forgetAddresses(time.Now())
 		d.conflicts = nil
 		d.undecided = true
+		d.leaveHere()
 		if d.profiler != nil {
 			d.profiler.Pause()
 		}
@@ -292,7 +296,7 @@ func (d *DeviceDiscovery) SetInterface(name string) error {
 // its MAC even then. One behind a router has none, so it may be taken for the device
 // that had its address at the other site.
 func (d *DeviceDiscovery) forgetAddresses(since time.Time) {
-	d.addressesSince, d.place, d.holders = since, place{}, make(map[string]holder)
+	d.addressesSince, d.place, d.holders = since, discovery.DeviceNetwork{}, make(map[string]holder)
 	d.announced = make(map[string]string)
 	d.changeNetwork()
 	if d.profiler != nil {

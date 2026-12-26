@@ -510,6 +510,14 @@
     "lastPollFailed": "Last poll failed",
     "noPollYet": "No poll completed yet",
     "pollingPaused": "Polling paused",
+    "rest": {
+      "elsewhere": "Resting: found on another network",
+      "router": "Resting: waiting for the router's address, which tells this network from others",
+      "superseded": "Resting: you added a target for this address yourself",
+      "undecided": "Resting: Seed doesn't know yet which network this is",
+      "unheard": "Resting: Seed has not heard this device on this network yet",
+      "unmatched": "Resting: added before targets had a network, and Seed can't tell if this is the same device"
+    },
     "testTarget": "Test device",
     "testTargetRunning": "Testing…",
     "testTargetHint": "Poll this device once now, enabled or not",
@@ -636,6 +644,7 @@
       "alerts": "Open alerts",
       "partial": "Partial poll",
       "failing": "Poll failing",
+      "resting": "Resting",
       "unknown": "Not polled"
     },
     "selectMember": "Add {{name}} to the group",

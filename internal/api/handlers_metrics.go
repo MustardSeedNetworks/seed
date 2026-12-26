@@ -76,6 +76,7 @@ func (s *Server) scrapeInput(ctx context.Context, clientID string) scrape.Input 
 	if in.Targets, err = s.pollingTargets.ListAll(ctx, clientID); err != nil {
 		fail(scrape.SourceDevices, err)
 	}
+	in.Targets = awake(in.Targets, s.targetRest) // the others are neither up nor down
 	if in.Interfaces, err = s.interfaceStats.List(ctx); err != nil {
 		fail(scrape.SourceInterfaces, err)
 	}

@@ -257,6 +257,7 @@ type Server struct {
 
 	// --- Device & network discovery ---
 	deviceDisc    *enumerate.DeviceDiscovery
+	where         whereabouts // deviceDisc; nil knows no network
 	discoverySvc  *enumerate.Service
 	vulnScan      *vuln.VulnerabilityScanner
 	problemDet    *discovery.ProblemDetector

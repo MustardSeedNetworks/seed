@@ -59,7 +59,7 @@ func (s *Server) initSNMPPoller(stores snmporchestrator.Config, history snmpanom
 	s.snmpBrowser = snmppoller.NewBrowser(factory, resolver)
 
 	cfg := stores
-	cfg.Targets = licensedPollerTargets{PollerStorage: stores.Targets, limit: s.pollingTargetLimit}
+	cfg.Targets = s.pollerTargets(stores.Targets)
 	cfg.Scheduler = sched
 	cfg.ClientFactory = factory
 	cfg.Logger = logger

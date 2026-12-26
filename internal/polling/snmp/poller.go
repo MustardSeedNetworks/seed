@@ -62,11 +62,10 @@ type Poller struct {
 	runMu   sync.Mutex
 	started bool
 	stopped bool
-	jobIDs  []string
 	// registered mirrors what the scheduler holds, keyed by job ID, so
 	// Reload can diff the table against the live set instead of
 	// re-registering everything on every API change.
-	registered map[string]*polling.Target
+	registered map[string]*targetJob
 
 	statusMu      sync.Mutex
 	lastChainAt   time.Time
@@ -185,7 +184,7 @@ func (p *Poller) Start(ctx context.Context) error {
 		return err
 	}
 
-	p.registered = make(map[string]*polling.Target, len(targets))
+	p.registered = make(map[string]*targetJob, len(targets))
 	for _, t := range targets {
 		p.registerLocked(t)
 	}
@@ -193,7 +192,7 @@ func (p *Poller) Start(ctx context.Context) error {
 	p.scheduler.Start(ctx)
 	p.started = true
 	p.logger.InfoContext(ctx, "snmp poller started",
-		"targets", len(p.jobIDs),
+		"targets", len(p.registered),
 		"collectors", len(p.collectors),
 	)
 	return nil
@@ -232,7 +231,7 @@ func (p *Poller) Reload(ctx context.Context) error {
 		case !ok:
 			p.unregisterLocked(id)
 			removed++
-		case pollingIdentityChanged(current, want):
+		case pollingIdentityChanged(current.target, want):
 			p.unregisterLocked(id)
 			p.registerLocked(want)
 			changed++
@@ -255,16 +254,17 @@ func targetJobID(targetID string) string {
 }
 
 func (p *Poller) registerLocked(t *polling.Target) {
-	job := &targetJob{poller: p, target: t}
+	job := &targetJob{poller: p, target: t, removed: make(chan struct{})}
 	p.scheduler.Register(job)
-	p.jobIDs = append(p.jobIDs, job.ID())
-	p.registered[job.ID()] = t
+	p.registered[job.ID()] = job
 }
 
+// unregisterLocked also ends a poll that is under way: the target may be another device's
+// address now.
 func (p *Poller) unregisterLocked(id string) {
 	p.scheduler.Unregister(id)
+	close(p.registered[id].removed)
 	delete(p.registered, id)
-	p.jobIDs = slices.DeleteFunc(p.jobIDs, func(candidate string) bool { return candidate == id })
 }
 
 // pollingIdentityChanged reports whether an update to a target changes
@@ -286,10 +286,9 @@ func (p *Poller) Stop(ctx context.Context) error {
 		return nil
 	}
 
-	for _, id := range p.jobIDs {
+	for id := range p.registered {
 		p.scheduler.Unregister(id)
 	}
-	p.jobIDs = nil
 	p.registered = nil
 	p.scheduler.Stop()
 	p.started = false
@@ -447,6 +446,8 @@ func wireTarget(t *polling.Target) Target {
 type targetJob struct {
 	poller *Poller
 	target *polling.Target
+	// removed is closed when the target is not to be polled any more.
+	removed chan struct{}
 
 	// mu guards lastRun: the scheduler reads it from its tick loop while Run
 	// writes it on the job's own goroutine.
@@ -469,8 +470,23 @@ func (j *targetJob) NextRun(now time.Time) time.Time {
 	return j.lastRun.Add(time.Duration(j.target.PollIntervalSec) * time.Second)
 }
 
-// Run dispatches the target's collector chain.
+// Run dispatches the target's collector chain, until the target is removed.
 func (j *targetJob) Run(ctx context.Context) error {
+	ctx, cancel := context.WithCancel(ctx)
+	defer cancel()
+	select {
+	case <-j.removed:
+		return nil
+	default:
+	}
+	go func() {
+		select {
+		case <-j.removed:
+			cancel()
+		case <-ctx.Done():
+		}
+	}()
+
 	j.mu.Lock()
 	j.lastRun = time.Now().UTC()
 	j.mu.Unlock()

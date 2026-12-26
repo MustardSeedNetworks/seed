@@ -39,9 +39,7 @@ type Target struct {
 // Targets returns a target for every device that answered SNMP, in the order
 // the devices were discovered.
 //
-// A device reached twice in one sweep yields one target: polling_targets has
-// no unique index on the address, so a duplicate here is a duplicate row that
-// polls the device twice. Whether an address already HAS a target is not
+// A device reached twice in one sweep yields one target. Whether an address already HAS a target is not
 // decided here — that is a question about the table, and it is answered where
 // the rows are written, under the lock that makes the answer hold.
 func Targets(devices []Device) []Target {

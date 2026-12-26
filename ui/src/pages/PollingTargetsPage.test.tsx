@@ -79,6 +79,24 @@ const targets: PollingTargetResponse[] = [
     createdAt: '',
     updatedAt: '',
   },
+  {
+    id: 'resting',
+    clientId: 'c',
+    name: 'branch-sw',
+    ipAddress: '192.0.2.9',
+    addressUsable: true,
+    snmpVersion: 'v2c',
+    credentialsId: '',
+    pollIntervalSeconds: 300,
+    enabled: true,
+    collectorChain: ['sys_info'],
+    rest: 'elsewhere',
+    lastStatus: 'error',
+    lastError: 'timeout',
+    lastPolledAt: '2026-08-17T10:00:00Z',
+    createdAt: '',
+    updatedAt: '',
+  },
 ];
 
 const mockPoll = vi.fn<(id: string) => Promise<PollingTargetResponse>>();
@@ -162,6 +180,13 @@ describe('PollingTargetsPage — list + detail', () => {
 
     await userEvent.click(screen.getByRole('button', { name: /^Failing/ }));
     expect(screen.queryByTestId('target-row-partial')).toBeNull();
+  });
+
+  it('says why a target rests, and does not count its last poll as a failure', async () => {
+    await userEvent.click(screen.getByTestId('target-row-resting'));
+    expect(await screen.findByText('Resting: found on another network')).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: /failing/i }));
+    expect(screen.queryByTestId('target-row-resting')).toBeNull();
   });
 
   it('opens the add dialog from the keyboard and returns focus to its button on Escape', async () => {

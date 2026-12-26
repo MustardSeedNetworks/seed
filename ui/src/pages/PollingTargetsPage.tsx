@@ -23,6 +23,7 @@ import { SearchInput } from '@mustardseednetworks/ui-shared/SearchInput';
 import { StatusPill } from '@mustardseednetworks/ui-shared/StatusPill';
 import { useLocale } from '@mustardseednetworks/ui-shared/useLocale';
 import { useTableLabels } from '@mustardseednetworks/ui-shared/useTableLabels';
+import type { TFunction } from 'i18next';
 import { KeyRound, Plus } from 'lucide-react';
 import { type JSX, useState } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -48,7 +49,7 @@ type Facet = 'all' | 'failing' | 'paused';
 /**
  * A target that is not enabled is not being polled, so its health is not
  * merely fine — it is unmeasured, and says so rather than showing green.
- * A target that has never completed a poll is in the same position. A partial
+ * A target that has never completed a poll, or that rests, is in the same position. A partial
  * poll — some collectors answered, some did not — is a warning, not a failure.
  * One whose address Seed cannot poll is a failure even while it is paused.
  */
@@ -56,7 +57,7 @@ function targetState(target: PollingTargetResponse): RecordState {
   if (!target.addressUsable) {
     return 'crit';
   }
-  if (!target.enabled) {
+  if (!target.enabled || target.rest) {
     return 'unknown';
   }
   if (!target.lastPolledAt) {
@@ -356,6 +357,22 @@ export function PollingTargetsPage(): JSX.Element {
   );
 }
 
+const REST_LABEL = {
+  elsewhere: 'pollingTargets.rest.elsewhere',
+  router: 'pollingTargets.rest.router',
+  superseded: 'pollingTargets.rest.superseded',
+  undecided: 'pollingTargets.rest.undecided',
+  unheard: 'pollingTargets.rest.unheard',
+  unmatched: 'pollingTargets.rest.unmatched',
+} as const satisfies Record<NonNullable<PollingTargetResponse['rest']>, string>;
+
+function unpolledLabel(target: PollingTargetResponse, t: TFunction<['pages', 'common']>): string {
+  if (!target.enabled) {
+    return t('pollingTargets.pollingPaused');
+  }
+  return t(target.rest ? REST_LABEL[target.rest] : 'pollingTargets.noPollYet');
+}
+
 /** The record's own state, spelled out rather than left to the colour bar. */
 function TargetStatus({ target }: { target: PollingTargetResponse }): JSX.Element {
   const { t } = useTranslation(['pages', 'common']);
@@ -374,12 +391,7 @@ function TargetStatus({ target }: { target: PollingTargetResponse }): JSX.Elemen
     );
   }
   if (state === 'unknown') {
-    return (
-      <StatusPill
-        tone="unknown"
-        label={target.enabled ? t('pollingTargets.noPollYet') : t('pollingTargets.pollingPaused')}
-      />
-    );
+    return <StatusPill tone="unknown" label={unpolledLabel(target, t)} />;
   }
   return <StatusPill tone="success" label={t('pollingTargets.pollingNormally')} />;
 }

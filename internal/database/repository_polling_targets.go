@@ -24,8 +24,13 @@ type PollingTargetRepository struct {
 const selectPollingTarget = `
 	SELECT id, client_id, name, ip_address, snmp_version,
 		credentials_id, poll_interval_seconds, enabled, collector_chain,
+		found, network_prefix, network_gateway_mac,
+		found AND EXISTS (SELECT 1 FROM polling_targets own
+			WHERE own.client_id = t.client_id AND own.ip_address = t.ip_address AND NOT own.found),
+		found AND network_prefix = '' AND NOT EXISTS (SELECT 1 FROM devices d
+			WHERE d.ip_address = t.ip_address AND COALESCE(d.mac_address, '') <> ''),
 		last_polled_at, last_success_at, last_status, last_error, created_at, updated_at
-	FROM polling_targets
+	FROM polling_targets t
 `
 
 // ListEnabled returns the enabled targets across every client. This is the
@@ -127,21 +132,17 @@ func (r *PollingTargetRepository) Create(ctx context.Context, t *polling.Target)
 	now := time.Now().UTC().Format(time.RFC3339Nano)
 	t.CreatedAt = time.Now().UTC()
 	t.UpdatedAt = t.CreatedAt
-	enabled := 0
-	if t.Enabled {
-		enabled = 1
-	}
 	_, err := r.db.Exec(ctx, `
 		INSERT INTO polling_targets
 		  (id, client_id, name, ip_address, snmp_version, credentials_id,
 		   poll_interval_seconds, enabled, collector_chain,
-		   created_at, updated_at)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+		   found, network_prefix, network_gateway_mac, created_at, updated_at)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 	`,
 		t.ID, t.ClientID, t.Name, t.IPAddress, t.SNMPVersion,
 		toNullString(t.CredentialsID),
-		t.PollIntervalSec, enabled, string(chainJSON),
-		now, now,
+		t.PollIntervalSec, t.Enabled, string(chainJSON),
+		t.Found, t.Network.Prefix, t.Network.GatewayMAC, now, now,
 	)
 	if err != nil {
 		return fmt.Errorf("create polling_target: %w", err)
@@ -150,7 +151,8 @@ func (r *PollingTargetRepository) Create(ctx context.Context, t *polling.Target)
 }
 
 // Update modifies the writable fields of a target owned by clientID (name, ip, snmp version, poll
-// interval, enabled, collector chain, credentials_id). Read-only
+// interval, enabled, collector chain, credentials_id). With another address the target is
+// a person's own, and no longer one that a scan found. Read-only
 // audit columns (created_at, last_polled_at, last_status, last_error)
 // stay untouched. Returns [polling.ErrTargetNotFound] when id is
 // absent — distinguishes a missing target from a SQL-level
@@ -165,21 +167,21 @@ func (r *PollingTargetRepository) Update(
 		return errors.New("polling_targets: client id required for Update")
 	}
 	chainJSON, _ := json.Marshal(t.CollectorChain)
-	enabled := 0
-	if t.Enabled {
-		enabled = 1
-	}
 	res, err := r.db.Exec(ctx, `
 		UPDATE polling_targets SET
 			name = ?, ip_address = ?, snmp_version = ?,
 			credentials_id = ?, poll_interval_seconds = ?, enabled = ?,
-			collector_chain = ?, updated_at = ?
+			collector_chain = ?, updated_at = ?,
+			found = iif(ip_address = ?, found, 0),
+			network_prefix = iif(ip_address = ?, network_prefix, ''),
+			network_gateway_mac = iif(ip_address = ?, network_gateway_mac, '')
 		WHERE id = ? AND client_id = ?
 	`,
 		t.Name, t.IPAddress, t.SNMPVersion,
 		toNullString(t.CredentialsID),
-		t.PollIntervalSec, enabled, string(chainJSON),
+		t.PollIntervalSec, t.Enabled, string(chainJSON),
 		time.Now().UTC().Format(time.RFC3339Nano),
+		t.IPAddress, t.IPAddress, t.IPAddress,
 		t.ID, clientID,
 	)
 	if err != nil {
@@ -190,6 +192,36 @@ func (r *PollingTargetRepository) Update(
 		return polling.ErrTargetNotFound
 	}
 	return nil
+}
+
+// SetNetwork notes that a scan on network has heard the device with this MAC address at
+// address. The target that a scan added for the device takes network if it has none, and
+// there is none for network already. Of two, it is the enabled one that answered last,
+// else the oldest. It reports whether there was one.
+func (r *PollingTargetRepository) SetNetwork(
+	ctx context.Context, clientID, address, mac string, network polling.Network,
+) (bool, error) {
+	// A target is younger than the device it was added for. One that is older belongs to
+	// another device, which had the address at another site.
+	res, err := r.db.Exec(ctx, `
+		UPDATE polling_targets SET network_prefix = ?1, network_gateway_mac = ?2
+		WHERE id = (
+			SELECT t.id FROM polling_targets t
+			WHERE t.client_id = ?3 AND t.ip_address = ?4 AND t.found AND t.network_prefix = ''
+			  AND EXISTS (
+				SELECT 1 FROM devices d WHERE d.ip_address = t.ip_address AND d.mac_address = ?5
+				  AND unixepoch(d.first_seen) <= unixepoch(t.created_at))
+			  AND NOT EXISTS (
+				SELECT 1 FROM polling_targets o WHERE o.client_id = t.client_id AND o.ip_address = t.ip_address
+				  AND o.network_prefix = ?1 AND o.network_gateway_mac = ?2)
+			ORDER BY t.enabled DESC, unixepoch(t.last_success_at) DESC, t.created_at, t.id
+			LIMIT 1)
+	`, network.Prefix, network.GatewayMAC, clientID, address, mac)
+	if err != nil {
+		return false, fmt.Errorf("set the network of a polling_target: %w", err)
+	}
+	n, err := res.RowsAffected()
+	return n > 0, err
 }
 
 // Delete removes a polling target owned by clientID. Cascades via foreign-key
@@ -267,13 +299,13 @@ func scanPollingTarget(scan func(...any) error) (*polling.Target, error) {
 		lastSuccessAt sql.NullString
 		lastStatus    sql.NullString
 		lastError     sql.NullString
-		enabledInt    int
 		createdAtStr  string
 		updatedAtStr  string
 	)
 	err := scan(
 		&t.ID, &t.ClientID, &t.Name, &t.IPAddress, &t.SNMPVersion,
-		&credentialsID, &t.PollIntervalSec, &enabledInt, &chainJSON,
+		&credentialsID, &t.PollIntervalSec, &t.Enabled, &chainJSON,
+		&t.Found, &t.Network.Prefix, &t.Network.GatewayMAC, &t.Superseded, &t.Unmatchable,
 		&lastPolledAt, &lastSuccessAt, &lastStatus, &lastError, &createdAtStr, &updatedAtStr,
 	)
 	if errors.Is(err, sql.ErrNoRows) {
@@ -283,7 +315,6 @@ func scanPollingTarget(scan func(...any) error) (*polling.Target, error) {
 		return nil, fmt.Errorf("scan polling_target: %w", err)
 	}
 
-	t.Enabled = enabledInt != 0
 	if credentialsID.Valid {
 		t.CredentialsID = credentialsID.String
 	}
