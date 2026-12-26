@@ -109,6 +109,7 @@ func TestBackupRestoreRoundTripWithPreRestoreCopy(t *testing.T) {
 	original := in.fixtureFiles()
 	in.plant(original)
 	in.plantDatabase("ann")
+	in.plantUndoneLog()
 	configV1, _ := in.read(in.configPath)
 
 	archive := filepath.Join(t.TempDir(), "seed-backup.tar.gz")
@@ -124,6 +125,9 @@ func TestBackupRestoreRoundTripWithPreRestoreCopy(t *testing.T) {
 		if _, ok := files[entry]; !ok {
 			t.Errorf("backup lacks %s; has %v", entry, keys(files))
 		}
+	}
+	if strings.Contains(files.all(), secretUndoneLog) {
+		t.Error("the backup carries the log lines of an undone release")
 	}
 	if _, ok := files[support.EntryDatabaseSHM]; ok {
 		t.Error("backup invented a shared-memory file")

@@ -24,6 +24,7 @@ function makeState(over: Partial<UpdateResponse> = {}): UpdateResponse {
     settings: { mode: 'off', source: '' },
     availability: null,
     lastAttempt: null,
+    undone: null,
     requestPending: false,
     runActive: false,
     rollback: null,

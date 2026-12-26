@@ -9,6 +9,7 @@ export interface UpdateResponse {
   settings: UpdateSettings;
   availability: UpdateAvailability | null;
   lastAttempt: UpdateAttempt | null;
+  undone: UndoneUpdate | null;
   requestPending: boolean;
   runActive: boolean;
   rollback: UpdateRollback | null;
@@ -40,7 +41,15 @@ export interface UpdateAttempt {
   from: string;
   to?: string;
   error?: string;
+  cause?: 'start_limit' | 'start_silent' | 'cut_short' | 'failed';
   cutShort: boolean;
+}
+export interface UndoneUpdate {
+  version: string;
+  at: string;
+  cause: 'start_limit' | 'start_silent' | 'cut_short' | 'failed';
+  held: boolean;
+  until?: string;
 }
 export interface UpdateRollback {
   version: string;

@@ -2338,6 +2338,26 @@ operations:
           application/json:
             schema:
               $ref: '#/components/schemas/UpdateChangelogResponse'
+  GET /api/v1/update/undone/log:
+    summary: The last log lines of a release whose update was undone
+    responses:
+      "200":
+        description: >
+          Requires an administrator. The lines are plain text; never render them
+          as markup. Up to five lines the release that failed wrote to its log,
+          oldest first, with the secrets Seed could recognize removed; no
+          redaction is certain. `lines` is empty when none were kept, which is
+          always so on Windows.
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateUndoneLogResponse'
+      "403":
+        description: The caller is not an administrator.
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Error'
   POST /api/v1/update/rollback:
     summary: Return to the release installed before the last update
     requestBody:

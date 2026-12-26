@@ -18,6 +18,7 @@ import (
 
 	"github.com/MustardSeedNetworks/seed/internal/api"
 	"github.com/MustardSeedNetworks/seed/internal/ifapproval"
+	"github.com/MustardSeedNetworks/seed/internal/logging"
 	"github.com/MustardSeedNetworks/seed/internal/paths"
 	"github.com/MustardSeedNetworks/seed/internal/version"
 )
@@ -222,8 +223,11 @@ func updateStatus(err error) error {
 // supplies where its data lives, its setup state, its health check and its
 // words.
 func updateCLI(l layout, out, logTo io.Writer) update.CLI {
+	product := api.UpdateProduct()
+	// Seed writes its log itself, where launchd does not know of it.
+	product.ServiceLog = l.LogFile
 	return update.CLI{
-		Product: api.UpdateProduct(),
+		Product: product,
 		Running: version.GetVersion(),
 		// The directory that holds the database, the update files and the run
 		// lock.
@@ -236,6 +240,7 @@ func updateCLI(l layout, out, logTo io.Writer) update.CLI {
 		DaemonHealth:  update.ServiceHealth(l.lockDir(), l.servedPin),
 		Log:           slog.New(slog.NewTextHandler(logTo, nil)),
 		Out:           out,
+		Redact:        logging.NewRedactor(),
 		Messages: update.Messages{
 			RunActive: "a measurement, capture, scan or device change is running; " +
 				"wait for it to end, or cancel it in the web UI, and run the update again",

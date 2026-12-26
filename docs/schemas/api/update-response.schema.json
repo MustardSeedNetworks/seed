@@ -3,6 +3,41 @@
   "$id": "https://raw.githubusercontent.com/MustardSeedNetworks/seed/main/docs/schemas/api/update-response.schema.json",
   "$ref": "#/$defs/UpdateResponse",
   "$defs": {
+    "UndoneUpdate": {
+      "properties": {
+        "version": {
+          "type": "string"
+        },
+        "at": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "cause": {
+          "type": "string",
+          "enum": [
+            "start_limit",
+            "start_silent",
+            "cut_short",
+            "failed"
+          ]
+        },
+        "held": {
+          "type": "boolean"
+        },
+        "until": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "additionalProperties": false,
+      "type": "object",
+      "required": [
+        "version",
+        "at",
+        "cause",
+        "held"
+      ]
+    },
     "UpdateAttempt": {
       "properties": {
         "at": {
@@ -31,6 +66,15 @@
         },
         "error": {
           "type": "string"
+        },
+        "cause": {
+          "type": "string",
+          "enum": [
+            "start_limit",
+            "start_silent",
+            "cut_short",
+            "failed"
+          ]
         },
         "cutShort": {
           "type": "boolean"
@@ -100,6 +144,16 @@
             }
           ]
         },
+        "undone": {
+          "oneOf": [
+            {
+              "$ref": "#/$defs/UndoneUpdate"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
         "requestPending": {
           "type": "boolean"
         },
@@ -123,6 +177,7 @@
         "settings",
         "availability",
         "lastAttempt",
+        "undone",
         "requestPending",
         "runActive",
         "rollback"

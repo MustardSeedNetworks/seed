@@ -25,6 +25,7 @@ function makeState(over: Partial<UpdateResponse> = {}): UpdateResponse {
       notesUrl: 'https://github.com/MustardSeedNetworks/seed/releases/tag/v0.301.0',
     },
     lastAttempt: null,
+    undone: null,
     requestPending: false,
     runActive: false,
     rollback: null,

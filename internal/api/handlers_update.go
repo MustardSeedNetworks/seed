@@ -6,10 +6,12 @@ package api
 //   PUT  /api/v1/update/settings  choose off, check or automatic, and the source
 //   POST /api/v1/update/check     look for a newer release now
 //   GET  /api/v1/update/changelog the release notes up to the newer release
+//   GET  /api/v1/update/undone/log what an undone release logged last
 //   POST /api/v1/update/install   ask the root-owned trigger to install it
 //   POST /api/v1/update/rollback  ask it to restore the release it replaced
 //
-// Any signed-in user may read; changing anything is admin only. The daemon
+// Any signed-in user may read, except that log: it is for who may install, as is
+// changing anything. The daemon
 // runs unprivileged and never installs: it writes the mode and the install
 // request into the directory that holds its database, and the privileged
 // `seed update` verb, started by a systemd path unit, a launchd WatchPaths job
@@ -101,6 +103,8 @@ type UpdateAttempt struct {
 	From    string    `json:"from"`
 	To      string    `json:"to,omitempty"`
 	Error   string    `json:"error,omitempty"`
+	// Cause is why an install failed, when it did.
+	Cause string `json:"cause,omitempty" jsonschema:"enum=start_limit,enum=start_silent,enum=cut_short,enum=failed"`
 	// CutShort is an attempt that started and never ended. The next run of
 	// `seed update` finishes it.
 	CutShort bool `json:"cutShort"`
@@ -113,6 +117,8 @@ type UpdateResponse struct {
 	Settings     UpdateSettings      `json:"settings"`
 	Availability *UpdateAvailability `json:"availability" jsonschema:"nullable"`
 	LastAttempt  *UpdateAttempt      `json:"lastAttempt"  jsonschema:"nullable"`
+	// Undone is null when no newer release was undone.
+	Undone *UndoneUpdate `json:"undone" jsonschema:"nullable"`
 	// RequestPending is an Install press the trigger has not taken yet.
 	RequestPending bool `json:"requestPending"`
 	// RunActive is a run the update must not interrupt; an install waits.
@@ -120,6 +126,24 @@ type UpdateResponse struct {
 	// Rollback is the update a Roll back restores from; null when there is
 	// none, which is always so on Windows.
 	Rollback *UpdateRollback `json:"rollback" jsonschema:"nullable"`
+}
+
+// UndoneUpdate is a newer release whose update failed and was undone. Held is
+// whether automatic runs leave it alone now; without Until they do so until a
+// newer release is out. While updates are off nothing is held.
+type UndoneUpdate struct {
+	Version string     `json:"version"`
+	At      time.Time  `json:"at"`
+	Cause   string     `json:"cause"           jsonschema:"enum=start_limit,enum=start_silent,enum=cut_short,enum=failed"`
+	Held    bool       `json:"held"`
+	Until   *time.Time `json:"until,omitempty"`
+}
+
+// UpdateUndoneLogResponse is GET /api/v1/update/undone/log: the last lines the
+// undone release wrote to its log, oldest first, as plain text and never markup.
+// It is empty when none were kept, which is always so on Windows.
+type UpdateUndoneLogResponse struct {
+	Lines []string `json:"lines"`
 }
 
 // UpdateRollback is the release a Roll back restores, and when the update it
@@ -161,6 +185,7 @@ type UpdateReleaseNotes struct {
 // updater is the daemon's half of the in-place update.
 type updater struct {
 	dir     string
+	running string
 	checker *update.Checker
 	runs    *runLock
 	// startTask starts the Windows scheduled task that takes a request; other
@@ -192,7 +217,10 @@ func (s *Server) initUpdate(cfg *config.Config) error {
 		return fmt.Errorf("update checker: %w", err)
 	}
 	checker.Log = logging.GetLogger()
-	s.updates = &updater{dir: dir, checker: checker, runs: newRunLock(dir), startTask: update.StartWindowsTask}
+	s.updates = &updater{
+		dir: dir, running: version.GetVersion(), checker: checker, runs: newRunLock(dir),
+		startTask: update.StartWindowsTask,
+	}
 	s.updates.runs.claim()
 	s.updates.runs.onIdle(s.updates.reraiseRequest)
 	if s.background != nil {
@@ -227,6 +255,12 @@ func (s *Server) updateRoutes() []route.Route {
 			Handler: s.handleUpdateChangelog,
 			Methods: []string{http.MethodGet},
 			Limiter: limitEndpoint,
+			Auth:    true,
+		},
+		{
+			Path:    APIVersionPrefix + "/update/undone/log",
+			Handler: s.handleUpdateUndoneLog,
+			Methods: []string{http.MethodGet},
 			Auth:    true,
 		},
 		{
@@ -390,7 +424,7 @@ func (u *updater) reraiseRequest() {
 	log := logging.GetLogger()
 	u.requestMu.Lock()
 	defer u.requestMu.Unlock()
-	waiting, raised, err := update.RaiseRequest(u.dir, version.GetVersion())
+	waiting, raised, err := update.RaiseRequest(u.dir, u.running)
 	switch {
 	case errors.Is(err, update.ErrRollbackRefused):
 		log.Warn("a roll back was refused and does not wait", "event", "update.rollback_refused", "reason", err)
@@ -453,6 +487,23 @@ func (s *Server) handleUpdateChangelog(w http.ResponseWriter, r *http.Request) {
 	apierr.WriteJSON(w, r, logging.FromContext(r.Context()), http.StatusOK, u.changelog)
 }
 
+// handleUpdateUndoneLog answers what the undone release logged last. No
+// redaction is certain, so it asks for the role itself: the route's Scope would
+// let every role read.
+func (s *Server) handleUpdateUndoneLog(w http.ResponseWriter, r *http.Request) {
+	if !s.requireRole(w, r, roles.Admin) {
+		return
+	}
+	lines, err := update.LoadUndoneLog(s.updates.dir, s.updates.running)
+	if err != nil {
+		writeErr(w, r, updateFileError(err, "read"))
+		return
+	}
+	w.Header().Set("Cache-Control", "no-store")
+	apierr.WriteJSON(w, r, logging.FromContext(r.Context()), http.StatusOK,
+		UpdateUndoneLogResponse{Lines: emptyIfNil(lines)})
+}
+
 // requireUpdateChecking replies 409 while updates are off, so no action can
 // make Seed call out against the operator's choice.
 func (s *Server) requireUpdateChecking(w http.ResponseWriter, r *http.Request) bool {
@@ -506,8 +557,11 @@ func (s *Server) updateState() (UpdateResponse, error) {
 	if found {
 		resp.LastAttempt = &UpdateAttempt{
 			At: st.At, Outcome: string(st.Outcome), From: st.From, To: st.To, Error: st.Error,
-			CutShort: st.CutShort(time.Now()),
+			Cause: string(st.Cause), CutShort: st.CutShort(time.Now()),
 		}
+	}
+	if resp.Undone, err = u.undone(settings.CallsOut()); err != nil {
+		return UpdateResponse{}, updateFileError(err, "read")
 	}
 	if _, resp.RequestPending, err = update.PendingRequest(u.dir); err != nil {
 		return UpdateResponse{}, updateFileError(err, "read")
@@ -520,6 +574,21 @@ func (s *Server) updateState() (UpdateResponse, error) {
 		resp.Rollback = &UpdateRollback{Version: point.Version, ReplacedBy: point.ReplacedBy, At: point.At}
 	}
 	return resp, nil
+}
+
+func (u *updater) undone(updatesOn bool) (*UndoneUpdate, error) {
+	undone, found, err := update.LoadUndoneUpdate(u.dir, u.running)
+	if err != nil || !found {
+		return nil, err
+	}
+	out := &UndoneUpdate{
+		Version: undone.Version, At: undone.At, Cause: string(undone.Cause),
+		Held: updatesOn && undone.Held(time.Now()),
+	}
+	if updatesOn && !undone.Until.IsZero() {
+		out.Until = &undone.Until
+	}
+	return out, nil
 }
 
 func errUpdateCheckingOff() *apierr.Error {
