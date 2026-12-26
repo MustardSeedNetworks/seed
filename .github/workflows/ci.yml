@@ -1516,6 +1516,22 @@ jobs:
           SEED_NEEDS_LINK_LOCAL: "1"
         run: go test -count=1 -run LinkLocal -v ./internal/polling/snmp/snmpclient
 
+      # They skip themselves without root, so the backend job never runs them.
+      # A skip here means one was not run after all.
+      - name: Run the tests that need root
+        run: |
+          set -o pipefail
+          tests='TestSetupHeadlessAsRootLeavesFilesToTheServiceAccount
+          TestSaveOwnedConfigAsRootLeavesItToTheServiceAccount
+          TestGiveDirOwnerLeavesLinksAlone
+          TestRestoreRefusesFilesOwnedByAnotherUser
+          TestMonitorStartStop'
+          go test -exec sudo -v -count=1 -run "^($(xargs <<<"$tests" | tr ' ' '|'))\$" \
+            ./cmd/seed ./internal/support ./internal/dhcp | tee root-tests.log
+          for test in $tests; do
+            grep -q -e "--- PASS: $test " root-tests.log || { echo "::error::$test did not run"; exit 1; }
+          done
+
   # Phone width (owner 2026-09-15: everything works at 390x844). The fleet's one
   # definition of "works" lives in MustardSeedNetworks/.github; this job points
   # it at seed's own daemon, since every route is behind a session and a static

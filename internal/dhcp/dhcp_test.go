@@ -2,6 +2,8 @@ package dhcp_test
 
 import (
 	"errors"
+	"os"
+	"runtime"
 	"testing"
 	"time"
 
@@ -41,21 +43,24 @@ func TestNewMonitor(t *testing.T) {
 }
 
 func TestMonitorStartStop(t *testing.T) {
-	monitor := dhcp.NewMonitor("lo0") // Use loopback interface
+	if runtime.GOOS == "windows" || os.Geteuid() != 0 {
+		t.Skip("packet capture needs root")
+	}
+	loopback := "lo0"
+	if runtime.GOOS == "linux" {
+		loopback = "lo"
+	}
+	monitor := dhcp.NewMonitor(loopback)
 
-	// Start monitoring - requires root/CAP_NET_RAW for pcap
-	err := monitor.Start()
-	if err != nil {
-		// Permission denied is expected without root access
-		t.Skipf("skipping test: packet capture requires root permissions: %v", err)
+	if err := monitor.Start(); err != nil {
+		t.Fatalf("start: %v", err)
 	}
 	if !monitor.IsRunning() {
 		t.Error("expected IsRunning() to be true after Start()")
 	}
 
 	// Start again should be no-op
-	err = monitor.Start()
-	if err != nil {
+	if err := monitor.Start(); err != nil {
 		t.Errorf("unexpected error on second Start(): %v", err)
 	}
 
