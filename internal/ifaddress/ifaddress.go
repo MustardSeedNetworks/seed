@@ -169,6 +169,8 @@ const (
 	// ErrNoAddress means that the system's settings apply again, and give the
 	// interface no address.
 	ErrNoAddress CodeError = "no_address"
+	// ErrNoHelper is a computer without the helper, on Seed's side only.
+	ErrNoHelper CodeError = "no_helper"
 	// ErrFailed is anything else.
 	ErrFailed CodeError = "failed"
 )
@@ -188,6 +190,10 @@ type State struct {
 	// Removed says that Seed's address went because the system's own
 	// configuration changed.
 	Removed bool `json:"removed"`
+	// NoStatic and NoDHCP are why Set and DHCP would be refused, as far as that is
+	// known before. Only the answer to Status has them.
+	NoStatic CodeError `json:"noStatic,omitempty"`
+	NoDHCP   CodeError `json:"noDhcp,omitempty"`
 }
 
 // Reply is the helper's one line. What went wrong in detail is in the system's

@@ -1,6 +1,10 @@
 package netif
 
-import "sync"
+import (
+	"sync"
+
+	"github.com/MustardSeedNetworks/seed/internal/ifaddress"
+)
 
 // Mock interface constants for testing.
 const (
@@ -106,6 +110,7 @@ type mockHost struct {
 func (*mockHost) Snapshot(string) (*savedConfig, error) { return nil, errNothingToRestore }
 func (*mockHost) Restore(string, *savedConfig) error    { return nil }
 func (*mockHost) SetMTU(string, int) error              { return nil }
+func (*mockHost) AskHelper(ifaddress.Request) error     { return nil }
 
 // Settings are DHCP until an address was set.
 func (h *mockHost) Settings(iface string) (Settings, error) {

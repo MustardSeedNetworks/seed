@@ -82,8 +82,6 @@
     "ipSettingsApplied": "Configuración IP aplicada",
     "applying": "Aplicando...",
     "modeUnknown": "Esta interfaz no está configurada con DHCP ni con una dirección estática, o el sistema no lo indica. Elija el modo que quiere usar.",
-    "staticIsTemporary": "Esta dirección es temporal. Si la conexión se pierde durante más de unos segundos o el equipo se reinicia, vuelve la configuración propia del sistema, normalmente DHCP, y es posible que Seed tenga entonces otra dirección.",
-    "requiresRoot": "Nota: Requiere privilegios de root/admin para aplicar",
     "vlan": {
       "placeholder": "ID de VLAN (1-4094)",
       "add": "Agregar",
@@ -103,7 +101,25 @@
       "description": "Estándar: 1500, Jumbo frames: hasta 9000. Requiere root."
     },
     "closeSettings": "Cerrar configuración",
-    "cidrRequired": "CIDR es requerido"
+    "cidrRequired": "CIDR es requerido",
+    "trial": {
+      "running": "{{address}} está en prueba en {{interface}}.",
+      "left": "Conserve el cambio en los próximos {{time}} minutos. Si no, la configuración anterior vuelve por sí sola.",
+      "goingBack": "Se ha acabado el tiempo. Se está restaurando la configuración anterior.",
+      "cannotKeep": "Esta interfaz no tiene una dirección de hardware permanente, así que el cambio se puede probar pero no conservar. Para conservarlo, hágalo en la configuración de red del propio sistema.",
+      "kept": "Seed configuró {{address}} en {{interface}}. Se mantiene tras un reinicio, hasta que usted lo deshaga o la configuración del propio sistema cambie.",
+      "removed": "La configuración de red del propio sistema para {{interface}} ha cambiado, así que lo que Seed configuró ya no se aplica.",
+      "afterwards": "Si deshace el cambio, es posible que Seed tenga otra dirección. En el propio equipo, <command>sudo seed interface reset {{interface}}</command> hace lo mismo. Con NetworkManager, puede quedar guardada en el equipo una conexión DHCP simple.",
+      "keep": "Conservar",
+      "goBack": "Deshacer ahora",
+      "reset": "Volver a la configuración del sistema",
+      "hint": "Seed prueba un cambio durante cinco minutos. Si nadie lo conserva, la configuración anterior vuelve por sí sola, aunque usted ya no pueda acceder a Seed.",
+      "hintCannotKeep": "Seed prueba un cambio durante cinco minutos y luego vuelve la configuración anterior. El cambio no se puede conservar: esta interfaz no tiene una dirección de hardware permanente.",
+      "moved": "Si esta página deja de responder, abra Seed en su nueva dirección, inicie sesión allí y conserve el cambio. Es posible que el navegador vuelva a advertir sobre el certificado:",
+      "leftCannotKeep": "La configuración anterior vuelve por sí sola en {{time}} minutos.",
+      "movedCannotKeep": "Si esta página deja de responder, abra Seed en su nueva dirección e inicie sesión allí. Es posible que el navegador vuelva a advertir sobre el certificado:"
+    },
+    "loading": "Leyendo la configuración de la interfaz..."
   },
   "discovery": {
     "title": "Descubrimiento de red",

@@ -4704,6 +4704,25 @@ components:
                 - lastSeen
                 - isResolved
             type: object
+        IPKeepRequest:
+            additionalProperties: false
+            properties:
+                address:
+                    type: string
+                interface:
+                    type: string
+            required:
+                - interface
+                - address
+            type: object
+        IPResetRequest:
+            additionalProperties: false
+            properties:
+                interface:
+                    type: string
+            required:
+                - interface
+            type: object
         IPSLAHistoryResponse:
             additionalProperties: false
             properties:
@@ -4899,12 +4918,33 @@ components:
                     $ref: '#/components/schemas/IPSettingsRefusal'
                 noStatic:
                     $ref: '#/components/schemas/IPSettingsRefusal'
-                staticIsTemporary:
-                    type: boolean
+                seeds:
+                    $ref: '#/components/schemas/IPSettingsSeeds'
             required:
                 - interface
                 - mode
-                - staticIsTemporary
+            type: object
+        IPSettingsSeeds:
+            additionalProperties: false
+            properties:
+                address:
+                    type: string
+                canKeep:
+                    type: boolean
+                kept:
+                    type: boolean
+                onTrial:
+                    type: boolean
+                removed:
+                    type: boolean
+                secondsLeft:
+                    type: integer
+            required:
+                - onTrial
+                - kept
+                - secondsLeft
+                - canKeep
+                - removed
             type: object
         IPv4Info:
             additionalProperties: false
@@ -22283,6 +22323,106 @@ paths:
                             schema:
                                 $ref: '#/components/schemas/StatusMessageResponse'
                     description: The IP configuration was applied to the named interface, which must be approved and selected.
+                "401":
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Error'
+                    description: Missing or invalid bearer token.
+                "403":
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Error'
+                    description: Operator scope required, or CSRF token missing or invalid.
+                "405":
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Error'
+                    description: Method not allowed; the Allow header lists the accepted set.
+                "413":
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Error'
+                    description: Request body larger than 262144 bytes.
+                "500":
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Error'
+                    description: Internal error.
+            security:
+                - BearerAuth: []
+                  CsrfToken: []
+    /api/v1/telemetry/ipconfig/settings/keep:
+        post:
+            description: Requires an operator-scoped token.
+            operationId: postApiV1TelemetryIpconfigSettingsKeep
+            requestBody:
+                content:
+                    application/json:
+                        schema:
+                            $ref: '#/components/schemas/IPKeepRequest'
+                required: true
+            responses:
+                "200":
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/StatusMessageResponse'
+                    description: The address on trial on the named interface is kept, also after a restart of the computer. Linux only.
+                "401":
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Error'
+                    description: Missing or invalid bearer token.
+                "403":
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Error'
+                    description: Operator scope required, or CSRF token missing or invalid.
+                "405":
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Error'
+                    description: Method not allowed; the Allow header lists the accepted set.
+                "413":
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Error'
+                    description: Request body larger than 262144 bytes.
+                "500":
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Error'
+                    description: Internal error.
+            security:
+                - BearerAuth: []
+                  CsrfToken: []
+    /api/v1/telemetry/ipconfig/settings/reset:
+        post:
+            description: Requires an operator-scoped token.
+            operationId: postApiV1TelemetryIpconfigSettingsReset
+            requestBody:
+                content:
+                    application/json:
+                        schema:
+                            $ref: '#/components/schemas/IPResetRequest'
+                required: true
+            responses:
+                "200":
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/StatusMessageResponse'
+                    description: What Seed has set on the named interface, on trial or kept, is gone, and the system's own settings apply. Linux only.
                 "401":
                     content:
                         application/json:

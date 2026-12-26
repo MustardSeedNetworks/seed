@@ -2624,6 +2624,34 @@ operations:
           application/json:
             schema:
               $ref: '#/components/schemas/StatusMessageResponse'
+  POST /api/v1/telemetry/ipconfig/settings/keep:
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/IPKeepRequest'
+    responses:
+      "200":
+        description: The address on trial on the named interface is kept, also after a restart of the computer. Linux only.
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/StatusMessageResponse'
+  POST /api/v1/telemetry/ipconfig/settings/reset:
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/IPResetRequest'
+    responses:
+      "200":
+        description: What Seed has set on the named interface, on trial or kept, is gone, and the system's own settings apply. Linux only.
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/StatusMessageResponse'
   GET /api/v1/iperf/info:
     responses:
       "200":

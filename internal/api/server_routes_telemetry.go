@@ -214,6 +214,22 @@ func (s *Server) setupTelemetryRoutes() {
 			CSRF:    true,
 		},
 		{
+			Path:    APIVersionPrefix + "/telemetry/ipconfig/settings/keep",
+			Handler: s.requireStepUp(s.handleIPSettingsKeep),
+			Methods: post,
+			Scope:   op,
+			Auth:    true,
+			CSRF:    true,
+		},
+		{
+			Path:    APIVersionPrefix + "/telemetry/ipconfig/settings/reset",
+			Handler: s.requireStepUp(s.handleIPSettingsReset),
+			Methods: post,
+			Scope:   op,
+			Auth:    true,
+			CSRF:    true,
+		},
+		{
 			// GET reads the cached answer, POST forces a refresh; PUT was declared
 			// as well and reached the handler only to be refused (#3261).
 			Path:    APIVersionPrefix + "/telemetry/publicip",

@@ -184,8 +184,27 @@ func (h Helper) Do(ctx context.Context, r ifaddress.Request) (ifaddress.Reply, e
 		err = h.do(ctx, r)
 	}
 	state, stateErr := h.state(ctx, r.Interface)
+	if r.Op == ifaddress.Status && !state.OnTrial {
+		state.NoStatic = h.refusal(ctx, r.Interface, ifaddress.Set)
+		state.NoDHCP = h.refusal(ctx, r.Interface, ifaddress.DHCP)
+	}
 	err = errors.Join(err, stateErr)
 	return ifaddress.Reply{Code: codeOf(err), State: state}, err
+}
+
+// refusal is what would stop a change, found out without making it.
+func (h Helper) refusal(ctx context.Context, iface string, op ifaddress.Op) ifaddress.CodeError {
+	m, err := h.managerOf(ctx, iface)
+	if err != nil {
+		return codeOf(err)
+	}
+	if op == ifaddress.DHCP {
+		if dhcp, dhcpErr := m.onDHCP(ctx); dhcp || dhcpErr != nil {
+			return codeOf(dhcpErr)
+		}
+	}
+	_, err = m.render(ctx, ifaddress.Request{Op: op, Interface: iface}, map[string]string{})
+	return codeOf(err)
 }
 
 // before refuses an interface that is not approved, and takes away first what

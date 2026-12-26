@@ -11,6 +11,9 @@ package ipconfig
 import (
 	"errors"
 	"fmt"
+	"net/netip"
+
+	"github.com/MustardSeedNetworks/seed/internal/ifaddress"
 )
 
 // IP modes.
@@ -40,17 +43,9 @@ var (
 	ErrAddressInUse = errors.New("the address is in use on the network")
 
 	// ErrNotPossible is beside them when Seed cannot make the change on this
-	// system, or not with its rights, and changed nothing.
+	// system, or not with its rights, and changed nothing. On Linux an
+	// [ifaddress.CodeError] beside it is the reason.
 	ErrNotPossible = errors.New("not possible on this system")
-
-	// ErrNoManager, ErrNotAllowed, ErrFixedBySystem and ErrNoFixedAddress are
-	// the same on Linux where the reason is known: no network manager runs the
-	// interface, polkit does not allow Seed the change, the system's files rule
-	// DHCP out, or systemd-networkd would take a fixed address back.
-	ErrNoManager      = errors.New("no network manager runs the interface")
-	ErrNotAllowed     = errors.New("the system does not allow Seed the change")
-	ErrFixedBySystem  = errors.New("the system's configuration does not use DHCP")
-	ErrNoFixedAddress = errors.New("the system does not keep a fixed address")
 
 	// ErrPutBack and ErrNotPutBack say what became of the
 	// interface, beside ErrStaticConfig or ErrDHCPConfig.
@@ -85,6 +80,8 @@ type Settings struct {
 	Mode string
 	// NoDHCP and NoStatic say why the interface cannot be set so.
 	NoDHCP, NoStatic error
+	// Seeds is what Seed itself has set, on trial or kept, on Linux.
+	Seeds *ifaddress.State
 }
 
 // Hardware is the netif surface the use-case drives, defined at the consumer
@@ -93,6 +90,8 @@ type Hardware interface {
 	Settings(iface string) (Settings, error)
 	ConfigureStaticIP(iface string, ip StaticIP) error
 	ConfigureDHCP(iface string) error
+	Keep(iface string, address netip.Prefix) error
+	Reset(iface string) error
 	SetMTU(iface string, mtu int) error
 	RefreshInterfaces() error
 }
@@ -146,6 +145,17 @@ func (s *Service) Apply(iface, mode string, ip StaticIP) error {
 		return ErrRefresh
 	}
 	return nil
+}
+
+// Keep makes what is on trial permanent. An address that is not valid means DHCP.
+func (s *Service) Keep(iface string, address netip.Prefix) error { return s.hw.Keep(iface, address) }
+
+// Reset takes away what Seed has set, on trial or kept, and refreshes the
+// interfaces best-effort.
+func (s *Service) Reset(iface string) error {
+	err := s.hw.Reset(iface)
+	_ = s.hw.RefreshInterfaces()
+	return err
 }
 
 // SetMTU sets the interface MTU and refreshes interfaces best-effort.

@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: BUSL-1.1
 
-// Package linuxnet asks the network manager that runs an interface,
-// systemd-networkd or NetworkManager, to give it back its own settings, to use
-// DHCP or to renew the lease. Seed's service is not root: polkit decides, and
-// is asked before anything changes.
+// Package linuxnet reads what the network manager that runs an interface,
+// systemd-networkd or NetworkManager, has for it. It changes nothing: that is the
+// root helper's part, see [github.com/MustardSeedNetworks/seed/internal/ifaddress].
 package linuxnet

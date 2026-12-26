@@ -6,12 +6,10 @@ import (
 	"time"
 )
 
-// Why a renewal is refused, before anything changes: no network manager that
-// Seed knows runs the interface, the system does not allow Seed to ask for it,
-// or the interface has no address from DHCP. The first two occur on Linux.
+// Why a renewal is refused, before anything changes. On Linux an
+// ifaddress.CodeError says more.
 var (
 	ErrRenewUnsupported = errors.New("dhcp: nothing on this computer can renew the lease of the interface")
-	ErrRenewNotAllowed  = errors.New("dhcp: the system does not allow Seed to renew the lease")
 	ErrNoLease          = errors.New("dhcp: the interface has no lease to renew")
 )
 

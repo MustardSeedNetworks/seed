@@ -143,6 +143,8 @@ func Targets() []Target {
 		{&api.GatewayResponse{}, "gateway-response.schema.json"},
 
 		// telemetry / network settings.
+		{&api.IPKeepRequest{}, "ip-keep-request.schema.json"},
+		{&api.IPResetRequest{}, "ip-reset-request.schema.json"},
 		{&api.IPSettingsRequest{}, "ip-settings-request.schema.json"},
 		{&api.IPSettingsResponse{}, "ip-settings-response.schema.json"},
 		{&api.SubnetRequest{}, "subnet-request.schema.json"},

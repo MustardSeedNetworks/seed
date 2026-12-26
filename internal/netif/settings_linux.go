@@ -8,6 +8,7 @@ import (
 	"context"
 	"errors"
 
+	"github.com/MustardSeedNetworks/seed/internal/ifaddress"
 	"github.com/MustardSeedNetworks/seed/internal/platform/linuxnet"
 )
 
@@ -16,7 +17,8 @@ import (
 // the mode stays open.
 func settingsPlatform(to target) (Settings, error) {
 	manager, err := linuxnet.Of(context.Background(), to)
-	if err = refusal(err); errors.Is(err, ErrNotPossible) {
+	if errors.Is(err, linuxnet.ErrUnmanaged) {
+		err = outcomeOf(ifaddress.ErrNoManager)
 		return Settings{NoDHCP: err, NoStatic: err}, nil
 	}
 	if err != nil {
@@ -27,9 +29,22 @@ func settingsPlatform(to target) (Settings, error) {
 		return Settings{}, err
 	}
 	settings := now.shown()
-	settings.NoDHCP = refusal(manager.MayUseDHCP(context.Background()))
-	settings.NoStatic = refusal(manager.MaySetFixed(context.Background()))
+	seeds, err := ifaddress.Ask(context.Background(), ifaddress.Request{Op: ifaddress.Status, Interface: to})
+	if err != nil {
+		err = outcomeOf(err)
+		settings.NoDHCP, settings.NoStatic = err, err
+		return settings, nil
+	}
+	settings.NoDHCP, settings.NoStatic = refusalOf(seeds.NoDHCP), refusalOf(seeds.NoStatic)
+	settings.Seeds = &seeds
 	return settings, nil
+}
+
+func refusalOf(code ifaddress.CodeError) error {
+	if code == "" {
+		return nil
+	}
+	return outcomeOf(code)
 }
 
 func (s systemSettings) shown() Settings {

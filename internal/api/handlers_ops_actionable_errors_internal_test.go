@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"net/netip"
 	"os"
 	"slices"
 	"strings"
@@ -19,6 +20,7 @@ import (
 	"github.com/MustardSeedNetworks/seed/internal/diagnostics/autotest"
 	"github.com/MustardSeedNetworks/seed/internal/i18n"
 	"github.com/MustardSeedNetworks/seed/internal/identity/users"
+	"github.com/MustardSeedNetworks/seed/internal/ifaddress"
 	"github.com/MustardSeedNetworks/seed/internal/netif"
 	"github.com/MustardSeedNetworks/seed/internal/network/ipconfig"
 	"github.com/MustardSeedNetworks/seed/internal/profiles/catalog"
@@ -270,10 +272,11 @@ func TestAFailedIPChangeSaysWhatBecameOfTheInterface(t *testing.T) {
 	}{
 		{ipconfig.ErrPutBack, "en", "The earlier settings are back."},
 		{ipconfig.ErrPutBack, "es", "Se ha restaurado la configuración anterior."},
-		{ipconfig.ErrNoManager, "en", "Neither systemd-networkd nor NetworkManager runs this interface"},
-		{ipconfig.ErrNotAllowed, "en", "This computer does not allow Seed this change"},
-		{ipconfig.ErrFixedBySystem, "es", "no usa DHCP en esta interfaz"},
-		{ipconfig.ErrNoFixedAddress, "en", "would remove a static address"},
+		{ifaddress.ErrNoManager, "en", "Neither systemd-networkd nor NetworkManager runs this interface"},
+		{ifaddress.ErrFixedBySystem, "es", "establece una dirección estática en esta interfaz"},
+		{ifaddress.ErrNoDHCP, "en", "neither DHCP nor a static address"},
+		{ifaddress.ErrTrialRunning, "en", "A change is already on trial"},
+		{fmt.Errorf("%w: %w", ipconfig.ErrPutBack, ifaddress.ErrNoAddress), "en", "no address"},
 		{ipconfig.ErrAddressInUse, "en", `already in use on the network."`},
 		{
 			fmt.Errorf("%w: %w", ipconfig.ErrPutBack, ipconfig.ErrAddressInUse), "es",
@@ -311,7 +314,7 @@ func TestAFailedIPChangeSaysWhatBecameOfTheInterface(t *testing.T) {
 func TestTheAddressFormShowsTheInterfaceItself(t *testing.T) {
 	hardware := &setHardware{now: ipconfig.Settings{
 		Mode: ipconfig.ModeStatic, StaticIP: ipconfig.StaticIP{Address: "192.0.2.10", Netmask: "255.255.255.0"},
-		NoStatic: fmt.Errorf("%w: networkd", ipconfig.ErrNoFixedAddress),
+		NoStatic: fmt.Errorf("%w: networkd", ifaddress.ErrFixedBySystem),
 	}}
 	s := &Server{
 		netMgr:    netif.NewMockManager(netif.DefaultMockConfig()),
@@ -330,7 +333,7 @@ func TestTheAddressFormShowsTheInterfaceItself(t *testing.T) {
 	if got.Interface != "eth0" || got.Mode != "static" || got.Address != "192.0.2.10" || got.NoDHCP != nil {
 		t.Errorf("%+v", got)
 	}
-	if got.NoStatic == nil || !strings.Contains(got.NoStatic.Message, "would remove a static address") ||
+	if got.NoStatic == nil || !strings.Contains(got.NoStatic.Message, "sets a static address on this interface") ||
 		got.NoStatic.Hint == "" {
 		t.Errorf("no reason against a static address: %+v", got.NoStatic)
 	}
@@ -341,11 +344,86 @@ func TestTheAddressFormShowsTheInterfaceItself(t *testing.T) {
 	}
 }
 
+// A trial is kept only as the operator saw it, and both ways out of it name the
+// interface.
+func TestKeepingAndGoingBack(t *testing.T) {
+	trial := &ifaddress.State{
+		OnTrial: true, Address: netip.MustParsePrefix("192.0.2.10/24"), SecondsLeft: 240, CanKeep: true,
+	}
+	hardware := &setHardware{now: ipconfig.Settings{Mode: ipconfig.ModeStatic, Seeds: trial}}
+	s := &Server{
+		netMgr:    netif.NewMockManager(netif.DefaultMockConfig()),
+		networkIP: ipconfig.NewService(hardware),
+	}
+	settings, err := s.ipSettings(httptest.NewRequest(http.MethodGet, "/", http.NoBody), "eth0")
+	want := IPSettingsSeeds{OnTrial: true, Address: "192.0.2.10/24", SecondsLeft: 240, CanKeep: true}
+	if err != nil || settings.Seeds == nil || *settings.Seeds != want {
+		t.Errorf("%+v, %v; want %+v", settings.Seeds, err, want)
+	}
+	post := func(handler http.HandlerFunc, body string) *httptest.ResponseRecorder {
+		w := httptest.NewRecorder()
+		i18n.Middleware()(handler).ServeHTTP(w, httptest.NewRequest(http.MethodPost, "/", strings.NewReader(body)))
+		return w
+	}
+	for _, handler := range []http.HandlerFunc{s.handleIPSettingsKeep, s.handleIPSettingsReset} {
+		if w := post(handler, `{"interface":"eth0"}`); w.Code < http.StatusBadRequest || len(hardware.writes) > 0 {
+			t.Errorf("not approved: %d, %q", w.Code, hardware.writes)
+		}
+	}
+	ApproveInterfacesForTest(t, s, "eth0")
+	if w := post(
+		s.handleIPSettingsKeep,
+		`{"interface":"eth0","address":"192.0.2.10"}`,
+	); w.Code < http.StatusBadRequest {
+		t.Errorf("an address without its prefix: %d", w.Code)
+	}
+	if w := post(s.handleIPSettingsKeep, `{"interface":"eth0","address":"192.0.2.10/24"}`); w.Code != http.StatusOK {
+		t.Errorf("keep: %d %s", w.Code, w.Body)
+	}
+	if w := post(s.handleIPSettingsKeep, `{"interface":"eth0","address":""}`); w.Code != http.StatusOK {
+		t.Errorf("keep DHCP: %d %s", w.Code, w.Body)
+	}
+	if w := post(s.handleIPSettingsReset, `{"interface":"eth0"}`); w.Code != http.StatusOK {
+		t.Errorf("reset: %d %s", w.Code, w.Body)
+	}
+	if want := []string{"192.0.2.10/24", "DHCP", "back"}; !slices.Equal(hardware.writes, want) {
+		t.Errorf("the helper was asked for %q, want %q", hardware.writes, want)
+	}
+	for refusal, text := range map[error]string{
+		ifaddress.ErrNoAddress:  "the interface has no address",
+		ifaddress.ErrNoTrial:    "no longer on trial",
+		ifaddress.ErrNoHardware: "can be tried but not kept",
+	} {
+		hardware.refusal = refusal
+		for _, handler := range []http.HandlerFunc{s.handleIPSettingsKeep, s.handleIPSettingsReset} {
+			w := post(handler, `{"interface":"eth0"}`)
+			if w.Code != http.StatusUnprocessableEntity || !strings.Contains(w.Body.String(), text) {
+				t.Errorf("%v: %d %s", refusal, w.Code, w.Body)
+			}
+		}
+	}
+}
+
 type setHardware struct {
 	recordingHardware
 
-	now ipconfig.Settings
-	err error
+	now     ipconfig.Settings
+	err     error
+	refusal error
+}
+
+func (h *setHardware) Keep(_ string, address netip.Prefix) error {
+	if h.refusal == nil && address.IsValid() {
+		h.writes = append(h.writes, address.String())
+	} else if h.refusal == nil {
+		h.writes = append(h.writes, "DHCP")
+	}
+	return h.refusal
+}
+
+func (h *setHardware) Reset(string) error {
+	h.writes = append(h.writes, "back")
+	return h.refusal
 }
 
 func (h *setHardware) Settings(string) (ipconfig.Settings, error) { return h.now, h.err }
@@ -357,6 +435,16 @@ func (*recordingHardware) Settings(string) (ipconfig.Settings, error) {
 }
 
 func (h *recordingHardware) ConfigureStaticIP(iface string, _ ipconfig.StaticIP) error {
+	h.writes = append(h.writes, iface)
+	return nil
+}
+
+func (h *recordingHardware) Keep(iface string, _ netip.Prefix) error {
+	h.writes = append(h.writes, iface)
+	return nil
+}
+
+func (h *recordingHardware) Reset(iface string) error {
 	h.writes = append(h.writes, iface)
 	return nil
 }

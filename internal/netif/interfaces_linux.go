@@ -3,12 +3,12 @@
 package netif
 
 import (
-	"context"
 	"fmt"
 	"slices"
 
 	"github.com/vishvananda/netlink"
 
+	"github.com/MustardSeedNetworks/seed/internal/ifaddress"
 	"github.com/MustardSeedNetworks/seed/internal/validation"
 )
 
@@ -21,39 +21,24 @@ func netmaskToCIDR(netmask string) (int, error) {
 	return prefix, nil
 }
 
-// configureStaticIPPlatform has the interface's manager set the address, and
-// waits until it is there.
+// configureStaticIPPlatform has the root helper put the address on trial.
 func configureStaticIPPlatform(iface string, cfg *StaticIPConfig) error {
-	manager, err := managerOf(iface)
+	request, err := fixedFrom(iface, cfg)
 	if err != nil {
 		return err
 	}
-	if err = refusal(manager.MaySetFixed(context.Background())); err != nil {
-		return err
-	}
-	fixed, err := fixedFrom(cfg)
-	if err != nil {
-		return err
-	}
-	if used, usedErr := inUse(iface, fixed.Addresses[0].Addr()); usedErr != nil {
+	if used, usedErr := inUse(iface, request.Address.Addr()); usedErr != nil {
 		return usedErr
 	} else if used {
 		return fmt.Errorf("%w: %w", ErrNotPossible, ErrAddressInUse)
 	}
-	if fixed.Gateway.IsValid() {
-		if fixed.Metric, err = MetricForNewRoute(iface); err != nil {
-			return err
-		}
-	}
-	if err = manager.SetFixed(context.Background(), fixed); err != nil {
-		return err
-	}
-	return waitFor(iface, fixedTimeout, func(now systemSettings) bool {
-		if fixed.DNS == nil {
-			now.dns = nil
-		}
-		return settingsOf(fixed).isBack(now)
-	})
+	return askHelper(request)
+}
+
+// configureDHCPPlatform has the helper switch the interface to DHCP, on trial
+// where the system's own profile has a fixed address.
+func configureDHCPPlatform(iface string) error {
+	return askHelper(ifaddress.Request{Op: ifaddress.DHCP, Interface: iface})
 }
 
 // MetricForNewRoute puts a new default route after those of the other interfaces, which
@@ -141,27 +126,6 @@ func metricAmong(routes []netlink.Route, index int) *int {
 	}
 	after := slices.MaxFunc(routes, func(a, b netlink.Route) int { return a.Priority - b.Priority }).Priority + 1
 	return &after
-}
-
-// configureDHCPPlatform has the interface's manager switch it to DHCP, and waits
-// for the address. An interface on DHCP is left alone: setting it up again would
-// lose its address where the server does not answer.
-func configureDHCPPlatform(iface string) error {
-	manager, err := managerOf(iface)
-	if err != nil {
-		return err
-	}
-	if err = refusal(manager.MayUseDHCP(context.Background())); err != nil {
-		return err
-	}
-	now, err := readSettings(iface, manager)
-	if err != nil || now.onDHCP() {
-		return err
-	}
-	if err = manager.UseDHCP(context.Background()); err != nil {
-		return err
-	}
-	return waitFor(iface, settleTimeout, systemSettings.onDHCP)
 }
 
 // setMTUPlatform sets the MTU on Linux using netlink.

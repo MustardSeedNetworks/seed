@@ -1041,6 +1041,28 @@ body:
     "csrf": true,
     "maxBodyBytes": 262144,
     "methods": [
+      "POST"
+    ],
+    "path": "/api/v1/telemetry/ipconfig/settings/keep",
+    "rateLimited": false,
+    "scope": "operator"
+  },
+  {
+    "auth": true,
+    "csrf": true,
+    "maxBodyBytes": 262144,
+    "methods": [
+      "POST"
+    ],
+    "path": "/api/v1/telemetry/ipconfig/settings/reset",
+    "rateLimited": false,
+    "scope": "operator"
+  },
+  {
+    "auth": true,
+    "csrf": true,
+    "maxBodyBytes": 262144,
+    "methods": [
       "GET",
       "POST"
     ],

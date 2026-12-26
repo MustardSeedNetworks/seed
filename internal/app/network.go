@@ -3,6 +3,7 @@ package app
 import (
 	"errors"
 	"fmt"
+	"net/netip"
 
 	"github.com/MustardSeedNetworks/seed/internal/netif"
 	"github.com/MustardSeedNetworks/seed/internal/network/ipconfig"
@@ -31,6 +32,7 @@ func (a networkHardware) Settings(iface string) (ipconfig.Settings, error) {
 		StaticIP: ipconfig.StaticIP(now.StaticIPConfig),
 		NoDHCP:   outcomeOf(now.NoDHCP),
 		NoStatic: outcomeOf(now.NoStatic),
+		Seeds:    now.Seeds,
 	}, nil
 }
 
@@ -55,6 +57,12 @@ func (a networkHardware) ConfigureDHCP(iface string) error {
 	return outcomeOf(a.mgr().ConfigureDHCP(iface))
 }
 
+func (a networkHardware) Keep(iface string, address netip.Prefix) error {
+	return outcomeOf(a.mgr().Keep(iface, address))
+}
+
+func (a networkHardware) Reset(iface string) error { return outcomeOf(a.mgr().Reset(iface)) }
+
 // outcomeOf translates what the driver says became of the interface.
 func outcomeOf(err error) error {
 	if unread, ok := errors.AsType[*netif.UnreadableError](err); ok {
@@ -69,14 +77,6 @@ func outcomeOf(err error) error {
 		return fmt.Errorf("%w: %w", ipconfig.ErrNotPutBack, err)
 	case errors.Is(err, netif.ErrNoLink):
 		return fmt.Errorf("%w: %w", ipconfig.ErrNoLink, err)
-	case errors.Is(err, netif.ErrNoManager):
-		return fmt.Errorf("%w: %w", ipconfig.ErrNoManager, err)
-	case errors.Is(err, netif.ErrNotAllowed):
-		return fmt.Errorf("%w: %w", ipconfig.ErrNotAllowed, err)
-	case errors.Is(err, netif.ErrNoFixedAddress):
-		return fmt.Errorf("%w: %w", ipconfig.ErrNoFixedAddress, err)
-	case errors.Is(err, netif.ErrFixedBySystem):
-		return fmt.Errorf("%w: %w", ipconfig.ErrFixedBySystem, err)
 	case errors.Is(err, netif.ErrNotPossible):
 		return fmt.Errorf("%w: %w", ipconfig.ErrNotPossible, err)
 	case errors.Is(err, netif.ErrPutBack):
