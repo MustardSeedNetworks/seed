@@ -10,6 +10,8 @@ import (
 	"github.com/MustardSeedNetworks/seed/internal/database"
 	"github.com/MustardSeedNetworks/seed/internal/diagnostics/export"
 	"github.com/MustardSeedNetworks/seed/internal/discovery"
+	"github.com/MustardSeedNetworks/seed/internal/netif"
+	"github.com/MustardSeedNetworks/seed/internal/wifi"
 )
 
 // TestExportHealthChecks: every enabled health check is exported with its
@@ -54,6 +56,16 @@ func TestExportHealthChecks(t *testing.T) {
 		},
 		{Name: "New", Kind: "ping"},
 	}, checks)
+}
+
+// TestExportWithAnUnjoinedAdapter: a Wi-Fi adapter without a network has no card, and
+// the rest of the export goes on.
+func TestExportWithAnUnjoinedAdapter(t *testing.T) {
+	mgr := netif.NewMockManager(netif.DefaultMockConfig())
+	require.True(t, mgr.IsWireless("wlan0"))
+	s := &Server{netMgr: mgr, wifiMgr: wifi.NewManager("seed-test-absent")}
+
+	require.Nil(t, serverExportSources{s: s}.wifiCard("wlan0"))
 }
 
 func TestExportDevicesInStableOrder(t *testing.T) {
