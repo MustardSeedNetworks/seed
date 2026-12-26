@@ -130,3 +130,51 @@ func TestSupportBundleOnAHostWhereSeedNeverRan(t *testing.T) {
 		t.Error("a bundle without a config or log still owes support the manifest")
 	}
 }
+
+// Support is asked about just these hosts, so the bundle is written all the
+// same. A credential under a misspelled name is not recognised as one.
+func TestSupportBundleWithAConfigThatCannotBeUsed(t *testing.T) {
+	const secret = "misspelled-SENTINEL-value"
+	for _, tc := range []struct {
+		name    string
+		config  func(in *opsInstall) string
+		problem string
+		wantLog bool
+	}{
+		{
+			name: "a misspelled setting",
+			config: func(in *opsInstall) string {
+				raw, _ := in.read(in.configPath)
+				return strings.Replace(raw, "{", `{"jwt_secrt": "`+secret+`",`, 1)
+			},
+			problem: "jwt_secrt",
+			wantLog: true,
+		},
+		{
+			name:    "not JSON",
+			config:  func(*opsInstall) string { return `{"auth": {"jwt_secret": "` + secret + `",}` },
+			problem: "invalid character",
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			in := newOpsInstall(t, func(doc map[string]any) { setPath(doc, "logging.file", "") })
+			in.writeFile(in.configPath, tc.config(in))
+			in.writeFile(in.logFile, "level=ERROR msg=\"cannot start\"\n")
+			out := filepath.Join(t.TempDir(), "bundle.tar.gz")
+			code, _, stderr := in.run("support-bundle", "-o", out)
+			if code != 0 || !strings.Contains(stderr, tc.problem) {
+				t.Fatalf("exit = %d, stderr %q", code, stderr)
+			}
+			files := readTarGz(t, out)
+			if _, ok := files["config.json"]; ok || strings.Contains(files.all(), secret) {
+				t.Error("the bundle carries the config")
+			}
+			if _, ok := files["logs/seed.log"]; ok != tc.wantLog {
+				t.Errorf("log in the bundle = %v, want %v", ok, tc.wantLog)
+			}
+			if !strings.Contains(files["manifest.json"], tc.problem) {
+				t.Errorf("the manifest does not name the problem:\n%s", files["manifest.json"])
+			}
+		})
+	}
+}

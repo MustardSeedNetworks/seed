@@ -39,3 +39,48 @@ func TestResolveLayoutDefaults(t *testing.T) {
 		t.Errorf("layout = %+v\nwant     %+v", l, want)
 	}
 }
+
+func TestFindInstallWithAConfigThatCannotBeUsed(t *testing.T) {
+	const elsewhere = "/srv/seed/seed.db"
+	for _, tc := range []struct {
+		name, config string
+		wantDB       string // empty for the default
+	}{
+		{name: "a misspelled setting", config: `{"loging": {}, "database": {"path": "` + elsewhere + `"}}`, wantDB: elsewhere},
+		{
+			name:   "a wrong type before it",
+			config: `{"server": {"port": "x"}, "database": {"path": "` + elsewhere + `"}}`,
+			wantDB: elsewhere,
+		},
+		{name: "the place itself misspelled", config: `{"databse": {"path": "` + elsewhere + `"}}`},
+		{name: "the place of the wrong type", config: `{"database": {"path": 7}}`},
+		{name: "not JSON", config: `{"database": {"path": "` + elsewhere + `"},}`},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			in := newOpsInstall(t, nil)
+			in.writeFile(in.configPath, tc.config)
+			state := newCLIState()
+			initCommands(state)
+			state.cfgFile = in.configPath
+			cmd, _, err := state.rootCmd.Find([]string{"update"})
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err = cmd.Flags().Set(workDirFlag, in.workDir); err != nil {
+				t.Fatal(err)
+			}
+			got, err := findInstall(state, cmd)
+			if err != nil || got.problem == nil {
+				t.Fatalf("findInstall = %v, problem %v", err, got.problem)
+			}
+			want := layout{DBPath: tc.wantDB, WorkDir: in.workDir}
+			want.DBPath = want.resolve(firstSet(tc.wantDB, filepath.Join("data", "seed.db")))
+			if got.DBPath != want.DBPath || got.databaseNamed != (tc.wantDB != "") {
+				t.Errorf("database = %s, named %v; want %s", got.DBPath, got.databaseNamed, want.DBPath)
+			}
+			if _, err = resolveLayout(state, cmd); err == nil {
+				t.Error("the other commands accept the config")
+			}
+		})
+	}
+}

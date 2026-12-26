@@ -67,9 +67,34 @@ func addWorkDirFlag(cmd *cobra.Command) {
 // anything, and resolves the paths the daemon would use. A missing config file
 // is not an error: it resolves the defaults a first run would use.
 func resolveLayout(state *cliState, cmd *cobra.Command) (layout, error) {
-	workDir, err := cmd.Flags().GetString(workDirFlag)
+	in, err := findInstall(state, cmd)
+	if err == nil {
+		err = in.problem
+	}
 	if err != nil {
 		return layout{}, err
+	}
+	return in.layout, nil
+}
+
+// foundInstall is an install whose config may be unusable.
+type foundInstall struct {
+	layout
+
+	// problem is why the config cannot be used. The layout then has what can
+	// still be read from it, and the defaults.
+	problem error
+	// databaseNamed is false when the config has a problem and does not say
+	// where the database is.
+	databaseNamed bool
+}
+
+// findInstall is [resolveLayout] for a command that has to work although the
+// config cannot be used.
+func findInstall(state *cliState, cmd *cobra.Command) (foundInstall, error) {
+	workDir, err := cmd.Flags().GetString(workDirFlag)
+	if err != nil {
+		return foundInstall{}, err
 	}
 	system := paths.Resolve(paths.ModeAuto)
 	if workDir == "" {
@@ -79,14 +104,16 @@ func resolveLayout(state *cliState, cmd *cobra.Command) (layout, error) {
 	}
 	configPath := paths.ResolveConfigPath(state.cfgFile, paths.ModeAuto)
 	if err = requireElevation(configPath); err != nil {
-		return layout{}, err
+		return foundInstall{}, err
 	}
+	in := foundInstall{databaseNamed: true}
 	cfg, err := config.Load(configPath)
 	if err != nil {
-		return layout{}, fmt.Errorf("load config %s: %w", configPath, err)
+		in.problem = fmt.Errorf("load config %s: %w", configPath, err)
+		cfg, in.databaseNamed = config.LoadPlaces(configPath)
 	}
-
-	return layoutFor(cfg, configPath, workDir), nil
+	in.layout = layoutFor(cfg, configPath, workDir)
+	return in, nil
 }
 
 // layoutFor is where an install with this config keeps its files.

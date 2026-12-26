@@ -76,6 +76,32 @@ func decodeAndMigrate(data []byte, cfg *Config) error {
 	return nil
 }
 
+// LoadPlaces reads only where the config at path keeps an install's files, for a
+// command that has to work although [Load] refuses the config. Whatever cannot
+// be read has its default. It also reports whether the file says where the
+// database is.
+func LoadPlaces(path string) (*Config, bool) {
+	cfg := DefaultConfig()
+	data, err := os.ReadFile(path)
+	if err != nil {
+		return cfg, false
+	}
+	places := struct {
+		Server   ServerConfig   `json:"server"`
+		Logging  LoggingConfig  `json:"logging"`
+		Database DatabaseConfig `json:"database"`
+	}{Server: cfg.Server, Logging: cfg.Logging}
+	// What is wrong with the file is Load's to say. A value of the wrong type
+	// is skipped, and the rest is still read.
+	_ = json.Unmarshal(data, &places)
+	cfg.Server, cfg.Logging = places.Server, places.Logging
+	if places.Database.Path == "" {
+		return cfg, false
+	}
+	cfg.Database.Path = places.Database.Path
+	return cfg, true
+}
+
 func applyConfigServerEnv(cfg *Config) error {
 	if value := os.Getenv("SEED_HTTPS_PORT"); value != "" {
 		port, err := strconv.Atoi(value)

@@ -48,6 +48,9 @@ and of any setup code or recovery token still valid, plus anything shaped like
 an API token, bearer token, JWT, key=value credential or PEM private key. TLS
 private keys, the credential keyring and the database are never read.
 
+A config that Seed cannot use is left out, and the manifest says what is wrong
+with it. If it cannot be read at all, the log is left out too.
+
 Read the bundle before sending it. It is redacted, not anonymised: addresses,
 interface names and device names are still in it.`,
 		Example: `  # Write seed-support-<timestamp>.tar.gz in the current directory
@@ -71,12 +74,16 @@ func runSupportBundle(cmd *cobra.Command, state *cliState) error {
 	if err != nil {
 		return err
 	}
-	l, err := resolveLayout(state, cmd)
+	in, err := findInstall(state, cmd)
 	if err != nil {
 		return err
 	}
+	if in.problem != nil {
+		_, _ = fmt.Fprintf(cmd.ErrOrStderr(),
+			"The config cannot be used, so the bundle leaves it out: %v\n", in.problem)
+	}
 	now := time.Now().UTC()
-	files, secrets, err := collectBundle(cmd, l, now)
+	files, secrets, err := collectBundle(cmd, in, now)
 	if err != nil {
 		return err
 	}
@@ -107,6 +114,8 @@ type bundleManifest struct {
 	LogFile     string            `json:"logFile"`
 	ConfigFound bool              `json:"configFound"`
 	LogFound    bool              `json:"logFound"`
+	// ConfigProblem is why Seed does not start with this config.
+	ConfigProblem string `json:"configProblem,omitempty"`
 	// Unreadable says which secrets could not be read, so that the bundle was
 	// not searched for them.
 	Unreadable string `json:"unreadable,omitempty"`
@@ -118,7 +127,8 @@ var webhookError = regexp.MustCompile(`(post alert \d+: |build request: parse |u
 
 // collectBundle gathers the bundle's files and the credential values found
 // while redacting the config, which the bundle writer removes from every file.
-func collectBundle(cmd *cobra.Command, l layout, now time.Time) ([]support.File, []string, error) {
+func collectBundle(cmd *cobra.Command, in foundInstall, now time.Time) ([]support.File, []string, error) {
+	l := in.layout
 	manifest := bundleManifest{
 		CollectedAt: now.Format(time.RFC3339),
 		Build:       version.Info(),
@@ -131,6 +141,9 @@ func collectBundle(cmd *cobra.Command, l layout, now time.Time) ([]support.File,
 		WorkDir:     l.WorkDir,
 		LogFile:     l.LogFile,
 	}
+	if in.problem != nil {
+		manifest.ConfigProblem = in.problem.Error()
+	}
 	secrets := ambientSecrets()
 	codes, err := supportbundle.SecretFiles(api.OneTimeCodeFiles(filepath.Dir(l.DBPath))...)
 	if err != nil {
@@ -140,14 +153,12 @@ func collectBundle(cmd *cobra.Command, l layout, now time.Time) ([]support.File,
 	secrets = append(secrets, codes...)
 
 	var files []support.File
-	configDoc, found, err := redactedConfig(l.ConfigPath)
-	if err != nil {
-		return nil, nil, err
-	}
-	manifest.ConfigFound = found
-	if found {
+	configDoc, found, configErr := redactedConfig(l.ConfigPath)
+	manifest.ConfigFound = found || configErr != nil
+	secrets = append(secrets, configDoc.secrets...)
+	// A credential under a misspelled name would not be recognised.
+	if found && in.problem == nil {
 		files = append(files, support.File{Name: "config.json", Text: string(configDoc.data)})
-		secrets = append(secrets, configDoc.secrets...)
 	}
 
 	daemon, err := l.queryDaemon(cmd.Context())
@@ -169,11 +180,15 @@ func collectBundle(cmd *cobra.Command, l layout, now time.Time) ([]support.File,
 		return nil, nil, err
 	}
 	manifest.LogFound = logFound
-	if logFound {
+	// Without the config's secrets, the log cannot be searched for them.
+	if logFound && configErr == nil {
 		files = append(files, support.File{
 			Name: "logs/seed.log",
 			Text: webhookError.ReplaceAllString(string(logTail), "${1}[REDACTED]"),
 		})
+	} else if logFound {
+		_, _ = fmt.Fprintln(cmd.ErrOrStderr(),
+			"The log is left out too: the config cannot be read, so its credentials cannot be removed from the log.")
 	}
 
 	manifestDoc, err := json.MarshalIndent(manifest, "", "  ")
