@@ -5,6 +5,72 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/), and this project adheres to
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.309.0](https://github.com/MustardSeedNetworks/seed/compare/v0.308.0...v0.309.0) (2026-12-26)
+
+
+### ⚠ BREAKING CHANGES
+
+* **network:** on Linux, Seed no longer changes an interface that neither systemd-networkd nor NetworkManager runs, sets no fixed address on one that systemd-networkd runs, and no longer uses dhclient or dhcpcd.
+* **network:** requests that change an interface must name it, and the interface must be approved. Leaving and forgetting a Wi-Fi network need the password again, so an API token can no longer do either.
+* **discovery:** on Windows, TCP and UDP traces are refused, because Windows does not say which router answered them. On every system, stored path monitor results in which nobody but the destination answered are removed.
+* **network:** on Windows, interface approvals made before this version no longer count. An administrator approves each interface once more.
+
+### Features
+
+* **database:** remember where a device was heard and count missed days ([#4660](https://github.com/MustardSeedNetworks/seed/issues/4660)) ([b9404af](https://github.com/MustardSeedNetworks/seed/commit/b9404afeb4e269830566e7babc76ad1385269cc6))
+* **license:** warn before a license ends and explain an expired one ([#4603](https://github.com/MustardSeedNetworks/seed/issues/4603)) ([047dad3](https://github.com/MustardSeedNetworks/seed/commit/047dad3d2834c9a5322a63d668a6f6907fb86a5d))
+
+
+### Bug Fixes
+
+* **audit:** name the credentials that a change touches ([#4617](https://github.com/MustardSeedNetworks/seed/issues/4617)) ([0fec4a4](https://github.com/MustardSeedNetworks/seed/commit/0fec4a4840c5f8c0fde10c685c6498928f495419))
+* **backup:** give a second file of the same second a name of its own ([#4658](https://github.com/MustardSeedNetworks/seed/issues/4658)) ([b8d2f3f](https://github.com/MustardSeedNetworks/seed/commit/b8d2f3f5d1bfc5213098ef7800cf78f8e16c67c7))
+* **ci:** stop three test-setup faults that fail good runs ([#4651](https://github.com/MustardSeedNetworks/seed/issues/4651)) ([1ccd1e4](https://github.com/MustardSeedNetworks/seed/commit/1ccd1e4cb239199b856b8a77f94c23a2ca3cce68))
+* **config:** start with a stored address that has no gateway ([#4645](https://github.com/MustardSeedNetworks/seed/issues/4645)) ([5263ee9](https://github.com/MustardSeedNetworks/seed/commit/5263ee9c7c495ba2996a8bb7a6bb6ddcd259202e))
+* **database:** copy again when an older release ran after a failed upgrade ([#4607](https://github.com/MustardSeedNetworks/seed/issues/4607)) ([e1dfce7](https://github.com/MustardSeedNetworks/seed/commit/e1dfce7810ea820bae6529db97a75a5431a7443c))
+* **database:** delete Bluetooth devices by scan days, not the calendar ([#4623](https://github.com/MustardSeedNetworks/seed/issues/4623)) ([1933ea5](https://github.com/MustardSeedNetworks/seed/commit/1933ea5be1aa1223f158b6839f386e0295740c86))
+* **database:** keep when a device was heard, and its MAC address ([#4633](https://github.com/MustardSeedNetworks/seed/issues/4633)) ([a47a858](https://github.com/MustardSeedNetworks/seed/commit/a47a858f0ce1633609881ec419d16f23f12dbe34))
+* **database:** refuse a database this version cannot use ([#4613](https://github.com/MustardSeedNetworks/seed/issues/4613)) ([291c685](https://github.com/MustardSeedNetworks/seed/commit/291c6852f2634a17f73606ebbd9e3e0b164cb059))
+* **deviceconfig:** remove credentials from what a device says ([#4601](https://github.com/MustardSeedNetworks/seed/issues/4601)) ([dc070b0](https://github.com/MustardSeedNetworks/seed/commit/dc070b0fad4dcdcbbf13b44abf0e427df9bb242b))
+* **dhcp:** read and renew the Windows lease through Windows itself ([#4647](https://github.com/MustardSeedNetworks/seed/issues/4647)) ([74b7664](https://github.com/MustardSeedNetworks/seed/commit/74b7664d0b717702cda7b7f1bca7ed4d744eb347))
+* **discovery:** count a device as heard only when it answered ([#4655](https://github.com/MustardSeedNetworks/seed/issues/4655)) ([f7cdeb4](https://github.com/MustardSeedNetworks/seed/commit/f7cdeb401e837dc40895d90d3eafe620b9e011c2))
+* **discovery:** give a scan the time its networks need ([#4671](https://github.com/MustardSeedNetworks/seed/issues/4671)) ([626c62a](https://github.com/MustardSeedNetworks/seed/commit/626c62a6fd346bcc679c898275e6ba611a021f7d))
+* **discovery:** keep what a scan found when its time runs out ([#4667](https://github.com/MustardSeedNetworks/seed/issues/4667)) ([4052586](https://github.com/MustardSeedNetworks/seed/commit/405258695c7c2a35edb926afd869fbbabf828b88))
+* **discovery:** show closed TCP ports as closed on Windows ([#4638](https://github.com/MustardSeedNetworks/seed/issues/4638)) ([55c1817](https://github.com/MustardSeedNetworks/seed/commit/55c18171b61936e0f98e9ae1ca3de4ec76970ba7))
+* **discovery:** trace the real routers on Windows ([#4641](https://github.com/MustardSeedNetworks/seed/issues/4641)) ([541f4a8](https://github.com/MustardSeedNetworks/seed/commit/541f4a8e18ca4640eeab956508958c214cec6805))
+* **gateway:** end a gateway test when Seed stops ([#4619](https://github.com/MustardSeedNetworks/seed/issues/4619)) ([6a5050b](https://github.com/MustardSeedNetworks/seed/commit/6a5050b1125523b53a0116c5a2606e0649a41ae3))
+* **license:** say why licensing could not start ([#4609](https://github.com/MustardSeedNetworks/seed/issues/4609)) ([6ff3fc4](https://github.com/MustardSeedNetworks/seed/commit/6ff3fc4ce1d457d721d8949ac36dfd7d02e2874e))
+* **network:** accept every adapter name Windows allows ([#4628](https://github.com/MustardSeedNetworks/seed/issues/4628)) ([6b684b9](https://github.com/MustardSeedNetworks/seed/commit/6b684b952c6d790839c44364942a5a9dcb029177))
+* **network:** change Linux interfaces through their network manager ([#4665](https://github.com/MustardSeedNetworks/seed/issues/4665)) ([758f7a4](https://github.com/MustardSeedNetworks/seed/commit/758f7a49a3abce2782d55764d7925598ad881125))
+* **network:** change only an approved interface that the request names ([#4653](https://github.com/MustardSeedNetworks/seed/issues/4653)) ([2c5e27d](https://github.com/MustardSeedNetworks/seed/commit/2c5e27d20502132f77e413c8ac0e4a6676345492))
+* **network:** keep an interface approval with its Windows adapter ([#4630](https://github.com/MustardSeedNetworks/seed/issues/4630)) ([d863910](https://github.com/MustardSeedNetworks/seed/commit/d863910ee371606dd634c8fba851b7ee3847dcfb))
+* **network:** put DHCP back as DHCP on macOS ([#4650](https://github.com/MustardSeedNetworks/seed/issues/4650)) ([ca3ab45](https://github.com/MustardSeedNetworks/seed/commit/ca3ab45fbcdbe4ed2380ba3f72c11e3f2ef18cfe))
+* **network:** read the Windows network settings from Windows itself ([#4643](https://github.com/MustardSeedNetworks/seed/issues/4643)) ([37fc616](https://github.com/MustardSeedNetworks/seed/commit/37fc61684b3ff9b3521e79f88efcdf3c789f54e0))
+* **network:** refuse a static address that another device has ([#4669](https://github.com/MustardSeedNetworks/seed/issues/4669)) ([23518d8](https://github.com/MustardSeedNetworks/seed/commit/23518d87584b77b55c87e81955f132fb599ff4af))
+* **network:** show what an interface is really set to ([#4668](https://github.com/MustardSeedNetworks/seed/issues/4668)) ([c9459be](https://github.com/MustardSeedNetworks/seed/commit/c9459be7bbe7627409e3ddcf2c7dddc9207aebee))
+* **reporting:** count the devices heard in the report's period ([#4635](https://github.com/MustardSeedNetworks/seed/issues/4635)) ([daf5cd7](https://github.com/MustardSeedNetworks/seed/commit/daf5cd7483bf6a306972a5419f357e21d3ca4bc2))
+* **support:** say which code a support bundle could not read ([#4616](https://github.com/MustardSeedNetworks/seed/issues/4616)) ([ab71c11](https://github.com/MustardSeedNetworks/seed/commit/ab71c1152a9e72eaafcfdacbdb25ad61387939ae))
+* **ui:** say how much space the database's log needs ([#4621](https://github.com/MustardSeedNetworks/seed/issues/4621)) ([d281862](https://github.com/MustardSeedNetworks/seed/commit/d2818621947a7909cc3363f3dc8f29d40edb2315))
+* **update:** wait for a migration that gets on ([#4604](https://github.com/MustardSeedNetworks/seed/issues/4604)) ([ca0ff4b](https://github.com/MustardSeedNetworks/seed/commit/ca0ff4b4affe2be15d36677985159c8f47c54fb7))
+* **vlan:** read an adapter's VLAN from Windows itself ([#4664](https://github.com/MustardSeedNetworks/seed/issues/4664)) ([7c6ef3e](https://github.com/MustardSeedNetworks/seed/commit/7c6ef3e19d8fb5425f5515f138c5fa1dbcb10c9b))
+
+
+### Code Refactoring
+
+* **database:** drop queries that only tests used ([#4631](https://github.com/MustardSeedNetworks/seed/issues/4631)) ([313de5f](https://github.com/MustardSeedNetworks/seed/commit/313de5fd4e57f0ffce99c4cd381926df4be1e0cc))
+* **database:** name the client in reads and writes by ID ([#4626](https://github.com/MustardSeedNetworks/seed/issues/4626)) ([f92c532](https://github.com/MustardSeedNetworks/seed/commit/f92c5324bee7ca9f89c67e03833a5c34a3245dd5))
+* **reporting:** delete the export and trends that nothing calls ([#4639](https://github.com/MustardSeedNetworks/seed/issues/4639)) ([91660dd](https://github.com/MustardSeedNetworks/seed/commit/91660ddc437dee1030e42c91234e77f793c4a872))
+
+
+### Tests
+
+* **ui:** use the shared test helpers ([#4605](https://github.com/MustardSeedNetworks/seed/issues/4605)) ([1b09fbe](https://github.com/MustardSeedNetworks/seed/commit/1b09fbef61e31195501001fe7af73ca60396e3d5))
+
+
+### Continuous Integration
+
+* move to .github 1.41.0 and split the Windows installer check ([#4673](https://github.com/MustardSeedNetworks/seed/issues/4673)) ([b56a035](https://github.com/MustardSeedNetworks/seed/commit/b56a035f7896478c7a89448ca77e081714262fdf))
+
 ## [0.308.0](https://github.com/MustardSeedNetworks/seed/compare/v0.307.0...v0.308.0) (2026-12-25)
 
 
