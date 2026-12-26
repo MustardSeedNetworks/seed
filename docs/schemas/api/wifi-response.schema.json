@@ -68,6 +68,13 @@
         },
         "remediation": {
           "type": "string"
+        },
+        "withheldBy": {
+          "type": "string",
+          "enum": [
+            "macos",
+            "windows"
+          ]
         }
       },
       "additionalProperties": false,

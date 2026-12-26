@@ -432,6 +432,7 @@ export function useNetworkFetchers({
               status: data.status,
               reason: data.reason ?? '',
               remediation: data.remediation ?? '',
+              withheldBy: data.withheldBy ?? 'macos',
             };
             break;
           case 'notAssociated':

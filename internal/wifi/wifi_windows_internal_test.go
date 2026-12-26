@@ -2,128 +2,206 @@
 
 package wifi
 
-import "testing"
+import (
+	"context"
+	"encoding/json"
+	"encoding/xml"
+	"errors"
+	"fmt"
+	"net"
+	"reflect"
+	"strings"
+	"testing"
+	"time"
 
-// Windows 11 24H2 prints Band and Rssi; Windows 10 prints neither and names
-// the access point "BSSID" rather than "AP BSSID".
-const (
-	netshWindows11 = `
-There is 1 interface on the system:
-
-    Name                   : Wi-Fi
-    Description            : Intel(R) Wi-Fi 6E AX211 160MHz
-    GUID                   : 5f0e5c7e-0000-0000-0000-000000000000
-    Physical address       : 8c:17:59:00:00:01
-    Interface type         : Primary
-    State                  : connected
-    SSID                   : lab-6e
-    AP BSSID               : aa:bb:cc:dd:ee:01
-    Band                   : 6 GHz
-    Channel                : 37
-    Connected Akm-cipher   : [ akm = 00-0f-ac:08, cipher = 00-0f-ac:04 ]
-    Network type           : Infrastructure
-    Radio type             : 802.11ax
-    Authentication         : WPA3-Personal
-    Cipher                 : CCMP
-    Connection mode        : Auto Connect
-    Receive rate (Mbps)    : 1729.4
-    Transmit rate (Mbps)   : 1201
-    Signal                 : 88%
-    Rssi                   : -47
-    Profile                : lab-6e
-`
-	netshWindows10 = `
-    Name                   : Wi-Fi
-    State                  : connected
-    SSID                   : lab-2g
-    BSSID                  : aa:bb:cc:dd:ee:02
-    Network type           : Infrastructure
-    Radio type             : 802.11n
-    Authentication         : WPA2-Personal
-    Channel                : 6
-    Receive rate (Mbps)    : 72.2
-    Transmit rate (Mbps)   : 0
-    Signal                 : 50%
-`
+	"github.com/MustardSeedNetworks/roots/pkg/apierr"
+	"github.com/MustardSeedNetworks/roots/pkg/wlanapi"
 )
 
-func TestParseNetshWlanOutput(t *testing.T) {
-	t.Parallel()
-	tests := []struct {
-		name   string
-		output string
-		want   Info
-		wantRx *float64
-		wantTx *float64
-	}{
-		{
-			name:   "Windows 11 6 GHz with Rssi",
-			output: netshWindows11,
-			want: Info{
-				SSID: "lab-6e", BSSID: "aa:bb:cc:dd:ee:01", Signal: -47,
-				Channel: 37, Frequency: 6135, Security: "WPA3-Personal",
-			},
-			wantRx: new(1729.4),
-			wantTx: new(1201.0),
-		},
-		{
-			name:   "Windows 10 2.4 GHz from the signal percentage",
-			output: netshWindows10,
-			want: Info{
-				SSID: "lab-2g", BSSID: "aa:bb:cc:dd:ee:02", Signal: -65,
-				Channel: 6, Frequency: 2437, Security: "WPA2-Personal",
-			},
-			wantRx: new(72.2),
-		},
-	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			t.Parallel()
-			got := parseNetshWlanOutput(tt.output, "Wi-Fi")
-			if got.SSID != tt.want.SSID || got.BSSID != tt.want.BSSID || got.Signal != tt.want.Signal ||
-				got.Channel != tt.want.Channel || got.Frequency != tt.want.Frequency ||
-				got.Security != tt.want.Security {
-				t.Errorf("parsed %+v, want %+v", *got, tt.want)
-			}
-			assertRate(t, "RxRateMbps", got.RxRateMbps, tt.wantRx)
-			assertRate(t, "TxRateMbps", got.TxRateMbps, tt.wantTx)
-			if got.NoiseDBm != nil || got.TxRetries != nil {
-				t.Errorf("netsh reports no noise floor or retry counter, got %v / %v", got.NoiseDBm, got.TxRetries)
-			}
-		})
-	}
+func accessPoint(last byte) net.HardwareAddr { return net.HardwareAddr{0, 0, 0x5e, 0, 0x53, last} }
+
+// beacon is a WPA2 network 80 MHz wide on channel 36.
+func beacon(ssid string) []byte {
+	elements := append([]byte{0, byte(len(ssid))}, ssid...)
+	elements = append(elements, 45, 26)
+	elements = append(elements, make([]byte, 26)...)
+	elements = append(elements, 48, 20, 1, 0, 0, 0x0f, 0xac, 4, 1, 0, 0, 0x0f, 0xac, 4, 1, 0, 0, 0x0f, 0xac, 2, 0, 0)
+	elements = append(elements, 61, 22, 36, 5)
+	elements = append(elements, make([]byte, 20)...)
+	elements = append(elements, 191, 12)
+	elements = append(elements, make([]byte, 12)...)
+	return append(elements, 192, 5, 1, 42, 0, 0, 0)
 }
 
-func TestParseNetshWlanOutputOtherInterface(t *testing.T) {
+func TestObservationOf(t *testing.T) {
 	t.Parallel()
-	if got := parseNetshWlanOutput(netshWindows11, "Wi-Fi 2"); got.SSID != "" {
-		t.Fatalf("SSID = %q from another interface's block", got.SSID)
+	joined := link{
+		connection: wlanapi.Connection{
+			SSID: []byte("corp"), BSSID: accessPoint(1), RxMbps: 866.7, Auth: wlanapi.AuthRSNAPSK, Cipher: 4,
+		},
+		rssi: -51,
+		table: []wlanapi.BSS{
+			{BSSID: accessPoint(2), RSSI: -80, FreqMHz: 2412, IEs: beacon("other")},
+			{BSSID: accessPoint(1), RSSI: -55, FreqMHz: 5180, Capability: 0x11, IEs: beacon("corp")},
+		},
 	}
-}
-
-func TestNetshFrequency(t *testing.T) {
-	t.Parallel()
-	tests := []struct {
-		band    string
-		channel int
-		want    int
+	unmeasured, unheard := joined, joined
+	unmeasured.rssiErr = errors.New("the driver does not measure it")
+	unheard.table = nil
+	withheldState := Observation{
+		Status: StatusDetailsWithheld, Reason: withheldReason, Remediation: withheldRemediation,
+	}
+	for name, tt := range map[string]struct {
+		link link
+		err  error
+		want Observation
 	}{
-		{"6 GHz", 1, 5955},
-		{"5 GHz", 36, 5180},
-		{"2.4 GHz", 11, 2462},
-		{"", 149, 5745},
-		{"", 0, 0},
-	}
-	for _, tt := range tests {
-		if got := netshFrequency(tt.band, tt.channel); got != tt.want {
-			t.Errorf("netshFrequency(%q, %d) = %d, want %d", tt.band, tt.channel, got, tt.want)
+		"connected": {link: joined, want: Observation{Status: StatusAssociated, Info: &Info{
+			SSID: "corp", BSSID: "00:00:5E:00:53:01", Signal: -51, Channel: 36, Frequency: 5180, Security: "WPA2",
+			ChannelWidthMHz: new(80), RxRateMbps: new(866.7),
+		}}},
+		"signal from the access point's beacon": {link: unmeasured, want: Observation{
+			Status: StatusAssociated, Info: &Info{
+				SSID: "corp", BSSID: "00:00:5E:00:53:01", Signal: -55, Channel: 36, Frequency: 5180, Security: "WPA2",
+				ChannelWidthMHz: new(80), RxRateMbps: new(866.7),
+			},
+		}},
+		"nothing invented without the scan table": {link: unheard, want: Observation{
+			Status: StatusAssociated, Info: &Info{
+				SSID: "corp", BSSID: "00:00:5E:00:53:01", Signal: -51, Security: "WPA2", RxRateMbps: new(866.7),
+			},
+		}},
+		"permission off":       {err: fmt.Errorf("read: %w", wlanapi.ErrLocationDenied), want: withheldState},
+		"permission undecided": {err: wlanapi.ErrNoAnswer, want: withheldState},
+		"not connected":        {err: wlanapi.ErrNotConnected, want: Observation{Status: StatusNotAssociated}},
+		"service off":          {err: explained(wlanapi.ErrServiceOff), want: Observation{Status: StatusNotAssociated}},
+	} {
+		if got := observationOf(tt.link, tt.err); !reflect.DeepEqual(got, tt.want) {
+			t.Errorf("%s:\n got %s\nwant %s", name, asJSON(got), asJSON(tt.want))
 		}
 	}
 }
 
-func assertRate(t *testing.T, field string, got, want *float64) {
-	t.Helper()
-	if (got == nil) != (want == nil) || got != nil && *got != *want {
-		t.Errorf("%s = %v, want %v", field, got, want)
+func asJSON(v any) string {
+	text, err := json.Marshal(v)
+	if err != nil {
+		return err.Error()
+	}
+	return string(text)
+}
+
+func TestScanErrorSaysWhatIsWrong(t *testing.T) {
+	t.Parallel()
+	for _, err := range []error{wlanapi.ErrLocationDenied, wlanapi.ErrNoAnswer} {
+		if got := scanError("Wi-Fi", err); !errors.Is(got, ErrDetailsWithheld) {
+			t.Errorf("%v became %v, want ErrDetailsWithheld", err, got)
+		}
+	}
+	off := scanError("Wi-Fi", explained(wlanapi.ErrServiceOff))
+	if e, ok := apierr.As(off); !ok || !strings.Contains(e.Message, "WLAN AutoConfig") || e.Hint == "" {
+		t.Errorf("service off became %v", off)
+	}
+	if got := scanError("Wi-Fi", wlanapi.ErrScanFailed); errors.Is(got, ErrDetailsWithheld) || got == nil {
+		t.Errorf("a failed scan became %v", got)
+	}
+	if got := scanError("Wi-Fi", nil); got != nil {
+		t.Errorf("no error became %v", got)
+	}
+}
+
+func TestANetworkFromWindowsTable(t *testing.T) {
+	t.Parallel()
+	seen := time.Date(2026, 12, 25, 12, 0, 0, 0, time.UTC)
+	n := networkFromBSS(wlanapi.BSS{
+		BSSID: accessPoint(1), RSSI: -61, FreqMHz: 5180, Capability: 0x11, IEs: beacon("corp"),
+	}, seen)
+	if n.SSID != "corp" || n.Signal != -61 || n.Channel != 36 || n.ChannelWidth != 80 || n.HTMode != "VHT80" ||
+		n.Security != "WPA2" || !n.LastSeen.Equal(seen) || n.NoiseFloor != 0 {
+		t.Errorf("got %+v", *n)
+	}
+	bare := networkFromBSS(wlanapi.BSS{BSSID: accessPoint(1), SSID: []byte("bare"), FreqMHz: 2437}, time.Time{})
+	if bare.SSID != "bare" || bare.Channel != 6 || !bare.LastSeen.IsZero() {
+		t.Errorf("without elements: %+v", *bare)
+	}
+}
+
+func TestConnectResult(t *testing.T) {
+	t.Parallel()
+	for name, tt := range map[string]struct {
+		err     error
+		success bool
+		says    string
+	}{
+		"joined":               {success: true, says: "Connected to corp"},
+		"refused":              {err: errors.Join(&wlanapi.ReasonError{Code: 0x48005}, nil), says: "Windows did not connect"},
+		"nothing saved":        {err: wlanapi.ErrNoProfile, says: "no saved password"},
+		"no word from Windows": {err: fmt.Errorf("connect: %w", context.DeadlineExceeded), says: "did not say in time"},
+	} {
+		got, err := connectResult("corp", tt.err)
+		if err != nil || got.Success != tt.success || !strings.Contains(got.Message, tt.says) || got.SSID != "corp" {
+			t.Errorf("%s: %+v, %v", name, got, err)
+		}
+	}
+	for _, err := range []error{explained(wlanapi.ErrServiceOff), wlanapi.ErrLocationDenied, wlanapi.ErrNoAnswer} {
+		if got, gotErr := connectResult("corp", err); got != nil || !errors.Is(gotErr, err) {
+			t.Errorf("%v became %+v, %v", err, got, gotErr)
+		}
+	}
+}
+
+func TestProfileXMLEscapes(t *testing.T) {
+	t.Parallel()
+	const ssid, password = `a&b<"c">`, `p<&>"'word`
+	text, err := profileXML(ssid, password)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var got wlanProfile
+	if err = xml.Unmarshal([]byte(text), &got); err != nil {
+		t.Fatal(err)
+	}
+	if got.Name != ssid || got.SSIDName != ssid || got.SSIDHex != "6126623C2263223E" ||
+		got.Security.KeyMaterial != password || got.Security.Authentication != "WPA2PSK" || got.Security.Protected {
+		t.Errorf("got %+v", got)
+	}
+}
+
+func TestSavedNetworksListsEachOnce(t *testing.T) {
+	t.Parallel()
+	got := savedNetworks([]string{"corp", "home", "corp"})
+	want := []SavedNetwork{{SSID: "corp", Type: "wifi"}, {SSID: "home", Type: "wifi"}}
+	if !reflect.DeepEqual(got, want) {
+		t.Errorf("got %+v, want %+v", got, want)
+	}
+}
+
+// TestThisComputer: without a Wi-Fi adapter nothing is wireless, and every way in
+// ends with an error rather than a crash or an empty result.
+func TestThisComputer(t *testing.T) {
+	t.Parallel()
+	adapters, err := net.Interfaces()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, adapter := range adapters {
+		if IsWirelessInterface(adapter.Name) {
+			t.Skipf("%s is a Wi-Fi adapter", adapter.Name)
+		}
+	}
+	for _, adapter := range adapters {
+		networks, scanErr := scanPlatform(adapter.Name, nil)
+		if scanErr == nil || networks != nil {
+			t.Errorf("scan on %s = %v, %v", adapter.Name, networks, scanErr)
+		}
+		t.Logf("scan on %s: %v", adapter.Name, scanErr)
+		if got := observePlatform(adapter.Name, nil); got.Status != StatusNotAssociated || got.Info != nil {
+			t.Errorf("%s is observed as %+v", adapter.Name, got)
+		}
+		if _, connectErr := connectPlatform(adapter.Name, "corp", "made-up password"); connectErr == nil {
+			t.Errorf("%s joined a network", adapter.Name)
+		}
+	}
+	if err = forgetNetworkPlatform("corp"); err == nil {
+		t.Error("a network that is not saved was forgotten")
 	}
 }

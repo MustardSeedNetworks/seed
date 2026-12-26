@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"log/slog"
 	"net/http"
+	"runtime"
 
 	"github.com/MustardSeedNetworks/roots/pkg/apierr"
 	"github.com/MustardSeedNetworks/roots/pkg/apierr/classify"
@@ -45,6 +46,9 @@ type WiFiResponse struct {
 	RxRateMbps      *float64 `json:"rxRateMbps,omitempty"`
 	Reason          string   `json:"reason,omitempty"`
 	Remediation     string   `json:"remediation,omitempty"`
+	// WithheldBy is the operating system behind detailsWithheld, whose settings
+	// the page then names.
+	WithheldBy string `json:"withheldBy,omitempty" jsonschema:"enum=macos,enum=windows"`
 }
 
 // A withheld observation cannot establish whether the interface is connected.
@@ -54,6 +58,10 @@ func wiFiStateResponse(iface string, observed wifi.Observation) WiFiResponse {
 		Reason: observed.Reason, Remediation: observed.Remediation,
 	}
 	if observed.Status == wifi.StatusDetailsWithheld {
+		response.WithheldBy = "macos"
+		if runtime.GOOS == "windows" {
+			response.WithheldBy = "windows"
+		}
 		return response
 	}
 	connected := observed.Status == wifi.StatusAssociated

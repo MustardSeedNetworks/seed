@@ -23,11 +23,13 @@ it.each<{ response: WiFiResponse; expected: WiFiData }>([
       status: 'detailsWithheld',
       reason: 'Location denied',
       remediation: 'Check System Settings',
+      withheldBy: 'windows',
     },
     expected: {
       status: 'detailsWithheld',
       reason: 'Location denied',
       remediation: 'Check System Settings',
+      withheldBy: 'windows',
     },
   },
   {

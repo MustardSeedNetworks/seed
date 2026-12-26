@@ -1,354 +1,358 @@
-//go:build windows
-
 package wifi
-
-// Windows-specific Wi-Fi implementation using Windows WLAN API.
-// Uses wlanapi.dll for Wi-Fi operations including scanning, connecting, and management.
-//
-// Platform limitations:
-//   - Requires Windows WLAN AutoConfig service (WlanSvc) running
-//   - Some operations require administrator privileges
-//   - Limited signal strength granularity compared to Linux nl80211
 
 import (
 	"context"
+	"encoding/hex"
+	"encoding/xml"
+	"errors"
 	"fmt"
-	"os"
-	"os/exec"
-	"strconv"
+	"slices"
 	"strings"
 	"time"
+
+	"github.com/MustardSeedNetworks/roots/pkg/apierr"
+	"github.com/MustardSeedNetworks/roots/pkg/wlanapi"
+	"golang.org/x/sys/windows"
+
+	"github.com/MustardSeedNetworks/seed/internal/platform/winnet"
 )
 
-// Command timeout for netsh wlan operations.
-const netshWlanTimeoutSeconds = 30
-
-// 6 GHz channel n is at freq6GHzBase + n*channelSpacing6GHz MHz.
 const (
-	freq6GHzBase       = 5950
-	channelSpacing6GHz = 5
+	withheldReason = "Windows withheld the network details from Seed, because its location setting is off " +
+		"or still undecided. The Wi-Fi connection may still be active."
+	withheldRemediation = "On the computer that runs Seed, open Settings > Privacy & security > Location. " +
+		"Turn on Location services, and the access for apps and for desktop apps. " +
+		"Seed runs as a service, so you do not see a question from Windows about it."
 )
 
-// isWirelessPlatform checks if interface is wireless on Windows.
+func withheldExplanationPlatform() (string, string) { return withheldReason, withheldRemediation }
+
+// withheld reports whether Windows kept the networks' names from Seed. It gives no
+// answer while nobody has decided about the location permission.
+func withheld(err error) bool {
+	return errors.Is(err, wlanapi.ErrLocationDenied) || errors.Is(err, wlanapi.ErrNoAnswer)
+}
+
+// withAdapter opens Windows' Wi-Fi service for the adapter called iface.
+func withAdapter(iface string, use func(client *wlanapi.Client, adapter wlanapi.Interface) error) error {
+	named, err := winnet.AdapterByName(iface)
+	if err != nil {
+		return err
+	}
+	guid, err := windows.GUIDFromString(named.GUID)
+	if err != nil {
+		return fmt.Errorf("the adapter's GUID %q: %w", named.GUID, err)
+	}
+	client, err := wlanapi.Open()
+	if err != nil {
+		return explained(err)
+	}
+	defer client.Close()
+	adapter, err := client.Interface(guid)
+	if err != nil {
+		return explained(err)
+	}
+	return use(client, adapter)
+}
+
+// explained adds what to do where the cause is known.
+func explained(err error) error {
+	if errors.Is(err, wlanapi.ErrServiceOff) {
+		return apierr.Wrap(err, apierr.Precondition,
+			"The Windows service WLAN AutoConfig is not running.",
+			"Start it in the Services app (services.msc), then try again. "+
+				"Windows Server needs the feature Wireless LAN Service first.")
+	}
+	return err
+}
+
+// isWirelessPlatform asks Windows for the adapter's kind, which it knows without the
+// Wi-Fi service too. A scan then says that the service is not running.
 func isWirelessPlatform(iface string) bool {
-	ctx, cancel := context.WithTimeout(context.Background(), netshWlanTimeoutSeconds*time.Second)
-	defer cancel()
-
-	// Use netsh to list wireless interfaces
-	output, err := exec.CommandContext(ctx, "netsh", "wlan", "show", "interfaces").Output()
-	if err != nil {
-		return false
-	}
-
-	// Check if interface name appears in wireless interface list
-	return strings.Contains(string(output), iface)
+	adapter, err := winnet.AdapterByName(iface)
+	return err == nil && adapter.Kind == winnet.WiFi
 }
 
-// getInfoPlatform gets Wi-Fi info on Windows using netsh wlan.
-func getInfoPlatform(iface string, _ Helper) *Info {
-	ctx, cancel := context.WithTimeout(context.Background(), netshWlanTimeoutSeconds*time.Second)
-	defer cancel()
+func getInfoPlatform(iface string, h Helper) *Info { return observePlatform(iface, h).Info }
 
-	output, err := exec.CommandContext(ctx, "netsh", "wlan", "show", "interfaces").Output()
-	if err != nil {
+func observePlatform(iface string, _ Helper) Observation {
+	var link link
+	err := withAdapter(iface, func(client *wlanapi.Client, adapter wlanapi.Interface) error {
+		if !adapter.Connected {
+			return wlanapi.ErrNotConnected
+		}
+		var err error
+		if link.connection, err = client.Connection(adapter.GUID); err != nil {
+			return err
+		}
+		// Some drivers do not measure the link; the access point's last beacon
+		// has a signal too.
+		link.rssi, link.rssiErr = client.RSSI(adapter.GUID)
+		link.table, _ = client.ScanResults(adapter.GUID)
+		return nil
+	})
+	return observationOf(link, err)
+}
+
+// link is what Windows says about a connection.
+type link struct {
+	connection wlanapi.Connection
+	rssi       int
+	rssiErr    error
+	table      []wlanapi.BSS
+}
+
+func observationOf(l link, err error) Observation {
+	switch {
+	case withheld(err):
+		return Observation{Status: StatusDetailsWithheld, Reason: withheldReason, Remediation: withheldRemediation}
+	case err != nil:
+		return Observation{Status: StatusNotAssociated}
+	}
+	info := &Info{
+		SSID:       string(l.connection.SSID),
+		BSSID:      strings.ToUpper(l.connection.BSSID.String()),
+		Security:   securityOf(l.connection),
+		RxRateMbps: rate(l.connection.RxMbps),
+		TxRateMbps: rate(l.connection.TxMbps),
+	}
+	joined := slices.IndexFunc(l.table, func(b wlanapi.BSS) bool {
+		return slices.Equal(b.BSSID, l.connection.BSSID)
+	})
+	if joined >= 0 {
+		ap := networkFromBSS(l.table[joined], time.Time{})
+		info.Signal, info.Channel, info.Frequency = ap.Signal, ap.Channel, ap.Frequency
+		if ap.ChannelWidth > 0 {
+			info.ChannelWidthMHz = &ap.ChannelWidth
+		}
+	}
+	if l.rssiErr == nil {
+		info.Signal = l.rssi
+	}
+	return Observation{Status: StatusAssociated, Info: info}
+}
+
+// rate is nil where Windows does not know it.
+func rate(mbps float64) *float64 {
+	if mbps <= 0 {
 		return nil
 	}
-
-	// Parse netsh output for the specified interface
-	info := parseNetshWlanOutput(string(output), iface)
-	if info == nil || info.SSID == "" {
-		return nil
-	}
-
-	return info
+	return &mbps
 }
 
-// parseNetshWlanOutput parses the output of "netsh wlan show interfaces".
-// The link-quality lines (band, rates, Rssi) are matched in English only;
-// another display language leaves those readings absent.
-func parseNetshWlanOutput(output, targetIface string) *Info {
-	info := &Info{}
-	var band string
-	inTargetInterface := false
-	lines := strings.SplitSeq(output, "\n")
-
-	for line := range lines {
-		line = strings.TrimSpace(line)
-
-		// Check for interface name
-		if strings.HasPrefix(line, "Name") || strings.HasPrefix(line, "名前") {
-			parts := strings.SplitN(line, ":", colonSplitParts)
-			if len(parts) == colonSplitParts {
-				name := strings.TrimSpace(parts[1])
-				inTargetInterface = (targetIface == "" || strings.EqualFold(name, targetIface))
-			}
-			continue
+func securityOf(c wlanapi.Connection) string {
+	switch c.Auth {
+	case wlanapi.AuthOpen, wlanapi.AuthSharedKey:
+		if c.Cipher != wlanapi.CipherNone {
+			return "WEP"
 		}
-
-		if !inTargetInterface {
-			continue
-		}
-
-		key, value, ok := strings.Cut(line, ":")
-		if !ok {
-			continue
-		}
-		key, value = strings.TrimSpace(key), strings.TrimSpace(value)
-
-		switch key {
-		case "SSID":
-			info.SSID = value
-		case "BSSID", "AP BSSID":
-			info.BSSID = value
-		case "Band":
-			band = value
-		case "Channel":
-			info.Channel, _ = strconv.Atoi(value) // a malformed channel stays 0
-		case "Signal":
-			parseInterfaceSignal(value, info)
-		case "Rssi":
-			if rssi, err := strconv.Atoi(value); err == nil {
-				info.Signal = rssi
-			}
-		case "Receive rate (Mbps)":
-			info.RxRateMbps = parseRate(value)
-		case "Transmit rate (Mbps)":
-			info.TxRateMbps = parseRate(value)
-		case "Authentication", "認証":
-			info.Security = value
-		}
+		return "Open"
+	case wlanapi.AuthWPA, wlanapi.AuthWPAPSK, wlanapi.AuthWPANone:
+		return "WPA"
+	case wlanapi.AuthRSNA, wlanapi.AuthRSNAPSK:
+		return "WPA2"
+	case wlanapi.AuthWPA3Enterprise192, wlanapi.AuthWPA3SAE, wlanapi.AuthOWE, wlanapi.AuthWPA3Enterprise:
+		return "WPA3"
 	}
-
-	info.Frequency = netshFrequency(band, info.Channel)
-	return info
+	return ""
 }
 
-// netshFrequency resolves a channel to MHz. Channel numbers collide only
-// between 6 GHz and the other bands, so the Band line, which netsh prints
-// from Windows 11 on, is needed only to place a 6 GHz channel.
-func netshFrequency(band string, channel int) int {
-	if strings.HasPrefix(band, "6") && channel > 0 {
-		return freq6GHzBase + channel*channelSpacing6GHz
-	}
-	return channelToFrequencyWindows(channel)
-}
-
-func parseRate(value string) *float64 {
-	rate, err := strconv.ParseFloat(value, 64)
-	if err != nil || rate <= 0 {
-		return nil
-	}
-	return &rate
-}
-
-// parseInterfaceSignal converts netsh's Signal percentage to an approximate
-// dBm reading (100% =~ -30 dBm, 0% =~ -100 dBm). A later Rssi line, where
-// netsh prints one, replaces the estimate with the measured value.
-func parseInterfaceSignal(value string, info *Info) {
-	if info.Signal != 0 {
-		return
-	}
-	var pct int
-	_, _ = fmt.Sscanf(value, "%d%%", &pct) // best-effort; zero value is fine
-	info.Signal = signalDbmFloor + (pct * signalDbmRange / signalPercentScale)
-}
-
-// connectPlatform connects to a WiFi network on Windows using netsh.
-func connectPlatform(iface, ssid, password string) (*ConnectionResult, error) {
-	ctx, cancel := context.WithTimeout(context.Background(), netshWlanTimeoutSeconds*time.Second)
-	defer cancel()
-
-	var output []byte
-	var err error
-
-	if password != "" {
-		// Need to create a profile first for networks with password
-		profileXML := generateWlanProfile(ssid, password)
-
-		// Create temporary profile
-		profilePath, tmpErr := createTempProfileFile(profileXML)
-		if tmpErr != nil {
-			return &ConnectionResult{
-				Success: false,
-				Message: fmt.Sprintf("Failed to prepare profile: %s", tmpErr),
-				SSID:    ssid,
-			}, nil
+// scanPlatform has the adapter scan, and reads what it heard.
+func scanPlatform(iface string, _ Helper) ([]*ScannedNetwork, error) {
+	var networks []*ScannedNetwork
+	err := withAdapter(iface, func(client *wlanapi.Client, adapter wlanapi.Interface) error {
+		if err := client.Scan(context.Background(), adapter.GUID); err != nil {
+			return err
 		}
-		defer os.Remove(profilePath)
-
-		addProfileCmd := exec.CommandContext(ctx, "netsh", "wlan", "add", "profile",
-			fmt.Sprintf("filename=%s", profilePath))
-		output, err = addProfileCmd.CombinedOutput()
+		table, err := client.ScanResults(adapter.GUID)
 		if err != nil {
-			return &ConnectionResult{
-				Success: false,
-				Message: fmt.Sprintf("Failed to add profile: %s", strings.TrimSpace(string(output))),
-				SSID:    ssid,
-			}, nil
+			return err
 		}
-	}
-
-	// Connect to the network
-	args := []string{"wlan", "connect", fmt.Sprintf("name=%s", ssid)}
-	if iface != "" {
-		args = append(args, fmt.Sprintf("interface=%s", iface))
-	}
-
-	output, err = exec.CommandContext(ctx, "netsh", args...).CombinedOutput()
-	outputStr := strings.TrimSpace(string(output))
-
-	if err != nil {
-		return &ConnectionResult{
-			Success: false,
-			Message: fmt.Sprintf("Connection failed: %s", outputStr),
-			SSID:    ssid,
-		}, nil
-	}
-
-	// Check for success message
-	if strings.Contains(outputStr, "successfully") || strings.Contains(outputStr, "成功") {
-		return &ConnectionResult{
-			Success: true,
-			Message: fmt.Sprintf("Successfully connected to %s", ssid),
-			SSID:    ssid,
-		}, nil
-	}
-
-	return &ConnectionResult{
-		Success: false,
-		Message: outputStr,
-		SSID:    ssid,
-	}, nil
-}
-
-// disconnectPlatform disconnects from WiFi on Windows using netsh.
-func disconnectPlatform(iface string) (*ConnectionResult, error) {
-	ctx, cancel := context.WithTimeout(context.Background(), netshWlanTimeoutSeconds*time.Second)
-	defer cancel()
-
-	args := []string{"wlan", "disconnect"}
-	if iface != "" {
-		args = append(args, fmt.Sprintf("interface=%s", iface))
-	}
-
-	output, err := exec.CommandContext(ctx, "netsh", args...).CombinedOutput()
-	outputStr := strings.TrimSpace(string(output))
-
-	if err != nil {
-		return &ConnectionResult{
-			Success: false,
-			Message: fmt.Sprintf("Disconnect failed: %s", outputStr),
-		}, nil
-	}
-
-	return &ConnectionResult{
-		Success: true,
-		Message: "Successfully disconnected",
-	}, nil
-}
-
-// getSavedNetworksPlatform returns saved WiFi networks on Windows using netsh.
-func getSavedNetworksPlatform(_ Helper) ([]SavedNetwork, error) {
-	ctx, cancel := context.WithTimeout(context.Background(), netshWlanTimeoutSeconds*time.Second)
-	defer cancel()
-
-	output, err := exec.CommandContext(ctx, "netsh", "wlan", "show", "profiles").Output()
-	if err != nil {
-		return nil, fmt.Errorf("failed to list profiles: %w", err)
-	}
-
-	var networks []SavedNetwork
-	lines := strings.SplitSeq(string(output), "\n")
-
-	for line := range lines {
-		line = strings.TrimSpace(line)
-		// Look for "All User Profile" or "User Profile" lines
-		if strings.Contains(line, "Profile") && strings.Contains(line, ":") {
-			parts := strings.SplitN(line, ":", colonSplitParts)
-			if len(parts) == colonSplitParts {
-				ssid := strings.TrimSpace(parts[1])
-				if ssid != "" {
-					networks = append(networks, SavedNetwork{
-						SSID: ssid,
-						Type: "wifi",
-					})
-				}
+		now := time.Now()
+		for _, b := range table {
+			var seen time.Time
+			if b.HasSeenAgo {
+				seen = now.Add(-b.SeenAgo)
 			}
+			networks = append(networks, networkFromBSS(b, seen))
 		}
-	}
-
-	return networks, nil
+		return nil
+	})
+	return networks, scanError(iface, err)
 }
 
-// forgetNetworkPlatform removes a saved WiFi network on Windows using netsh.
-func forgetNetworkPlatform(ssid string) error {
-	ctx, cancel := context.WithTimeout(context.Background(), netshWlanTimeoutSeconds*time.Second)
-	defer cancel()
-
-	output, err := exec.CommandContext(ctx, "netsh", "wlan", "delete", "profile",
-		fmt.Sprintf("name=%s", ssid)).CombinedOutput()
-	if err != nil {
-		return fmt.Errorf("failed to forget network: %s", strings.TrimSpace(string(output)))
+func scanError(iface string, err error) error {
+	switch {
+	case err == nil:
+		return nil
+	case withheld(err):
+		return fmt.Errorf("scan on %s: %w: %w", iface, ErrDetailsWithheld, err)
+	default:
+		return fmt.Errorf("scan on %s: %w", iface, err)
 	}
+}
 
+func networkFromBSS(b wlanapi.BSS, seen time.Time) *ScannedNetwork {
+	n := networkFrom(heard{
+		bssid: b.BSSID, signal: b.RSSI, freqMHz: b.FreqMHz, capability: b.Capability, elements: b.IEs, seen: seen,
+	})
+	if n.SSID == "" && len(b.IEs) == 0 {
+		n.SSID = string(b.SSID) // a driver that leaves the elements out
+	}
+	return n
+}
+
+// connectPlatform joins a network, with a password as one that is saved now, else
+// with what Windows has saved for it.
+func connectPlatform(iface, ssid, password string) (*ConnectionResult, error) {
+	err := withAdapter(iface, func(client *wlanapi.Client, adapter wlanapi.Interface) error {
+		if password == "" {
+			return client.Connect(context.Background(), adapter.GUID, ssid)
+		}
+		saved, err := client.Profiles(adapter.GUID)
+		if err != nil {
+			return err
+		}
+		profile, err := profileXML(ssid, password)
+		if err != nil {
+			return err
+		}
+		if err = client.SaveProfile(adapter.GUID, profile); err != nil {
+			return err
+		}
+		err = client.Connect(context.Background(), adapter.GUID, ssid)
+		if err != nil && !slices.Contains(saved, ssid) {
+			// Windows would try the wrong password again and again.
+			err = errors.Join(err, client.DeleteProfile(adapter.GUID, ssid))
+		}
+		return err
+	})
+	return connectResult(ssid, err)
+}
+
+// connectResult is what the page shows. A refusal is Windows' own, so its reason is
+// in the language of that Windows.
+func connectResult(ssid string, err error) (*ConnectionResult, error) {
+	result := &ConnectionResult{SSID: ssid}
+	refused, isRefused := errors.AsType[*wlanapi.ReasonError](err)
+	switch {
+	case err == nil:
+		result.Success, result.Message = true, "Connected to "+ssid
+	case isRefused:
+		result.Message = "Windows did not connect: " + refused.Error()
+	case errors.Is(err, wlanapi.ErrNoProfile):
+		result.Message = "Windows has no saved password for " + ssid + ". Enter it, then try again."
+	case errors.Is(err, context.DeadlineExceeded):
+		result.Message = "Windows did not say in time whether it connected to " + ssid
+	default:
+		return nil, fmt.Errorf("connect to a network: %w", err)
+	}
+	return result, nil
+}
+
+func disconnectPlatform(iface string) (*ConnectionResult, error) {
+	err := withAdapter(iface, func(client *wlanapi.Client, adapter wlanapi.Interface) error {
+		return client.Disconnect(context.Background(), adapter.GUID)
+	})
+	if err != nil && !errors.Is(err, wlanapi.ErrNotConnected) {
+		return nil, fmt.Errorf("disconnect: %w", err)
+	}
+	return &ConnectionResult{Success: true, Message: "Disconnected"}, nil
+}
+
+// everyAdapter calls use for each of the computer's Wi-Fi adapters: Windows saves
+// networks per adapter.
+func everyAdapter(use func(client *wlanapi.Client, adapter wlanapi.Interface) error) error {
+	client, err := wlanapi.Open()
+	if err != nil {
+		return explained(err)
+	}
+	defer client.Close()
+	adapters, err := client.Interfaces()
+	if err != nil {
+		return explained(err)
+	}
+	for _, adapter := range adapters {
+		if err = use(client, adapter); err != nil {
+			return err
+		}
+	}
 	return nil
 }
 
-// generateWlanProfile generates an XML profile for WPA2-Personal networks.
-func generateWlanProfile(ssid, password string) string {
-	// Basic WPA2-Personal profile
-	return fmt.Sprintf(`<?xml version="1.0"?>
-<WLANProfile xmlns="http://www.microsoft.com/networking/WLAN/profile/v1">
-	<name>%s</name>
-	<SSIDConfig>
-		<SSID>
-			<name>%s</name>
-		</SSID>
-	</SSIDConfig>
-	<connectionType>ESS</connectionType>
-	<connectionMode>auto</connectionMode>
-	<MSM>
-		<security>
-			<authEncryption>
-				<authentication>WPA2PSK</authentication>
-				<encryption>AES</encryption>
-				<useOneX>false</useOneX>
-			</authEncryption>
-			<sharedKey>
-				<keyType>passPhrase</keyType>
-				<protected>false</protected>
-				<keyMaterial>%s</keyMaterial>
-			</sharedKey>
-		</security>
-	</MSM>
-</WLANProfile>`, ssid, ssid, password)
-}
-
-// createTempProfileFile writes the profile XML to a real temporary file and
-// returns its path so netsh has an actual profile to read, rather than a
-// literal "profile.xml" that only existed by coincidence if the working
-// directory happened to contain one.
-func createTempProfileFile(profileXML string) (string, error) {
-	f, err := os.CreateTemp("", "seed-wlan-profile-*.xml")
+func getSavedNetworksPlatform(_ Helper) ([]SavedNetwork, error) {
+	var names []string
+	err := everyAdapter(func(client *wlanapi.Client, adapter wlanapi.Interface) error {
+		saved, err := client.Profiles(adapter.GUID)
+		names = append(names, saved...)
+		return err
+	})
 	if err != nil {
-		return "", fmt.Errorf("failed to create temporary profile file: %w", err)
+		return nil, fmt.Errorf("list the saved networks: %w", err)
 	}
-	defer f.Close()
-
-	if _, writeErr := f.WriteString(profileXML); writeErr != nil {
-		return "", fmt.Errorf("failed to write temporary profile file: %w", writeErr)
-	}
-
-	return f.Name(), nil
+	return savedNetworks(names), nil
 }
 
-// observePlatform preserves the existing platform reader's association behavior.
-func observePlatform(iface string, h Helper) Observation {
-	if info := getInfoPlatform(iface, h); info != nil {
-		return Observation{Status: StatusAssociated, Info: info}
+// savedNetworks lists each name once.
+func savedNetworks(names []string) []SavedNetwork {
+	networks := make([]SavedNetwork, 0, len(names))
+	for _, name := range names {
+		network := SavedNetwork{SSID: name, Type: "wifi"}
+		if !slices.Contains(networks, network) {
+			networks = append(networks, network)
+		}
 	}
-	return Observation{Status: StatusNotAssociated}
+	return networks
 }
 
-// The existing reader does not report a distinct redacted-details state.
-func withheldExplanationPlatform() (string, string) { return "", "" }
+func forgetNetworkPlatform(ssid string) error {
+	removed := false
+	err := everyAdapter(func(client *wlanapi.Client, adapter wlanapi.Interface) error {
+		switch err := client.DeleteProfile(adapter.GUID, ssid); {
+		case err == nil:
+			removed = true
+		case !errors.Is(err, wlanapi.ErrNoProfile):
+			return err
+		}
+		return nil
+	})
+	if err == nil && !removed {
+		err = wlanapi.ErrNoProfile
+	}
+	if err != nil {
+		return fmt.Errorf("forget a network: %w", err)
+	}
+	return nil
+}
+
+// wlanProfile is Windows' WLANProfile for a network with a password.
+type wlanProfile struct {
+	XMLName        xml.Name `xml:"http://www.microsoft.com/networking/WLAN/profile/v1 WLANProfile"`
+	Name           string   `xml:"name"`
+	SSIDHex        string   `xml:"SSIDConfig>SSID>hex"`
+	SSIDName       string   `xml:"SSIDConfig>SSID>name"`
+	ConnectionType string   `xml:"connectionType"`
+	ConnectionMode string   `xml:"connectionMode"`
+	Security       struct {
+		Authentication string `xml:"authEncryption>authentication"`
+		Encryption     string `xml:"authEncryption>encryption"`
+		UseOneX        bool   `xml:"authEncryption>useOneX"`
+		KeyType        string `xml:"sharedKey>keyType"`
+		Protected      bool   `xml:"sharedKey>protected"`
+		KeyMaterial    string `xml:"sharedKey>keyMaterial"`
+	} `xml:"MSM>security"`
+}
+
+func profileXML(ssid, password string) (string, error) {
+	p := wlanProfile{
+		Name: ssid, SSIDHex: strings.ToUpper(hex.EncodeToString([]byte(ssid))), SSIDName: ssid,
+		ConnectionType: "ESS", ConnectionMode: "auto",
+	}
+	p.Security.Authentication, p.Security.Encryption = "WPA2PSK", "AES"
+	p.Security.KeyType, p.Security.KeyMaterial = "passPhrase", password
+	text, err := xml.Marshal(p)
+	if err != nil {
+		return "", errors.New("the network's name or password has a character that Windows does not take")
+	}
+	return string(text), nil
+}

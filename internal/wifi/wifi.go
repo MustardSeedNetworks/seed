@@ -1,7 +1,6 @@
 package wifi
 
 import (
-	"strings"
 	"sync"
 )
 
@@ -104,29 +103,6 @@ func (m *Manager) GetInfo() *Info {
 	m.mu.RUnlock()
 
 	return getInfoPlatform(iface, m.currentHelper())
-}
-
-// mapSecurityType maps security protocol to display string.
-func mapSecurityType(secType string) string {
-	secType = strings.ToUpper(secType)
-	switch {
-	case strings.Contains(secType, "SAE"):
-		return "WPA3"
-	case strings.Contains(secType, "WPA3"):
-		return "WPA3"
-	case strings.Contains(secType, "WPA2"):
-		return "WPA2"
-	case strings.Contains(secType, "WPA"):
-		return "WPA"
-	case strings.Contains(secType, "WEP"):
-		return "WEP"
-	case strings.Contains(secType, "OPEN"):
-		return "Open"
-	case strings.Contains(secType, "NONE"):
-		return "Open"
-	default:
-		return secType
-	}
 }
 
 // ConnectionResult represents the result of a WiFi connection attempt.

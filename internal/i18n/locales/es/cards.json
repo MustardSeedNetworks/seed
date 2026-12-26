@@ -296,8 +296,14 @@
     },
     "detailsWithheld": {
       "title": "Detalles de Wi-Fi ocultos",
-      "reason": "Los servicios de localización de macOS ocultaron los detalles de la red a Seed. La conexión Wi-Fi puede seguir activa.",
-      "remediation": "Comprueba la conexión en Ajustes del Sistema > Wi-Fi. Si el asistente de Wi-Fi de Seed está instalado, permite su acceso a los servicios de localización y mantén abierta su sesión de usuario. El archivo independiente no puede solicitar este permiso."
+      "macos": {
+        "reason": "Los servicios de localización de macOS ocultaron los detalles de la red a Seed. La conexión Wi-Fi puede seguir activa.",
+        "remediation": "Comprueba la conexión en Ajustes del Sistema > Wi-Fi. Si el asistente de Wi-Fi de Seed está instalado, permite su acceso a los servicios de localización y mantén abierta su sesión de usuario. El archivo independiente no puede solicitar este permiso."
+      },
+      "windows": {
+        "reason": "Windows ocultó los detalles de la red a Seed porque su ajuste de ubicación está desactivado o aún sin decidir. La conexión Wi-Fi puede seguir activa.",
+        "remediation": "En el equipo donde se ejecuta Seed, abre Configuración > Privacidad y seguridad > Ubicación. Activa los servicios de ubicación y el acceso de las aplicaciones y de las aplicaciones de escritorio. Seed se ejecuta como servicio, por lo que no verás ninguna pregunta de Windows al respecto."
+      }
     }
   },
   "cable": {

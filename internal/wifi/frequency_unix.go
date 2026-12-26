@@ -4,10 +4,8 @@ package wifi
 
 // WiFi frequency conversion constants.
 //
-// Windows never uses these: scanner_windows.go computes frequency from
-// netsh's own output via channelToFrequencyWindows instead of deriving it
-// from the channel number, so this file is linux/darwin only rather than
-// shared -- keeping it out of the Windows build is what makes
+// Windows reports the frequency itself, so this file is linux/darwin only rather
+// than shared -- keeping it out of the Windows build is what makes
 // channelToFrequency (and its darwin/linux callers) real dead code on that
 // platform, not a false unused finding.
 const (

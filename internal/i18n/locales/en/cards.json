@@ -296,8 +296,14 @@
     },
     "detailsWithheld": {
       "title": "Wi-Fi details hidden",
-      "reason": "macOS Location Services withheld the network details from Seed. The Wi-Fi connection may still be active.",
-      "remediation": "Check the connection in System Settings > Wi-Fi. If the Seed Wi-Fi helper is installed, allow its Location Services access and keep its user session signed in. The standalone archive cannot request this permission."
+      "macos": {
+        "reason": "macOS Location Services withheld the network details from Seed. The Wi-Fi connection may still be active.",
+        "remediation": "Check the connection in System Settings > Wi-Fi. If the Seed Wi-Fi helper is installed, allow its Location Services access and keep its user session signed in. The standalone archive cannot request this permission."
+      },
+      "windows": {
+        "reason": "Windows withheld the network details from Seed, because its location setting is off or still undecided. The Wi-Fi connection may still be active.",
+        "remediation": "On the computer that runs Seed, open Settings > Privacy & security > Location. Turn on Location services, and the access for apps and for desktop apps. Seed runs as a service, so you do not see a question from Windows about it."
+      }
     }
   },
   "cable": {

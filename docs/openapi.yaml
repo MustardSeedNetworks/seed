@@ -12910,6 +12910,11 @@ components:
                     type: number
                 wireless:
                     type: boolean
+                withheldBy:
+                    enum:
+                        - macos
+                        - windows
+                    type: string
             required:
                 - interface
                 - wireless

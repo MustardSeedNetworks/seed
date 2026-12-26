@@ -27,7 +27,12 @@ vi.mock('../hooks/useWifiVisibility', () => ({
 const { WifiPage } = await import('./WifiPage');
 const { LinkPage } = await import('./LinkPage');
 
-const withheld: WiFiData = { status: 'detailsWithheld', reason: REASON, remediation: REMEDIATION };
+const withheld: WiFiData = {
+  status: 'detailsWithheld',
+  reason: REASON,
+  remediation: REMEDIATION,
+  withheldBy: 'macos',
+};
 const channelGraph: WiFiChannelGraphResponse = {
   interface: 'en0',
   available: true,

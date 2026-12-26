@@ -19,6 +19,7 @@ it('shows withheld details and remediation without claiming a disconnection', ()
         status: 'detailsWithheld',
         reason: 'Location Services withheld the network details.',
         remediation: 'Check the connection in System Settings > Wi-Fi.',
+        withheldBy: 'macos',
       }}
     />,
   );
@@ -50,6 +51,7 @@ it('renders the withheld guidance in Spanish', async () => {
         status: 'detailsWithheld',
         reason: 'Location denied',
         remediation: 'Check System Settings',
+        withheldBy: 'macos',
       }}
     />,
   );
@@ -120,4 +122,18 @@ it('draws each network from the signal and channel width the daemon sends', () =
   }
   expect(screen.getByText('-51 dBm')).toBeVisible();
   expect(screen.getByText('80 MHz')).toBeVisible();
+});
+
+it.each([
+  ['en', 'Settings > Privacy & security > Location'],
+  ['es', 'Configuración > Privacidad y seguridad > Ubicación'],
+])('names the settings of Windows in %s', async (language, path) => {
+  await i18n.changeLanguage(language);
+  render(
+    <WiFiCard
+      data={{ status: 'detailsWithheld', reason: '', remediation: '', withheldBy: 'windows' }}
+    />,
+  );
+  expect(screen.getByTestId('wifi-details-withheld')).toHaveTextContent(path);
+  expect(screen.getByTestId('wifi-details-withheld')).not.toHaveTextContent('macOS');
 });
