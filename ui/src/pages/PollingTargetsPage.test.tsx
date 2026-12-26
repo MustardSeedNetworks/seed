@@ -261,7 +261,7 @@ describe('PollingTargetsPage — list + detail', () => {
     license = { limit: 25, pastLimit: 3 };
     renderAs('operator');
     expect(screen.getByTestId('targets-past-limit')).toHaveTextContent(
-      'Your license covers 25 devices, resting ones included. The last scan found 3 more',
+      'The device limit of your license is 25, resting ones included. The last scan found 3 more',
     );
   });
 
