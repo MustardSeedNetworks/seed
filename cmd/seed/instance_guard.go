@@ -92,7 +92,15 @@ func (e *untrustedDataDirError) Error() string {
 
 func (e *untrustedDataDirError) Unwrap() error { return e.err }
 
+// sameConfigPath reports whether a and b name one file: a link, a junction or a
+// short Windows name is another name for it. While either cannot be looked at,
+// their names are compared.
 func sameConfigPath(a, b string) bool {
+	first, firstErr := os.Stat(a)
+	second, secondErr := os.Stat(b)
+	if firstErr == nil && secondErr == nil && os.SameFile(first, second) {
+		return true
+	}
 	a, b = filepath.Clean(a), filepath.Clean(b)
 	if runtime.GOOS == "windows" {
 		return strings.EqualFold(a, b)

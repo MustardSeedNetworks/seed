@@ -358,3 +358,25 @@ func TestElevationIsAskedForARelativePath(t *testing.T) {
 		}
 	}
 }
+
+func TestElevationIsAskedForALinkToTheInstalledConfig(t *testing.T) {
+	dir := t.TempDir()
+	installed := filepath.Join(dir, "seed.json")
+	link := filepath.Join(dir, "link.json")
+	other := filepath.Join(dir, "other.json")
+	for _, path := range []string{installed, other} {
+		if err := os.WriteFile(path, []byte("{}"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	// A hard link: Windows lets only an administrator make a symbolic one.
+	if err := os.Link(installed, link); err != nil {
+		t.Fatal(err)
+	}
+	if checkElevation(link, installed, false) == nil {
+		t.Error("a link to the installed config was not recognized")
+	}
+	if err := checkElevation(other, installed, false); err != nil {
+		t.Errorf("another file was taken for the installed config: %v", err)
+	}
+}
