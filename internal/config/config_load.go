@@ -76,6 +76,34 @@ func decodeAndMigrate(data []byte, cfg *Config) error {
 	return nil
 }
 
+// RemoveOldSettings writes the file at path without the settings this version no
+// longer has, through write, and reports whether it held any. Everything else in
+// it stays as it was. Only a start of the service calls it: [Load] never writes.
+func RemoveOldSettings(path string, write func(path string, data []byte) error) (bool, error) {
+	data, err := os.ReadFile(path)
+	if err != nil {
+		if os.IsNotExist(err) {
+			return false, nil
+		}
+		return false, fmt.Errorf("read config file: %w", err)
+	}
+	cleaned, _, changed, err := migrateJSON(data)
+	if err != nil || !changed {
+		return false, err
+	}
+	if err = write(path, cleaned); err != nil {
+		return false, fmt.Errorf("write config file: %w", err)
+	}
+	return true, nil
+}
+
+// WriteFile replaces the settings file at path, never truncating it: a crash or a
+// full disk midway leaves the previous one intact, and a concurrent reader never
+// sees a partial file (seed#2747).
+func WriteFile(path string, data []byte) error {
+	return atomicfile.WriteFile(path, data, configFileMode)
+}
+
 // LoadPlaces reads only where the config at path keeps an install's files, for a
 // command that has to work although [Load] refuses the config. Whatever cannot
 // be read has its default. It also reports whether the file says where the
@@ -129,10 +157,7 @@ func (c *Config) Save(path string) error {
 	if err != nil {
 		return err
 	}
-	// Replace, never truncate: a crash or a full disk mid-save leaves the
-	// previous config intact, and a concurrent reader never sees a partial
-	// file (seed#2747).
-	return atomicfile.WriteFile(path, data, configFileMode)
+	return WriteFile(path, data)
 }
 
 // Marshal returns the JSON document Save writes. A caller that must route the

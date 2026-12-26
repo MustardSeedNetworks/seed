@@ -89,10 +89,6 @@ type Manager struct {
 	detectedAt time.Time
 	detected   map[string]*detection.InterfaceScore
 
-	// Callback management for interface change notifications
-	callbackMu sync.RWMutex
-	callbacks  []InterfaceChangeCallback
-
 	// Seams for every configuration write, so a test never reconfigures a
 	// live interface. Nil means the real implementations.
 	snapshotter configSnapshotter
@@ -271,30 +267,6 @@ func (m *Manager) SetCurrentInterface(name string) error {
 	}
 	m.currentInterface = name
 	return nil
-}
-
-// InterfaceChangeCallback is called when the active interface changes.
-// #756: Used to notify modules to rebind when auto-detection switches interfaces.
-type InterfaceChangeCallback func(oldInterface, newInterface string)
-
-// OnInterfaceChange registers a callback to be notified when the active interface changes.
-// #756: Modules use this to rebind when auto-detection switches interfaces.
-func (m *Manager) OnInterfaceChange(callback InterfaceChangeCallback) {
-	m.callbackMu.Lock()
-	defer m.callbackMu.Unlock()
-	m.callbacks = append(m.callbacks, callback)
-}
-
-// notifyInterfaceChange notifies all registered callbacks of an interface change.
-func (m *Manager) notifyInterfaceChange(oldInterface, newInterface string) {
-	m.callbackMu.RLock()
-	callbacks := make([]InterfaceChangeCallback, len(m.callbacks))
-	copy(callbacks, m.callbacks)
-	m.callbackMu.RUnlock()
-
-	for _, cb := range callbacks {
-		go cb(oldInterface, newInterface)
-	}
 }
 
 // IsWireless returns true if the interface is a wireless interface.

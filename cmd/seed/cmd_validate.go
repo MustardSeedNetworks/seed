@@ -3,11 +3,13 @@ package main
 import (
 	"encoding/json"
 	"fmt"
+	"net"
 	"os"
 
 	"github.com/spf13/cobra"
 
 	"github.com/MustardSeedNetworks/seed/internal/config"
+	"github.com/MustardSeedNetworks/seed/internal/ifapproval"
 	"github.com/MustardSeedNetworks/seed/internal/paths"
 )
 
@@ -101,8 +103,17 @@ func runValidate(cmd *cobra.Command, _ []string, state *cliState) {
 func checkConfigWarnings(cfg *config.Config) []string {
 	var warnings []string
 
-	if cfg.Interface.Default == "" {
-		warnings = append(warnings, "no default interface configured (will use auto-detection)")
+	chosen := cfg.Interface.Chosen
+	if chosen.Automatic() {
+		return warnings
+	}
+	name, err := ifapproval.Installed().NameNow(chosen.Name, chosen.GUID)
+	if err == nil {
+		_, err = net.InterfaceByName(name)
+	}
+	if err != nil {
+		warnings = append(warnings, fmt.Sprintf(
+			"the chosen interface %s is not there; Seed uses another one until it returns", chosen.Name))
 	}
 
 	return warnings

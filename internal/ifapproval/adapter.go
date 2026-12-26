@@ -198,31 +198,70 @@ func (s Store) IsApproved(name string) (bool, error) {
 	return state == Approved, err
 }
 
-// Approve records the interface called name.
-func (s Store) Approve(ctx context.Context, name string) (ifpolicy.Outcome, error) {
+// adapterCalled is the one adapter of this computer with that name now.
+func (s Store) adapterCalled(name string) (adapter, error) {
+	present, err := s.adapters()
+	if err != nil {
+		return adapter{}, fmt.Errorf("%w: %w", ErrAdaptersUnreadable, err)
+	}
+	i := slices.IndexFunc(present, func(a adapter) bool { return a.name == name })
+	if i < 0 {
+		return adapter{}, fmt.Errorf("%w: %s", ErrNoAdapter, name)
+	}
+	if named(present, name) > 1 {
+		return adapter{}, fmt.Errorf("%w: %s", ErrSameName, name)
+	}
+	if guid, _ := parseGUIDLine(present[i].line()); guid == "" || guid != present[i].guid {
+		return adapter{}, fmt.Errorf("%w: %s", ErrNoGUID, name)
+	}
+	return present[i], nil
+}
+
+// Identify is what tells the interface called name from any other later: on
+// Windows its adapter's GUID, and empty elsewhere, where the name does.
+func (s Store) Identify(name string) (string, error) {
 	if s.adapters == nil {
-		return s.Store.Approve(ctx, name)
+		return "", nil
+	}
+	found, err := s.adapterCalled(name)
+	return found.guid, err
+}
+
+// NameNow is the present name of the interface that Identify answered guid for
+// when it was called name. Without a GUID that is name, whether or not this
+// computer has it. It wraps ErrNoAdapter for an adapter that is not present, and
+// ErrSameName for one that shares its name.
+func (s Store) NameNow(name, guid string) (string, error) {
+	if s.adapters == nil || guid == "" {
+		return name, nil
 	}
 	present, err := s.adapters()
 	if err != nil {
 		return "", fmt.Errorf("%w: %w", ErrAdaptersUnreadable, err)
 	}
-	i := slices.IndexFunc(present, func(a adapter) bool { return a.name == name })
+	i := slices.IndexFunc(present, func(a adapter) bool { return strings.EqualFold(a.guid, guid) })
 	if i < 0 {
-		return "", fmt.Errorf("%w: %s", ErrNoAdapter, name)
+		return "", fmt.Errorf("%w: %s", ErrNoAdapter, guid)
 	}
-	if named(present, name) > 1 {
-		return "", fmt.Errorf("%w: %s", ErrSameName, name)
+	if named(present, present[i].name) > 1 {
+		return "", fmt.Errorf("%w: %s", ErrSameName, present[i].name)
 	}
-	line := present[i].line()
-	guid, _ := parseGUIDLine(line)
-	if guid == "" || guid != present[i].guid {
-		return "", fmt.Errorf("%w: %s", ErrNoGUID, name)
+	return present[i].name, nil
+}
+
+// Approve records the interface called name.
+func (s Store) Approve(ctx context.Context, name string) (ifpolicy.Outcome, error) {
+	if s.adapters == nil {
+		return s.Store.Approve(ctx, name)
+	}
+	found, err := s.adapterCalled(name)
+	if err != nil {
+		return "", err
 	}
 	if !s.Writable() {
 		return "", ifpolicy.ErrNeedsOperator
 	}
-	outcome, _, err := s.File.Replace(line)
+	outcome, _, err := s.File.Replace(found.line())
 	if err != nil {
 		return "", err
 	}
@@ -231,7 +270,7 @@ func (s Store) Approve(ctx context.Context, name string) (ifpolicy.Outcome, erro
 	}
 	// The approval takes the place of a line that holds only this name. It counts
 	// even when that line stays, which approves nothing.
-	if guid, _ = parseGUIDLine(name); guid == "" {
+	if guid, _ := parseGUIDLine(name); guid == "" {
 		if _, err = s.removeLine(name); err != nil && !errors.Is(err, ifpolicy.ErrAbsent) {
 			logging.FromContext(ctx).
 				WarnContext(ctx, "The line with only the adapter's name stays in the approvals file",

@@ -25,11 +25,8 @@ func TestDefaultConfig(t *testing.T) {
 		t.Errorf("expected default port 8443, got %d", cfg.Server.Port)
 	}
 	// Test interface defaults - empty means auto-detect (#572)
-	if cfg.Interface.Default != "" {
-		t.Errorf(
-			"expected default interface to be empty (auto-detect), got %s",
-			cfg.Interface.Default,
-		)
+	if !cfg.Interface.Chosen.Automatic() {
+		t.Errorf("expected no chosen interface, got %+v", cfg.Interface.Chosen)
 	}
 
 	// Test VLAN defaults
@@ -78,7 +75,7 @@ func TestLoadAndSave(t *testing.T) {
 	// Create and save config
 	cfg := config.DefaultConfig()
 	cfg.Server.Port = 9999
-	cfg.Interface.Default = "test0"
+	cfg.Interface.Chosen.Name = "test0"
 	cfg.Auth.DefaultUsername = "testuser"
 
 	if err := cfg.Save(configPath); err != nil {
@@ -99,8 +96,8 @@ func TestLoadAndSave(t *testing.T) {
 	if loaded.Server.Port != 9999 {
 		t.Errorf("expected port 9999, got %d", loaded.Server.Port)
 	}
-	if loaded.Interface.Default != "test0" {
-		t.Errorf("expected interface test0, got %s", loaded.Interface.Default)
+	if loaded.Interface.Chosen.Name != "test0" {
+		t.Errorf("expected interface test0, got %s", loaded.Interface.Chosen.Name)
 	}
 	if loaded.Auth.DefaultUsername != "testuser" {
 		t.Errorf("expected username testuser, got %s", loaded.Auth.DefaultUsername)
@@ -437,7 +434,6 @@ func TestValidateEmptyInterface(t *testing.T) {
 	// Empty interface is now valid - triggers auto-detection (#572)
 	cfg := config.DefaultConfig()
 	cfg.Auth.DefaultPasswordHash = "hash"
-	cfg.Interface.Default = ""
 
 	err := cfg.Validate()
 	if err != nil {

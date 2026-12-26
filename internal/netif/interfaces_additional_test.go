@@ -173,27 +173,6 @@ func TestSelectBestPriority(t *testing.T) {
 	}
 }
 
-func TestCollectCandidatesWithOtherType(t *testing.T) {
-	// Test that "other" type interfaces with IP are added to ethernetWithIP
-	interfaces := make(map[string]*netif.InterfaceInfo)
-
-	interfaces["unknown0"] = &netif.InterfaceInfo{
-		Name:      "unknown0",
-		Type:      netif.InterfaceTypeOther,
-		Up:        true,
-		Addresses: []string{"192.168.1.100/24"},
-	}
-
-	mgr := netif.CreateManagerWithInterfaces(interfaces)
-	result := mgr.FindFirstAvailable([]string{})
-
-	// Should find the "other" type interface since it has an IP
-	if result != "unknown0" {
-		t.Logf("FindFirstAvailable() = %v (expected unknown0 or empty based on filtering)",
-			result)
-	}
-}
-
 func TestValidNetmaskDottedDecimal(t *testing.T) {
 	// Note: The isValidNetmask function's Sscanf will match the first number
 	// in dotted decimal notation (e.g., "255" from "255.255.255.0"), making
@@ -437,33 +416,6 @@ func TestValidateIPConfigEdgeCases(t *testing.T) {
 				t.Errorf("ValidateIPConfig() error = %v, want nil", err)
 			}
 		})
-	}
-}
-
-func TestFindFirstAvailableDownInterfaces(t *testing.T) {
-	interfaces := make(map[string]*netif.InterfaceInfo)
-
-	// All interfaces are down
-	interfaces["eth0"] = &netif.InterfaceInfo{
-		Name:      "eth0",
-		Type:      netif.InterfaceTypeEthernet,
-		Up:        false,
-		Addresses: []string{"192.168.1.100/24"},
-	}
-	interfaces["wlan0"] = &netif.InterfaceInfo{
-		Name:      "wlan0",
-		Type:      netif.InterfaceTypeWiFi,
-		Up:        false,
-		Addresses: []string{"192.168.1.101/24"},
-	}
-
-	mgr := netif.CreateManagerWithInterfaces(interfaces)
-
-	// Request down interface in preferred list
-	result := mgr.FindFirstAvailable([]string{"eth0"})
-	// Should not return eth0 since it's down
-	if result == "eth0" {
-		t.Error("FindFirstAvailable() returned down interface from preferred list")
 	}
 }
 

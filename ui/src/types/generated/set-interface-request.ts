@@ -6,5 +6,6 @@
  * docs/schemas/api/; the Go DTO source lives at internal/api/.
  */
 export interface SetInterfaceRequest {
-  interface: string;
+  interface?: string;
+  automatic?: boolean;
 }

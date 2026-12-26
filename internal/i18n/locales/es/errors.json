@@ -95,7 +95,7 @@
     "serviceNotAvailableHint": "El registro del servicio al arrancar indica por qué no se inició el gestor de red; corríjalo y reinicie el servicio.",
     "invalidModeHint": "Establezca `mode` en `dhcp` o `static` y envíe la solicitud de nuevo.",
     "interfaceNotFoundHint": "Elija una interfaz que exista en este equipo (`ip -br link` en Linux, `ifconfig -l` en macOS, `Get-NetAdapter` en Windows); puede que se haya desconectado o renombrado.",
-    "invalidInterfaceHint": "Use el nombre de una interfaz de este equipo, como `eth0`, o déjelo vacío para usar la interfaz predeterminada.",
+    "invalidInterfaceHint": "Use el nombre de una interfaz de este equipo, como `eth0`, o déjelo vacío para usar la seleccionada.",
     "managerUnavailable": "La gestión de interfaces no está en marcha: el gestor de red no se inició con el servicio.",
     "interfaceDown": "{{interface}} está inactiva, por lo que las pruebas en ella fallarán hasta que tenga enlace.",
     "interfaceDownHint": "Conecte el cable o active la interfaz y actualice la página.",
@@ -107,6 +107,15 @@
       "no_link": "La interfaz seleccionada {{interface}} no tiene enlace: no hay cable o no está unida a una red.",
       "no_ipv4": "La interfaz seleccionada {{interface}} no tiene dirección IPv4."
     },
+    "interfaceAwaited": {
+      "missing": "{{chosen}}, la interfaz que eligió, no está. Seed usa {{interface}} hasta que vuelva.",
+      "back": "{{chosen}}, la interfaz que eligió, ha vuelto. Seed cambiará a ella en breve, cuando no haya nada en ejecución.",
+      "nothingElse": "{{chosen}}, la interfaz que eligió, no está. Seed volverá a usarla cuando vuelva."
+    },
+    "interfaceOrAutomatic": "Elija una interfaz o Automática.",
+    "interfaceOrAutomaticHint": "Envíe el nombre de una interfaz, o `automatic` con el valor true, pero no ambos.",
+    "interfaceSameNameHint": "Cambie el nombre de uno de ellos en Windows y seleccione el que Seed debe usar.",
+    "interfaceNoIdentity": "Windows no da a este adaptador una identidad duradera, así que Seed no puede recordarlo.",
     "interfaceUnusableSwitchHint": "Cambie a una interfaz activa: {{active}}.",
     "interfaceUnusableNoneHint": "Ninguna interfaz tiene dirección IPv4. Conecte un cable o únase a una red e inténtelo de nuevo.",
     "noHelper": "El componente de Seed que cambia la configuración de red no responde.",

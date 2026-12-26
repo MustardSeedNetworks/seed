@@ -67,8 +67,8 @@ type multicastObserve func(context.Context, multicast.ObserveRequest, func(float
 
 // newMulticastObserveHandler returns the job Handler for the kind. Like a
 // packet capture, an observation that names no interface runs on the
-// configured default one. A cancelled observation returns what it saw.
-func newMulticastObserveHandler(observe multicastObserve, defaultInterface func() string) jobs.Handler {
+// selected one. A cancelled observation returns what it saw.
+func newMulticastObserveHandler(observe multicastObserve, currentInterface func() string) jobs.Handler {
 	return func(ctx context.Context, params any, report func(float64)) (any, error) {
 		var req multicast.ObserveRequest
 		if raw, ok := params.(json.RawMessage); ok && len(raw) > 0 {
@@ -79,7 +79,7 @@ func newMulticastObserveHandler(observe multicastObserve, defaultInterface func(
 			}
 		}
 		if req.Interface == "" {
-			req.Interface = defaultInterface()
+			req.Interface = currentInterface()
 		}
 		return observe(ctx, req, report)
 	}
@@ -88,7 +88,7 @@ func newMulticastObserveHandler(observe multicastObserve, defaultInterface func(
 // registerMulticastObserveKind registers the kind with an injectable observe.
 func (s *Server) registerMulticastObserveKind(observe multicastObserve) {
 	if err := s.jobsRunner().
-		Register(multicastObserveJobKind, newMulticastObserveHandler(observe, s.defaultInterface)); err != nil {
+		Register(multicastObserveJobKind, newMulticastObserveHandler(observe, s.currentInterface)); err != nil {
 		logging.GetLogger().Error("failed to register multicast-observe job kind", "error", err)
 	}
 }

@@ -30,7 +30,6 @@ import (
 	"github.com/MustardSeedNetworks/seed/internal/database"
 	"github.com/MustardSeedNetworks/seed/internal/discovery/enumerate"
 	"github.com/MustardSeedNetworks/seed/internal/logging"
-	"github.com/MustardSeedNetworks/seed/internal/netif"
 	"github.com/MustardSeedNetworks/seed/internal/paths"
 	"github.com/MustardSeedNetworks/seed/internal/version"
 	"github.com/MustardSeedNetworks/seed/internal/wifi/radio"
@@ -167,7 +166,11 @@ func runServe(_ *cobra.Command, _ []string, state *cliState) error {
 		return err
 	}
 
-	netMgr := setupNetworkInterface(cfg, configPath)
+	removeOldSettings(configPath, config.WriteFile)
+	netMgr, err := startNetwork(cfg, state.interfaceStore())
+	if err != nil {
+		return err
+	}
 
 	if proxies.Len() > 0 {
 		logging.GetLogger().Info("Trusted proxies configured", "count", proxies.Len())
@@ -558,114 +561,6 @@ func openCredentialKeyring(cfg *config.Config, configPath string) error {
 		return withExitCode(exitNeedsOperator, err)
 	}
 	return nil
-}
-
-// setupNetworkInterface initializes the network manager and finds an active interface.
-// #756: Auto-detects available interfaces; uses config default if valid, otherwise selects best available.
-func setupNetworkInterface(cfg *config.Config, configPath string) *netif.Manager {
-	// #756: Try configured default first, but fall back to auto-detection if invalid
-	initialInterface := cfg.Interface.Default
-	if initialInterface == "" {
-		// Use config's GetActiveInterface which does auto-detection
-		detected, usedFallback := cfg.GetActiveInterface()
-		if detected != "" {
-			if usedFallback {
-				logging.GetLogger().Info("Auto-detected active interface", "interface", detected)
-			}
-			initialInterface = detected
-		}
-	}
-
-	// Still require at least some interface to start with
-	if initialInterface == "" {
-		logging.GetLogger().
-			Error("No network interface found - please ensure at least one interface is up with an IP address")
-		os.Exit(1)
-	}
-
-	netMgr, err := netif.NewManager(initialInterface)
-	if err != nil {
-		logging.GetLogger().Error("Failed to initialize network manager", "error", err)
-		os.Exit(1)
-	}
-
-	preferred := append([]string{initialInterface}, cfg.Interface.Fallbacks...)
-	activeInterface := findActiveInterface(
-		netMgr,
-		preferred,
-		cfg.Interface.StartupRetries,
-		cfg.Interface.StartupRetryWait,
-	)
-
-	if activeInterface == "" {
-		logAvailableInterfaces(netMgr)
-	} else {
-		applyActiveInterface(cfg, netMgr, activeInterface, configPath)
-	}
-
-	return netMgr
-}
-
-// findActiveInterface attempts to find an active network interface with retries.
-func findActiveInterface(
-	netMgr *netif.Manager,
-	preferred []string,
-	maxRetries int,
-	retryWait time.Duration,
-) string {
-	activeInterface := netMgr.FindFirstAvailable(preferred)
-	for retryCount := 0; activeInterface == "" && retryCount < maxRetries; retryCount++ {
-		logging.GetLogger().
-			Warn("No active network interface found, retrying", "retry_wait", retryWait)
-		time.Sleep(retryWait)
-		activeInterface = netMgr.FindFirstAvailable(preferred)
-	}
-	return activeInterface
-}
-
-// logAvailableInterfaces logs available interfaces grouped by type and status.
-func logAvailableInterfaces(netMgr *netif.Manager) {
-	logging.GetLogger().Error("No active network interface found after multiple attempts")
-	logging.GetLogger().
-		Info("Please check your network configuration and ensure at least one interface is up")
-
-	type ifaceGroup struct{ Type, Status string }
-	grouped := make(map[ifaceGroup][]string)
-	for _, iface := range netMgr.GetInterfaces() {
-		status := "down"
-		if iface.Up {
-			status = "up"
-		}
-		key := ifaceGroup{Type: string(iface.Type), Status: status}
-		grouped[key] = append(grouped[key], iface.Name)
-	}
-	for group, names := range grouped {
-		logging.GetLogger().
-			Info("Available interfaces", "type", group.Type, "status", group.Status, "names", names)
-	}
-}
-
-// applyActiveInterface sets the active interface and optionally saves to config.
-// #756: Interface selection persists to profile, not global config.
-func applyActiveInterface(
-	cfg *config.Config,
-	netMgr *netif.Manager,
-	activeInterface, configPath string,
-) {
-	if activeInterface != cfg.Interface.Default {
-		logging.GetLogger().Info("Using detected active interface instead of configured default",
-			"active", activeInterface, "configured", cfg.Interface.Default)
-		cfg.Interface.Default = activeInterface
-		if err := cfg.Save(configPath); err != nil {
-			logging.GetLogger().Warn("Failed to save updated interface to config", "error", err)
-		} else {
-			logging.GetLogger().Info("Updated config with active interface", "interface", activeInterface)
-		}
-	}
-	if err := netMgr.SetCurrentInterface(activeInterface); err != nil {
-		logging.GetLogger().
-			Warn("Failed to set active interface", "interface", activeInterface, "error", err)
-	}
 }
 
 // gracefulServer is the part of api.Server that a stop uses, taken as an

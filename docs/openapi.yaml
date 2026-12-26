@@ -1413,6 +1413,16 @@ components:
                 username:
                     type: string
             type: object
+        ChosenInterface:
+            additionalProperties: false
+            properties:
+                guid:
+                    type: string
+                name:
+                    type: string
+            required:
+                - name
+            type: object
         ClassResult:
             additionalProperties: false
             properties:
@@ -5137,8 +5147,8 @@ components:
         InterfaceConfig:
             additionalProperties: false
             properties:
-                default:
-                    type: string
+                chosen:
+                    $ref: '#/components/schemas/ChosenInterface'
                 ethernet:
                     items:
                         type: string
@@ -5158,7 +5168,7 @@ components:
                         type: string
                     type: array
             required:
-                - default
+                - chosen
                 - fallbacks
                 - startup_retries
                 - startup_retry_wait
@@ -5333,8 +5343,14 @@ components:
                     items:
                         type: string
                     type: array
+                automatic:
+                    type: boolean
                 available:
                     type: boolean
+                awaited:
+                    type: string
+                awaitedMessage:
+                    type: string
                 friendlyName:
                     type: string
                 interface:
@@ -5354,6 +5370,7 @@ components:
                 - isWireless
                 - available
                 - up
+                - automatic
             type: object
         InterfaceStatsListResponse:
             additionalProperties: false
@@ -9913,10 +9930,10 @@ components:
         SetInterfaceRequest:
             additionalProperties: false
             properties:
+                automatic:
+                    type: boolean
                 interface:
                     type: string
-            required:
-                - interface
             type: object
         SetInterfaceResponse:
             additionalProperties: false

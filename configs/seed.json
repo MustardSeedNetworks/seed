@@ -7,7 +7,9 @@
     "key_file": ""
   },
   "interface": {
-    "default": "",
+    "chosen": {
+      "name": ""
+    },
     "fallbacks": [],
     "startup_retries": 3,
     "startup_retry_wait": 5000000000

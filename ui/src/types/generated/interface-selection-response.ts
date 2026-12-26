@@ -15,4 +15,7 @@ export interface InterfaceSelectionResponse {
   warning?: string;
   warningHint?: string;
   activeInterfaces?: string[];
+  automatic: boolean;
+  awaited?: string;
+  awaitedMessage?: string;
 }

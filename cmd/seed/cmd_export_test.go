@@ -16,7 +16,7 @@ func TestRedactSecrets(t *testing.T) {
 	const secret = "export-secret"
 	cfg := &config.Config{Version: 2}
 	cfg.Server.Port = 8443
-	cfg.Interface.Default = "eth0"
+	cfg.Interface.Chosen.Name = "eth0"
 	cfg.Auth.DefaultUsername = "admin"
 	cfg.Auth.DefaultPasswordHash = secret
 	cfg.Auth.SSO.Providers = []config.SSOProviderConfig{{ID: "idp"}}
@@ -43,7 +43,7 @@ func TestRedactSecrets(t *testing.T) {
 	require.NoError(t, json.Unmarshal(exported, &got))
 	require.Equal(t, 2, got.Version)
 	require.Equal(t, 8443, got.Server.Port)
-	require.Equal(t, "eth0", got.Interface.Default)
+	require.Equal(t, "eth0", got.Interface.Chosen.Name)
 	require.Equal(t, "admin", got.Auth.DefaultUsername)
 	require.Equal(t, "https://ehr.example", got.HealthChecks.FHIREndpoints[0].BaseURL)
 	require.Equal(t, "[REDACTED]", got.Auth.DefaultPasswordHash)

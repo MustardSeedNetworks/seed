@@ -393,7 +393,7 @@ func (s *Server) sendSSEInitialState(w http.ResponseWriter, flusher http.Flusher
 		Type: "initial_state",
 		Payload: map[string]any{
 			"status":     "connected",
-			"interface":  s.defaultInterface(),
+			"interface":  s.currentInterface(),
 			"isWireless": isWireless,
 			"cards":      cards,
 		},

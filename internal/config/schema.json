@@ -287,17 +287,28 @@
     "InterfaceConfig": {
       "type": "object",
       "description": "Network interface settings",
-      "required": ["default", "fallbacks", "startup_retries", "startup_retry_wait"],
+      "required": ["chosen", "fallbacks", "startup_retries", "startup_retry_wait"],
       "additionalProperties": false,
       "properties": {
-        "default": {
-          "type": "string",
-          "description": "Primary network interface name (empty = auto-detect)",
-          "default": ""
+        "chosen": {
+          "type": "object",
+          "description": "The interface an operator selected (empty = automatic)",
+          "required": ["name"],
+          "additionalProperties": false,
+          "properties": {
+            "name": {
+              "type": "string",
+              "default": ""
+            },
+            "guid": {
+              "type": "string",
+              "description": "The adapter's GUID on Windows"
+            }
+          }
         },
         "fallbacks": {
           "type": "array",
-          "description": "Fallback interface names to try if default fails",
+          "description": "Interface names to try first when Seed picks one itself",
           "items": {
             "type": "string"
           },

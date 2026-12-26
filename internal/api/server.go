@@ -245,11 +245,10 @@ type Server struct {
 	stepUpSSOLimiter *ratelimit.Limiter
 
 	// --- Network services ---
-	// linkMon watches the single "primary" interface (cfg.Interface.Default).
-	// linkMonPool watches every interface in the Pro multi_interface fan-out
-	// (cfg.Interface.AllEthernet() ∪ cfg.Interface.AllWiFi()); it is reconciled
-	// on profile change so it tracks the operator's current configuration.
+	// linkMon watches the current interface, linkMonPool also those of the Pro
+	// multi_interface lists.
 	netMgr      *netif.Manager
+	choice      interfaceChoice
 	linkMon     *netif.LinkMonitor
 	linkMonPool *netif.LinkMonitorPool
 
@@ -495,13 +494,13 @@ func NewServer(d Deps) (*Server, error) {
 
 	// Initialize network services
 	s.netMgr = d.NetManager
-	s.linkMon = netif.NewLinkMonitor(cfg.Interface.Default)
+	s.initInterfaceChoice(cfg)
+	s.linkMon = netif.NewLinkMonitor(s.currentInterface())
 	// LinkMonitorPool tracks every interface in the multi_interface set
 	// (Pro). Reconcile primes the pool from the active profile; the pool
 	// itself is not started here — server_lifecycle.go owns Start/Stop.
 	s.linkMonPool = netif.NewLinkMonitorPool()
-	primaryInterfaces := append(cfg.Interface.AllEthernet(), cfg.Interface.AllWiFi()...)
-	s.linkMonPool.Reconcile(primaryInterfaces)
+	s.reconcileLinkMonitors()
 
 	// Initialize discovery + capture-using diagnostics services. WithCapture
 	// injects the build-tagged capture adapter (libpcap or CGO-free no-op) so the

@@ -13,10 +13,9 @@ import (
 )
 
 // selectableInterface asks the server which interfaces it offers and returns
-// the first one, so the test names whatever this host actually has rather than
-// assuming a topology. Selection rejects anything the manager does not list,
-// loopback included.
-func selectableInterface(t *testing.T, server *api.Server) string {
+// the first one other than current. Selection rejects anything the manager does
+// not list, loopback included.
+func selectableInterface(t *testing.T, server *api.Server, current string) string {
 	t.Helper()
 	req := httptest.NewRequest(http.MethodGet, "/api/v1/interfaces", http.NoBody)
 	w := httptest.NewRecorder()
@@ -30,7 +29,7 @@ func selectableInterface(t *testing.T, server *api.Server) string {
 		t.Fatalf("decode interfaces: %v", err)
 	}
 	for _, iface := range append(listing.Ethernet, listing.WiFi...) {
-		if iface.Name != "" {
+		if iface.Name != "" && iface.Name != current {
 			return iface.Name
 		}
 	}
@@ -48,10 +47,7 @@ func TestSelectingAnInterfaceRescopesGatewayDetection(t *testing.T) {
 	server := api.NewTestServer()
 	defer server.Close()
 
-	iface := selectableInterface(t, server)
-	if server.GatewayTesterInterface() == iface {
-		t.Fatalf("test is vacuous: the tester already names %q before the request", iface)
-	}
+	iface := selectableInterface(t, server, server.GatewayTesterInterface())
 
 	body, err := json.Marshal(map[string]string{"interface": iface})
 	if err != nil {
@@ -82,10 +78,7 @@ func TestSelectingAnInterfaceRescopesDNSResolvers(t *testing.T) {
 	server := api.NewTestServer()
 	defer server.Close()
 
-	iface := selectableInterface(t, server)
-	if server.DNSTesterInterface() == iface {
-		t.Fatalf("test is vacuous: the tester already names %q before the request", iface)
-	}
+	iface := selectableInterface(t, server, server.DNSTesterInterface())
 
 	body, err := json.Marshal(map[string]string{"interface": iface})
 	if err != nil {

@@ -14,13 +14,12 @@ import (
 )
 
 // rogueServer is a real server whose rogue DHCP detector watches rogue0 over a
-// fake capture. Its default interface is another one, unapproved, so nothing
-// else captures.
+// fake capture. No interface is selected, so nothing else captures.
 func rogueServer(t *testing.T, enabled bool, approved ...string) *Server {
 	t.Helper()
 	cfg := config.DefaultConfig()
 	cfg.Server.Port = 0
-	cfg.Interface.Default = "unapproved0"
+	cfg.Database.Path = filepath.Join(t.TempDir(), "seed.db")
 	cfg.NetworkDiscovery.Enabled = false
 	cfg.DHCP.RogueDetection.Enabled = enabled
 	s := MustNewServer(t, Deps{
@@ -127,7 +126,7 @@ func TestShutdownStopsWorkThatWasStillStarting(t *testing.T) {
 }
 
 // Choosing an approved interface moves the detector there and starts it;
-// choosing an unapproved one leaves it where it was.
+// choosing an unapproved one ends it: it watches neither.
 func TestRogueDetectorFollowsTheSelectedInterface(t *testing.T) {
 	s := rogueServer(t, true, "rogue1")
 	s.syncRogueDetector()
@@ -136,7 +135,10 @@ func TestRogueDetectorFollowsTheSelectedInterface(t *testing.T) {
 	s.moveRogueDetector("rogue1")
 	require.True(t, s.rogueDetector().IsRunning())
 	s.moveRogueDetector("rogue2")
-	require.Equal(t, "rogue1", s.rogueDetector().GetConfig().Interface)
+	require.False(t, s.rogueDetector().IsRunning())
+	require.Equal(t, "rogue2", s.rogueDetector().GetConfig().Interface)
+	s.moveRogueDetector("rogue1")
+	require.True(t, s.rogueDetector().IsRunning())
 
 	s.config.DHCP.RogueDetection.Enabled = false
 	s.syncRogueDetector()

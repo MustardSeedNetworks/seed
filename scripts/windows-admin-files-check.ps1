@@ -111,8 +111,8 @@ foreach ($shell in "PowerShell", "Git Bash") {
         if ($command.Contains("ADAPTER")) {
             # The interface the service chose at its start. Windows also lists
             # adapters that Seed does not.
-            $adapter = (Get-Content "$data/exported.json" -Raw | ConvertFrom-Json).interface.default
-            if (-not $adapter) { throw "${shell}: the exported configuration names no interface" }
+            $adapter = (Get-Content "$data/interface-in-use.json" -Raw | ConvertFrom-Json).interface
+            if (-not $adapter) { throw "${shell}: the service noted no interface in use" }
         }
         if ($shell -eq "PowerShell") {
             $output = & $exe @($command.Split(" ").Replace("ADAPTER", $adapter)) 2>&1

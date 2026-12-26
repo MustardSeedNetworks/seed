@@ -63,7 +63,14 @@ func plainAuditFields() map[string][]string {
 			".targets.ip", ".targets.label",
 		},
 		"config.interface.updated": {
-			".activeInterfaces", ".friendlyName", ".interface", ".type", ".warning", ".warningHint",
+			".activeInterfaces",
+			".awaited",
+			".awaitedMessage",
+			".friendlyName",
+			".interface",
+			".type",
+			".warning",
+			".warningHint",
 		},
 		"config.ip.kept": {".address", ".interface"},
 		"config.ip.reset": {

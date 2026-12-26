@@ -1,7 +1,6 @@
 package testutil
 
 import (
-	"errors"
 	"fmt"
 	"testing"
 
@@ -20,7 +19,6 @@ func NewConfigBuilder() *ConfigBuilder {
 
 	// Apply test-friendly overrides
 	cfg.Server.Port = defaults.Server.Port
-	cfg.Interface.Default = "lo" // Loopback for tests
 	cfg.Auth.DefaultPasswordHash = defaults.Auth.PasswordHash
 
 	return &ConfigBuilder{cfg: cfg}
@@ -39,9 +37,9 @@ func (b *ConfigBuilder) WithAuth(username, passwordHash string) *ConfigBuilder {
 	return b
 }
 
-// WithInterface sets the default network interface.
+// WithInterface chooses the network interface.
 func (b *ConfigBuilder) WithInterface(iface string) *ConfigBuilder {
-	b.cfg.Interface.Default = iface
+	b.cfg.Interface.Chosen = config.ChosenInterface{Name: iface}
 	return b
 }
 
@@ -85,10 +83,6 @@ func (b *ConfigBuilder) MustBuild(t *testing.T) *config.Config {
 func (b *ConfigBuilder) Validate() error {
 	if b.cfg.Server.Port < 1 || b.cfg.Server.Port > 65535 {
 		return fmt.Errorf("invalid port: %d", b.cfg.Server.Port)
-	}
-
-	if b.cfg.Interface.Default == "" {
-		return errors.New("default interface cannot be empty")
 	}
 
 	return b.cfg.Validate()

@@ -14,7 +14,6 @@ import (
 	"time"
 
 	"github.com/MustardSeedNetworks/roots/pkg/httpserver"
-	"github.com/MustardSeedNetworks/roots/pkg/logsafe"
 	"github.com/MustardSeedNetworks/roots/pkg/supervise"
 
 	"github.com/MustardSeedNetworks/seed/internal/engine"
@@ -114,7 +113,7 @@ func (s *Server) startWork() {
 		logging.GetLogger().Warn("Link monitor failed to start", "error", err)
 	} else {
 		logging.GetLogger().Info("Link monitor started",
-			"interface", s.config.Interface.Default,
+			"interface", s.currentInterface(),
 			"state", s.linkMonitor().GetState())
 	}
 
@@ -122,7 +121,7 @@ func (s *Server) startWork() {
 	// seed#1192 / follow-up #1214). The pool was reconciled to the active
 	// profile's interface set in NewServer; Start polls each child monitor
 	// concurrently so the runtime can observe state changes across N
-	// interfaces. A single monitor (Default) is the common Free / Starter
+	// interfaces. A single monitor (the current one) is the common Free / Starter
 	// case — the pool gracefully handles that with one child.
 	if pool := s.linkMonPool; pool != nil {
 		if err := pool.Start(); err != nil {
@@ -145,6 +144,8 @@ func (s *Server) startWork() {
 	}
 
 	s.startBackgroundEngines()
+	s.recordInterfaceInUse()
+	s.startInterfaceReturn()
 
 	if s.background != nil {
 		s.background.Start(context.Background())
@@ -199,22 +200,6 @@ func (s *Server) syncRogueDetector() {
 			logging.GetLogger().Warn("Rogue DHCP detector failed to start", "error", err)
 		}
 	}
-}
-
-// moveRogueDetector points the rogue DHCP detector at the selected interface
-// and starts it there if it is turned on. On an interface no administrator
-// approved it stays where it was, as discovery does.
-func (s *Server) moveRogueDetector(iface string) {
-	detector := s.rogueDetector()
-	if detector == nil || !s.backgroundInterfaceApproved("rogue DHCP detector", iface, actionRogueDHCP) {
-		return
-	}
-	if err := detector.SetInterface(iface); err != nil {
-		logging.GetLogger().Warn("Rogue DHCP detector could not move to the selected interface",
-			"interface", logsafe.String(iface), "error", logsafe.Err(err))
-		return
-	}
-	s.syncRogueDetector()
 }
 
 // startInitialScan runs the one-shot startup sweep under its own supervisor

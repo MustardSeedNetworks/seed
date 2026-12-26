@@ -85,6 +85,12 @@ func removedKeys() []removedKey {
 				"(options, timing) and snmp; re-apply them there",
 		},
 		{
+			path: []string{"interface"},
+			key:  "default",
+			replacement: "Seed wrote its own choice there as if you had made it; " +
+				"select the interface on the page and Seed keeps it",
+		},
+		{
 			key: "ip",
 			replacement: "Seed reads the interface's address settings from the system; " +
 				"there is nothing to keep",

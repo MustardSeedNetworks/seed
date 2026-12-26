@@ -150,10 +150,11 @@ func NewTestServerWithConfig(cfg *config.Config) *Server {
 	}
 
 	s.interfaces = noApprovalsForTest()
+	s.choice.names = s.interfaces
 
 	// Initialize services
 	s.netMgr = netMgr
-	s.linkMon = netif.NewLinkMonitor(cfg.Interface.Default)
+	s.linkMon = netif.NewLinkMonitor(s.currentInterface())
 
 	s.authMgr = auth.NewManager(cfg.Auth.DefaultUsername, cfg.Auth.DefaultPasswordHash)
 	s.csrf = csrf.NewManager()
@@ -187,19 +188,19 @@ func NewTestServerWithConfig(cfg *config.Config) *Server {
 	// nil and return appropriate errors.
 
 	// Initialize lightweight telemetry services (no slow I/O)
-	s.dnsTest = dns.NewTesterForInterface("", cfg.DNS.TestHostname, dns.DefaultThresholds(), cfg.Interface.Default)
-	s.dhcpMon = dhcp.NewMonitor(cfg.Interface.Default)
+	s.dnsTest = dns.NewTesterForInterface("", cfg.DNS.TestHostname, dns.DefaultThresholds(), s.currentInterface())
+	s.dhcpMon = dhcp.NewMonitor(s.currentInterface())
 	s.gatewayTest = gateway.NewTester(gateway.DefaultThresholds())
-	s.vlanMgr = vlan.NewManager(cfg.Interface.Default)
+	s.vlanMgr = vlan.NewManager(s.currentInterface())
 	s.speedtestTest = speedtest.NewTesterWithConfig(cfg.Speedtest.ServerID)
 	s.iperf = iperfDeps{
 		mgr:     iperf.NewManager(),
 		version: func() (string, error) { return "", errIperfNotInTestServer },
 	}
-	s.cableTest = cable.NewTester(cfg.Interface.Default)
+	s.cableTest = cable.NewTester(s.currentInterface())
 	s.publicIP = publicip.NewChecker()
 
-	s.wifiMgr = wifi.NewManager(cfg.Interface.Default)
+	s.wifiMgr = wifi.NewManager(s.currentInterface())
 
 	// Initialize SSE hub
 	s.sse = NewSSEHub()

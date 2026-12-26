@@ -175,7 +175,7 @@ func TestConfigValidationWithTestFile(t *testing.T) {
 	// Create a valid config with all required fields
 	cfg := config.DefaultConfig()
 	cfg.Server.Port = 8443
-	cfg.Interface.Default = "eth0"
+	cfg.Interface.Chosen.Name = "eth0"
 	cfg.Auth.DefaultPasswordHash = "somehash"
 
 	data, err := json.MarshalIndent(cfg, "", "  ")
@@ -285,26 +285,5 @@ func TestFindActiveInterfaceRetryLogic(t *testing.T) {
 				t.Errorf("shouldRetry: got %v, want %v", shouldRetry, tc.expectRetry)
 			}
 		})
-	}
-}
-
-func TestInterfacePreferredOrder(t *testing.T) {
-	initialInterface := "eth0"
-	fallbacks := []string{"eth1", "wlan0", "enp0s3"}
-
-	preferred := append([]string{initialInterface}, fallbacks...)
-
-	if len(preferred) != 4 {
-		t.Errorf("preferred should have 4 interfaces, got %d", len(preferred))
-	}
-
-	if preferred[0] != initialInterface {
-		t.Errorf("first preferred should be initial interface: got %q, want %q", preferred[0], initialInterface)
-	}
-
-	for i, fb := range fallbacks {
-		if preferred[i+1] != fb {
-			t.Errorf("preferred[%d] should be %q, got %q", i+1, fb, preferred[i+1])
-		}
 	}
 }

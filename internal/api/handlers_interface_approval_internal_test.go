@@ -374,7 +374,7 @@ func TestBackgroundListenerNeedsAnApprovedInterface(t *testing.T) {
 // approval, and nothing starts without it.
 func TestRogueDHCPStartRefusesAnUnapprovedInterface(t *testing.T) {
 	iface := loopbackName(t)
-	cfg := testutil.NewConfigBuilder().WithInterface(iface).Build()
+	cfg := testutil.NewConfigBuilder().Build()
 	cfg.DHCP.RogueDetection.Enabled = true
 	s := NewTestServerWithConfig(cfg)
 	s.rogueDet = dhcp.NewRogueDetector(&dhcp.RogueDetectorConfig{Interface: iface})

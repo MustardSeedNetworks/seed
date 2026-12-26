@@ -4,7 +4,10 @@ package config
 // HTTPS server, interface selection, VLAN, IP / static IP, switch
 // discovery, network device discovery, fingerprinting, and subnet config.
 
-import "time"
+import (
+	"slices"
+	"time"
+)
 
 // ServerConfig contains HTTPS server settings.
 type ServerConfig struct {
@@ -17,71 +20,41 @@ type ServerConfig struct {
 
 // InterfaceConfig contains network interface settings.
 //
-// Multi-interface (Pro tier, seed#1192): the canonical list of monitored
-// ethernet interfaces is Ethernet[]; the canonical list of monitored
-// Wi-Fi interfaces is WiFiList[]. The legacy single-string fields
-// (Default + WiFi) remain the "active/primary" indicators that 71+
-// downstream callers still read. The AllEthernet / AllWiFi helpers
-// reconcile both shapes so callers can choose either model:
-//
-//   - cfg.Interface.AllEthernet()  → full set (Ethernet[] ∪ {Default})
-//   - cfg.Interface.AllWiFi()      → full set (WiFiList[] ∪ {WiFi})
-//   - cfg.Interface.Default         → primary ethernet (single)
-//   - cfg.Interface.WiFi            → primary Wi-Fi    (single)
-//
-// Free/Starter licenses cap at 1 ethernet + 1 Wi-Fi (the single fields
-// only). Pro is unlimited via the slice fields. The gate fires in
-// enforceMultiInterfaceGate when a saved profile would exceed the cap.
+// These are what the operator set. The interface Seed uses now is
+// netif.Manager's current one, which can be another: one Seed picked itself, or
+// a stand-in for a chosen one that is not there.
 type InterfaceConfig struct {
-	Default          string        `json:"default"`
-	Fallbacks        []string      `json:"fallbacks"`
-	WiFi             string        `json:"wifi,omitempty"`      // Separate WiFi interface (optional)
-	Ethernet         []string      `json:"ethernet,omitempty"`  // Pro: additional ethernet interfaces to monitor (seed#1192)
-	WiFiList         []string      `json:"wifi_list,omitempty"` // Pro: additional Wi-Fi interfaces to monitor (seed#1192)
-	StartupRetries   int           `json:"startup_retries"`     // Number of retries when finding interface at startup (fixes #528)
-	StartupRetryWait time.Duration `json:"startup_retry_wait"`  // Delay between startup retries (fixes #528)
+	// Chosen is the interface an operator selected. Only selecting one writes
+	// it, never a start.
+	Chosen           ChosenInterface `json:"chosen"`
+	Fallbacks        []string        `json:"fallbacks"`
+	WiFi             string          `json:"wifi,omitempty"`      // Separate WiFi interface (optional)
+	Ethernet         []string        `json:"ethernet,omitempty"`  // Pro: additional ethernet interfaces to monitor (seed#1192)
+	WiFiList         []string        `json:"wifi_list,omitempty"` // Pro: additional Wi-Fi interfaces to monitor (seed#1192)
+	StartupRetries   int             `json:"startup_retries"`     // Number of retries when finding interface at startup (fixes #528)
+	StartupRetryWait time.Duration   `json:"startup_retry_wait"`  // Delay between startup retries (fixes #528)
 }
 
-// AllEthernet returns the de-duplicated list of ethernet interfaces the
-// operator configured. Default is folded in as the first element so the
-// legacy single-interface workflow remains the canonical "primary." The
-// returned slice may be empty if neither field is populated.
+// ChosenInterface is the interface an operator selected. The zero value is
+// "automatic": Seed picks one at each start.
+type ChosenInterface struct {
+	Name string `json:"name"`
+	// GUID is the adapter's on Windows, where it stays when the name changes.
+	GUID string `json:"guid,omitempty"`
+}
+
+// Automatic reports whether nobody chose an interface.
+func (c ChosenInterface) Automatic() bool { return c == ChosenInterface{} }
+
+// AllEthernet returns the additional ethernet interfaces to monitor, each once.
 func (c *InterfaceConfig) AllEthernet() []string {
-	// Sized to len(Ethernet), not len(Ethernet)+1. The +1 anticipated Default
-	// being folded in below, but it made the allocation size an arithmetic
-	// expression over a value that comes straight from operator config, which
-	// CodeQL's go/allocation-size-overflow taint query reports as high
-	// (alerts 407-408). Overflowing would need a slice of MaxInt strings, so
-	// the finding is not reachable — but the +1 was only a capacity hint, and
-	// dropping it costs at most one re-allocation in the one case where
-	// Default is set. Cheaper than carrying a dismissal that the next query
-	// update would raise again.
-	seen := make(map[string]struct{}, len(c.Ethernet))
 	out := make([]string, 0, len(c.Ethernet))
-	if c.Default != "" {
-		seen[c.Default] = struct{}{}
-		out = append(out, c.Default)
-	}
 	for _, name := range c.Ethernet {
-		if name == "" {
-			continue
+		if name != "" && !slices.Contains(out, name) {
+			out = append(out, name)
 		}
-		if _, dup := seen[name]; dup {
-			continue
-		}
-		seen[name] = struct{}{}
-		out = append(out, name)
 	}
 	return out
-}
-
-// ResolvedWiFi returns the Wi-Fi interface to scan and report on: the one the
-// operator selected, else the default interface.
-func (c *InterfaceConfig) ResolvedWiFi() string {
-	if c.WiFi != "" {
-		return c.WiFi
-	}
-	return c.Default
 }
 
 // AllWiFi returns the de-duplicated list of Wi-Fi interfaces the
@@ -107,13 +80,6 @@ func (c *InterfaceConfig) AllWiFi() []string {
 		out = append(out, name)
 	}
 	return out
-}
-
-// MultiInterfaceCounts returns (ethernetCount, wifiCount) — used by the
-// license gate to decide whether the operator has exceeded the
-// Free/Starter 1+1 cap.
-func (c *InterfaceConfig) MultiInterfaceCounts() (int, int) {
-	return len(c.AllEthernet()), len(c.AllWiFi())
 }
 
 // VLANConfig contains VLAN settings.

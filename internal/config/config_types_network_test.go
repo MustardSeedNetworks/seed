@@ -8,7 +8,7 @@ import (
 )
 
 // TestAllEthernet and TestAllWiFi guard the contract the two helpers actually
-// promise — Default/WiFi folded in first, blanks skipped, duplicates dropped,
+// promise — WiFi folded in first, blanks skipped, duplicates dropped,
 // order otherwise preserved.
 //
 // Neither had any test coverage, which is why the capacity hints in them could
@@ -20,22 +20,11 @@ func TestAllEthernet(t *testing.T) {
 		want []string
 	}{
 		{"empty", config.InterfaceConfig{}, []string{}},
-		{"default only", config.InterfaceConfig{Default: "eth0"}, []string{"eth0"}},
 		{"list only", config.InterfaceConfig{Ethernet: []string{"eth1", "eth2"}}, []string{"eth1", "eth2"}},
 		{
-			"default is first even when it also appears in the list",
-			config.InterfaceConfig{Default: "eth0", Ethernet: []string{"eth1", "eth0"}},
-			[]string{"eth0", "eth1"},
-		},
-		{
 			"blanks skipped and duplicates dropped",
-			config.InterfaceConfig{Default: "eth0", Ethernet: []string{"eth1", "", "eth1", "eth2"}},
-			[]string{"eth0", "eth1", "eth2"},
-		},
-		{
-			"blank default is not folded in",
-			config.InterfaceConfig{Default: "", Ethernet: []string{"eth1"}},
-			[]string{"eth1"},
+			config.InterfaceConfig{Ethernet: []string{"eth1", "", "eth1", "eth2"}},
+			[]string{"eth1", "eth2"},
 		},
 	}
 

@@ -38,13 +38,17 @@ export interface ServerConfig {
   key_file: string;
 }
 export interface InterfaceConfig {
-  default: string;
+  chosen: ChosenInterface;
   fallbacks: string[];
   wifi?: string;
   ethernet?: string[];
   wifi_list?: string[];
   startup_retries: number;
   startup_retry_wait: number;
+}
+export interface ChosenInterface {
+  name: string;
+  guid?: string;
 }
 export interface VLANConfig {
   enabled: boolean;

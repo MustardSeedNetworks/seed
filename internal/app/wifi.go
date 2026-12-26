@@ -84,7 +84,7 @@ func NewWiFiManagement(
 	return troubleshooting.NewManagement(
 		wifiHardware{mgr: mgr, scanner: scanner},
 		wifiInterfaceLister{net: net},
-		wifiInterfaceStore{cfg: cfg, path: path},
+		wifiInterfaceStore{cfg: cfg, path: path, net: net},
 	)
 }
 
@@ -169,12 +169,17 @@ func (l wifiInterfaceLister) WirelessInterfaceNames() []string {
 type wifiInterfaceStore struct {
 	cfg  *config.Config
 	path string
+	net  func() *netif.Manager
 }
 
 func (s wifiInterfaceStore) ResolvedWiFiInterface() string {
 	s.cfg.RLock()
-	defer s.cfg.RUnlock()
-	return s.cfg.Interface.ResolvedWiFi()
+	name := s.cfg.Interface.WiFi
+	s.cfg.RUnlock()
+	if mgr := s.net(); name == "" && mgr != nil {
+		return mgr.GetCurrentInterface()
+	}
+	return name
 }
 
 func (s wifiInterfaceStore) SaveWiFiInterface(name string) error {

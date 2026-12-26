@@ -13,7 +13,6 @@ const (
 func MinimalValidConfig() *config.Config {
 	return NewConfigBuilder().
 		WithPort(DefaultTestPort).
-		WithInterface("lo").
 		Build()
 }
 
@@ -22,7 +21,6 @@ func MinimalValidConfig() *config.Config {
 func InsecureConfig() *config.Config {
 	return NewConfigBuilder().
 		WithPort(DefaultTestPort).
-		WithInterface("lo").
 		WithAuth("admin", ""). // Empty password hash triggers setup wizard
 		Build()
 }
@@ -32,7 +30,6 @@ func InsecureConfig() *config.Config {
 func FullScanConfig() *config.Config {
 	return NewConfigBuilder().
 		WithPort(DefaultTestPort).
-		WithInterface("lo").
 		WithDiscoveryMethods(true, true, true). // All methods enabled
 		WithTCPPorts("22,80,443,445,8080").
 		Build()
@@ -42,7 +39,6 @@ func FullScanConfig() *config.Config {
 func PassiveOnlyConfig() *config.Config {
 	return NewConfigBuilder().
 		WithPort(DefaultTestPort).
-		WithInterface("lo").
 		WithDiscoveryMethods(false, false, false). // Passive only
 		Build()
 }
@@ -51,7 +47,6 @@ func PassiveOnlyConfig() *config.Config {
 func StandardScanConfig() *config.Config {
 	return NewConfigBuilder().
 		WithPort(DefaultTestPort).
-		WithInterface("lo").
 		WithDiscoveryMethods(true, true, false). // ARP + ICMP
 		Build()
 }

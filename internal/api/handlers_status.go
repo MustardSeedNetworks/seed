@@ -52,7 +52,7 @@ func (s *Server) handleStatus(w http.ResponseWriter, r *http.Request) {
 	resp := StatusResponse{
 		Status:        "ok",
 		Version:       version.GetVersion(),
-		Interface:     s.defaultInterface(),
+		Interface:     s.currentInterface(),
 		IsWireless:    isWireless,
 		ICMPAvailable: s.icmpAvailable,
 		Capabilities:  capabilities.Report(),

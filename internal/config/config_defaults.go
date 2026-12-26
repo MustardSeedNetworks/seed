@@ -16,7 +16,6 @@ func DefaultConfig() *Config {
 		Version: ConfigVersion,
 		Server:  ServerConfig{Port: DefaultHTTPSPort},
 		Interface: InterfaceConfig{
-			Default:          "",
 			Fallbacks:        []string{},
 			StartupRetries:   defaultStartupRetries,
 			StartupRetryWait: defaultStartupRetryWaitSec * time.Second,

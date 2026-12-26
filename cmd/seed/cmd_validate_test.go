@@ -97,14 +97,16 @@ func TestCheckConfigWarnings(t *testing.T) {
 		wantNoWarning []string
 	}{
 		{
-			name:         "no default interface",
-			cfg:          &config.Config{},
-			wantWarnings: []string{"no default interface configured"},
+			name:          "automatic interface",
+			cfg:           &config.Config{},
+			wantNoWarning: []string{"interface"},
 		},
 		{
-			name:          "default interface configured",
-			cfg:           &config.Config{Interface: config.InterfaceConfig{Default: "eth0"}},
-			wantNoWarning: []string{"no default interface configured"},
+			name: "chosen interface missing",
+			cfg: &config.Config{Interface: config.InterfaceConfig{
+				Chosen: config.ChosenInterface{Name: "seedtest0"},
+			}},
+			wantWarnings: []string{"the chosen interface seedtest0 is not there"},
 		},
 	}
 
