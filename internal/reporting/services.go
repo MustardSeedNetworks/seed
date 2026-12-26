@@ -155,8 +155,7 @@ func NewGeneratorService(
 // Load fails the reports the last run left waiting or half done. Nothing
 // resumes them, so they would otherwise show as being generated for good.
 func (s *GeneratorService) Load(ctx context.Context) error {
-	n, err := s.reports.FailUnfinished(ctx,
-		"Seed stopped before the report was finished. Generate it again.")
+	n, err := s.reports.FailUnfinished(ctx, unfinishedReport)
 	if err != nil {
 		return err
 	}
@@ -175,6 +174,25 @@ func (s *GeneratorService) Generate(
 	params ReportParams,
 ) (*Report, error) {
 	return s.start(ctx, reportType, format, params, func(error) {})
+}
+
+// unfinishedReport is the error of a report that Seed stopped in the middle of.
+const unfinishedReport = "Seed stopped before the report was finished. Generate it again."
+
+// endOf is how the report of a run that was unfinished when Seed stopped went.
+// Seed can stop after the report ended and before its schedule noted that.
+func (s *GeneratorService) endOf(ctx context.Context, reportID string) error {
+	report, err := s.GetReport(ctx, reportID)
+	switch {
+	case err != nil:
+		return fmt.Errorf("%w: %w", errInterrupted, err)
+	case report.Status == StatusComplete:
+		return nil
+	case report.Status == StatusFailed && report.Error != unfinishedReport:
+		return errors.New(report.Error)
+	default:
+		return errInterrupted
+	}
 }
 
 // errReportDeleted ends the generation of a report somebody deleted meanwhile.
@@ -248,13 +266,13 @@ func (s *GeneratorService) generateReport(ctx context.Context, report *Report) e
 	case ReportTypeExecutive, ReportTypeDetailed, ReportTypeVulnerability, ReportTypeCompliance,
 		ReportTypeInventory, ReportTypePerformance, ReportTypeIncident, ReportTypeCustom:
 	}
-	live := s.updateReport(ctx, report)
+	err := s.updateReport(ctx, report)
 	s.mu.Unlock()
 
 	// Deleted between Generate returning and its turn: stop
 	// rather than do the work and write a row nobody asked to keep.
-	if !live {
-		return errReportDeleted
+	if err != nil {
+		return err
 	}
 
 	content, err := s.withinTimeLimit(ctx, report, generate)
@@ -282,10 +300,7 @@ func (s *GeneratorService) generateReport(ctx context.Context, report *Report) e
 	report.ExpiresAt = &expires
 	report.FileSize = int64(len(content))
 
-	if !s.updateReport(ctx, report) {
-		return errReportDeleted
-	}
-	return nil
+	return s.updateReport(ctx, report)
 }
 
 // withinTimeLimit runs generate for at most the time limit. The limit's own
@@ -391,7 +406,7 @@ func (s *GeneratorService) failReport(ctx context.Context, report *Report, cause
 
 	report.Status = StatusFailed
 	report.Error = text
-	s.updateReport(ctx, report)
+	_ = s.updateReport(ctx, report) // logged there
 }
 
 func (s *GeneratorService) saveReport(ctx context.Context, report *Report) error {
@@ -399,10 +414,10 @@ func (s *GeneratorService) saveReport(ctx context.Context, report *Report) error
 }
 
 // updateReport persists a status change from the generation goroutine. It
-// reports whether the report still exists: generation outlives the request that
-// started it, so a caller may have deleted the report in between. Writing it
+// returns errReportDeleted when the report is gone: generation outlives the request
+// that started it, so a caller may have deleted the report in between. Writing it
 // back with SaveReport would resurrect the row (#2154).
-func (s *GeneratorService) updateReport(ctx context.Context, report *Report) bool {
+func (s *GeneratorService) updateReport(ctx context.Context, report *Report) error {
 	live, err := s.reports.UpdateReport(ctx, report)
 	if err != nil {
 		logging.FromContext(ctx).ErrorContext(ctx, "persisting report status failed",
@@ -410,7 +425,10 @@ func (s *GeneratorService) updateReport(ctx context.Context, report *Report) boo
 			"report_id", report.ID,
 			"status", string(report.Status),
 			"error", err)
-		return false
+		return fmt.Errorf("saving the report's state: %w", err)
 	}
-	return live
+	if !live {
+		return errReportDeleted
+	}
+	return nil
 }

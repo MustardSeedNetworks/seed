@@ -189,7 +189,7 @@ func (s *SchedulerService) checkSchedules(ctx context.Context) {
 	}
 
 	for _, run := range s.interrupted {
-		s.ended(ctx, run.scheduleID, run.reportID, errInterrupted)
+		s.ended(ctx, run.scheduleID, run.reportID, s.generator.endOf(ctx, run.reportID))
 	}
 	s.interrupted = nil
 

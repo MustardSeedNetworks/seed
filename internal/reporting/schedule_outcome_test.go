@@ -225,6 +225,46 @@ func TestARunSeedStoppedInIsInterrupted(t *testing.T) {
 	s.metrics.end <- nil
 }
 
+// Seed can stop after a report ended and before its schedule noted that. The next
+// start goes by the report.
+func TestARunWhoseReportEndedIsNotInterrupted(t *testing.T) {
+	for name, tc := range map[string]struct {
+		end    error
+		result reporting.RunResult
+		reason reporting.RunReason
+		alerts int
+	}{
+		"completed": {nil, reporting.RunWorked, "", 0},
+		"failed":    {errRead, reporting.RunFailed, reporting.ReasonOther, 1},
+	} {
+		t.Run(name, func(t *testing.T) {
+			s := newScheduled(t)
+			id := s.create(t, "Nightly")
+			ctx, stop := context.WithCancel(t.Context())
+			sr := s.get(t, id)
+			s.runs.Go(func() { s.ExportRunScheduledReport(ctx, sr) })
+			<-s.metrics.started
+			require.Eventually(t, func() bool { return s.get(t, id).Outcome != nil },
+				10*time.Second, time.Millisecond)
+			stop()
+			s.runs.Wait()
+			s.metrics.end <- tc.end
+			require.Eventually(t, func() bool {
+				reports, err := s.reports.ListReports(t.Context())
+				return err == nil && len(reports) == 1 &&
+					(reports[0].Status == reporting.StatusComplete || reports[0].Status == reporting.StatusFailed)
+			}, 10*time.Second, time.Millisecond)
+
+			s.start(t)
+			s.ExportCheckSchedules(t.Context())
+			o := s.get(t, id).Outcome
+			assert.Equal(t, tc.result, o.Result)
+			assert.Equal(t, tc.reason, o.Reason)
+			assert.Len(t, s.openAlerts(t), tc.alerts)
+		})
+	}
+}
+
 // A report that hangs does not hold up the scheduler: the next schedule runs on
 // time, and its report follows when the first one's time is up.
 func TestAHangingReportHoldsUpNothing(t *testing.T) {
