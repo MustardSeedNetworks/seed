@@ -174,6 +174,11 @@ func closeFully(t *testing.T, db *DB) {
 // crashedWithLargeLog is a database whose write-ahead log was not written back.
 func crashedWithLargeLog(t *testing.T) string {
 	t.Helper()
+	return crashedWithLargeLogIn(t, t.TempDir())
+}
+
+func crashedWithLargeLogIn(t *testing.T, dir string) string {
+	t.Helper()
 	path := filepath.Join(t.TempDir(), "seed.db")
 	db, err := Open(path)
 	require.NoError(t, err)
@@ -186,7 +191,7 @@ func crashedWithLargeLog(t *testing.T) string {
 		_, err = db.Exec(t.Context(), sql)
 		require.NoError(t, err)
 	}
-	crashed := filepath.Join(t.TempDir(), "seed.db")
+	crashed := filepath.Join(dir, "seed.db")
 	for _, suffix := range []string{"", walSuffix} {
 		data, readErr := os.ReadFile(path + suffix)
 		require.NoError(t, readErr)

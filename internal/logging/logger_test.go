@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"github.com/MustardSeedNetworks/seed/internal/logging"
+	"github.com/MustardSeedNetworks/seed/internal/testutil/tmpdir"
 )
 
 func TestDefaultLoggingConfig(t *testing.T) {
@@ -123,8 +124,7 @@ func TestInitLogger(t *testing.T) {
 	})
 
 	t.Run("with file output", func(t *testing.T) {
-		tmpDir := t.TempDir()
-		logFile := filepath.Join(tmpDir, "test.log")
+		logFile := filepath.Join(tmpdir.LeftOpen(t), "test.log")
 
 		cfg := &logging.LoggingConfig{
 			Level:      "info",

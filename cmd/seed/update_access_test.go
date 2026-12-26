@@ -465,7 +465,7 @@ func rollbackCutAt(t *testing.T, in *opsInstall, install *fakeInstall, step int)
 func startFindsCurrentAccess(t *testing.T, in *opsInstall) bool {
 	t.Helper()
 	if err := update.CheckState(api.UpdateProduct(), filepath.Dir(in.dbPath)); err != nil {
-		require.ErrorContains(t, err, "sudo seed update")
+		require.ErrorContains(t, err, "seed update")
 		return false
 	}
 	require.FileExists(t, in.dbPath, "Seed would start as a new install")

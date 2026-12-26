@@ -51,7 +51,7 @@ export function useChannelGraph({
     try {
       setChannelGraphData(
         await api.get<WiFiChannelGraphResponse>(
-          `/api/v1/wifi/wifi/channel-graph?interface=${currentInterface}`,
+          `/api/v1/wifi/wifi/channel-graph?interface=${encodeURIComponent(currentInterface)}`,
         ),
       );
     } catch (err) {

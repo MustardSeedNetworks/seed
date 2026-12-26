@@ -127,7 +127,8 @@ func TestOnlyAGrowingLogIndexIsProgress(t *testing.T) {
 
 func TestReadingALargeLogIsAStep(t *testing.T) {
 	t.Parallel()
-	_, told := openWithProgress(t, crashedWithLargeLog(t))
+	db, told := openWithProgress(t, crashedWithLargeLog(t))
+	closeFully(t, db)
 	require.Equal(t, []string{"reading the database's log after an unclean stop"}, told.steps)
 }
 

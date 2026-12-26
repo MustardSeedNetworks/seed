@@ -52,7 +52,7 @@ func TestWiFiScanHandlersScanTheNamedRadio(t *testing.T) {
 			wantCode:  http.StatusOK,
 			wantError: "eth0 is not a Wi-Fi adapter.",
 		},
-		{name: "malformed name", query: "?interface=wlan0%3Brm", wantCode: http.StatusBadRequest},
+		{name: "malformed name", query: "?interface=wlan0%22rm", wantCode: http.StatusBadRequest},
 	}
 	for _, tt := range tests {
 		for _, route := range []string{"scan", "channel-graph"} {
@@ -66,6 +66,7 @@ func TestWiFiScanHandlersScanTheNamedRadio(t *testing.T) {
 					netMgr:  netif.NewMockManager(netif.DefaultMockConfig()),
 					wifiMgr: wifi.NewManager("seed-test-absent"),
 				}
+				NameInterfacesForTest(s, "eth0", "wlan0", "wlan1")
 				handler := s.handleWiFiScan
 				if route == "channel-graph" {
 					handler = s.handleWiFiChannelGraph

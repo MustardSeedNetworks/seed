@@ -138,8 +138,8 @@ func NewTestServerWithConfig(cfg *config.Config) *Server {
 	// Create server with the lightweight subset of services tests need (D1).
 	s := &Server{
 		config:        cfg,
-		configPath:    "/tmp/test-config.yaml",
-		logPath:       "/tmp/test.log",
+		configPath:    filepath.Join(os.TempDir(), "test-config.yaml"),
+		logPath:       filepath.Join(os.TempDir(), "test.log"),
 		certDir:       selfSignedCertDir,
 		icmpAvailable: true,
 		engines:       engine.NewRegistry(nil),

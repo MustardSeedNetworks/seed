@@ -55,7 +55,7 @@ func TestNothingOpensAMixedDataDirectory(t *testing.T) {
 	} {
 		code, _, stderr := in.run(args...)
 		assert.NotZero(t, code, name)
-		assert.Contains(t, stderr, "sudo seed update", name)
+		assert.Contains(t, stderr, "seed update", name)
 	}
 	assert.NoFileExists(t, archive)
 

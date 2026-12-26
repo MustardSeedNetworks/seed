@@ -2,6 +2,7 @@ package dbtest_test
 
 import (
 	"os"
+	"runtime"
 	"testing"
 
 	"github.com/MustardSeedNetworks/seed/internal/database/dbtest"
@@ -28,6 +29,9 @@ func TestCopiesAreIndependent(t *testing.T) {
 // The copy holds credentials like the real file, so it must be owner-only.
 func TestPathIsOwnerOnly(t *testing.T) {
 	t.Parallel()
+	if runtime.GOOS == "windows" {
+		t.Skip("a file has no owner-only mode on Windows; its directory's access list protects it")
+	}
 	info, err := os.Stat(dbtest.Path(t))
 	if err != nil {
 		t.Fatal(err)

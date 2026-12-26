@@ -142,7 +142,9 @@ export function WiFiSettings({ wifiSettings, setWifiSettings, wifiStatus }: WiFi
     setScanning(true);
     setScanError(null);
     await api
-      .get<WiFiScanResponse>(`/api/v1/wifi/wifi/scan?interface=${wifiSettings.interface}`)
+      .get<WiFiScanResponse>(
+        `/api/v1/wifi/wifi/scan?interface=${encodeURIComponent(wifiSettings.interface)}`,
+      )
       .then((response) => {
         if (response?.networks) {
           // Filter out hidden networks (empty SSID) and sort by signal strength

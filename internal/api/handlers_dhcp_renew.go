@@ -10,7 +10,6 @@ import (
 	"github.com/MustardSeedNetworks/seed/internal/diagnostics/dhcp"
 	"github.com/MustardSeedNetworks/seed/internal/i18n"
 	"github.com/MustardSeedNetworks/seed/internal/logging"
-	"github.com/MustardSeedNetworks/seed/internal/validation"
 )
 
 // RenewDHCPLeaseRequest asks for a forced DHCP renewal on one interface.
@@ -64,7 +63,7 @@ func (s *Server) handleRenewDHCPLease(w http.ResponseWriter, r *http.Request) {
 	// log entry (CWE-117).
 	// The rejection itself deliberately logs err and not the value, which would
 	// reintroduce exactly what this guards against.
-	if err := validation.ValidateInterface(req.Interface); err != nil {
+	if err := s.validateInterface(req.Interface); err != nil {
 		logger.WarnContext(r.Context(), "Invalid interface", "error", err)
 		writeErr(w, r, interfaceNameErr(r, err, "interface"))
 

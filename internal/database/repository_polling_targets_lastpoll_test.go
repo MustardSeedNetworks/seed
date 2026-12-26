@@ -10,6 +10,7 @@ package database_test
 import (
 	"context"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/require"
 
@@ -86,6 +87,10 @@ func TestUpdateLastPollFailureKeepsLastSuccess(t *testing.T) {
 	ok, err := db.PollingTargets().Get(ctx, database.DefaultClientID, target.ID)
 	if err != nil {
 		t.Fatalf("Get: %v", err)
+	}
+	// Windows' clock can stand still between two polls this close together.
+	for !time.Now().After(ok.LastPolledAt) {
+		time.Sleep(time.Millisecond)
 	}
 	if updErr := db.PollingTargets().
 		UpdateLastPoll(ctx, target.ClientID, target.ID, "error", "request timeout"); updErr != nil {

@@ -178,6 +178,9 @@ func TestSaveCleansUpAfterAFailedRename(t *testing.T) {
 // TestSaveKeepsOwnerOnlyMode pins that the config still lands at 0600 — the
 // temp file [os.CreateTemp] hands back is 0600 too, but only by its own default.
 func TestSaveKeepsOwnerOnlyMode(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("a file has no owner-only mode on Windows; its directory's access list protects it")
+	}
 	dir := t.TempDir()
 	path := filepath.Join(dir, "seed.json")
 

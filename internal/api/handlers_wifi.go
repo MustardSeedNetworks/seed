@@ -208,7 +208,7 @@ func (s *Server) handleWiFi(w http.ResponseWriter, r *http.Request) {
 	}
 
 	// The radio chosen here stays chosen, so a wrong name must not choose another.
-	if _, ok := wifiScanInterface(w, r); !ok {
+	if _, ok := s.wifiScanInterface(w, r); !ok {
 		return
 	}
 	wlanIface := s.resolveWiFiInterface(r)
@@ -240,7 +240,7 @@ func (s *Server) handleWiFi(w http.ResponseWriter, r *http.Request) {
 // Thin handler (ADR-0016): it resolves the requested interface from the request
 // and delegates to the Wi-Fi management use-case, which owns the degrade logic.
 func (s *Server) handleWiFiScan(w http.ResponseWriter, r *http.Request) {
-	iface, ok := wifiScanInterface(w, r)
+	iface, ok := s.wifiScanInterface(w, r)
 	if !ok {
 		return
 	}
@@ -258,12 +258,12 @@ func (s *Server) handleWiFiScan(w http.ResponseWriter, r *http.Request) {
 // parameter it is empty, which the use-case resolves to the configured Wi-Fi
 // interface; getInterfaceFromRequest would fall back to the wired one and
 // report it as the scanned radio (#2881). A malformed name is refused with 400.
-func wifiScanInterface(w http.ResponseWriter, r *http.Request) (string, bool) {
+func (s *Server) wifiScanInterface(w http.ResponseWriter, r *http.Request) (string, bool) {
 	iface := r.URL.Query().Get("interface")
 	if iface == "" {
 		return "", true
 	}
-	if err := validation.ValidateInterface(iface); err != nil {
+	if err := s.validateInterface(iface); err != nil {
 		logger := logging.FromContext(r.Context())
 		// Log err, not the name, which arrives straight from the query (CWE-117).
 		logger.WarnContext(r.Context(), "Invalid interface", "error", err)
@@ -454,7 +454,7 @@ func (s *Server) handleWiFiForgetNetwork(w http.ResponseWriter, r *http.Request)
 // handleWiFiChannelGraph returns channel overlap graph data for WiFi visualization.
 // It scans available networks and organizes them by frequency band with channel overlap information.
 func (s *Server) handleWiFiChannelGraph(w http.ResponseWriter, r *http.Request) {
-	iface, ok := wifiScanInterface(w, r)
+	iface, ok := s.wifiScanInterface(w, r)
 	if !ok {
 		return
 	}

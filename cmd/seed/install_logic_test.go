@@ -106,7 +106,7 @@ func TestResolveBinaryDestinationUser(t *testing.T) {
 	}
 
 	// User mode should use ~/.local/bin
-	if !containsSubstring(dest, ".local/bin/seed") {
+	if !containsSubstring(filepath.ToSlash(dest), ".local/bin/seed") {
 		t.Errorf("User mode destination should contain .local/bin/seed, got: %s", dest)
 	}
 }

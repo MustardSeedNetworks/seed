@@ -376,4 +376,5 @@ func TestShutdownStopsAMaintenanceLoopThatIsBusy(t *testing.T) {
 	if err = <-done; err != nil {
 		t.Errorf("Shutdown: %v", err)
 	}
+	s.CloseDatabase(context.Background())
 }

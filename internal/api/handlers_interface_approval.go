@@ -9,6 +9,7 @@ import (
 	"cmp"
 	"encoding/json"
 	"errors"
+	"net"
 	"net/http"
 	"slices"
 
@@ -114,6 +115,15 @@ func (s *Server) requireApprovedInterface(
 	return true
 }
 
+// validateInterface is [validation.ValidateInterface] for the interfaces s knows.
+func (s *Server) validateInterface(name string) error {
+	list := s.listInterfaces
+	if list == nil {
+		list = net.Interfaces
+	}
+	return validation.ValidateInterfaceIn(name, list)
+}
+
 // requireChangeTarget answers a request to change the settings of an interface
 // with a refusal unless the request names it, it is approved, and it is still
 // selected: the one the person saw when they confirmed. Nothing stands in for a
@@ -122,7 +132,7 @@ func (s *Server) requireApprovedInterface(
 func (s *Server) requireChangeTarget(
 	w http.ResponseWriter, r *http.Request, name, selected string, action hostAction,
 ) bool {
-	if err := validation.ValidateInterface(name); err != nil {
+	if err := s.validateInterface(name); err != nil {
 		writeErr(w, r, interfaceNameErr(r, err, "interface"))
 		return false
 	}
@@ -277,7 +287,7 @@ func (s *Server) handleInterfaceApproval(w http.ResponseWriter, r *http.Request)
 	if !decodeJSONStrict(w, r, &req, maxApprovalBodySize) {
 		return
 	}
-	if err := validation.ValidateInterface(req.Name); err != nil {
+	if err := s.validateInterface(req.Name); err != nil {
 		writeErr(w, r, interfaceNameErr(r, err, "name"))
 		return
 	}

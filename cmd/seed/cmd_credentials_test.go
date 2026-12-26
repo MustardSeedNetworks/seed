@@ -139,7 +139,7 @@ func TestReadCredentialsStatus(t *testing.T) {
 		username   string
 		trigger    string
 	}{
-		{"claimed", claimed, false, "netops", "/var/lib/seed/recovery/recover"},
+		{"claimed", claimed, false, "netops", filepath.FromSlash("/var/lib/seed/recovery/recover")},
 		{"no config", missing, true, "admin", ""},
 	}
 	for _, tt := range tests {
