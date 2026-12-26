@@ -38,7 +38,7 @@ func installerSetupCLI() setupcode.CLI {
 		Program: binaryName,
 		Port:    config.DefaultHTTPSPort,
 		Dir:     func() (string, error) { return api.SetupCodeDir(system.DataDir), nil },
-		Claimed: setupComplete(system.ConfigFile),
+		Claimed: setupComplete(paths.ResolveConfigPath("", paths.ModeSystem)),
 		// The service refuses files here that an administrator's own account can open.
 		// Seed run by hand while no service is installed leaves such a certificate,
 		// and a backup moved here from another folder keeps the access it had there.

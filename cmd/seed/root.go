@@ -8,6 +8,8 @@ import (
 
 	"github.com/spf13/cobra"
 
+	"github.com/MustardSeedNetworks/roots/pkg/winservice"
+
 	"github.com/MustardSeedNetworks/seed/internal/version"
 )
 
@@ -161,6 +163,10 @@ func initCommands(state *cliState) {
 	// Set the Run function here to avoid initialization cycle with cfgFile
 	state.rootCmd.Run = func(cmd *cobra.Command, args []string) {
 		serve(cmd, args, state)
+	}
+
+	state.rootCmd.PersistentPreRunE = func(cmd *cobra.Command, _ []string) error {
+		return followService(cmd, state, winservice.InstalledEnvironment)
 	}
 
 	// Persistent flags are available to all subcommands
