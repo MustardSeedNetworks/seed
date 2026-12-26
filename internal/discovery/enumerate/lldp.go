@@ -136,7 +136,7 @@ func (c *LLDPCapture) captureLoop(ctx context.Context, handle capture.Handle, li
 		return
 	}
 
-	packets := readTaggedPackets(handle, linkType)
+	packets := readTaggedPackets(ctx, handle, linkType)
 
 	for {
 		select {

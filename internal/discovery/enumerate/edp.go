@@ -165,7 +165,7 @@ func (c *EDPCapture) captureLoop(ctx context.Context, handle capture.Handle, lin
 		return
 	}
 
-	packets := readTaggedPackets(handle, linkType)
+	packets := readTaggedPackets(ctx, handle, linkType)
 
 	for {
 		select {
