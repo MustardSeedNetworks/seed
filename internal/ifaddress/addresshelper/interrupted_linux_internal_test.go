@@ -136,6 +136,45 @@ func TestAKeptAddressHasNoEnd(t *testing.T) {
 	})
 }
 
+// NetworkManager 1.36 and 1.56 wrote this one after a change with nmcli: with keys in
+// their own order and sections of their own.
+func TestTheEndInAFileThatNetworkManagerWrote(t *testing.T) {
+	t.Parallel()
+	const before = `[connection]
+id=seed-eth0
+uuid=501d13e9-6005-5a33-a112-203eab49f3c3
+type=ethernet
+autoconnect-priority=998
+interface-name=eth0
+timestamp=1798287991
+
+[ethernet]
+
+[ipv4]
+address1=10.0.0.5/24
+gateway=10.0.0.1
+method=manual
+
+[proxy]
+
+[user]
+seed.address=10.0.0.5/24
+`
+	const after = `seed.hardware=02:00:00:00:00:01
+seed.interface=eth0
+seed.source=/etc/NetworkManager/system-connections/office.nmconnection
+`
+	text := before + "seed.ends=1h5m0.123456789s\n" + after
+	trial := file{text: text, marks: marksOf(text)}
+	h := Helper{Uptime: func() (time.Duration, error) { return time.Hour, nil }}
+	if left := h.left(trial).Round(time.Second); left != ifaddress.Trial {
+		t.Errorf("%s left, want %s", left, ifaddress.Trial)
+	}
+	if kept := withoutEnd(text); kept != before+after {
+		t.Errorf("the kept file:\n%s", kept)
+	}
+}
+
 // netplan and cloud-init remove their files before they write them again.
 func TestTheSystemsFileIsAwayForAMoment(t *testing.T) {
 	t.Parallel()
