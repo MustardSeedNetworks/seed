@@ -7,8 +7,8 @@ permissions:
   actions: read
 env:
   # The dry run of release.yml that built the packages, and the commit it was asked for.
-  PACKAGES_RUN: "51918448859"
-  PACKAGES_COMMIT: "ce337e5b46da6ce4b57d61705eadb2e6a7e57038"
+  PACKAGES_RUN: "51922062630"
+  PACKAGES_COMMIT: "5721ebaa8febeacab495b702a3f1085f53a400bd"
   LAST_RELEASE: v0.309.0
 jobs:
   address:

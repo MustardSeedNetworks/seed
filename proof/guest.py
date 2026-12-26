@@ -85,8 +85,13 @@ class Seed:
         return self.ask(method, "/telemetry/ipconfig/settings" + path, body, {**csrf, "X-Seed-Step-Up": token})
 
     def selected(self):
-        now = self.ask("GET", "/interface")
-        check(f"{NAME} is the interface selected in Seed", now["interface"] == NAME, now)
+        return self.ask("GET", "/interface")["interface"]
+
+    def select(self):
+        """As the page does. A start of the service forgets it, in the last release too."""
+        self.ask("PUT", "/interface", {"interface": NAME}, self.csrf())
+        now = self.selected()
+        check(f"{NAME} is selected in Seed", now == NAME, now)
         return self
 
     def settings(self):
@@ -103,9 +108,13 @@ class Seed:
 def no_denials():
     if not UBUNTU:
         check("SELinux is enforcing", out("getenforce") == "Enforcing", out("getenforce"))
-    seen = [l for l in out("journalctl", "-b", "-k", "--no-pager", ok=False).splitlines()
-            + out("journalctl", "-b", "_TRANSPORT=audit", "--no-pager", ok=False).splitlines()
-            if re.search(r"avc: +denied|apparmor=.DENIED", l) and "seed" in l]
+    lines = subprocess.run(("journalctl", "-b", "--no-pager"), stdout=subprocess.PIPE, text=True).stdout.splitlines()
+    # With auditd the kernel's answers go to its own file.
+    if os.path.exists("/var/log/audit/audit.log"):
+        lines += open("/var/log/audit/audit.log", errors="replace").read().splitlines()
+    audit = [l for l in lines if re.search(r"\btype=\d+ audit\(|\baudit(\[\d+\])?: |msg=audit\(", l)]
+    check("the kernel's audit messages can be read", audit, "none found")
+    seen = [l for l in lines if re.search(r"avc: +denied|apparmor=.DENIED", l) and "seed" in l]
     check("nothing about Seed was denied", not seen, "\n".join(seen[:20]))
 
 
@@ -116,6 +125,8 @@ def no_failed_units():
 
 def install_package(folder):
     package = glob.glob(f"/root/{folder}/*")[0]
+    print("      package:", os.path.basename(package), out("dpkg-deb", "-f", package, "Version") if UBUNTU
+          else out("rpm", "-qp", "--qf", "%{VERSION}-%{RELEASE}", package))
     if UBUNTU:
         os.environ["DEBIAN_FRONTEND"] = "noninteractive"
         # A test build has a lower number than the last release.
@@ -124,7 +135,11 @@ def install_package(folder):
         out("rpm", "-U", "--oldpackage", package)
     else:
         out("dnf", "install", "-y", package)
-    print(out("seed", "version"))
+    version = out("seed", "version")
+    print("     ", version.replace("\n", " | "))
+    if folder == "new":
+        commit = open("/root/commit").read().strip()
+        check(f"it was built from {commit}", commit[:8] in version, version)
 
 
 def prepare(folder):
@@ -150,9 +165,7 @@ def prepare(folder):
         code = f.read().strip()
     seed.ask("POST", "/setup/complete", {"code": code, "username": "accept", "password": PASSWORD, "updates": "off"})
     out("seed", "interface", "approve", NAME)
-    seed.sign_in()
-    seed.ask("PUT", "/interface", {"interface": NAME}, seed.csrf())
-    return seed.selected()
+    return seed.sign_in().select()
 
 
 def install():
@@ -202,9 +215,11 @@ def install_last():
     check(f"a setting was changed ({name})", settings["displayOptions"][name] == display[name], settings["displayOptions"])
     profiles = {p["id"]: p for p in seed.ask("GET", "/profiles")["profiles"]}
     check("a profile was renamed", any(p["name"] == "Accepted" for p in profiles.values()), list(profiles))
+    out("systemctl", "restart", "seed")
+    seed = Seed().sign_in()
     time.sleep(5)
     with open(BEFORE, "w") as f:
-        json.dump({"version": out("seed", "version"), "settings": settings, "profiles": profiles,
+        json.dump({"version": out("seed", "version"), "settings": settings, "profiles": profiles, "selected": seed.selected(),
                    "network": network(), "rows": rows()}, f)
     print(f"      {len(rows())} tables")
 
@@ -219,7 +234,9 @@ def unchanged():
     check("setup is not asked for again", not seed.setup["needsSetup"], "it is")
     seed.sign_in()
     print("ok    the account and its password still work")
-    seed.selected()
+    now = seed.selected()
+    check(f"the selected interface is what a restart of the last release gives ({before['selected']})",
+          now == before["selected"], now)
     diff = lost(before["settings"], seed.ask("GET", "/settings"))
     check("the settings are the same", not diff, diff)
     now = {p["id"]: p for p in seed.ask("GET", "/profiles")["profiles"]}
@@ -241,7 +258,7 @@ def unchanged():
 
 def update():
     install_package("new")
-    seed = unchanged()
+    seed = unchanged().select()
     seed.fix("10.77.0.70")
     want("an address can be tried after the update", "10.77.0.70/24")
     seed.change("POST", "/end-trial", {"interface": NAME})
@@ -286,14 +303,14 @@ def keep():
 
 def after_restart():
     want("after a restart of the machine", "10.77.0.71/24")
-    now = Seed().sign_in().selected().settings()
+    now = Seed().sign_in().settings()
     check("the page shows it as kept", now["seeds"]["kept"] and now["mode"] == "static", now)
     no_failed_units()
     no_denials()
 
 
 def back():
-    seed = Seed().sign_in()
+    seed = Seed().sign_in().select()
     seed.change("POST", "/reset", {"interface": NAME})
     want("back to the system's own settings", DHCP)
     check("no file of Seed is left", not files(), files())

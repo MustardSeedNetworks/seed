@@ -4,6 +4,7 @@
 #            and Seed is uninstalled.
 #   update:  the last release is installed and used, then the package goes over it.
 # usage: proof/host.sh deb|rpm address|update PACKAGE LAST_PACKAGE
+# PACKAGES_COMMIT is the commit that PACKAGE was built from.
 # The disks and the boot are those of roots' test-update-kill.sh.
 set -euo pipefail
 kind=$1 case=$2 package=$3 last=$4 engine=${ENGINE:-podman}
@@ -56,6 +57,7 @@ password=$(openssl rand -hex 16)
 [ -z "${GITHUB_ACTIONS:-}" ] || echo "::add-mask::$password"
 run 'umask 077; cat >/root/password' <<<"$password"
 run mkdir /root/new /root/last
+run 'cat >/root/commit' <<<"$PACKAGES_COMMIT"
 scp "${opts[@]}" -P 2222 "$package" root@127.0.0.1:/root/new/
 scp "${opts[@]}" -P 2222 "$last" root@127.0.0.1:/root/last/
 scp "${opts[@]}" -P 2222 proof/guest.py root@127.0.0.1:/root/
