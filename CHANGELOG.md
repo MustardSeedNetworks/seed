@@ -5,6 +5,20 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/), and this project adheres to
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.310.1](https://github.com/MustardSeedNetworks/seed/compare/v0.310.0...v0.310.1) (2026-12-26)
+
+
+### Bug Fixes
+
+* **cli:** keep seed logs -f complete when the log rotates ([#4705](https://github.com/MustardSeedNetworks/seed/issues/4705)) ([63dba7c](https://github.com/MustardSeedNetworks/seed/commit/63dba7cd1ae48d884e1931de117f96c5dc76fac3))
+* **discovery:** hear multicast from the same computer on Windows ([#4709](https://github.com/MustardSeedNetworks/seed/issues/4709)) ([4546271](https://github.com/MustardSeedNetworks/seed/commit/45462712bc8f6c1a7ca65c76960d4d9acd94f521))
+* **netif:** watch the link on Windows and notice a move without it ([#4703](https://github.com/MustardSeedNetworks/seed/issues/4703)) ([0c315fe](https://github.com/MustardSeedNetworks/seed/commit/0c315fe81e8e4975ea8e11048cd777a4ebcebf14))
+
+
+### Continuous Integration
+
+* start the nightly run on time and report a night without one ([#4706](https://github.com/MustardSeedNetworks/seed/issues/4706)) ([8e81fb8](https://github.com/MustardSeedNetworks/seed/commit/8e81fb8e31d1df7946685a8212d0875b024daf6b))
+
 ## [0.310.0](https://github.com/MustardSeedNetworks/seed/compare/v0.309.0...v0.310.0) (2026-12-26)
 
 
