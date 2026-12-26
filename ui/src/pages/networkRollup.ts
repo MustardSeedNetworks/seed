@@ -20,12 +20,15 @@ export interface NetworkRollupInput {
   gateway: GatewayData | null;
   dns: DnsData | null;
   loading: boolean;
+  /** The computer does not have the interface in use now. */
+  interfaceMissing: boolean;
 }
 
 /* The keys are spelled out rather than typed `string` so `t()` still checks
    them against the pages namespace; a bare string widens the key union away
    and a renamed key would then survive to runtime as raw text. */
 type HeadlineKey =
+  | 'network.rollupMissing'
   | 'network.rollupProbing'
   | 'network.rollupNoGateway'
   | 'network.rollupGatewayUnmeasured'
@@ -36,6 +39,7 @@ type HeadlineKey =
   | 'network.rollupHealthy';
 
 type BodyKey =
+  | 'network.rollupMissingBody'
   | 'network.rollupNoGatewayBody'
   | 'network.rollupGatewayUnmeasuredBody'
   | 'network.rollupGatewayUnreachableBody'
@@ -94,7 +98,12 @@ const GATEWAY_FIGURE: Record<GatewayVerdict, FigureKey> = {
   answering: 'network.figureUp',
 };
 
-export function networkRollup({ gateway, dns, loading }: NetworkRollupInput): NetworkRollup {
+export function networkRollup({
+  gateway,
+  dns,
+  loading,
+  interfaceMissing,
+}: NetworkRollupInput): NetworkRollup {
   const verdict = gatewayVerdict(gateway);
   const gatewayFigureKey = GATEWAY_FIGURE[verdict];
   const dnsAbsent = dnsAbsentForInterface(dns);
@@ -111,6 +120,16 @@ export function networkRollup({ gateway, dns, loading }: NetworkRollupInput): Ne
       headlineKey: 'network.rollupProbing',
       gatewayFigureKey,
       dnsFigureKey,
+    };
+  }
+
+  if (interfaceMissing) {
+    return {
+      state: 'crit',
+      headlineKey: 'network.rollupMissing',
+      bodyKey: 'network.rollupMissingBody',
+      gatewayFigureKey: 'network.figureUnknown',
+      dnsFigureKey: 'network.figureUnknown',
     };
   }
 

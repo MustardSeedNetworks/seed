@@ -92,6 +92,7 @@ export interface LinkData
     LinkResponse,
     'linkUp' | 'carrier' | 'hasIP' | 'speed' | 'duplex' | 'advertisedSpeeds'
   > {
+  missing?: boolean; // The computer does not have this interface now
   mtu?: number; // Maximum transmission unit
   autoNeg?: boolean; // Auto-negotiation enabled
   flapCount24h?: number; // Number of link state changes in last 24h
@@ -100,6 +101,17 @@ export interface LinkData
   poe?: PoeInfo; // Power over Ethernet status
   sfp?: SfpInfo; // SFP module and DDM info
 }
+
+/** The link of an interface that this computer does not have now. */
+export const MISSING_LINK: LinkData = {
+  missing: true,
+  linkUp: false,
+  carrier: false,
+  hasIP: false,
+  speed: '',
+  duplex: '',
+  advertisedSpeeds: [],
+};
 
 /**
  * Props for Link Card
@@ -162,11 +174,11 @@ export function LinkCard({ data, loading }: LinkCardProps): JSX.Element {
     <BaseCard
       title={t('link.title')}
       icon={<Cable className={iconTokens.size.md} />}
-      data={data}
+      data={data?.missing ? null : data}
       loading={loading}
       getStatus={getStatus}
       loadingContent={<LinkLoadingSkeleton />}
-      emptyMessage={tc('status.noData')}
+      emptyMessage={data?.missing ? t('link.interfaceMissing') : tc('status.noData')}
     >
       {/* biome-ignore lint/complexity/noExcessiveCognitiveComplexity: Complex link card with multiple status displays */}
       {(linkData: LinkData): JSX.Element => {

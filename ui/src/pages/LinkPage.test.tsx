@@ -9,7 +9,7 @@
  */
 import { render, screen } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import type { LinkData } from '../components/cards/LinkCard';
+import { type LinkData, MISSING_LINK } from '../components/cards/LinkCard';
 import { LinkPage } from './LinkPage';
 
 const useAppContext = vi.fn();
@@ -18,7 +18,8 @@ vi.mock('../contexts/AppContext', () => ({
   useAppContext: () => useAppContext(),
 }));
 
-vi.mock('../components/cards/LinkCard', () => ({
+vi.mock('../components/cards/LinkCard', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../components/cards/LinkCard')>()),
   LinkCard: () => <div data-testid="link-card" />,
 }));
 vi.mock('../components/cards/CableCard', () => ({
@@ -126,6 +127,18 @@ describe('LinkPage', () => {
 
     expect(rollup()).toHaveAttribute('data-state', 'unknown');
     expect(rollup()).toHaveTextContent('not arriving');
+  });
+
+  it.each([false, true])('says when the interface is not there (wireless: %s)', (isWifi) => {
+    useAppContext.mockReturnValue(
+      context({ isWifi, cards: { link: MISSING_LINK, cable: null, wifi: null } }),
+    );
+    render(<LinkPage />);
+
+    expect(rollup()).toHaveAttribute('data-state', 'crit');
+    expect(rollup()).toHaveTextContent('This interface is not there');
+    expect(screen.queryByText('MTU')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('cable-card')).not.toBeInTheDocument();
   });
 
   it('never reads as ok while still loading', () => {

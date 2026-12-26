@@ -65,6 +65,24 @@ function isCardId(value: unknown): value is CardId {
   return typeof value === 'string' && (CARD_IDS as readonly string[]).includes(value);
 }
 
+/** Without the interface, what the other cards last measured on it is not current. */
+function currentCards(cards: CardState): CardState {
+  if (!cards.link?.missing) {
+    return cards;
+  }
+  return {
+    link: cards.link,
+    publicip: cards.publicip,
+    cable: null,
+    vlan: null,
+    switch: null,
+    wifi: null,
+    dhcp: null,
+    dns: null,
+    gateway: null,
+  };
+}
+
 export function useCardState(): {
   cards: CardState;
   loading: boolean;
@@ -312,7 +330,7 @@ export function useCardState(): {
   };
 
   return {
-    cards,
+    cards: currentCards(cards),
     loading,
     setCards,
     setLoading,

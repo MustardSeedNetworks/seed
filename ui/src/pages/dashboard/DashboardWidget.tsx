@@ -43,11 +43,12 @@ export function widgetLabel(t: TFunction<'pages'>, id: DashboardWidgetId): strin
 export function DashboardWidget({ id }: { id: DashboardWidgetId }): JSX.Element {
   const { t } = useTranslation('pages');
   const { cards, loading, isWifi, displayOptions } = useAppContext();
+  const missing = cards.link?.missing === true;
 
   switch (id) {
     case 'link':
       // On a wireless interface the Wi-Fi card is the link, as on /link.
-      return isWifi ? (
+      return isWifi && !missing ? (
         <WiFiCard data={cards.wifi} loading={loading} visible={true} />
       ) : (
         <LinkCard data={cards.link} loading={loading} />
@@ -83,6 +84,17 @@ export function DashboardWidget({ id }: { id: DashboardWidgetId }): JSX.Element 
     case 'neighbours':
       return <NeighbourCacheCard />;
     case 'driverStats':
-      return <DriverStatsCard />;
+      return (
+        <CardSlot
+          present={!missing}
+          absence={{
+            id: 'driver-stats',
+            label: t('dashboard.widget.driverStats'),
+            reason: t('link.rollupMissingBody'),
+          }}
+        >
+          <DriverStatsCard />
+        </CardSlot>
+      );
   }
 }
