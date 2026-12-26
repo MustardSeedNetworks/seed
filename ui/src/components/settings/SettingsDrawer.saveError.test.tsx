@@ -192,6 +192,12 @@ describe('SettingsDrawer network changes', () => {
     render(drawer('eth0'));
     const section = await openNetwork();
     await tick(65_000);
+    expect(section.getByTestId('address-trial-time')).toHaveTextContent('0:00');
+    addressSettings.load = (): unknown => ({
+      ...ON_TRIAL,
+      seeds: { ...ON_TRIAL.seeds, secondsLeft: 0 },
+    });
+    await tick(6000);
     expect(section.getByTestId('address-trial-time')).toHaveTextContent('The time is up');
     expect(section.getByRole('button', { name: 'Keep it' })).toBeDisabled();
     addressSettings.load = (): unknown => ({ interface: 'eth0', mode: 'dhcp', seeds: NOTHING });

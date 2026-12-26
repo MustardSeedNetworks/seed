@@ -98,6 +98,6 @@ func wait(ctx context.Context) {
 
 func uptime() (time.Duration, error) {
 	var now unix.Timespec
-	err := unix.ClockGettime(unix.CLOCK_MONOTONIC, &now)
+	err := unix.ClockGettime(unix.CLOCK_BOOTTIME, &now)
 	return time.Duration(now.Nano()), err
 }

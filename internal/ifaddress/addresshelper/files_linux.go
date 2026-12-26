@@ -41,6 +41,8 @@ const (
 	markAddress   = "address"
 	// markReset is in the note of a reset: every file of the interface has to go.
 	markReset = "reset"
+	// markEnds is in the file of a trial: when it is over, by [Helper.Uptime].
+	markEnds = "ends"
 )
 
 // onDHCP is markAddress for DHCP.
