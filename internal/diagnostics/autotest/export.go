@@ -12,7 +12,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/go-pdf/fpdf"
+	"github.com/MustardSeedNetworks/roots/pkg/pdfdoc"
 )
 
 // CSV renders r with one row per stage, each carrying the record's fields so
@@ -110,16 +110,18 @@ const (
 // are what ties the sheet to a port, then the verdict and every stage. With
 // prev, the run r re-tests, each stage also shows its earlier outcome.
 func PDF(r, prev *Report) ([]byte, error) {
-	pdf := fpdf.New("P", "mm", "A4", "")
+	pdf, err := pdfdoc.New()
+	if err != nil {
+		return nil, err
+	}
 	pdf.SetMargins(pdfMargin, pdfMargin, pdfMargin)
 	pdf.SetAutoPageBreak(true, pdfMargin)
-	tr := pdf.UnicodeTranslatorFromDescriptor("")
 	pdf.AddPage()
 
-	pdf.SetFont("Helvetica", "B", pdfTitleSize)
+	pdf.SetFont("B", pdfTitleSize)
 	pdf.CellFormat(0, pdfTitleH, "AutoTest result", "", 1, "L", false, 0, "")
 
-	pdf.SetFont("Helvetica", "", pdfBodySize)
+	pdf.SetFont("", pdfBodySize)
 	for _, f := range [][2]string{
 		{"Jack label", r.JackLabel},
 		{"Asset tag", r.AssetTag},
@@ -130,19 +132,19 @@ func PDF(r, prev *Report) ([]byte, error) {
 		{"Record", r.ID},
 	} {
 		pdf.CellFormat(pdfLabelW, pdfLineH, f[0], "", 0, "L", false, 0, "")
-		pdf.CellFormat(0, pdfLineH, tr(f[1]), "", 1, "L", false, 0, "")
+		pdf.MultiCell(0, pdfLineH, f[1], "", "L", false)
 	}
 
 	if prev != nil {
 		pdf.CellFormat(pdfLabelW, pdfLineH, "Re-test of", "", 0, "L", false, 0, "")
-		pdf.CellFormat(0, pdfLineH, tr(prev.ID+" ("+prev.StartedAt.UTC().Format("2006-01-02 15:04:05 UTC")+", "+
-			strings.ToUpper(string(prev.Verdict))+")"), "", 1, "L", false, 0, "")
+		pdf.CellFormat(0, pdfLineH, prev.ID+" ("+prev.StartedAt.UTC().Format("2006-01-02 15:04:05 UTC")+", "+
+			strings.ToUpper(string(prev.Verdict))+")", "", 1, "L", false, 0, "")
 	}
 
 	pdf.Ln(pdfLineH)
-	pdf.SetFont("Helvetica", "B", pdfHeadingSize)
+	pdf.SetFont("B", pdfHeadingSize)
 	pdf.CellFormat(0, pdfLineH, "Stages", "", 1, "L", false, 0, "")
-	pdf.SetFont("Helvetica", "B", pdfBodySize)
+	pdf.SetFont("B", pdfBodySize)
 	type column struct {
 		w float64
 		s string
@@ -159,7 +161,7 @@ func PDF(r, prev *Report) ([]byte, error) {
 	pdf.Ln(pdfLineH)
 
 	for _, st := range r.Stages {
-		pdf.SetFont("Helvetica", "", pdfBodySize)
+		pdf.SetFont("", pdfBodySize)
 		pdf.CellFormat(pdfStageW, pdfLineH, string(st.Stage), "", 0, "L", false, 0, "")
 		if prev != nil {
 			before := string(prev.outcomeOf(st.Stage))
@@ -171,19 +173,19 @@ func PDF(r, prev *Report) ([]byte, error) {
 		pdf.CellFormat(pdfOutcomeW, pdfLineH, string(st.Outcome), "", 0, "L", false, 0, "")
 		pdf.CellFormat(pdfReasonW, pdfLineH, string(st.Reason), "", 0, "L", false, 0, "")
 		pdf.CellFormat(pdfDurationW, pdfLineH, formatMs(st.DurationMs), "", 1, "L", false, 0, "")
-		pdf.SetFont("Helvetica", "", pdfDetailSize)
+		pdf.SetFont("", pdfDetailSize)
 		for _, rd := range st.Readings {
 			pdf.SetX(pdfMargin + pdfStageW)
-			pdf.MultiCell(0, pdfDetailH, tr(rd.Label+": "+rd.Value), "", "L", false)
+			pdf.MultiCell(0, pdfDetailH, rd.Label+": "+rd.Value, "", "L", false)
 		}
 		if st.Message != "" {
 			pdf.SetX(pdfMargin + pdfStageW)
-			pdf.MultiCell(0, pdfDetailH, tr(st.Message), "", "L", false)
+			pdf.MultiCell(0, pdfDetailH, st.Message, "", "L", false)
 		}
 	}
 
 	var buf bytes.Buffer
-	if err := pdf.Output(&buf); err != nil {
+	if err = pdf.Output(&buf); err != nil {
 		return nil, fmt.Errorf("render pdf: %w", err)
 	}
 	return buf.Bytes(), nil

@@ -15,7 +15,7 @@ import (
 	"strconv"
 	"time"
 
-	"github.com/go-pdf/fpdf"
+	"github.com/MustardSeedNetworks/roots/pkg/pdfdoc"
 
 	"github.com/MustardSeedNetworks/seed/internal/timeseries/forecast"
 )
@@ -187,9 +187,11 @@ func (s *GeneratorService) generateCapacity(ctx context.Context, report *Report)
 }
 
 func (s *GeneratorService) generateCapacityPDF(report *Report, fc *CapacityForecast) ([]byte, error) {
-	pdf := fpdf.New("P", "mm", "A4", "")
+	pdf, err := pdfdoc.New()
+	if err != nil {
+		return nil, err
+	}
 	pdf.SetAutoPageBreak(true, pdfPageMarginBottom)
-	tr := pdf.UnicodeTranslatorFromDescriptor("")
 
 	pdf.AddPage()
 	s.addPDFCover(pdf, report)
@@ -202,7 +204,7 @@ func (s *GeneratorService) generateCapacityPDF(report *Report, fc *CapacityForec
 		{"History", fc.Window.Start.Format(capacityDateLayout) + " to " + fc.Window.End.Format(capacityDateLayout)},
 	}
 	if fc.Group != "" {
-		metrics = append(metrics, pdfMetric{"Device group", tr(fc.Group)})
+		metrics = append(metrics, pdfMetric{"Device group", fc.Group})
 	}
 	metrics = append(metrics,
 		pdfMetric{"Threshold", percent(fc.Threshold) + " of line rate in the busy hour"},
@@ -220,16 +222,16 @@ func (s *GeneratorService) generateCapacityPDF(report *Report, fc *CapacityForec
 	for _, f := range fc.Interfaces[:min(len(fc.Interfaces), summaryListLimit)] {
 		reaches, between := capacityCells(&f)
 		rows = append(rows, []string{
-			tr(f.label()), percent(f.BusyHour), fmt.Sprintf("%+.2f", f.TrendPerDay), reaches, between,
+			f.label(), percent(f.BusyHour), fmt.Sprintf("%+.2f", f.TrendPerDay), reaches, between,
 		})
 	}
-	addPDFTable(pdf, []float64{70, 22, 22, 36, 40},
+	addPDFTable(pdf, []float64{70, 22, 22, 32, 44},
 		[]string{"Interface", "Busy hour", "Trend/day", "Reaches " + percent(fc.Threshold), "95% range"},
 		rows, fmt.Sprintf("No interface has %d days of utilization history yet.", forecast.MinPoints))
 	addPDFMore(pdf, len(fc.Interfaces))
 
 	pdf.Ln(pdfSectionSpacingSmall)
-	pdf.SetFont("Arial", "I", pdfFontSizeSmall)
+	pdf.SetFont("I", pdfFontSizeSmall)
 	pdf.SetTextColor(pdfColorGrayMid, pdfColorGrayMid, pdfColorGrayMid)
 	pdf.MultiCell(0, pdfCellHeightSeverity, "Busy hour is a day's busiest hour, in the busier direction. "+
 		"The trend is a straight line fitted to the daily busy hours; the range is where its 95% confidence band "+
@@ -237,7 +239,7 @@ func (s *GeneratorService) generateCapacityPDF(report *Report, fc *CapacityForec
 		"", "L", false)
 
 	var buf bytes.Buffer
-	if err := pdf.Output(&buf); err != nil {
+	if err = pdf.Output(&buf); err != nil {
 		return nil, fmt.Errorf("pdf output: %w", err)
 	}
 	return buf.Bytes(), nil
