@@ -1,14 +1,16 @@
 package netif
 
 // Link monitor module provides real-time network interface state tracking, detecting changes
-// in link status, speed, duplex, and other physical layer attributes across Linux and macOS.
+// in link status, speed, duplex, and other physical layer attributes.
 
 import (
 	"net"
+	"net/netip"
 	"os"
 	"path/filepath"
 	"runtime"
 	"runtime/debug"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -73,7 +75,11 @@ type LinkStateCallback func(event LinkEvent)
 type LinkMonitor struct {
 	interfaceName string
 	callbacks     []LinkStateCallback
+	moved         []func(interfaceName string)
+	seen          sighting // at the last tick
 	lastState     LinkState
+	read          func(name string) (LinkState, []netip.Prefix, error)
+	unreadable    bool // The last read of the state failed
 	mu            sync.RWMutex
 	stopCh        chan struct{}
 	running       bool
@@ -93,6 +99,7 @@ func NewLinkMonitor(interfaceName string) *LinkMonitor {
 		interfaceName:  interfaceName,
 		callbacks:      make([]LinkStateCallback, 0),
 		lastState:      LinkStateUnknown,
+		read:           readInterface,
 		pollInterval:   defaultPollIntervalMs * time.Millisecond,
 		history:        make([]LinkEvent, 0),
 		maxHistory:     defaultEventBufferSize,
@@ -106,6 +113,14 @@ func (m *LinkMonitor) OnStateChange(callback LinkStateCallback) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	m.callbacks = append(m.callbacks, callback)
+}
+
+// OnMoved registers a callback for signs that the interface may lead to another network
+// although its link did not go down.
+func (m *LinkMonitor) OnMoved(callback func(interfaceName string)) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	m.moved = append(m.moved, callback)
 }
 
 // Start begins monitoring link state.
@@ -148,6 +163,7 @@ func (m *LinkMonitor) SetInterface(name string) {
 	defer m.mu.Unlock()
 	m.interfaceName = name
 	m.lastState = LinkStateUnknown
+	m.seen = sighting{}
 }
 
 // GetState returns the current link state.
@@ -164,9 +180,8 @@ func (m *LinkMonitor) IsUp() bool {
 
 // stateChangeResult holds the result of processing a link state change.
 type stateChangeResult struct {
-	event        LinkEvent
-	callbacks    []LinkStateCallback
-	shouldNotify bool
+	event     LinkEvent
+	callbacks []LinkStateCallback
 }
 
 // pollLoop continuously checks link state. stopCh is a parameter (not read
@@ -187,17 +202,13 @@ func (m *LinkMonitor) pollLoop(stopCh <-chan struct{}) {
 
 // handlePollTick processes a single poll tick, checking for state changes.
 func (m *LinkMonitor) handlePollTick() {
-	newState := m.checkLinkState()
+	newState, moved := m.look()
 
 	result, changed := m.processStateChange(newState)
 	if !changed {
-		return
-	}
-
-	if !result.shouldNotify {
-		logging.GetLogger().Debug("Link state change rate limited",
-			"interface", result.event.Interface,
-			"state", result.event.State.String())
+		if moved && m.GetState() != LinkStateDown {
+			m.notifyMoved()
+		}
 		return
 	}
 
@@ -205,12 +216,14 @@ func (m *LinkMonitor) handlePollTick() {
 }
 
 // processStateChange handles state transition logic under lock.
-// Returns the result and whether a state change occurred.
+// Returns the result and whether a state change occurred. A state that could not be read
+// is none. One that comes too soon after the one before is left to the next tick, so that
+// the last one is always reported.
 func (m *LinkMonitor) processStateChange(newState LinkState) (stateChangeResult, bool) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 
-	if newState == m.lastState {
+	if newState == LinkStateUnknown || newState == m.lastState || !m.checkAndUpdateRateLimit() {
 		return stateChangeResult{}, false
 	}
 
@@ -227,13 +240,7 @@ func (m *LinkMonitor) processStateChange(newState LinkState) (stateChangeResult,
 	callbacks := make([]LinkStateCallback, len(m.callbacks))
 	copy(callbacks, m.callbacks)
 
-	shouldNotify := m.checkAndUpdateRateLimit()
-
-	return stateChangeResult{
-		event:        event,
-		callbacks:    callbacks,
-		shouldNotify: shouldNotify,
-	}, true
+	return stateChangeResult{event: event, callbacks: callbacks}, true
 }
 
 // recordEvent adds an event to history, maintaining max size.
@@ -280,50 +287,62 @@ func (m *LinkMonitor) safeInvokeCallback(callback LinkStateCallback, event LinkE
 	callback(event)
 }
 
-// checkLinkState reads the current link state from the system.
+// checkLinkState reads the current link state from the system. An interface that is
+// switched off or gone has no link.
 func (m *LinkMonitor) checkLinkState() LinkState {
-	switch runtime.GOOS {
-	case "linux":
-		return m.checkLinkStateLinux()
-	case "darwin":
-		return m.checkLinkStateDarwin()
-	default:
-		return LinkStateUnknown
-	}
+	m.mu.RLock()
+	name := m.interfaceName
+	m.mu.RUnlock()
+	state, _, err := m.read(name)
+	m.noteUnreadable(name, err)
+	return state
 }
 
-// checkLinkStateLinux reads carrier state from sysfs.
-func (m *LinkMonitor) checkLinkStateLinux() LinkState {
-	// Read /sys/class/net/<iface>/carrier
-	carrierPath := filepath.Join("sys", "class", "net", m.interfaceName, "carrier")
-	carrierPath = string(os.PathSeparator) + carrierPath
-
-	data, err := os.ReadFile(carrierPath)
+// readInterface has the state of the link and, if the interface is up, its networks. It
+// asks for the interfaces once, as this is done at every tick.
+func readInterface(name string) (LinkState, []netip.Prefix, error) {
+	ifaces, err := net.Interfaces()
 	if err != nil {
-		// Interface might not exist or no carrier file
-		return LinkStateUnknown
+		return LinkStateUnknown, nil, err
 	}
+	i := slices.IndexFunc(ifaces, func(iface net.Interface) bool { return iface.Name == name })
+	if i < 0 || ifaces[i].Flags&net.FlagUp == 0 {
+		return LinkStateDown, nil, nil
+	}
+	addrs, err := ifaces[i].Addrs()
+	if err != nil {
+		return LinkStateUnknown, nil, err
+	}
+	state := LinkStateDown
+	if runtime.GOOS == "linux" {
+		state, err = linkStateLinux(name)
+	} else if carrier.Present(ifaces[i]) {
+		state = LinkStateUp
+	}
+	return state, networksOf(addrs), err
+}
 
+// linkStateLinux reads carrier state from sysfs.
+func linkStateLinux(name string) (LinkState, error) {
+	data, err := os.ReadFile(filepath.Join(string(os.PathSeparator), "sys", "class", "net", name, "carrier"))
+	if err != nil {
+		return LinkStateUnknown, err
+	}
 	if strings.TrimSpace(string(data)) == "1" {
-		return LinkStateUp
+		return LinkStateUp, nil
 	}
-	return LinkStateDown
+	return LinkStateDown, nil
 }
 
-// checkLinkStateDarwin checks link state on macOS from the media status.
-func (m *LinkMonitor) checkLinkStateDarwin() LinkState {
-	iface, err := net.InterfaceByName(m.interfaceName)
-	if err != nil {
-		return LinkStateUnknown
+// noteUnreadable logs once that the link state cannot be read, until it can be again.
+func (m *LinkMonitor) noteUnreadable(name string, err error) {
+	m.mu.Lock()
+	first := err != nil && !m.unreadable
+	m.unreadable = err != nil
+	m.mu.Unlock()
+	if first {
+		logging.GetLogger().Warn("The state of the link cannot be read", "interface", name, "error", err)
 	}
-
-	if iface.Flags&net.FlagUp == 0 {
-		return LinkStateUnknown
-	}
-	if carrier.Present(*iface) {
-		return LinkStateUp
-	}
-	return LinkStateDown
 }
 
 // GetHistory returns the recent link state change events.

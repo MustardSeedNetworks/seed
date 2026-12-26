@@ -276,7 +276,7 @@ jobs:
       darwin-test-command: go test -race ./internal/netif/ ./internal/system/ ./internal/wifi/... && SEED_NEIGHBOURS_VISIBLE=1 go test ./internal/discovery/enumerate/ -run 'StatesMatchArp|ReadARPTablePlatform' -v
       windows-test-command: |
         go test ./internal/system/ ./internal/wifi/ ./cmd/seed/ -run 'SameSecond|ChooseName|NamedByItsFile|Netsh' -v
-        go test -v ./internal/diagnostics/iperf ./internal/discovery/enumerate ./internal/support
+        go test -v ./internal/diagnostics/iperf ./internal/discovery/enumerate ./internal/netif ./internal/support
       extra-command: |
         node --test scripts/check-ui-file-reachability.test.ts
         node scripts/check-ui-file-reachability.ts

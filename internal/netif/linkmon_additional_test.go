@@ -124,12 +124,9 @@ func TestLinkMonitorProcessStateChangeNoChange(t *testing.T) {
 	helper.SetLastState(netif.LinkStateUp)
 
 	// Process same state - should not change
-	shouldNotify, changed := helper.ProcessStateChange(netif.LinkStateUp)
+	changed := helper.ProcessStateChange(netif.LinkStateUp)
 	if changed {
 		t.Error("ProcessStateChange() changed = true when state didn't change")
-	}
-	if shouldNotify {
-		t.Error("ProcessStateChange() shouldNotify = true when state didn't change")
 	}
 }
 
@@ -142,12 +139,9 @@ func TestLinkMonitorProcessStateChangeWithChange(t *testing.T) {
 	helper.SetLastCallbackTime(time.Time{}) // Ensure rate limit passes
 
 	// Process different state - should change
-	shouldNotify, changed := helper.ProcessStateChange(netif.LinkStateUp)
+	changed := helper.ProcessStateChange(netif.LinkStateUp)
 	if !changed {
 		t.Error("ProcessStateChange() changed = false when state changed")
-	}
-	if !shouldNotify {
-		t.Error("ProcessStateChange() shouldNotify = false, want true")
 	}
 
 	// Verify state was updated
@@ -165,13 +159,13 @@ func TestLinkMonitorProcessStateChangeRateLimited(t *testing.T) {
 	helper.SetMinCallbackGap(int64(1 * time.Hour))               // Long gap to ensure rate limiting
 	helper.SetLastCallbackTime(time.Now().Add(-1 * time.Second)) // Recent callback
 
-	// Process different state - should change but be rate limited
-	shouldNotify, changed := helper.ProcessStateChange(netif.LinkStateUp)
-	if !changed {
-		t.Error("ProcessStateChange() changed = false when state changed")
+	// Too soon after the one before: left to a later tick, not lost.
+	if helper.ProcessStateChange(netif.LinkStateUp) || helper.GetLastState() != netif.LinkStateDown {
+		t.Error("ProcessStateChange() took a change that is reported to nobody")
 	}
-	if shouldNotify {
-		t.Error("ProcessStateChange() shouldNotify = true, want false (rate limited)")
+	helper.SetLastCallbackTime(time.Time{})
+	if !helper.ProcessStateChange(netif.LinkStateUp) {
+		t.Error("ProcessStateChange() = false after the gap, want true")
 	}
 }
 
@@ -381,8 +375,8 @@ func TestLinkMonitorCheckLinkStateNonExistent(t *testing.T) {
 	helper := netif.NewLinkMonitorTestHelper(mon)
 
 	state := helper.CheckLinkState()
-	if state != netif.LinkStateUnknown {
-		t.Errorf("CheckLinkState() for non-existent interface = %v, want Unknown", state)
+	if state != netif.LinkStateDown {
+		t.Errorf("CheckLinkState() for non-existent interface = %v, want Down", state)
 	}
 }
 

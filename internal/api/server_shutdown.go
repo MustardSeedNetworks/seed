@@ -71,6 +71,10 @@ func (s *Server) onLinkStateChange(event netif.LinkEvent) {
 	}
 }
 
+// rescanAfterMove is rescanAfterLinkUp for a computer that slept, or whose interface has
+// another address range, without the link going down.
+func (s *Server) rescanAfterMove(string) { s.rescanAfterLinkUp() }
+
 // rescanAfterLinkUp re-enumerates the network a newly-connected link leads to.
 //
 // This used to call discoveryService().Reload(), which stopped and restarted
@@ -87,7 +91,7 @@ func (s *Server) onLinkStateChange(event netif.LinkEvent) {
 // a different network than it did before -- so that is what happens now, and
 // the passive captures are left alone.
 func (s *Server) rescanAfterLinkUp() {
-	logging.GetLogger().Info("Link up - rescanning; passive capture was never stopped")
+	logging.GetLogger().Info("Rescanning, as the network may be another; passive capture was never stopped")
 
 	go func() {
 		if err := s.discoveryService().Rescan(context.Background()); err != nil {
