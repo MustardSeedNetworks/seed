@@ -94,7 +94,7 @@
     "brace-expansion": "5.1.4",
     "esbuild": "0.28.2",
     "fast-uri": "4.2.4",
-    "glob": "14.0.9",
+    "glob": "15.0.5",
     "js-yaml": "5.6.0",
     "nanoid": "6.0.2"
   },
