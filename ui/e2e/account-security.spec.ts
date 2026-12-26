@@ -90,6 +90,36 @@ test('a changed password keeps this browser signed in, ends the others and repla
   await elsewhere.dispose();
 });
 
+test('a tab goes on after another tab renewed the session', async ({ context, visitor: page }) => {
+  const account = await createAccount(context.request, 'tabs');
+  await loginAndAwaitDashboard(page, account);
+  await openAccountSettings(page);
+  await page.getByTestId('account-password-change').click();
+  await page.getByTestId('account-current-password').fill(PASSWORD);
+  await page.getByTestId('account-new-password').fill('too-short');
+  /** Sends the form and resolves once the daemon has answered about the password itself. */
+  const passwordRefused = async () => {
+    const answered = page.waitForResponse(
+      (r) => r.url().endsWith('/api/v1/auth/password') && r.status() === 400,
+    );
+    await page.getByTestId('account-confirm').click();
+    await answered;
+  };
+  await passwordRefused();
+
+  // The other tab renews the session for both while this one is quiet, so this
+  // one still holds the CSRF token of the session that was replaced.
+  await page.route('**/api/**', (route) => route.abort());
+  await page.context().clearCookies({ name: /_access$/ });
+  const other = await page.context().newPage();
+  await other.goto('/');
+  await expect(other.getByTestId('page-header-title')).toBeVisible();
+  await page.unroute('**/api/**');
+
+  await passwordRefused();
+  await expect(page.getByTestId('login-title')).toHaveCount(0);
+});
+
 test('an authenticator app turned on in Settings is asked for at the next sign-in', async ({
   context,
   visitor: page,
