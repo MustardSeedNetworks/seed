@@ -1,4 +1,4 @@
--- 00061_scheduled_report_outcome.sql: how a schedule's last run went (D-SEED-393), as
+-- 00062_scheduled_report_outcome.sql: how a schedule's last run went (D-SEED-393), as
 -- JSON: the result, the report, when the run was due, and why it failed. NULL when
 -- nobody noted it, as for every run before this version.
 
