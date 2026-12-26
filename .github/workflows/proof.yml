@@ -1,0 +1,42 @@
+name: Proof, Windows Wi-Fi
+on:
+  push:
+    branches: [proof/windows-wifi]
+permissions:
+  contents: read
+defaults:
+  run:
+    shell: pwsh
+jobs:
+  test:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, windows-11-arm]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    env:
+      CGO_ENABLED: 0
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - uses: MustardSeedNetworks/.github/.github/actions/setup-go@c9e753a35c3b23facbd437c4254d2376d61ab961
+      - name: The new package, which has no release yet
+        run: |
+          $from = go list -m -f '{{.Dir}}' github.com/MustardSeedNetworks/roots
+          Copy-Item $from ..\roots -Recurse
+          Get-ChildItem ..\roots -Recurse -File | ForEach-Object { $_.IsReadOnly = $false }
+          git clone -q --depth 1 --branch proof/wlanapi https://github.com/MustardSeedNetworks/roots ..\new
+          Copy-Item ..\new\pkg\wlanapi ..\roots\pkg\wlanapi -Recurse
+          Set-Content ..\go.work "go 1.27.5`nuse ./seed`nuse ./roots"
+          "GOWORK=$((Resolve-Path ..\go.work).Path)" >> $env:GITHUB_ENV
+      - run: Get-NetAdapter | Format-List Name,InterfaceDescription,InterfaceType,HardwareInterface,Status
+      - name: Without the service
+        run: go test -count=1 -v -run 'ThisComputer|PowerShell|Observation|Scan|Connect|Profile|Saved|Network' ./internal/wifi ./internal/platform/winnet
+      - name: All of it
+        run: go test -count=1 ./internal/wifi/... ./internal/netif/... ./internal/platform/winnet ./internal/api
+      - name: With the service
+        run: |
+          if (Get-Command Install-WindowsFeature -ErrorAction SilentlyContinue) { Install-WindowsFeature Wireless-Networking }
+          Set-Service wlansvc -StartupType Manual -ErrorAction Continue
+          Start-Service wlansvc -ErrorAction Continue
+          go test -count=1 -v -run ThisComputer ./internal/wifi
