@@ -134,7 +134,10 @@ export function PollingTargetsPage(): JSX.Element {
   );
   const selected = shown.find((target) => target.id === selectedId) ?? shown[0] ?? null;
 
-  const elsewhere = targets.filter((target) => target.rest === 'elsewhere').map(({ id }) => id);
+  // Not the paused ones: a scan there would add the device again, enabled.
+  const elsewhere = targets
+    .filter((target) => target.enabled && target.rest === 'elsewhere')
+    .map(({ id }) => id);
 
   const act = async (action: Promise<void>): Promise<void> => {
     setActionError(null);

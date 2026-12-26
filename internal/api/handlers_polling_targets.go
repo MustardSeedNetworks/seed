@@ -272,7 +272,7 @@ func (s *Server) deletePollingTarget(w http.ResponseWriter, r *http.Request, id 
 
 // handlePollingTargetsElsewhere deletes those of the named targets that rest because they
 // were found on another network. The others stay: the network may have changed since the
-// person saw the list.
+// person saw the list. So do paused ones: a scan there would add the device again, enabled.
 func (s *Server) handlePollingTargetsElsewhere(w http.ResponseWriter, r *http.Request) {
 	logger := logging.FromContext(r.Context())
 	clientID, ok := s.callerClient(w, r)
@@ -291,11 +291,14 @@ func (s *Server) handlePollingTargetsElsewhere(w http.ResponseWriter, r *http.Re
 	defer s.reloadSNMPPoller(r.Context())
 	deleted := 0
 	for _, target := range list {
-		if !slices.Contains(req.IDs, target.ID) || s.targetRest(target) != polling.RestElsewhere {
+		if !target.Enabled || !slices.Contains(req.IDs, target.ID) || s.targetRest(target) != polling.RestElsewhere {
 			continue
 		}
-		if err = s.pollingTargets.Delete(r.Context(), clientID, target.ID); err != nil &&
-			!errors.Is(err, targets.ErrNotFound) {
+		err = s.pollingTargets.Delete(r.Context(), clientID, target.ID)
+		if errors.Is(err, targets.ErrNotFound) {
+			continue // deleted by somebody else just now
+		}
+		if err != nil {
 			writePollingError(w, r, err, "Failed to delete target")
 			return
 		}

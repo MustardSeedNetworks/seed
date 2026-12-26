@@ -512,19 +512,31 @@ func TestTargetsOfAnotherNetworkAreDeletedTogether(t *testing.T) {
 	const path = pollingTargetsPath + "/delete-elsewhere"
 	p := newPolledTargets(t)
 	p.byHand(t, "198.51.100.7")
-	p.sweep(t, sw("192.0.2.9", "one"), sw("192.0.2.10", "two"), sw("192.0.2.11", "not named"))
+	p.sweep(
+		t,
+		sw("192.0.2.9", "one"),
+		sw("192.0.2.10", "two"),
+		sw("192.0.2.11", "not named"),
+		sw("192.0.2.12", "paused"),
+	)
 	ids := map[string]string{}
 	for _, target := range listTargets(t, p.Server) {
 		ids[target.Name] = target.ID
 	}
-	body := fmt.Sprintf(`{"ids":[%q,%q,%q,"unknown"]}`, ids["mine"], ids["one"], ids["two"])
+	paused, err := p.db.PollingTargets().Get(t.Context(), database.DefaultClientID, ids["paused"])
+	require.NoError(t, err)
+	paused.Enabled = false
+	require.NoError(t, p.db.PollingTargets().Update(t.Context(), database.DefaultClientID, paused))
+	body := fmt.Sprintf(`{"ids":[%q,%q,%q,%q,"unknown"]}`, ids["mine"], ids["one"], ids["two"], ids["paused"])
 
 	rec := post(t, path, path, p.handlePollingTargetsElsewhere, body)
 	require.JSONEq(t, `{"deleted":0}`, rec.Body.String(), "back on their network, they stay")
 	p.moveTo(t, siteB())
 	rec = post(t, path, path, p.handlePollingTargetsElsewhere, body)
 	require.JSONEq(t, `{"deleted":2}`, rec.Body.String())
-	require.Equal(t, map[string]polling.Rest{"mine": "", "not named": polling.RestElsewhere}, p.rests(t))
+	require.Equal(t, map[string]polling.Rest{
+		"mine": "", "not named": polling.RestElsewhere, "paused": polling.RestElsewhere,
+	}, p.rests(t))
 }
 
 func TestAFoundTargetCanBeAskedOnEveryNetwork(t *testing.T) {

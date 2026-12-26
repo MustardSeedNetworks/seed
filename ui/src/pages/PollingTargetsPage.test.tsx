@@ -5,12 +5,12 @@
  */
 import { cleanup, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 import { type CurrentUser, RoleProvider } from '../contexts/RoleContext';
 import type { PollingTargetResponse } from '../types/generated/polling-target-response';
 import type { SNMPWalkResponse } from '../types/generated/snmp-walk-response';
 
-const targets: PollingTargetResponse[] = [
+let targets: PollingTargetResponse[] = [
   {
     id: 'healthy',
     clientId: 'c',
@@ -235,7 +235,16 @@ describe('PollingTargetsPage — list + detail', () => {
     expect(await screen.findByText('the address is taken')).toBeVisible();
   });
 
-  it('deletes those of another network together after a confirmation', async () => {
+  it('deletes those of another network together after a confirmation, not the paused', async () => {
+    cleanup();
+    const before = targets;
+    onTestFinished(() => {
+      targets = before;
+    });
+    targets = before.map((target) =>
+      target.id === 'paused' ? { ...target, rest: 'elsewhere' } : target,
+    );
+    renderAs('operator');
     await waitFor(() =>
       expect(screen.getByTestId('targets-delete-elsewhere')).not.toHaveAttribute('aria-disabled'),
     );
@@ -327,6 +336,7 @@ describe('PollingTargetsPage — list + detail', () => {
 
     const dialog = await screen.findByTestId('confirm-dialog');
     expect(dialog).toHaveTextContent('Delete device "acc-sw-12"?');
+    expect(dialog).toHaveTextContent('To keep it off, pause it instead');
     expect(mockRemove).not.toHaveBeenCalled();
 
     await userEvent.click(within(dialog).getByRole('button', { name: 'Cancel' }));
