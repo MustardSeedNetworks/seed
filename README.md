@@ -458,6 +458,9 @@ SEED_TLS_CERT_FILE=/etc/seed/server.crt
 SEED_TLS_KEY_FILE=/etc/seed/server.key
 ```
 
+An override applies while the variable is set and is not written to the config
+file. Without the variable, the file's own value counts again.
+
 Leave `cert_file` and `key_file` empty to use Seed's generated self-signed
 certificate. Set both paths for an operator-provided certificate. A renewed
 certificate written over those files is served to new connections within a
