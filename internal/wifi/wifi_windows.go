@@ -267,7 +267,10 @@ func connectPlatform(iface, ssid, password string) (*ConnectionResult, error) {
 		if err != nil && !slices.Contains(saved, ssid) {
 			// Windows would try the wrong password again and again. One that
 			// replaced a saved password stays; the page warns of that.
-			err = errors.Join(err, client.DeleteProfile(adapter.GUID, ssid))
+			if deleteErr := client.DeleteProfile(adapter.GUID, ssid); deleteErr != nil {
+				logging.GetLogger().Warn("a network that could not be joined stays saved in Windows",
+					"adapter", iface, "ssid", ssid, "error", deleteErr)
+			}
 		}
 		return err
 	})
