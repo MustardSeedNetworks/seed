@@ -29,7 +29,7 @@ qemu-img resize -q "$work/disk.qcow2" 8G
 # The second card has a DHCP server that always gives 10.77.0.100, and no way out.
 qemu-system-x86_64 -enable-kvm -cpu host -smp 2 -m 3072 -display none -daemonize -pidfile "$work/qemu.pid" \
   -drive "file=$work/disk.qcow2,if=virtio" -drive "file=$work/seed.img,if=virtio,format=raw" \
-  -nic user,model=virtio,hostfwd=tcp:127.0.0.1:2222-:22 \
+  -nic user,model=virtio,hostfwd=tcp:127.0.0.1:2222-:22,hostfwd=tcp:127.0.0.1:8443-:8443 \
   -nic user,model=virtio,mac=52:54:00:77:00:01,net=10.77.0.0/24,dhcpstart=10.77.0.100,restrict=on
 opts=(-q -i "$work/key" -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -o ConnectTimeout=3 -o ServerAliveInterval=5 -o ServerAliveCountMax=3)
 run() { ssh "${opts[@]}" -p 2222 root@127.0.0.1 "$@"; }
@@ -70,6 +70,8 @@ guest() {
 if [ "$case" = update ]; then
   guest install-last
   guest update
+  echo "== the page"
+  PASSWORD=$password node proof/page.mjs
   restart
   guest after-update
   echo "every case ok ($kind, $case)"
@@ -81,6 +83,9 @@ guest keep
 restart
 guest after-restart
 guest back
+guest cut-trial
+restart
+guest after-cut-trial
 guest keep-again
 guest uninstall
 restart

@@ -194,6 +194,10 @@ def rows():
     return counts
 
 
+def devices():
+    return sum(n for t, n in rows().items() if t.endswith(":devices"))
+
+
 def lost(before, now, at=""):
     """Each value of before that is another one now, or gone."""
     if isinstance(before, dict) and isinstance(now, dict):
@@ -215,13 +219,32 @@ def install_last():
     check(f"a setting was changed ({name})", settings["displayOptions"][name] == display[name], settings["displayOptions"])
     profiles = {p["id"]: p for p in seed.ask("GET", "/profiles")["profiles"]}
     check("a profile was renamed", any(p["name"] == "Accepted" for p in profiles.values()), list(profiles))
+    # A trial is stored and sealed as a license key is, so it stands for one here.
+    seed.ask("POST", "/license/trial", None, seed.csrf())
+    end = time.monotonic() + 180
+    while not devices() and time.monotonic() < end:
+        time.sleep(3)
+    check("a scan has stored a device", devices() > 0, devices())
     out("systemctl", "restart", "seed")
     seed = Seed().sign_in()
+    now = seed.ask("GET", "/license")
+    check("Seed runs on its license", now["activated"] and now["canMintTokens"], now)
     time.sleep(5)
     with open(BEFORE, "w") as f:
         json.dump({"version": out("seed", "version"), "settings": settings, "profiles": profiles, "selected": seed.selected(),
                    "network": network(), "rows": rows()}, f)
     print(f"      {len(rows())} tables")
+
+
+def on_free(first):
+    now = Seed().sign_in().ask("GET", "/license")
+    check("the stored license no longer opens, so Seed runs on Free",
+          now["tier"] == "Free" and not now["activated"] and now["reason"] == "malformed", now)
+    check("Seed names the file and the command", now["fix"]["file"] and "license activate" in now["fix"]["command"], now)
+    check("it does not offer a second trial", not now.get("trialAvailable"), now)
+    print("     ", json.dumps({k: now.get(k) for k in ("reason", "fix", "previousTier", "historyTier", "historyUntil")}))
+    if first:
+        check("it says on which edition it ran before", now.get("previousTier"), now)
 
 
 def unchanged():
@@ -246,7 +269,8 @@ def unchanged():
     counts = rows()
     fewer = {t: (n, counts.get(t)) for t, n in before["rows"].items() if counts.get(t, -1) < n}
     print("      tables with fewer rows, or gone:", fewer or "none")
-    check("no profile, account or audit entry is gone", not [t for t in fewer if re.search("profile|user|audit", t)], fewer)
+    check("no profile, account, device or audit entry is gone",
+          not [t for t in fewer if re.search("profile|user|audit|device", t)], fewer)
     diff = lost(before["network"], network())
     check("no address, route or network file changed", not diff, diff)
     check("the interface is still approved", NAME in out("seed", "interface", "list").split())
@@ -258,6 +282,7 @@ def unchanged():
 
 def update():
     install_package("new")
+    on_free(True)
     seed = unchanged().select()
     seed.fix("10.77.0.70")
     want("an address can be tried after the update", "10.77.0.70/24")
@@ -269,6 +294,7 @@ def update():
 
 def after_update():
     want("after a restart", DHCP)
+    on_free(False)
     unchanged()
 
 
@@ -318,8 +344,19 @@ def back():
     check("the page shows DHCP", now["mode"] == "dhcp" and not now["seeds"]["kept"], now)
 
 
+def cut_trial():
+    Seed().sign_in().select().fix("10.77.0.72")
+    want("on trial, and the machine restarts", "10.77.0.72/24")
+
+
+def after_cut_trial():
+    want("the restart ended the trial", DHCP)
+    check("no file of Seed is left", not files(), files())
+    no_failed_units()
+
+
 def keep_again():
-    seed = Seed().sign_in()
+    seed = Seed().sign_in().select()
     seed.fix("10.77.0.73")
     want("on trial", "10.77.0.73/24")
     seed.keep()
