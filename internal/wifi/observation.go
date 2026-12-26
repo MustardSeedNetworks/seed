@@ -18,14 +18,28 @@ const (
 	// StatusNotAssociated means the interface is not joined to any network.
 	StatusNotAssociated Status = "notAssociated"
 
-	// StatusUnknown means the platform could not be asked. [Observation.Reason]
-	// says why where Seed knows it.
+	// StatusUnknown means the platform could not be asked. [Observation.Cause]
+	// says why.
 	StatusUnknown Status = "unknown"
+)
+
+// Cause is why a [StatusUnknown] platform could not be asked, for the page to explain in
+// the reader's language.
+type Cause string
+
+const (
+	// CauseServiceOff means the system's Wi-Fi service is not running.
+	CauseServiceOff Cause = "serviceOff"
+	// CauseNoAdapter means the system does not have the adapter now.
+	CauseNoAdapter Cause = "noAdapter"
+	// CauseFailed is anything else; the log has the error.
+	CauseFailed Cause = "failed"
 )
 
 // Observation includes network details only when Status is StatusAssociated.
 type Observation struct {
 	Status      Status
+	Cause       Cause // set with StatusUnknown
 	Info        *Info
 	Reason      string
 	Remediation string

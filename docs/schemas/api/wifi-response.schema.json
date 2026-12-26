@@ -76,6 +76,14 @@
             "macos",
             "windows"
           ]
+        },
+        "cause": {
+          "type": "string",
+          "enum": [
+            "serviceOff",
+            "noAdapter",
+            "failed"
+          ]
         }
       },
       "additionalProperties": false,

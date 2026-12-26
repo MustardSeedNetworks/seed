@@ -133,8 +133,8 @@ type WiFiCard struct {
 	SSID      string `json:"ssid"`
 	BSSID     string `json:"bssid"`
 	Signal    *int   `json:"signal,omitempty"` // dBm; absent where the system does not report it
-	Channel   int    `json:"channel"`
-	Frequency int    `json:"frequency"` // MHz
+	Channel   int    `json:"channel,omitempty"`
+	Frequency int    `json:"frequency,omitempty"` // MHz
 	Security  string `json:"security"`
 }
 

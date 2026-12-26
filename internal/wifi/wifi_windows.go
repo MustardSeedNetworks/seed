@@ -138,13 +138,13 @@ func observationOf(l link, err error) Observation {
 // unobserved says why Windows could not be asked. That is no answer to whether the
 // adapter is connected.
 func unobserved(err error) Observation {
-	seen := Observation{Status: StatusUnknown}
+	seen := Observation{Status: StatusUnknown, Cause: CauseFailed}
 	known, isKnown := errors.AsType[*apierr.Error](err)
 	switch {
 	case isKnown:
-		seen.Reason, seen.Remediation = known.Message, known.Hint
+		seen.Cause, seen.Reason, seen.Remediation = CauseServiceOff, known.Message, known.Hint
 	case errors.Is(err, wlanapi.ErrNoInterface):
-		seen.Reason = "Windows does not have this Wi-Fi adapter now."
+		seen.Cause, seen.Reason = CauseNoAdapter, "Windows does not have this Wi-Fi adapter now."
 	default:
 		logging.GetLogger().Warn("reading the Wi-Fi connection failed", "error", err)
 	}
@@ -229,8 +229,12 @@ func scanError(iface string, err error) error {
 }
 
 func networkFromBSS(b wlanapi.BSS, seen time.Time) *ScannedNetwork {
+	signal := signalDbmMinimum
+	if known := measured(b.RSSI); known != nil {
+		signal = *known
+	}
 	n := networkFrom(heard{
-		bssid: b.BSSID, signal: b.RSSI, freqMHz: b.FreqMHz, capability: b.Capability, elements: b.IEs, seen: seen,
+		bssid: b.BSSID, signal: signal, freqMHz: b.FreqMHz, capability: b.Capability, elements: b.IEs, seen: seen,
 	})
 	if n.SSID == "" && len(b.IEs) == 0 {
 		n.SSID = string(b.SSID) // a driver that leaves the elements out

@@ -49,13 +49,15 @@ type WiFiResponse struct {
 	// WithheldBy is the operating system behind detailsWithheld, whose settings
 	// the page then names.
 	WithheldBy string `json:"withheldBy,omitempty" jsonschema:"enum=macos,enum=windows"`
+	// Cause is why the status is unknown.
+	Cause wifi.Cause `json:"cause,omitempty" jsonschema:"enum=serviceOff,enum=noAdapter,enum=failed"`
 }
 
 // A withheld or failed observation cannot establish whether the interface is connected.
 func wiFiStateResponse(iface string, observed wifi.Observation) WiFiResponse {
 	response := WiFiResponse{
 		Interface: iface, Wireless: true, Status: observed.Status,
-		Reason: observed.Reason, Remediation: observed.Remediation,
+		Reason: observed.Reason, Remediation: observed.Remediation, Cause: observed.Cause,
 	}
 	if observed.Status == wifi.StatusDetailsWithheld {
 		response.WithheldBy = "macos"

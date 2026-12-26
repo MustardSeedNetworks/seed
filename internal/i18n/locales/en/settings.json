@@ -319,7 +319,7 @@
     "noNetworks": "No networks found",
     "oldNetworks": "No new scan could be made. These networks are from an earlier one.",
     "noNewScan": "No new scan could be made, and there are no recent results.",
-    "replacesSaved": "This network is saved. The password you enter replaces the saved one, even if it is wrong.",
+    "replacesSaved": "This network is saved. The password you enter replaces the saved one, even if the new one is wrong.",
     "savedNetworks": "Saved Networks",
     "password": "Password",
     "show": "Show",

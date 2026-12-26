@@ -29,7 +29,6 @@ const (
 	mBmPerDBm            = 100
 	signalPercentMaximum = 100
 	signalDbmRange       = 70
-	signalDbmMinimum     = -100
 )
 
 // scanPlatform triggers an nl80211 scan and reads the kernel's BSS table with
