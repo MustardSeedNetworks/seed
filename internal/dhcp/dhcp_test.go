@@ -7,6 +7,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/MustardSeedNetworks/seed/internal/capture/nullcapture"
 	"github.com/MustardSeedNetworks/seed/internal/dhcp"
 )
 
@@ -52,7 +53,11 @@ func TestMonitorStartStop(t *testing.T) {
 	}
 	monitor := dhcp.NewMonitor(loopback)
 
-	if err := monitor.Start(); err != nil {
+	err := monitor.Start()
+	if errors.Is(err, nullcapture.ErrUnavailable) {
+		t.Skip("this build cannot capture packets")
+	}
+	if err != nil {
 		t.Fatalf("start: %v", err)
 	}
 	if !monitor.IsRunning() {
@@ -60,7 +65,7 @@ func TestMonitorStartStop(t *testing.T) {
 	}
 
 	// Start again should be no-op
-	if err := monitor.Start(); err != nil {
+	if err = monitor.Start(); err != nil {
 		t.Errorf("unexpected error on second Start(): %v", err)
 	}
 

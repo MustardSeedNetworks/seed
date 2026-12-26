@@ -1,0 +1,73 @@
+# Go tests that skip themselves in some job, and the job that runs them. CI checks it:
+# a skip that is not here is red, and so is a test here that its job does not run.
+# "none:" is for a test that no job runs, with the reason.
+
+./cmd/seed TestSetupHeadlessAsRootLeavesFilesToTheServiceAccount iperf3
+./cmd/seed TestSaveOwnedConfigAsRootLeavesItToTheServiceAccount iperf3
+./cmd/seed TestGiveDirOwnerLeavesLinksAlone iperf3
+./internal/support TestRestoreRefusesFilesOwnedByAnotherUser iperf3
+./internal/dhcp TestMonitorStartStop iperf3
+
+./internal/api TestTraceWithoutAProtocolUsesICMP windows
+./internal/api TestTCPAndUDPTracesAreRefusedWhereTheyCannotWork windows
+./internal/ifapproval TestEveryAdapterHasALine windows
+./internal/ifapproval TestEveryAdapterKeepsItsApproval windows-package
+./internal/discovery/enumerate TestTheStatesMatchGetNetNeighbor windows
+
+# Run by a script, by a step of its own or by another test.
+./cmd/seed TestInstalledServiceEdition none: scripts/windows-service-check.ps1 runs it on the installed service
+./cmd/seed TestInstalledServiceKeepsSecrets none: scripts/windows-service-check.ps1 runs it on the installed service
+./internal/api TestTheUpdaterOnThisHost none: scripts/windows-admin-files-check.ps1 runs it on the installed Seed
+./internal/api TestUpdateReplacesTheInstalledPackage none: the job windows-service runs it on the installed Seed
+./internal/discovery/enumerate TestIPv6NeighboursOnLinux none: scripts/test-ipv6-neighbours.sh runs it in a network namespace
+./internal/database TestMigrationCrashChild none: the child of TestMigrationSurvivesDyingBeforeItsVersionIsRecorded
+./internal/system TestWaitForStdin none: the child of TestAProcessIsNamedByItsFile
+
+# A pull request must not wait for the IEEE's server.
+./internal/discovery/resolve TestOUIDownloadDatabase none: asks the IEEE's server
+./internal/discovery/resolve TestOUIUpdateIfNeeded none: asks the IEEE's server
+
+./internal/diagnostics/iperf TestExtractEmbeddedBinaryPlatformCheck none: no build carries an iperf3 of its own
+
+# Links, file modes, signals and sockets that Windows lacks, or allows only with more rights.
+./cmd/seed TestAFirstStartWritesTheSettings backend
+./cmd/seed TestBackupAndRestoreFailClosedWhenTheLockCannotBeRead backend
+./cmd/seed TestDaemonCertDirUnreadableInstall backend
+./cmd/seed TestInterfaceCommandLeavesOddNamesOut backend
+./cmd/seed TestInterfaceCommandNamesSudoWhenNotTheOwner backend
+./cmd/seed TestLicenseUnreadableStateNamesTheFix/a_linked_directory backend
+./cmd/seed TestNothingIsSavedBeforeSeedMayAnswer backend
+./cmd/seed TestProbeFailureFailsOpen backend
+./cmd/seed TestServeHoldsTheLockAndPublishesItsPort backend
+./cmd/seed TestServeRefusesAConfigItCannotRead backend
+./cmd/seed TestServeRefusesACredentialKeyItCannotRead backend
+./cmd/seed TestServeRefusesADatabaseItCannotOpen backend
+./cmd/seed TestStatusExitCodes/an_unreadable_lock_is_2,_not_not-running backend
+./cmd/seed TestStoredSecretSurvivesARestart backend
+./cmd/seed TestTheRoomIsAskedForBeforeSeedListens backend
+./internal/api TestDriverStatsRejectsAnInterfaceNameThatCouldForgeALogEntry backend
+./internal/api TestLicenseKeyStaysOutOfErrorsAndLogs backend
+./internal/api TestServerCloseStopsTheGatewayPinger backend
+./internal/api TestSetupCodeFileIsOwnerOnly backend
+./internal/api TestShutdownStopsTheGatewayPinger backend
+./internal/config TestBackupManager_RestoreBackup_ConfigPathIsSymlink backend
+./internal/config TestConfigSavePermissions backend
+./internal/config TestCredentialKeyFilePerms backend
+./internal/config TestSaveFailureLeavesPreviousConfigIntact backend
+./internal/config TestSaveIsNeverObservedPartial backend
+./internal/config TestSaveKeepsOwnerOnlyMode backend
+./internal/config TestSaveThroughSymlinkWritesTheTarget backend
+./internal/database TestOpenFailureLeavesTheDatabaseAlone/no_permission backend
+./internal/database TestOpenKeepsURIReservedPathsDistinct/query backend
+./internal/database TestOpenRestrictsFileMode backend
+./internal/database TestSetAsidePutsBackWhatItMoved backend
+./internal/database/dbtest TestPathIsOwnerOnly backend
+./internal/diagnostics/iperf TestIsValidExtractedBinaryAllScenarios/non-executable_binary backend
+./internal/diagnostics/iperf TestIsValidExtractedBinaryEdgeCases/symlink_to_nonexistent backend
+./internal/diagnostics/iperf TestIsValidExtractedBinaryPermissions backend
+./internal/diagnostics/packetcapture TestStoreFilesAreOwnerOnly backend
+./internal/discovery/enumerate TestAnAddressThatDisappearsAfterTheQuestionHasGone backend
+./internal/fsutil TestRootAt_FollowsSymlinkedFile backend
+./internal/license TestCommandRunsAsTheStoreOwner backend
+./internal/paths TestResolve_ModeAuto_WithSystemd backend
+./internal/tftp TestDownload/symlink_out_of_the_directory backend

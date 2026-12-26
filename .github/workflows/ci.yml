@@ -300,12 +300,12 @@ jobs:
         ./scripts/test-macos-untrust.sh
         go test ./internal/api/ -run GoingBackAVersion -v
       # The second run adds network adapters, which other packages' tests would
-      # try to use. The grep fails the job when that test was skipped, renamed
-      # or failed: tee hides go test's own exit code.
+      # try to use. scripts/skipped-tests.txt says that this job runs its test.
       windows-test-command: |
-        SKIP_NETWORK_TESTS=1 SEED_NEEDS_LINK_LOCAL=1 go test -v ./...
-        SEED_ADAPTER_TESTS=1 go test -v -count=1 -run '^TestTheStatesMatchGetNetNeighbor$' ./internal/discovery/enumerate/ | tee "$RUNNER_TEMP/adapter-test.log"
-        grep -q '^--- PASS: TestTheStatesMatchGetNetNeighbor ' "$RUNNER_TEMP/adapter-test.log"
+        {
+          SKIP_NETWORK_TESTS=1 SEED_NEEDS_LINK_LOCAL=1 go test -json ./...
+          SEED_ADAPTER_TESTS=1 go test -json -count=1 -run '^TestTheStatesMatchGetNetNeighbor$' ./internal/discovery/enumerate/
+        } | ./scripts/shared-check.sh skipped-tests -- --job windows
       extra-command: |
         node --test scripts/check-ui-file-reachability.test.ts
         node scripts/check-ui-file-reachability.ts
@@ -329,7 +329,9 @@ jobs:
       build-command: |
         go build -trimpath -buildvcs=false ./...
         CGO_ENABLED=0 go build ./...
-      test-command: SKIP_NETWORK_TESTS=1 go test -v -coverprofile=coverage.out ./...
+      test-command: >-
+        SKIP_NETWORK_TESTS=1 go test -json -coverprofile=coverage.out ./...
+        | ./scripts/shared-check.sh skipped-tests -- --job backend
       coverage-command: |
         COVERAGE=$(go tool cover -func=coverage.out | grep total: | awk '{print $3}' | sed 's/%//')
         echo "Current coverage: ${COVERAGE}%"
@@ -408,15 +410,20 @@ jobs:
           path: internal/api/ui/
 
       # Docker's network is the second adapter.
-      - name: Approvals follow a renamed adapter
+      - name: Add a second adapter
         shell: pwsh
+        run: |
+          Start-Service docker
+          for ($i = 0; $i -lt 30 -and -not (Get-NetAdapter -IncludeHidden -Name 'vEthernet*' -ErrorAction SilentlyContinue); $i++) { Start-Sleep 2 }
+
+      - name: Approvals follow a renamed adapter
+        shell: bash
         env:
           CGO_ENABLED: "0"
           SEED_TEST_RENAME_ADAPTERS: "1"
         run: |
-          Start-Service docker
-          for ($i = 0; $i -lt 30 -and -not (Get-NetAdapter -IncludeHidden -Name 'vEthernet*' -ErrorAction SilentlyContinue); $i++) { Start-Sleep 2 }
-          go test -count=1 -v -run TestEveryAdapterKeepsItsApproval ./internal/ifapproval
+          go test -count=1 -json -run TestEveryAdapterKeepsItsApproval ./internal/ifapproval \
+            | ./scripts/shared-check.sh skipped-tests -- --job windows-package
 
       # The Makefile's GO_LDFLAGS, with a version that names this run so the
       # assertion below cannot be satisfied by a stale binary. The MSI drops
@@ -1510,27 +1517,15 @@ jobs:
       - name: Test the IPv6 neighbours against the kernel
         run: ./scripts/test-ipv6-neighbours.sh
 
-      # The host has a link-local address, the container of the backend job has none.
-      - name: Poll an SNMP agent at a link-local address
-        env:
-          SEED_NEEDS_LINK_LOCAL: "1"
-        run: go test -count=1 -run LinkLocal -v ./internal/polling/snmp/snmpclient
-
-      # They skip themselves without root, so the backend job never runs them.
-      # A skip here means one was not run after all.
-      - name: Run the tests that need root
+      # They skip themselves in the backend job; scripts/skipped-tests.txt says so. The
+      # host has a link-local address, the container of the backend job has none.
+      - name: Run the tests that need root or a link-local address
         run: |
-          set -o pipefail
-          tests='TestSetupHeadlessAsRootLeavesFilesToTheServiceAccount
-          TestSaveOwnedConfigAsRootLeavesItToTheServiceAccount
-          TestGiveDirOwnerLeavesLinksAlone
-          TestRestoreRefusesFilesOwnedByAnotherUser
-          TestMonitorStartStop'
-          go test -exec sudo -v -count=1 -run "^($(xargs <<<"$tests" | tr ' ' '|'))\$" \
-            ./cmd/seed ./internal/support ./internal/dhcp | tee root-tests.log
-          for test in $tests; do
-            grep -q -e "--- PASS: $test " root-tests.log || { echo "::error::$test did not run"; exit 1; }
-          done
+          {
+            go test -exec sudo -json -count=1 -run 'AsRootLeaves|LeavesLinksAlone|OwnedByAnotherUser|TestMonitorStartStop' \
+              ./cmd/seed ./internal/support ./internal/dhcp
+            SEED_NEEDS_LINK_LOCAL=1 go test -json -count=1 -run LinkLocal ./internal/polling/snmp/snmpclient
+          } | ./scripts/shared-check.sh skipped-tests -- --job iperf3
 
   # Phone width (owner 2026-09-15: everything works at 390x844). The fleet's one
   # definition of "works" lives in MustardSeedNetworks/.github; this job points
