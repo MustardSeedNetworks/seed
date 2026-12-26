@@ -119,7 +119,7 @@ export function useSettingsDrawerLoaders({
       netmask: data.netmask || '24',
       gateway: data.gateway || '',
       dns: data.dns || [],
-      staticIsTemporary: data.staticIsTemporary ?? false,
+      seeds: data.seeds,
       noDhcp: data.noDhcp,
       noStatic: data.noStatic,
     });

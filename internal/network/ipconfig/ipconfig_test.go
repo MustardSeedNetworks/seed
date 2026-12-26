@@ -2,6 +2,7 @@ package ipconfig_test
 
 import (
 	"errors"
+	"net/netip"
 	"testing"
 
 	"github.com/MustardSeedNetworks/seed/internal/network/ipconfig"
@@ -22,6 +23,10 @@ func (h *fakeHW) ConfigureStaticIP(iface string, _ ipconfig.StaticIP) error {
 }
 
 func (h *fakeHW) ConfigureDHCP(iface string) error { h.dhcpIface = iface; return h.dhcpErr }
+
+func (*fakeHW) Keep(string, netip.Prefix) error { return nil }
+func (h *fakeHW) EndTrial(string) error         { return h.dhcpErr }
+func (h *fakeHW) Reset(string) error            { return h.dhcpErr }
 
 func (h *fakeHW) SetMTU(iface string, mtu int) error {
 	h.mtuIface, h.mtu = iface, mtu
@@ -86,6 +91,21 @@ func TestApplyErrorMapping(t *testing.T) {
 				t.Fatalf("want %v, got %v", tc.want, err)
 			}
 		})
+	}
+}
+
+// The interface list is read again also when going back failed on the way.
+func TestResetRefreshesTheInterfaces(t *testing.T) {
+	failed := errors.New("failed")
+	for _, want := range []error{nil, failed} {
+		hw := &fakeHW{dhcpErr: want, refreshErr: errors.New("busy")}
+		service := ipconfig.NewService(hw)
+		if err := service.Reset("eth0"); !errors.Is(err, want) || hw.refreshed != 1 {
+			t.Errorf("reset: %v, refreshed %d times; want %v and once", err, hw.refreshed, want)
+		}
+		if err := service.EndTrial("eth0"); !errors.Is(err, want) || hw.refreshed != 2 {
+			t.Errorf("end: %v, refreshed %d times; want %v and twice", err, hw.refreshed, want)
+		}
 	}
 }
 

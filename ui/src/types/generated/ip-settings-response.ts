@@ -12,9 +12,17 @@ export interface IPSettingsResponse {
   netmask?: string;
   gateway?: string;
   dns?: string[];
-  staticIsTemporary: boolean;
+  seeds?: IPSettingsSeeds;
   noDhcp?: IPSettingsRefusal;
   noStatic?: IPSettingsRefusal;
+}
+export interface IPSettingsSeeds {
+  onTrial: boolean;
+  kept: boolean;
+  address?: string;
+  secondsLeft: number;
+  canKeep: boolean;
+  removed: boolean;
 }
 export interface IPSettingsRefusal {
   message: string;

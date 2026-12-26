@@ -69,7 +69,6 @@ const ipSettings: IpSettings = {
   netmask: '',
   gateway: '',
   dns: [],
-  staticIsTemporary: false,
 };
 
 /**
@@ -97,6 +96,7 @@ export const SECTIONS: SectionFixture[] = [
         setDnsInput={noop}
         saveIpSettings={(): Promise<void> => Promise.resolve()}
         savingIp={false}
+        movedTo={null}
         ipMessage={null}
         displayOptions={DEFAULT_DISPLAY_OPTIONS}
         setDisplayOptions={noop}

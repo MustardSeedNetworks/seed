@@ -530,10 +530,9 @@ For commercial licensing inquiries: `kris.armstrong@icloud.com`.
 
 See [SECURITY.md](SECURITY.md) for the vulnerability-disclosure policy.
 
-On Linux, the packages install a polkit rule that lets the `seed` account ask
-systemd-networkd and NetworkManager to change an interface that an administrator
-approved in Seed. NetworkManager has no permission for a single interface, so
-there the rule also covers Wi-Fi connections and the computer's other interfaces.
+On Linux, the packages install a polkit rule that lets the `seed` account join
+and leave Wi-Fi networks through NetworkManager. NetworkManager has no permission
+for a single interface, so the rule also covers the computer's other interfaces.
 
 They also install a small helper that runs as root when Seed's service sets the
 address of an approved interface in systemd-networkd's or NetworkManager's own

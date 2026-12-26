@@ -6,6 +6,7 @@ import (
 	"net/netip"
 
 	"github.com/MustardSeedNetworks/seed/internal/diagnostics/gateway"
+	"github.com/MustardSeedNetworks/seed/internal/ifaddress"
 )
 
 // Applying a static IP is several independent changes in sequence — address,
@@ -60,16 +61,6 @@ var ErrNotPossible = errors.New("not possible on this system")
 // Linux learns it before the change and has ErrNotPossible beside it.
 var ErrAddressInUse = errors.New("the address is in use on the network")
 
-// Why Linux refuses a change, each with ErrNotPossible: nothing there undoes a
-// change that fails, Seed may not make it, or systemd-networkd goes by its
-// files, which Seed does not write.
-var (
-	ErrNoManager      = fmt.Errorf("%w: no network manager runs the interface", ErrNotPossible)
-	ErrNotAllowed     = fmt.Errorf("%w: not allowed", ErrNotPossible)
-	ErrFixedBySystem  = fmt.Errorf("%w: the system's configuration does not use DHCP", ErrNotPossible)
-	ErrNoFixedAddress = fmt.Errorf("%w: the system does not keep a fixed address", ErrNotPossible)
-)
-
 // UnreadableError refuses a change because the present settings could not be
 // read, so that a failure could not be undone. Nothing was changed.
 type UnreadableError struct{ Cause error }
@@ -97,6 +88,7 @@ type configApplier interface {
 	Restore(iface string, saved *savedConfig) error
 	DHCP(iface string) error
 	SetMTU(iface string, mtu int) error
+	AskHelper(request ifaddress.Request) error
 }
 
 // platformApplier is the production configApplier and configSnapshotter, for the
@@ -151,7 +143,8 @@ var errBackAnyway = errors.New("the settings are there all the same")
 // fails.
 func changeOrPutBack(applier configApplier, iface string, prev *savedConfig, change func() error) error {
 	err := change()
-	if err == nil || errors.Is(err, ErrNotPossible) {
+	if err == nil || errors.Is(err, ErrNotPossible) || errors.Is(err, ErrInvalidConfig) ||
+		errors.Is(err, ErrPutBack) || errors.Is(err, ErrNotPutBack) {
 		return err
 	}
 	if prev == nil {

@@ -34,7 +34,8 @@ func TestTheUnits(t *testing.T) {
 		}
 	}
 	for unit, want := range map[string]string{
-		"seed-interface-revert@.timer": fmt.Sprintf("\nOnActiveSec=%dmin\n", int(ifaddress.Trial.Minutes())),
+		"seed-interface-revert@.timer":    fmt.Sprintf("\nOnActiveSec=%dmin\n", int(ifaddress.Trial.Minutes())),
+		"seed-interface-address@.service": fmt.Sprintf("\nRuntimeMaxSec=%d\n", int(ifaddress.AnswerTimeout.Seconds())),
 		// Many changes at once must not end the check.
 		"seed-interface-check.service":  "\nStartLimitIntervalSec=0\n",
 		"seed-interface-check.path":     "\nTriggerLimitIntervalSec=0\n",

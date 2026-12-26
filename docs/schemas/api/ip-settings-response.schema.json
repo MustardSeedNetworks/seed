@@ -41,8 +41,8 @@
           },
           "type": "array"
         },
-        "staticIsTemporary": {
-          "type": "boolean"
+        "seeds": {
+          "$ref": "#/$defs/IPSettingsSeeds"
         },
         "noDhcp": {
           "$ref": "#/$defs/IPSettingsRefusal"
@@ -55,8 +55,38 @@
       "type": "object",
       "required": [
         "interface",
-        "mode",
-        "staticIsTemporary"
+        "mode"
+      ]
+    },
+    "IPSettingsSeeds": {
+      "properties": {
+        "onTrial": {
+          "type": "boolean"
+        },
+        "kept": {
+          "type": "boolean"
+        },
+        "address": {
+          "type": "string"
+        },
+        "secondsLeft": {
+          "type": "integer"
+        },
+        "canKeep": {
+          "type": "boolean"
+        },
+        "removed": {
+          "type": "boolean"
+        }
+      },
+      "additionalProperties": false,
+      "type": "object",
+      "required": [
+        "onTrial",
+        "kept",
+        "secondsLeft",
+        "canKeep",
+        "removed"
       ]
     }
   },

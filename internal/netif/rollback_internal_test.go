@@ -6,6 +6,8 @@ import (
 	"reflect"
 	"strings"
 	"testing"
+
+	"github.com/MustardSeedNetworks/seed/internal/ifaddress"
 )
 
 // fakeApplier records what it was asked to apply and fails on demand, so the
@@ -32,8 +34,9 @@ func (f *fakeApplier) Apply(_ string, cfg *StaticIPConfig) error {
 	return nil
 }
 
-func (*fakeApplier) DHCP(string) error        { return errUnexpectedWrite }
-func (*fakeApplier) SetMTU(string, int) error { return errUnexpectedWrite }
+func (*fakeApplier) DHCP(string) error                 { return errUnexpectedWrite }
+func (*fakeApplier) SetMTU(string, int) error          { return errUnexpectedWrite }
+func (*fakeApplier) AskHelper(ifaddress.Request) error { return errUnexpectedWrite }
 
 // errUnexpectedWrite fails a rollback test that reaches a write it never asked
 // for.
@@ -151,6 +154,7 @@ func (a restoringApplier) Apply(string, *StaticIPConfig) error { return nil }
 func (a restoringApplier) Restore(string, *savedConfig) error  { return a.answer }
 func (a restoringApplier) DHCP(string) error                   { return nil }
 func (a restoringApplier) SetMTU(string, int) error            { return nil }
+func (restoringApplier) AskHelper(ifaddress.Request) error     { return errUnexpectedWrite }
 
 type alwaysFailingApplier struct{ err error }
 
@@ -158,6 +162,7 @@ func (a alwaysFailingApplier) Apply(string, *StaticIPConfig) error { return a.er
 func (a alwaysFailingApplier) Restore(string, *savedConfig) error  { return a.err }
 func (a alwaysFailingApplier) DHCP(string) error                   { return a.err }
 func (a alwaysFailingApplier) SetMTU(string, int) error            { return a.err }
+func (alwaysFailingApplier) AskHelper(ifaddress.Request) error     { return errUnexpectedWrite }
 
 // TestApplyProceedsWithoutASnapshot pins that an interface with nothing to
 // restore is still configurable. Refusing to configure an unconfigured

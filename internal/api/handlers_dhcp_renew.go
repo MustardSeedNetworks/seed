@@ -89,11 +89,13 @@ func (s *Server) handleRenewDHCPLease(w http.ResponseWriter, r *http.Request) {
 }
 
 func renewErr(r *http.Request, err error) *apierr.Error {
+	if refused := helperRefusal(r, err); refused != nil {
+		return refused
+	}
 	switch {
 	case errors.Is(err, dhcp.ErrRenewUnsupported):
-		return noManagerErr(r, err)
-	case errors.Is(err, dhcp.ErrRenewNotAllowed):
-		return notAllowedErr(r, err)
+		return localErr(r, apierr.Precondition,
+			"errors.network.notPossible", "errors.network.notPossibleHint").WithCause(err)
 	case errors.Is(err, dhcp.ErrNoLease):
 		return localErr(r, apierr.Precondition, "errors.dhcp.noLease", "errors.dhcp.noLeaseHint").WithCause(err)
 	}
