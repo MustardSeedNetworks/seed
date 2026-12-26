@@ -1,0 +1,1 @@
+- **Some iperf3 results were wrong in earlier versions.** A test in both directions showed the upload speed as the download speed. A UDP upload showed what was sent, not what arrived, so lost packets did not lower the speed. Run these tests again before you rely on such a result. A TCP upload now shows what arrived too; that usually changes the figure very little.

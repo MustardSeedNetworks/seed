@@ -146,39 +146,35 @@ func buildClientArgs(config *ClientConfig, direction string) []string {
 }
 
 func parseClientResult(iperfOut *iperfJSON, config *ClientConfig, direction string) *Result {
+	end := &iperfOut.End
 	result := &Result{
 		Protocol: config.Protocol, Server: config.Server, Port: config.Port,
 		Timestamp: time.Now(), Direction: direction,
+		Retransmits: end.SumSent.Retransmits + end.SumSentReverse.Retransmits,
 	}
-	switch direction {
-	case directionDownload:
-		result.BitsPerSecond = iperfOut.End.SumReceived.BitsPerSecond
-		result.Bandwidth = iperfOut.End.SumReceived.BitsPerSecond / bytesToMegabits
-		result.Transfer = iperfOut.End.SumReceived.Bytes / bytesToMegabits
-		result.Duration = iperfOut.End.SumReceived.Seconds
-	case directionBidirectional:
-		result.DownloadBitsPerSecond = iperfOut.End.SumReceived.BitsPerSecond
-		result.DownloadBandwidth = iperfOut.End.SumReceived.BitsPerSecond / bytesToMegabits
-		result.DownloadTransfer = iperfOut.End.SumReceived.Bytes / bytesToMegabits
-		result.UploadBitsPerSecond = iperfOut.End.SumSent.BitsPerSecond
-		result.UploadBandwidth = iperfOut.End.SumSent.BitsPerSecond / bytesToMegabits
-		result.UploadTransfer = iperfOut.End.SumSent.Bytes / bytesToMegabits
-		result.BitsPerSecond = result.DownloadBitsPerSecond
-		result.Bandwidth = result.DownloadBandwidth
-		result.Transfer = result.DownloadTransfer
-		result.Duration = iperfOut.End.Sum.Seconds
-		result.Retransmits = iperfOut.End.SumSent.Retransmits
-	default:
-		result.BitsPerSecond = iperfOut.End.SumSent.BitsPerSecond
-		result.Bandwidth = iperfOut.End.SumSent.BitsPerSecond / bytesToMegabits
-		result.Transfer = iperfOut.End.SumSent.Bytes / bytesToMegabits
-		result.Duration = iperfOut.End.SumSent.Seconds
-		result.Retransmits = iperfOut.End.SumSent.Retransmits
+
+	received := end.SumReceived
+	if direction == directionBidirectional {
+		result.UploadBitsPerSecond = received.BitsPerSecond
+		result.UploadBandwidth = received.BitsPerSecond / bytesToMegabits
+		result.UploadTransfer = received.Bytes / bytesToMegabits
+
+		received = end.SumReceivedReverse
+		result.DownloadBitsPerSecond = received.BitsPerSecond
+		result.DownloadBandwidth = received.BitsPerSecond / bytesToMegabits
+		result.DownloadTransfer = received.Bytes / bytesToMegabits
 	}
+	result.BitsPerSecond = received.BitsPerSecond
+	result.Bandwidth = received.BitsPerSecond / bytesToMegabits
+	result.Transfer = received.Bytes / bytesToMegabits
+	result.Duration = received.Seconds
+
 	if config.Protocol == "udp" {
-		result.Jitter = iperfOut.End.Sum.JitterMs
-		result.LostPackets = iperfOut.End.Sum.LostPackets
-		result.LostPercent = iperfOut.End.Sum.LostPercent
+		result.Jitter = max(end.Sum.JitterMs, end.SumReverse.JitterMs)
+		result.LostPackets = end.Sum.LostPackets + end.SumReverse.LostPackets
+		if packets := end.Sum.Packets + end.SumReverse.Packets; packets > 0 {
+			result.LostPercent = float64(result.LostPackets) / float64(packets) * wholePercent
+		}
 	}
 	return result
 }

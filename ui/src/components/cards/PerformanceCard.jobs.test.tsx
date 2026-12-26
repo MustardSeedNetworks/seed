@@ -207,6 +207,38 @@ describe('PerformanceCard jobs', () => {
     expect(screen.getByTestId('iperf-phase')).toHaveTextContent('Testing...');
   });
 
+  it('shows no speed for a direction in which nothing arrived', async () => {
+    render(<PerformanceCard />);
+    await screen.findByText('3.17');
+    await runAll(['speedtest', 'iperf']);
+    await vi.waitFor(() => expect(jobs.submitJob).toHaveBeenCalledTimes(2));
+
+    emit({
+      id: 'iperf-1',
+      kind: 'iperf',
+      state: 'succeeded',
+      progress: 1,
+      result: {
+        bandwidth: 94.2,
+        downloadBandwidth: 94.2,
+        transfer: 117.8,
+        downloadTransfer: 117.8,
+        retransmits: 0,
+        jitter: 0,
+        lostPackets: 0,
+        lostPercent: 0,
+        protocol: 'tcp',
+        direction: 'bidirectional',
+        duration: 10,
+        server: '10.0.0.9',
+        port: 5201,
+        timestamp: '2026-12-26T10:00:00Z',
+      },
+    });
+
+    expect(screen.getAllByText(/^94\.2/)).toHaveLength(1);
+  });
+
   it('shows the last speed test on record before one runs', async () => {
     latest.speedtest = {
       id: 'old',

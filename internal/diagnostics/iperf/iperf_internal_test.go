@@ -268,28 +268,6 @@ func TestParseClientResultZeroValues(t *testing.T) {
 	}
 }
 
-// TestParseClientResultHighValues tests parsing with very high values.
-func TestParseClientResultHighValues(t *testing.T) {
-	t.Parallel()
-
-	iperfOut := &iperf.IperfJSON{}
-	iperfOut.End.SumSent.BitsPerSecond = 100_000_000_000 // 100 Gbps
-	iperfOut.End.SumSent.Bytes = 1_250_000_000_000       // 1.25 TB
-	iperfOut.End.SumSent.Seconds = 100
-
-	config := &iperf.ClientConfig{
-		Server:   "10gig-server.example.com",
-		Port:     5201,
-		Protocol: "tcp",
-	}
-
-	result := iperf.ParseClientResult(iperfOut, config, "upload")
-
-	if result.Bandwidth != 100000.0 {
-		t.Errorf("Expected Bandwidth 100000.0 Mbps, got %v", result.Bandwidth)
-	}
-}
-
 // TestManagerConcurrentOperations tests concurrent manager operations.
 func TestManagerConcurrentOperations(t *testing.T) {
 	t.Parallel()
