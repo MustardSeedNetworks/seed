@@ -502,8 +502,6 @@
     "removeInterface": "Remove",
     "removeConfirm": "Remove {{name}} from this profile?",
     "removeConfirmPrompt": "Background monitoring for this interface will stop. The system interface itself is not affected.",
-    "active": "Active",
-    "setActive": "Set active",
     "noInterfaces": "No {{kind}} interfaces configured.",
     "limitReachedFreeStarter": "Free and Starter tiers support 1 ethernet + 1 Wi-Fi interface. Upgrade to Pro for unlimited concurrent interfaces."
   },

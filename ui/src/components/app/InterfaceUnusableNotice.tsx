@@ -4,63 +4,62 @@
  * changes, so a Mac that moves from a Thunderbolt port to Wi-Fi stays on the
  * dead port until the operator moves it; this says so by name and offers each
  * active interface. Switching goes through `onSwitch`, the rail selector's own
- * path, so an unapproved interface still waits on an administrator.
+ * path, so an unapproved interface still waits on an administrator. It also says
+ * when Seed uses another interface only until the chosen one is back.
  */
 
 import { Alert } from '@mustardseednetworks/ui-shared/Alert';
 import { Button } from '@mustardseednetworks/ui-shared/Button';
-import { useQuery } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
-import { api } from '../../api';
 import type { InterfaceSelectionResponse } from '../../types/generated/interface-selection-response';
 
-/** How often the open UI rereads it: a cable pulled or a network joined. */
-const REFRESH_MS = 30_000;
-
 interface InterfaceUnusableNoticeProps {
-  currentInterface: string;
+  selection: InterfaceSelectionResponse | undefined;
   onSwitch: (interfaceName: string) => void;
 }
 
 export function InterfaceUnusableNotice({
-  currentInterface,
+  selection,
   onSwitch,
 }: InterfaceUnusableNoticeProps): React.JSX.Element | null {
   const { t } = useTranslation('common');
-  const { data } = useQuery({
-    queryKey: ['interface-selection', currentInterface],
-    queryFn: () => api.get<InterfaceSelectionResponse>('/api/v1/interface'),
-    refetchInterval: REFRESH_MS,
-  });
+  const awaited = selection?.awaitedMessage ? (
+    <Alert tone="info" data-testid="interface-awaited">
+      {selection.awaitedMessage}
+    </Alert>
+  ) : null;
 
-  if (!data || data.available || !data.warning) {
-    return null;
+  if (!selection || selection.available || !selection.warning) {
+    return awaited;
   }
 
   return (
-    <Alert tone="warning" data-testid="interface-unusable">
-      <p>{data.warning}</p>
-      {data.warningHint ? (
-        <p className="mt-1">
-          <span className="font-medium">{t('actionError.nextStep')}: </span>
-          {data.warningHint}
-        </p>
-      ) : null}
-      {data.activeInterfaces?.length ? (
-        <div className="mt-2 flex flex-wrap gap-compact">
-          {data.activeInterfaces.map((name) => (
-            <Button
-              key={name}
-              variant="secondary"
-              size="xs"
-              onClick={() => onSwitch(name)}
-              data-testid={`interface-unusable-switch-${name}`}
-            >
-              {t('interface.switchTo', { name })}
-            </Button>
-          ))}
-        </div>
-      ) : null}
-    </Alert>
+    <>
+      {awaited}
+      <Alert tone="warning" data-testid="interface-unusable">
+        <p>{selection.warning}</p>
+        {selection.warningHint ? (
+          <p className="mt-1">
+            <span className="font-medium">{t('actionError.nextStep')} </span>
+            {selection.warningHint}
+          </p>
+        ) : null}
+        {selection.activeInterfaces?.length ? (
+          <div className="mt-2 flex flex-wrap gap-compact">
+            {selection.activeInterfaces.map((name) => (
+              <Button
+                key={name}
+                variant="secondary"
+                size="xs"
+                onClick={() => onSwitch(name)}
+                data-testid={`interface-unusable-switch-${name}`}
+              >
+                {t('interface.switchTo', { name })}
+              </Button>
+            ))}
+          </div>
+        ) : null}
+      </Alert>
+    </>
   );
 }

@@ -19,6 +19,7 @@ import { type FormEvent, type JSX, useId, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useRole } from '../../contexts/RoleContext';
 import { useProfileInterfaces } from '../../contexts/useProfileInterfaces';
+import { useInterfaceSelection } from '../../hooks/useInterfaceSelection';
 import { useTftpSession } from '../../hooks/useTftpSession';
 import type { TftpSessionRunning, TftpStartRequest } from '../../types/tftp';
 import { DetailFacts } from '../../ui/ListDetail';
@@ -124,10 +125,12 @@ function StartForm({
 }): JSX.Element {
   const { t } = useTranslation(['pages']);
   const id = useId();
-  const { getAllEthernetInterfaces, getAllWifiInterfaces, getEthernetInterface } =
-    useProfileInterfaces();
-  const known = [...getAllEthernetInterfaces(), ...getAllWifiInterfaces()].map((i) => i.name);
-  const [iface, setIface] = useState(getEthernetInterface()?.name ?? '');
+  const { getAllEthernetInterfaces, getAllWifiInterfaces } = useProfileInterfaces();
+  const current = useInterfaceSelection().data?.interface ?? '';
+  const listed = [...getAllEthernetInterfaces(), ...getAllWifiInterfaces()].map((i) => i.name);
+  const known = [...new Set([current, ...listed])].filter(Boolean);
+  const [typed, setIface] = useState<string | null>(null);
+  const iface = typed ?? current;
   const [allowUpload, setAllowUpload] = useState(false);
 
   const submit = (e: FormEvent): void => {

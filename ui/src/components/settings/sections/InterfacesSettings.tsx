@@ -3,22 +3,20 @@
  *
  * Settings → Network Interfaces panel for the multi_interface feature
  * (seed#1192). Lists the active profile's ethernet + Wi-Fi interfaces
- * and lets the operator add, remove, and set-active. Free / Starter
+ * and lets the operator add and remove. Free / Starter
  * tiers are capped server-side at 1 ethernet + 1 Wi-Fi; the add button
  * is disabled with an explanatory message once the cap is reached and
  * the operator lacks multi_interface.
  *
  * The actual probe-loop fan-out across multiple interfaces is a
  * follow-up on the monitor pool — this panel persists the slice; the
- * primary (active) interface continues to be the one that's actively
- * monitored today.
+ * selected interface continues to be the one that's actively monitored today.
  */
 
 import { Button } from '@mustardseednetworks/ui-shared/Button';
 import { CollapsibleSection } from '@mustardseednetworks/ui-shared/CollapsibleSection';
 import { ConfirmDialog } from '@mustardseednetworks/ui-shared/ConfirmDialog';
 import { Input } from '@mustardseednetworks/ui-shared/Input';
-import { StatusPill } from '@mustardseednetworks/ui-shared/StatusPill';
 import { Tooltip } from '@mustardseednetworks/ui-shared/Tooltip';
 import type React from 'react';
 import { useState } from 'react';
@@ -26,7 +24,7 @@ import { useTranslation } from 'react-i18next';
 import { useLicense } from '../../../contexts/LicenseContext';
 import { useProfileContext } from '../../../contexts/profileContext';
 import { useRole } from '../../../contexts/RoleContext';
-import { Check, Plus, Trash2, Wifi } from '../../ui/Icons';
+import { Plus, Trash2, Wifi } from '../../ui/Icons';
 
 type IfaceKind = 'ethernet' | 'wifi';
 
@@ -38,14 +36,10 @@ export function InterfacesSettings(): React.ReactElement {
   const {
     getAllEthernetInterfaces,
     getAllWifiInterfaces,
-    getEthernetInterface,
-    getWifiInterface,
     addEthernetInterface,
     addWifiInterface,
     removeEthernetInterface,
     removeWifiInterface,
-    setActiveEthernetInterface,
-    setActiveWifiInterface,
   } = useProfileContext();
 
   const [newEthernetName, setNewEthernetName] = useState('');
@@ -55,8 +49,6 @@ export function InterfacesSettings(): React.ReactElement {
 
   const ethernetInterfaces = getAllEthernetInterfaces();
   const wifiInterfaces = getAllWifiInterfaces();
-  const activeEthernet = getEthernetInterface();
-  const activeWifi = getWifiInterface();
 
   const hasMultiInterface = Boolean(licenseStatus?.features?.includes?.('multi_interface'));
 
@@ -88,15 +80,6 @@ export function InterfacesSettings(): React.ReactElement {
       await removeEthernetInterface(name);
     } else {
       await removeWifiInterface(name);
-    }
-  };
-
-  const handleSetActive = async (kind: IfaceKind, name: string): Promise<void> => {
-    setError(null);
-    if (kind === 'ethernet') {
-      await setActiveEthernetInterface(name);
-    } else {
-      await setActiveWifiInterface(name);
     }
   };
 
@@ -134,26 +117,22 @@ export function InterfacesSettings(): React.ReactElement {
           kind="ethernet"
           label={t('settings:interfaces.ethernet')}
           interfaces={ethernetInterfaces}
-          activeName={activeEthernet?.name ?? ''}
           newName={newEthernetName}
           setNewName={setNewEthernetName}
           canAdd={canAddEthernet}
           onAdd={() => void handleAdd('ethernet', newEthernetName)}
           onRemove={(name) => setRemoveTarget({ kind: 'ethernet', name })}
-          onSetActive={(name) => void handleSetActive('ethernet', name)}
         />
 
         <InterfaceGroup
           kind="wifi"
           label={t('settings:interfaces.wifi')}
           interfaces={wifiInterfaces}
-          activeName={activeWifi?.name ?? ''}
           newName={newWifiName}
           setNewName={setNewWifiName}
           canAdd={canAddWifi}
           onAdd={() => void handleAdd('wifi', newWifiName)}
           onRemove={(name) => setRemoveTarget({ kind: 'wifi', name })}
-          onSetActive={(name) => void handleSetActive('wifi', name)}
         />
       </div>
       <ConfirmDialog
@@ -176,26 +155,22 @@ interface InterfaceGroupProps {
   kind: IfaceKind;
   label: string;
   interfaces: { name: string; enabled: boolean }[];
-  activeName: string;
   newName: string;
   setNewName: (s: string) => void;
   canAdd: boolean;
   onAdd: () => void;
   onRemove: (name: string) => void;
-  onSetActive: (name: string) => void;
 }
 
 function InterfaceGroup({
   kind,
   label,
   interfaces,
-  activeName,
   newName,
   setNewName,
   canAdd,
   onAdd,
   onRemove,
-  onSetActive,
 }: InterfaceGroupProps): React.ReactElement {
   const { t } = useTranslation('settings');
   const placeholder = kind === 'ethernet' ? 'eth0' : 'wlan0';
@@ -213,39 +188,24 @@ function InterfaceGroup({
         </div>
       ) : (
         <ul className="stack-xs">
-          {interfaces.map((iface) => {
-            const isActive = iface.name === activeName;
-            return (
-              <li
-                key={iface.name}
-                className="flex items-center gap-compact rounded border border-surface-border pad-xs"
-                data-testid={`interface-row-${kind}-${iface.name}`}
+          {interfaces.map((iface) => (
+            <li
+              key={iface.name}
+              className="flex items-center gap-compact rounded border border-surface-border pad-xs"
+              data-testid={`interface-row-${kind}-${iface.name}`}
+            >
+              <span className="font-mono text-sm flex-1">{iface.name}</span>
+              <Button
+                variant="destructive"
+                size="sm"
+                icon={<Trash2 className="w-3 h-3" />}
+                onClick={() => onRemove(iface.name)}
+                data-testid={`remove-${kind}-${iface.name}`}
               >
-                <span className="font-mono text-sm flex-1">{iface.name}</span>
-                {isActive && <StatusPill tone="success" label={t('interfaces.active')} />}
-                {!isActive && (
-                  <Button
-                    variant="ghost"
-                    size="xs"
-                    icon={<Check className="w-3 h-3" />}
-                    onClick={() => onSetActive(iface.name)}
-                    data-testid={`set-active-${kind}-${iface.name}`}
-                  >
-                    {t('interfaces.setActive')}
-                  </Button>
-                )}
-                <Button
-                  variant="destructive"
-                  size="sm"
-                  icon={<Trash2 className="w-3 h-3" />}
-                  onClick={() => onRemove(iface.name)}
-                  data-testid={`remove-${kind}-${iface.name}`}
-                >
-                  {t('interfaces.removeInterface')}
-                </Button>
-              </li>
-            );
-          })}
+                {t('interfaces.removeInterface')}
+              </Button>
+            </li>
+          ))}
         </ul>
       )}
 

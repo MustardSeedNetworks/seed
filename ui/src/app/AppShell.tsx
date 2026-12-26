@@ -93,6 +93,8 @@ export function AppShell({ orchestration, logout, logoutFailed }: AppShellProps)
     refreshInterfaces,
     hasWifiInterface,
     changeInterface,
+    selectAutomatically,
+    interfaceSelection,
     interfaceWarning,
     interfaceError,
     switchToInterfaceType,
@@ -204,7 +206,9 @@ export function AppShell({ orchestration, logout, logoutFailed }: AppShellProps)
     currentInterface,
     isWifi,
     hasWifiInterface,
+    isAutomatic: interfaceSelection?.automatic ?? false,
     onInterfaceChange: changeInterface,
+    onAutomatic: selectAutomatically,
     switchToInterfaceType,
     ...(recommendedEthernet ? { recommendedEthernet } : {}),
     approve: approval.approve,
@@ -241,7 +245,7 @@ export function AppShell({ orchestration, logout, logoutFailed }: AppShellProps)
             <CapabilityWarnings capabilities={capabilities} />
             <UpdateNotice />
             <InterfaceUnusableNotice
-              currentInterface={currentInterface}
+              selection={interfaceSelection}
               onSwitch={interfaceSlot.onSelect}
             />
             <InterfaceNotice warning={interfaceWarning} error={approval.error ?? interfaceError} />

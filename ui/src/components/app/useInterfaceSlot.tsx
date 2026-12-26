@@ -3,6 +3,7 @@
  * interfaces are the options, and Wi-Fi is a mode rather than a list (the page
  * set follows it), so it is one more option. It stays offered with no Wi-Fi
  * hardware so the troubleshooting page's no-hardware view is still reachable.
+ * Automatic hands the choice back to Seed.
  * An interface no administrator approved says so in its label, and choosing
  * it waits on `approve` (see useInterfaceApproval).
  */
@@ -10,7 +11,6 @@
 import type { RailProductSlotProps } from '@mustardseednetworks/ui-shared/RailProductSlot';
 import { EthernetPort, Wifi } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
-import { useProfileContext } from '../../contexts/profileContext';
 import type { InterfaceInfo } from '../../types/generated/categorized-interfaces-response';
 
 export interface InterfaceSlotArgs {
@@ -18,13 +18,17 @@ export interface InterfaceSlotArgs {
   currentInterface: string;
   isWifi: boolean;
   hasWifiInterface: boolean;
+  /** Seed picks the interface itself, because nobody chose one. */
+  isAutomatic: boolean;
   onInterfaceChange: (interfaceName: string) => void;
+  onAutomatic: () => void;
   switchToInterfaceType: (type: 'ethernet' | 'wifi') => void;
   recommendedEthernet?: string;
   approve: (interfaceName: string) => Promise<boolean>;
 }
 
 const WIFI_VALUE = '\u0000wifi';
+const AUTOMATIC_VALUE = '\u0000automatic';
 
 /**
  * Technical interface name to a name an operator recognises.
@@ -41,15 +45,17 @@ export function useInterfaceSlot({
   currentInterface,
   isWifi,
   hasWifiInterface,
+  isAutomatic,
   onInterfaceChange,
+  onAutomatic,
   switchToInterfaceType,
   recommendedEthernet,
   approve,
 }: InterfaceSlotArgs): RailProductSlotProps & { onSelect: (value: string) => void } {
   const { t } = useTranslation();
-  const { setEthernetInterface } = useProfileContext();
 
   const options = [
+    { value: AUTOMATIC_VALUE, label: t('interface.automatic') },
     ...interfaces
       .filter((iface) => iface.type !== 'wifi')
       .map((iface) => ({
@@ -70,20 +76,17 @@ export function useInterfaceSlot({
   ];
 
   const select = async (value: string): Promise<void> => {
-    // The choice is persisted to the active profile (#754), so it survives a
-    // reload rather than only holding for this session.
-    // Wi-Fi is a mode, so an offer to switch to a named Wi-Fi interface
-    // (InterfaceUnusableNotice) means switching to the mode.
-    if (value === WIFI_VALUE || interfaces.find((iface) => iface.name === value)?.type === 'wifi') {
+    if (value === AUTOMATIC_VALUE) {
+      onAutomatic();
+      return;
+    }
+    if (value === WIFI_VALUE) {
       switchToInterfaceType('wifi');
       return;
     }
-    if (!(await approve(value))) {
-      return;
+    if (await approve(value)) {
+      onInterfaceChange(value);
     }
-    switchToInterfaceType('ethernet');
-    onInterfaceChange(value);
-    void setEthernetInterface(value, true);
   };
 
   return {
@@ -91,7 +94,7 @@ export function useInterfaceSlot({
     value: isWifi ? t('interface.wifi') : friendlyEthernetName(currentInterface),
     icon: isWifi ? <Wifi /> : <EthernetPort />,
     options,
-    selected: isWifi ? WIFI_VALUE : currentInterface,
+    selected: isAutomatic ? AUTOMATIC_VALUE : isWifi ? WIFI_VALUE : currentInterface,
     onSelect: (value) => {
       void select(value);
     },

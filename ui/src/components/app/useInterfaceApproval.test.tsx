@@ -13,11 +13,6 @@ vi.mock('../../contexts/RoleContext', async (importOriginal) => ({
   useRole: () => ({ isAdmin: role.isAdmin, canWrite: true, loading: false }),
 }));
 
-vi.mock('../../contexts/profileContext', async (importOriginal) => ({
-  ...(await importOriginal<Record<string, unknown>>()),
-  useProfileContext: () => ({ setEthernetInterface: vi.fn(async () => undefined) }),
-}));
-
 vi.mock('../../api/client', async (importOriginal) => {
   const actual = await importOriginal<typeof import('../../api/client')>();
   return { ...actual, api: { ...actual.api, post } };
@@ -126,14 +121,16 @@ describe('useInterfaceSlot', () => {
         currentInterface: 'eth0',
         isWifi: false,
         hasWifiInterface: false,
+        isAutomatic: false,
         onInterfaceChange,
+        onAutomatic: vi.fn(),
         switchToInterfaceType: vi.fn(),
         approve,
       }),
     );
     const labels = (result.current.options ?? []).map((option) => option.label);
-    expect(labels[0]).not.toContain('needs administrator approval');
-    expect(labels[1]).toContain('needs administrator approval');
+    expect(labels[1]).not.toContain('needs administrator approval');
+    expect(labels[2]).toContain('needs administrator approval');
 
     await act(async () => {
       result.current.onSelect?.('eth1');
@@ -146,5 +143,30 @@ describe('useInterfaceSlot', () => {
       result.current.onSelect?.('eth1');
     });
     expect(onInterfaceChange).toHaveBeenCalledWith('eth1');
+  });
+
+  it('hands the choice back to Seed, and shows that it has it', () => {
+    const args = {
+      interfaces,
+      currentInterface: 'eth0',
+      isWifi: false,
+      hasWifiInterface: false,
+      onInterfaceChange: vi.fn(),
+      onAutomatic: vi.fn(),
+      switchToInterfaceType: vi.fn(),
+      approve: vi.fn(),
+    };
+    const { result, rerender } = renderHook(
+      ({ isAutomatic }) => useInterfaceSlot({ ...args, isAutomatic }),
+      { initialProps: { isAutomatic: false } },
+    );
+    expect(result.current.selected).toBe('eth0');
+    const automatic = result.current.options?.find((option) => option.label === 'Automatic');
+    act(() => result.current.onSelect(automatic?.value ?? ''));
+    expect(args.onAutomatic).toHaveBeenCalledOnce();
+    expect(args.onInterfaceChange).not.toHaveBeenCalled();
+
+    rerender({ isAutomatic: true });
+    expect(result.current.selected).toBe(automatic?.value);
   });
 });

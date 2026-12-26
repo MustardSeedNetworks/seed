@@ -27,7 +27,7 @@ export function InterfaceNotice({ warning, error }: InterfaceNoticeProps) {
           <p>{warning.message}</p>
           {warning.hint ? (
             <p className="mt-1">
-              <span className="font-medium">{t('actionError.nextStep')}: </span>
+              <span className="font-medium">{t('actionError.nextStep')} </span>
               {warning.hint}
             </p>
           ) : null}

@@ -61,11 +61,8 @@ function isPlainObject(value: unknown): value is Record<string, unknown> {
 interface UseNetworkFetchersProps {
   currentInterfaceRef: React.MutableRefObject<string>;
   setCards: React.Dispatch<React.SetStateAction<CardState>>;
-  setCurrentInterface: (name: string) => void;
   setInterfaces: React.Dispatch<React.SetStateAction<InterfaceInfo[]>>;
   setNetworkDiscovery: React.Dispatch<React.SetStateAction<NetworkDiscoveryData | null>>;
-  setIsWifi: (wifi: boolean) => void;
-  userSetWifiModeRef: React.MutableRefObject<boolean>;
   networkDiscoveryAbortRef: React.MutableRefObject<AbortController | null>;
   prevLinkUpRef: React.MutableRefObject<boolean | null>;
   /** #756: Set recommended ethernet interface (most capable) */
@@ -78,11 +75,8 @@ interface UseNetworkFetchersProps {
 export function useNetworkFetchers({
   currentInterfaceRef,
   setCards,
-  setCurrentInterface,
   setInterfaces,
   setNetworkDiscovery,
-  setIsWifi,
-  userSetWifiModeRef,
   networkDiscoveryAbortRef,
   prevLinkUpRef,
   setRecommendedEthernet,
@@ -146,13 +140,11 @@ export function useNetworkFetchers({
             autoNeg: data.autoNeg,
           },
         }));
-        setCurrentInterface(data.interface || 'unknown');
-        // isWifi is now set by fetchWifiData which properly detects wireless interfaces
       }
     } catch (err) {
       logger.error(LogComponents.NETWORK, 'Failed to fetch link data', err);
     }
-  }, [currentInterfaceRef, setCards, setCurrentInterface, prevLinkUpRef]);
+  }, [currentInterfaceRef, setCards, prevLinkUpRef]);
 
   // Fetch IP configuration (DHCP card - Layer 3)
   const fetchIpConfig = useCallback(async () => {
@@ -439,14 +431,11 @@ export function useNetworkFetchers({
             break;
         }
         setCards((prev) => ({ ...prev, wifi }));
-        if (!userSetWifiModeRef.current) {
-          setIsWifi(data.wireless);
-        }
       }
     } catch (err) {
       logger.error(LogComponents.WIFI, 'Failed to fetch Wi-Fi data', err);
     }
-  }, [currentInterfaceRef, setCards, setIsWifi, userSetWifiModeRef]);
+  }, [currentInterfaceRef, setCards]);
 
   // Fetch Cable test data
   const fetchCableData = useCallback(async () => {

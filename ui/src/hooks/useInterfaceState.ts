@@ -1,96 +1,41 @@
 /**
- * Interface State Management Hook
- *
- * Manages network interface selection and switching logic.
- * Extracted from App.tsx to improve maintainability and reduce component complexity.
- *
- * Handles:
- * - Dual interface state (ethernet and wifi)
- * - Active mode switching
- * - Interface change API calls
- * - Profile-based interface restoration
+ * The interface the page shows. Ethernet and Wi-Fi each keep the one last shown,
+ * so switching between the two goes back to it (#754).
  */
 
 import { useEffect, useRef, useState } from 'react';
-import type { InterfaceInfo } from '../types/generated/categorized-interfaces-response';
-import type { Profile } from '../types/profile';
 
-interface UseInterfaceStateProps {
-  interfaces: InterfaceInfo[];
-  activeProfile: Profile | null;
-  setEthernetInterface: (name: string, enabled?: boolean) => Promise<boolean>;
-  setWifiInterface: (name: string, enabled?: boolean) => Promise<boolean>;
-}
+export type InterfaceMode = 'ethernet' | 'wifi';
 
-export function useInterfaceState({
-  interfaces,
-  activeProfile: _activeProfile,
-  setEthernetInterface: _setEthernetInterface,
-  setWifiInterface: _setWifiInterface,
-}: UseInterfaceStateProps): {
+export interface InterfaceState {
   ethernetInterface: string;
   wifiInterface: string;
-  activeMode: 'ethernet' | 'wifi';
   currentInterface: string;
   isWifi: boolean;
-  setCurrentInterface: (name: string) => void;
-  setIsWifi: (wifi: boolean) => void;
-  userSetWifiModeRef: React.MutableRefObject<boolean>;
   currentInterfaceRef: React.MutableRefObject<string>;
-  hasEthernet: boolean;
-  hasWifiInterface: boolean;
   setEthernetInterfaceState: React.Dispatch<React.SetStateAction<string>>;
   setWifiInterfaceState: React.Dispatch<React.SetStateAction<string>>;
-  setActiveMode: React.Dispatch<React.SetStateAction<'ethernet' | 'wifi'>>;
-} {
-  // Dual interface state: track both ethernet and WiFi interfaces separately (#754 enhancement)
-  // This allows seamless switching between modes without losing the previously selected interface
+  setActiveMode: React.Dispatch<React.SetStateAction<InterfaceMode>>;
+}
+
+export function useInterfaceState(): InterfaceState {
   const [ethernetInterface, setEthernetInterfaceState] = useState('');
   const [wifiInterface, setWifiInterfaceState] = useState('');
-  const [activeMode, setActiveMode] = useState<'ethernet' | 'wifi'>('ethernet');
-
-  // Computed values for backwards compatibility with existing components
-  const currentInterface = activeMode === 'wifi' ? wifiInterface : ethernetInterface;
+  const [activeMode, setActiveMode] = useState<InterfaceMode>('ethernet');
   const isWifi = activeMode === 'wifi';
+  const currentInterface = isWifi ? wifiInterface : ethernetInterface;
 
-  // Helper to set the appropriate interface based on mode
-  const setCurrentInterface = (name: string) => {
-    if (activeMode === 'wifi') {
-      setWifiInterfaceState(name);
-    } else {
-      setEthernetInterfaceState(name);
-    }
-  };
-
-  // Helper to set isWifi (actually sets activeMode)
-  const setIsWifi = (wifi: boolean) => {
-    setActiveMode(wifi ? 'wifi' : 'ethernet');
-  };
-
-  // Track if user manually selected Wi-Fi/Ethernet mode - prevents auto-switching from API responses
-  const userSetWifiModeRef = useRef(false);
   const currentInterfaceRef = useRef(currentInterface);
-
   useEffect(() => {
     currentInterfaceRef.current = currentInterface;
   }, [currentInterface]);
 
-  // Quick helpers for interface groups
-  const hasEthernet = interfaces.some((iface) => iface.type === 'ethernet');
-  const hasWifiInterface = interfaces.some((iface) => iface.type === 'wifi');
-
   return {
     ethernetInterface,
     wifiInterface,
-    activeMode,
     currentInterface,
     isWifi,
-    setCurrentInterface,
-    setIsWifi,
-    userSetWifiModeRef,
     currentInterfaceRef,
-    hasEthernet,
-    hasWifiInterface,
     setEthernetInterfaceState,
     setWifiInterfaceState,
     setActiveMode,
