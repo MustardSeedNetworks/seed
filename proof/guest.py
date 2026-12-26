@@ -1,9 +1,10 @@
 """One step of the acceptance run, as root in the machine. Seed is used as its page uses it."""
-import glob, http.cookiejar, json, os, re, secrets, ssl, subprocess, sys, time, urllib.error, urllib.request
+import glob, hashlib, http.cookiejar, json, os, re, sqlite3, ssl, subprocess, sys, time, urllib.error, urllib.request
 
 MAC = "52:54:00:77:00:01"
 DHCP = "10.77.0.100/24"
-SECRET = "/root/password"
+PASSWORD = open("/root/password").read().strip()
+BEFORE = "/root/before.json"
 UBUNTU = os.path.exists("/usr/bin/apt-get")
 FOLDERS = ("/run/systemd/network", "/etc/systemd/network", "/run/NetworkManager/system-connections",
            "/etc/NetworkManager/system-connections")
@@ -12,7 +13,9 @@ FOLDERS = ("/run/systemd/network", "/etc/systemd/network", "/run/NetworkManager/
 def out(*cmd, ok=True):
     done = subprocess.run(cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
     if ok and done.returncode:
-        sys.exit(f"WRONG {' '.join(cmd)}: {done.returncode}\n{done.stdout[-3000:]}")
+        # The package prints a link with the one-time setup code.
+        said = "\n".join(l for l in done.stdout.splitlines() if "://" not in l)
+        sys.exit(f"WRONG {' '.join(cmd)}: {done.returncode}\n{said[-3000:]}")
     return done.stdout.strip()
 
 
@@ -70,13 +73,15 @@ class Seed:
             sys.exit(f"WRONG {method} {path}: {e.code} {e.read().decode()[:1500]}")
 
     def sign_in(self):
-        self.password = open(SECRET).read()
-        self.ask("POST", "/auth/login", {"username": "admin", "password": self.password})
+        self.ask("POST", "/auth/login", {"username": "accept", "password": PASSWORD})
         return self
 
+    def csrf(self):
+        return {"X-CSRF-Token": self.ask("GET", "/auth/csrf")["token"]}
+
     def change(self, method, path, body):
-        csrf = {"X-CSRF-Token": self.ask("GET", "/auth/csrf")["token"]}
-        token = self.ask("POST", "/auth/step-up", {"password": self.password}, csrf)["token"]
+        csrf = self.csrf()
+        token = self.ask("POST", "/auth/step-up", {"password": PASSWORD}, csrf)["token"]
         return self.ask(method, "/telemetry/ipconfig/settings" + path, body, {**csrf, "X-Seed-Step-Up": token})
 
     def settings(self):
@@ -104,7 +109,21 @@ def no_failed_units():
     check("no unit of Seed failed", not failed, failed)
 
 
-def install():
+def install_package(folder):
+    package = glob.glob(f"/root/{folder}/*")[0]
+    if UBUNTU:
+        os.environ["DEBIAN_FRONTEND"] = "noninteractive"
+        # A test build has a lower number than the last release.
+        out("apt-get", "install", "-y", "--allow-downgrades", package)
+    elif os.path.exists("/usr/bin/seed"):
+        out("rpm", "-U", "--oldpackage", package)
+    else:
+        out("dnf", "install", "-y", package)
+    print(out("seed", "version"))
+
+
+def prepare(folder):
+    """The spare card on DHCP, Seed from folder, and its account."""
     print(out("sh", "-c", ". /etc/os-release; echo $PRETTY_NAME; uname -r; systemctl --version | head -1"), NAME)
     if UBUNTU:
         with open("/etc/netplan/60-spare.yaml", "w") as f:
@@ -112,32 +131,118 @@ def install():
                     "      dhcp4: true\n      optional: true\n      dhcp4-overrides: {route-metric: 900}\n")
         os.chmod("/etc/netplan/60-spare.yaml", 0o600)
         out("netplan", "apply")
+        out("apt-get", "update")
     else:
         out("nmcli", "connection", "add", "type", "ethernet", "ifname", NAME, "con-name", "spare",
             "ipv4.route-metric", "900")
         out("nmcli", "connection", "up", "spare")
     want("the system's own address", DHCP)
     check("no file of Seed before it is installed", not files(), files())
-    package = next(p for p in glob.glob("/root/seed*") if p.endswith((".deb", ".rpm")))
-    if UBUNTU:
-        os.environ["DEBIAN_FRONTEND"] = "noninteractive"
-        out("apt-get", "update")
-        out("apt-get", "install", "-y", package)
-    else:
-        out("dnf", "install", "-y", package)
-    print(out("seed", "version"))
+    install_package(folder)
     seed = Seed()
-    check("setup is asked for", seed.setup["needsSetup"], seed.setup)
-    with open(os.open(SECRET, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600), "w") as f:
-        f.write(secrets.token_urlsafe(24))
-    code = open(seed.setup["setupCodeStep"]["file"]).read().strip()
-    seed.ask("POST", "/setup/complete", {"code": code, "username": "admin", "password": open(SECRET).read(),
-                                         "updates": "off"})
-    seed.sign_in()
+    check("setup is asked for", seed.setup["needsSetup"], "it is not")
+    with open("/var/lib/seed/setup/setup-code") as f:
+        code = f.read().strip()
+    seed.ask("POST", "/setup/complete", {"code": code, "username": "accept", "password": PASSWORD, "updates": "off"})
     out("seed", "interface", "approve", NAME)
-    now = seed.settings()
+    return seed.sign_in()
+
+
+def install():
+    now = prepare("new").settings()
     check("the page shows DHCP and nothing of Seed's",
           now["mode"] == "dhcp" and not now["seeds"]["onTrial"] and not now["seeds"]["kept"], now)
+
+
+def network():
+    """Every address and route, and the system's own network files."""
+    links = json.loads(out("ip", "-j", "-4", "addr"))
+    own = [p for d in ("/etc/netplan", *FOLDERS) for p in glob.glob(d + "/**", recursive=True) if os.path.isfile(p)]
+    return {"addresses": {l["ifname"]: [a["local"] for a in l["addr_info"]] for l in links},
+            "routes": sorted(re.sub(r" expires \S+", "", r) for r in out("ip", "-4", "route").splitlines()),
+            "files": {p: hashlib.sha256(open(p, "rb").read()).hexdigest() for p in sorted(own)}}
+
+
+def rows():
+    counts = {}
+    for path in glob.glob("/var/lib/seed/**/*.db", recursive=True):
+        db = sqlite3.connect(f"file:{path}?mode=ro", uri=True)
+        for (name,) in db.execute("SELECT name FROM sqlite_master WHERE type='table'").fetchall():
+            if not name.startswith("sqlite_") and "_fts" not in name:
+                counts[f"{path}:{name}"] = db.execute(f'SELECT count(*) FROM "{name}"').fetchone()[0]
+        db.close()
+    return counts
+
+
+def lost(before, now, at=""):
+    """Each value of before that is another one now, or gone."""
+    if isinstance(before, dict) and isinstance(now, dict):
+        return [x for k in before for x in lost(before[k], now.get(k, "gone"), f"{at}.{k}")]
+    return [] if before == now else [f"{at}: {before} -> {now}"]
+
+
+def install_last():
+    seed = prepare("last")
+    display = seed.ask("GET", "/settings")["displayOptions"]
+    name = next(k for k in display if isinstance(display[k], bool))
+    display[name] = not display[name]
+    seed.ask("PUT", "/settings", {"displayOptions": display}, seed.csrf())
+    seed.ask("POST", "/profiles", {"name": "Accepted", "description": "made before the update", "config": {},
+                                   "isDefault": False}, seed.csrf())
+    settings = seed.ask("GET", "/settings")
+    check(f"a setting was changed ({name})", settings["displayOptions"][name] == display[name], settings["displayOptions"])
+    profiles = {p["id"]: p for p in seed.ask("GET", "/profiles")["profiles"]}
+    check("a profile was made", any(p["name"] == "Accepted" for p in profiles.values()), list(profiles))
+    time.sleep(5)
+    with open(BEFORE, "w") as f:
+        json.dump({"version": out("seed", "version"), "settings": settings, "profiles": profiles,
+                   "network": network(), "rows": rows()}, f)
+    print(f"      {len(rows())} tables")
+
+
+def unchanged():
+    before = json.load(open(BEFORE))
+    check("another version is installed", out("seed", "version") != before["version"], before["version"])
+    check("the service runs", out("systemctl", "is-active", "seed", ok=False) == "active")
+    starts = out("systemctl", "show", "-p", "NRestarts", "--value", "seed")
+    check("it did not crash", starts == "0", starts)
+    seed = Seed()
+    check("setup is not asked for again", not seed.setup["needsSetup"], "it is")
+    seed.sign_in()
+    print("ok    the account and its password still work")
+    diff = lost(before["settings"], seed.ask("GET", "/settings"))
+    check("the settings are the same", not diff, diff)
+    now = {p["id"]: p for p in seed.ask("GET", "/profiles")["profiles"]}
+    diff = [f"{p['name']}: {k}" for i, p in before["profiles"].items() for k in ("name", "description")
+            if now.get(i, {}).get(k) != p[k]]
+    check("the profiles are still there", not diff, diff)
+    counts = rows()
+    fewer = {t: (n, counts.get(t)) for t, n in before["rows"].items() if counts.get(t, -1) < n}
+    print("      tables with fewer rows, or gone:", fewer or "none")
+    check("no profile, account or audit entry is gone", not [t for t in fewer if re.search("profile|user|audit", t)], fewer)
+    diff = lost(before["network"], network())
+    check("no address, route or network file changed", not diff, diff)
+    check("the interface is still approved", NAME in out("seed", "interface", "list").split())
+    for unit in ("seed-interface-approve.socket", "seed-interface-address.socket"):
+        check(f"{unit} listens", out("systemctl", "is-active", unit, ok=False) == "active")
+    no_failed_units()
+    return seed
+
+
+def update():
+    install_package("new")
+    seed = unchanged()
+    seed.fix("10.77.0.70")
+    want("an address can be tried after the update", "10.77.0.70/24")
+    seed.change("POST", "/end-trial", {"interface": NAME})
+    want("and given back at once", DHCP)
+    check("no file of Seed is left", not files(), files())
+    no_denials()
+
+
+def after_update():
+    want("after a restart", DHCP)
+    unchanged()
 
 
 def trial():

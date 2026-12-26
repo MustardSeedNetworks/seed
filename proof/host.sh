@@ -1,9 +1,12 @@
 #!/usr/bin/env bash
-# A virtual machine with a second network card, Seed's package in it, and the way of a
-# fixed address: tried, given back, kept, over a restart, taken back, uninstalled.
-# usage: proof/host.sh deb|rpm PACKAGE        (disks and boot as in roots' test-update-kill.sh)
+# A virtual machine with a second network card and Seed's package in it.
+#   address: a fixed address is tried, given back, kept, over a restart, taken back,
+#            and Seed is uninstalled.
+#   update:  the last release is installed and used, then the package goes over it.
+# usage: proof/host.sh deb|rpm address|update PACKAGE LAST_PACKAGE
+# The disks and the boot are those of roots' test-update-kill.sh.
 set -euo pipefail
-kind=$1 package=$2 engine=${ENGINE:-podman}
+kind=$1 case=$2 package=$3 last=$4 engine=${ENGINE:-podman}
 cd "$(dirname "$0")/.."
 hosts=ghcr.io/mustardseednetworks/ci-linux
 case $kind in
@@ -49,13 +52,27 @@ restart() {
   wait_up
 }
 wait_up
-scp "${opts[@]}" -P 2222 "$package" proof/guest.py root@127.0.0.1:/root/
+password=$(openssl rand -hex 16)
+[ -z "${GITHUB_ACTIONS:-}" ] || echo "::add-mask::$password"
+run 'umask 077; cat >/root/password' <<<"$password"
+run mkdir /root/new /root/last
+scp "${opts[@]}" -P 2222 "$package" root@127.0.0.1:/root/new/
+scp "${opts[@]}" -P 2222 "$last" root@127.0.0.1:/root/last/
+scp "${opts[@]}" -P 2222 proof/guest.py root@127.0.0.1:/root/
 guest() {
   echo "== $1"
   run python3 /root/guest.py "$1" && return 0
-  run journalctl -b --no-pager -o short-monotonic -u 'seed*' -u systemd-networkd -u NetworkManager | tail -150 || true
+  run journalctl -b --no-pager -o short-monotonic -u 'seed*' -u systemd-networkd -u NetworkManager | grep -v -i 'setup' | tail -150 || true
   exit 1
 }
+if [ "$case" = update ]; then
+  guest install-last
+  guest update
+  restart
+  guest after-update
+  echo "every case ok ($kind, $case)"
+  exit 0
+fi
 guest install
 guest trial
 guest keep
@@ -67,4 +84,4 @@ guest uninstall
 restart
 guest after-uninstall
 if [ "$kind" = deb ]; then guest purge; fi
-echo "every case ok ($kind)"
+echo "every case ok ($kind, $case)"

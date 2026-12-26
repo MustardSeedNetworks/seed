@@ -7,15 +7,17 @@ permissions:
   actions: read
 env:
   # The dry run of release.yml that built the packages, and the commit it was asked for.
-  PACKAGES_RUN: "0"
-  PACKAGES_COMMIT: "0"
+  PACKAGES_RUN: "51918448859"
+  PACKAGES_COMMIT: "ce337e5b46da6ce4b57d61705eadb2e6a7e57038"
+  LAST_RELEASE: v0.309.0
 jobs:
   address:
-    name: Address (${{ matrix.kind }})
+    name: ${{ matrix.case }} (${{ matrix.kind }})
     strategy:
       fail-fast: false
       matrix:
         kind: [deb, rpm]
+        case: [address, update]
     runs-on: ubuntu-latest
     timeout-minutes: 45
     steps:
@@ -42,9 +44,14 @@ jobs:
           find dist -maxdepth 1 \( -name "seed*amd64.$KIND" -o -name "seed*x86_64.$KIND" \) -exec cp {} packages/ \;
           found=(packages/*)
           [ "${#found[@]}" = 1 ] && [ -f "${found[0]}" ] || { echo "::error::expected one package: ${found[*]}"; exit 1; }
-          sha256sum packages/*
+          mkdir last
+          case $KIND in deb) name="seed_${LAST_RELEASE#v}_amd64.deb" ;; *) name="seed-${LAST_RELEASE#v}-1.x86_64.rpm" ;; esac
+          gh release download "$LAST_RELEASE" -R "$GITHUB_REPOSITORY" -p "$name" -p checksums.txt -D last
+          (cd last && grep "  $name\$" checksums.txt | sha256sum -c - && rm checksums.txt)
+          sha256sum packages/* last/*
       - name: Run
         env:
           ENGINE: sudo podman
           KIND: ${{ matrix.kind }}
-        run: ./proof/host.sh "$KIND" packages/*
+          CASE: ${{ matrix.case }}
+        run: ./proof/host.sh "$KIND" "$CASE" packages/* last/*
