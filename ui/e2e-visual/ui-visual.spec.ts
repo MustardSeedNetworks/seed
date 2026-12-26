@@ -13,7 +13,10 @@ interface StoryIndex {
   entries: Record<string, { id: string; title: string; type: string }>;
 }
 
-/** The cards, forms and settings an engineer troubleshoots a network with. */
+/**
+ * The cards, forms and settings an engineer troubleshoots a network with, and
+ * the shared sign-in and setup screens, which no other product's pictures show.
+ */
 const SCREENSHOT_STORIES = [
   'cards-switchcard--cisco-switch',
   'cards-networkcard--dual-stack',
@@ -23,6 +26,8 @@ const SCREENSHOT_STORIES = [
   'cards-vulnerabilitydetailsmodal--mixed-severities',
   'profiles-profilemanagement--default',
   'settings-thresholdssettings--default',
+  'auth-signedout--sign-in',
+  'setup-setuppage--account',
 ];
 
 /**
