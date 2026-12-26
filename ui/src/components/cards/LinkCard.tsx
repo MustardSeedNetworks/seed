@@ -102,17 +102,6 @@ export interface LinkData
   sfp?: SfpInfo; // SFP module and DDM info
 }
 
-/** The link of an interface that this computer does not have now. */
-export const MISSING_LINK: LinkData = {
-  missing: true,
-  linkUp: false,
-  carrier: false,
-  hasIP: false,
-  speed: '',
-  duplex: '',
-  advertisedSpeeds: [],
-};
-
 /**
  * Props for Link Card
  */

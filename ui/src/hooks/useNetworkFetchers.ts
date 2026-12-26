@@ -25,12 +25,13 @@ import { useCallback } from 'react';
 import type { CableData } from '../components/cards/CableCard';
 import type { DnsData } from '../components/cards/DnsCard';
 import type { GatewayData } from '../components/cards/GatewayCard';
-import { type LinkData, MISSING_LINK } from '../components/cards/LinkCard';
+import type { LinkData } from '../components/cards/LinkCard';
 import type { DhcpData } from '../components/cards/NetworkCard';
 import type { NetworkDiscoveryData } from '../components/cards/NetworkDiscoveryCard';
 import type { SwitchData, VlanData } from '../components/cards/SwitchCard';
 import type { WiFiData } from '../components/cards/WiFiCard';
 import { LogComponents, logger } from '../lib/logger';
+import { MISSING_LINK } from '../lib/missingLink';
 import { useTestRunStore } from '../stores/testRunStore';
 import type {
   CategorizedInterfacesResponse,

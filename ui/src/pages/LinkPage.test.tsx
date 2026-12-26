@@ -9,7 +9,8 @@
  */
 import { render, screen } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { type LinkData, MISSING_LINK } from '../components/cards/LinkCard';
+import type { LinkData } from '../components/cards/LinkCard';
+import { MISSING_LINK } from '../lib/missingLink';
 import { LinkPage } from './LinkPage';
 
 const useAppContext = vi.fn();
