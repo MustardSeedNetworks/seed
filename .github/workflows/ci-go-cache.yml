@@ -28,7 +28,7 @@ jobs:
       contents: read
       checks: read # main's CI Complete
       actions: write # delete the caches this one replaces
-    uses: MustardSeedNetworks/.github/.github/workflows/ci-go-cache.yml@cc9fc21d5e15ccad6c7c47d43d538ab09bac6d1c # v1.41.0
+    uses: MustardSeedNetworks/.github/.github/workflows/ci-go-cache.yml@6f5bdc6946a16439c7b0636255857c6c3efc0880 # v1.42.0
     with:
       # The same flags ci.yml's jobs build with, or the cache would not match.
       race-command: go test -race '-gcflags=modernc.org/sqlite/lib=-race=false' -run '^$' -exec /bin/true ./...
