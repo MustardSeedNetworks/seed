@@ -246,3 +246,21 @@ func TestRemoveBinary_MissingDirectory(t *testing.T) {
 	p := &paths.Paths{BinaryDir: filepath.Join(t.TempDir(), "does-not-exist")}
 	removeBinary(context.Background(), p, paths.ModeSystem)
 }
+
+func TestPurgeRemovesAKeptCopyOfTheLicense(t *testing.T) {
+	root := t.TempDir()
+	p := &paths.Paths{
+		ConfigDir: filepath.Join(root, "config"), DataDir: filepath.Join(root, "data"),
+		LogDir: filepath.Join(root, "log"), CacheDir: filepath.Join(root, "cache"),
+	}
+	if err := os.Mkdir(p.ConfigDir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(p.ConfigDir, ".license.unread-x"), nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	purgeData(t.Context(), p, paths.ModeUser)
+	if _, err := os.Lstat(p.ConfigDir); !os.IsNotExist(err) {
+		t.Errorf("the purge left %s: %v", p.ConfigDir, err)
+	}
+}

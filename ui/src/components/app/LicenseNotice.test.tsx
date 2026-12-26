@@ -280,6 +280,21 @@ describe('LicenseSettings', () => {
   });
 
   it.each([
+    [true, 'Install the newer version again, or enter your license key in Settings'],
+    [false, 'Ask an administrator to install the newer version of Seed again'],
+  ])('says what to do about a license of a newer version (administrator: %s)', (admin, step) => {
+    isAdmin = admin;
+    status = {
+      ...free,
+      reason: 'newerVersion',
+      fix: { file: '/etc/seed/.license', command: 'sudo seed license activate', shell: 'posix' },
+    };
+    render(<LicenseNotice />);
+    expect(screen.getByTestId('license-newer')).toHaveTextContent(step);
+    expect(screen.queryByTestId('license-fix-command')).toBeNull();
+  });
+
+  it.each([
     [true, 'Set the date and time of the computer Seed runs on, then restart Seed.'],
     [false, 'Ask an administrator to set the date and time of the computer Seed runs on'],
   ])('sends a trial without a valid start to the clock (administrator: %s)', (admin, step) => {

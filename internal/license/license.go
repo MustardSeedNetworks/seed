@@ -125,6 +125,8 @@ const (
 	ReasonOtherDevice = "otherDevice"
 	// ReasonWithdrawn is a saved key that is no longer accepted.
 	ReasonWithdrawn = string(fnd.ReasonWithdrawn)
+	// ReasonNewerVersion is a license that a newer Seed saved, before an update was undone.
+	ReasonNewerVersion = "newerVersion"
 	// ReasonMisplaced is a license file where Seed used to keep it, with none
 	// where Seed reads it now (seed#4408).
 	ReasonMisplaced = "misplaced"
@@ -159,8 +161,12 @@ func InactiveReason(m *Manager) string {
 }
 
 func unusableReason(status fnd.LoadStatus, cause error) string {
-	if RejectedFor(cause) == fnd.ReasonWithdrawn {
+	rejected := RejectedFor(cause)
+	if rejected == fnd.ReasonWithdrawn {
 		return ReasonWithdrawn
+	}
+	if rejected == fnd.ReasonNewerVersion {
+		return ReasonNewerVersion
 	}
 	return status.String()
 }

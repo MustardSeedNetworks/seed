@@ -3,6 +3,7 @@
 package license
 
 import (
+	"errors"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -127,6 +128,49 @@ func TestMoveBringsAnOldLicenseIn(t *testing.T) {
 		if mgr, mgrErr := NewManagerWithDir(s.dir); mgrErr != nil || !mgr.IsActivated() {
 			t.Errorf("named %t: the moved license is not in force (%v)", named, mgrErr)
 		}
+	}
+}
+
+// A copy that roots keeps when a key is entered over a license a newer version saved
+// is no license: Seed neither reports nor moves it.
+func TestAKeptCopyIsNoLicense(t *testing.T) {
+	t.Parallel()
+	s := Store{dir: t.TempDir(), former: []string{t.TempDir()}}
+	keep := func(dir string) string {
+		kept := stateFile(dir) + ".unread-20261226T101500Z"
+		if err := os.WriteFile(kept, []byte("kept"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		return kept
+	}
+	kept := keep(s.former[0])
+	if p := diagnose(t, s); p != nil {
+		t.Errorf("problem = %+v, want none", p)
+	}
+	for _, from := range []string{"", kept} {
+		if _, err := s.Move(from); err == nil {
+			t.Errorf("Move(%q) took the copy for a license", from)
+		}
+	}
+
+	trialIn(t, s.former[0])
+	if _, err := s.Move(""); err != nil {
+		t.Fatal(err)
+	}
+	if entries, err := os.ReadDir(s.dir); err != nil || len(entries) != 1 {
+		t.Errorf("in the store after the move: %v, %v; want the license alone", entries, err)
+	}
+}
+
+func TestALicenseOfANewerVersion(t *testing.T) {
+	t.Parallel()
+	cause := &fnd.RejectError{Reason: fnd.ReasonNewerVersion, Message: "written by a newer version"}
+	if got := unusableReason(fnd.StatusUnreadable, cause); got != ReasonNewerVersion {
+		t.Errorf("reason %q", got)
+	}
+	p := &Problem{Reason: ReasonNewerVersion, Cause: errors.Join(errors.New("load"), cause)}
+	if step := p.NextStep(); step != fnd.ReasonNewerVersion.Hint() {
+		t.Errorf("next step %q", step)
 	}
 }
 

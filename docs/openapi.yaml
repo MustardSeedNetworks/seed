@@ -6033,6 +6033,7 @@ components:
                         - malformed
                         - unverified
                         - withdrawn
+                        - newerVersion
                         - expired
                         - trialExpired
                         - trialStart

@@ -60,7 +60,7 @@ func TestEveryStatusReasonIsInTheSchemaAndOnThePage(t *testing.T) {
 	t.Parallel()
 	given := []string{
 		license.ReasonExpired, license.ReasonTrialExpired, license.ReasonTrialStart, license.ReasonOtherDevice,
-		license.ReasonWithdrawn,
+		license.ReasonWithdrawn, license.ReasonNewerVersion,
 		license.ReasonMisplaced, license.ReasonMissing, license.ReasonUnavailable,
 	}
 	for status := fnd.StatusLoaded; status <= fnd.StatusUnverified; status++ {
@@ -155,6 +155,10 @@ func TestLicenseRefusalsAreTranslated(t *testing.T) {
 		"a trial over a withdrawn key": {
 			trialRefusal(r, license.ReasonWithdrawn, false, &license.ActivationResult{}),
 			http.StatusConflict, "obtener una clave nueva",
+		},
+		"a trial over a license of a newer version": {
+			trialRefusal(r, license.ReasonNewerVersion, false, &license.ActivationResult{}),
+			http.StatusConflict, "Vuelva a instalar la versión de Seed que guardó la licencia",
 		},
 		"a trial after a removal": {
 			trialRefusal(r, "", true, &license.ActivationResult{Reason: fnd.ReasonTrialUsed}),

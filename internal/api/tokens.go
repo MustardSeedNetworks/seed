@@ -107,12 +107,12 @@ type LicenseStatusResponse struct {
 	Features []string `json:"features"`
 	// Reason says why a licence that is present grants nothing: "expired",
 	// "trialExpired", "trialStart" (a trial whose start is missing or in the
-	// future), "otherDevice", "withdrawn", or the load status of a file
-	// that could not be used. "misplaced" is a file where Seed used to keep it,
+	// future), "otherDevice", "withdrawn", "newerVersion" (saved by a newer Seed), or the
+	// load status of a file that could not be used. "misplaced" is a file where Seed used to keep it,
 	// "missing" none on a host whose last run had one, and "unavailable" a host
 	// on which licensing could not start. Absent when the licence is live or
 	// there never was one.
-	Reason string `json:"reason,omitempty" jsonschema:"enum=unreadable,enum=malformed,enum=unverified,enum=withdrawn,enum=expired,enum=trialExpired,enum=trialStart,enum=otherDevice,enum=misplaced,enum=missing,enum=unavailable"`
+	Reason string `json:"reason,omitempty" jsonschema:"enum=unreadable,enum=malformed,enum=unverified,enum=withdrawn,enum=newerVersion,enum=expired,enum=trialExpired,enum=trialStart,enum=otherDevice,enum=misplaced,enum=missing,enum=unavailable"`
 	// Fix is the file Reason is about and the command to run on the host. Only
 	// an administrator gets it: it names a path.
 	Fix *securedir.HostStep `json:"fix,omitempty"`
