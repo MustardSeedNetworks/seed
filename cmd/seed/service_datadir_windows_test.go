@@ -3,8 +3,11 @@
 package main
 
 import (
+	"crypto/rand"
 	"errors"
 	"io"
+	"os"
+	"os/exec"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -14,6 +17,7 @@ import (
 
 	"github.com/MustardSeedNetworks/roots/pkg/securedir"
 
+	"github.com/MustardSeedNetworks/seed/internal/license"
 	"github.com/MustardSeedNetworks/seed/internal/paths"
 )
 
@@ -125,5 +129,52 @@ func TestPrepareServiceDirsRefusesAWritableCertDir(t *testing.T) {
 
 	if _, err := prepareServiceDirs(sp, opts); !errors.Is(err, securedir.ErrUnsafeAccess) {
 		t.Fatalf("prepareServiceDirs error = %v, want ErrUnsafeAccess", err)
+	}
+}
+
+// A license file that is open to the administrator who wrote it keeps the service
+// from starting. The refusal, which goes to the event log, carries the command that
+// repairs it. The service's own trust is what counts, so the tree is in %ProgramData%,
+// below nobody's own folder.
+func TestPrepareServiceDirsNamesTheRepair(t *testing.T) {
+	if !windows.GetCurrentProcessToken().IsElevated() {
+		t.Skip("the test process is not an elevated administrator")
+	}
+	if err := securedir.OwnFilesAsAdministrators(); err != nil { // as main does
+		t.Fatal(err)
+	}
+	programData, err := windows.KnownFolderPath(windows.FOLDERID_ProgramData, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	root := filepath.Join(programData, "seed-repair-"+rand.Text())
+	t.Cleanup(func() { _ = os.RemoveAll(root) })
+	sp, err := prepareServiceDirs(servicePathsUnder(root), securedir.Options{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	path := filepath.Join(sp.ConfigDir, license.Policy().LicenseFileName)
+	file, err := securedir.CreateFile(path, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err = file.Close(); err != nil {
+		t.Fatal(err)
+	}
+
+	_, err = prepareServiceDirs(sp, securedir.Options{})
+	if !errors.Is(err, securedir.ErrUnsafeAccess) {
+		t.Fatalf("prepareServiceDirs error = %v, want ErrUnsafeAccess", err)
+	}
+	_, command, found := strings.Cut(err.Error(), "then try again: ")
+	if !found || !strings.Contains(command, path) {
+		t.Fatalf("no command for %s in: %v", path, err)
+	}
+	if out, runErr := exec.CommandContext(
+		t.Context(), "powershell", "-NoProfile", "-Command", command).CombinedOutput(); runErr != nil {
+		t.Fatalf("%s: %v: %s", command, runErr, out)
+	}
+	if _, err = prepareServiceDirs(sp, securedir.Options{}); err != nil {
+		t.Errorf("after %s: %v", command, err)
 	}
 }

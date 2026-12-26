@@ -83,6 +83,9 @@ type untrustedDataDirError struct {
 }
 
 func (e *untrustedDataDirError) Error() string {
+	if advice := securedir.RepairAdvice(e.err); advice != "" {
+		return fmt.Sprintf("refusing to use the Seed service data: %v\n%s", e.err, advice)
+	}
 	return fmt.Sprintf("refusing to use the Seed service data: %v. "+
 		"Reinstall with the MSI, which creates it with the right permissions", e.err)
 }
