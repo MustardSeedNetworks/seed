@@ -85,6 +85,8 @@ function Get-Left {
         if (Test-Path $dataDir) { 'data' }
     )
 }
+# Two rules can have the same name, and removing by name may take only one.
+function Get-Rules { @(Get-NetFirewallRule -DisplayName 'Seed web interface' -ErrorAction SilentlyContinue | ForEach-Object { $_.Name.Substring(0, 9) + '}' }) }
 function Invoke-Msi([string]$log, [string[]]$arguments) {
     $p = Start-Process msiexec.exe -Wait -PassThru -ArgumentList ($arguments + '/qn', '/norestart', '/l*vx', "`"$logs\$log.log`"")
     if ($p.ExitCode -ne 0) { Write-Host "    $log ended with $($p.ExitCode)" }
@@ -144,14 +146,14 @@ function Invoke-Cut([string]$mode, [int]$i) {
     (Get-Service msiserver).WaitForStatus('Stopped', [TimeSpan]::FromSeconds(30))
     $entries = Get-Entries
     if ($entries) { Write-Host "${tag}: not cut between the two, on record: $($entries -join ', ')"; Clear-All $tag; return }
-    $orphans = @(Get-Orphans)
+    $orphans = @(Get-Orphans); $rulesCut = @(Get-Rules)
     Invoke-Msi "$tag-by-hand" '/i', "`"$Newer`""
-    $listed = (Get-Entries) -join ' and '; $still = @(Get-Orphans)
+    $listed = (Get-Entries) -join ' and '; $still = @(Get-Orphans); $rulesHand = @(Get-Rules)
     Invoke-Msi "$tag-purge" '/x', "`"$Newer`"", 'PURGE=1'
     $left = @(Get-Left); $after = (Get-Entries) -join ' and '
     $refused = @(Select-String -LiteralPath "$logs\$tag-purge.log" -Pattern 'Disallowing uninstallation of component: (\{[0-9A-F-]+\})' | ForEach-Object { Get-Name $_.Matches[0].Groups[1].Value })
-    Write-Host "${tag} ($trigger): claims after the cut [$($orphans -join ', ')], after the same installer [$($still -join ', ')], on record then '$listed'; the uninstall refused [$($refused -join ', ')], left [$($left -join ', ')], on record '$after'"
-    $results.Add([pscustomobject]@{ mode = $mode; i = $i; trigger = $trigger; claims = $orphans -join ', '; claimsLater = $still -join ', '; listed = $listed; refused = $refused -join ', '; left = $left -join ', '; listedAfter = $after })
+    Write-Host "${tag} ($trigger): claims after the cut [$($orphans -join ', ')], after the same installer [$($still -join ', ')], on record then '$listed'; the uninstall refused [$($refused -join ', ')], left [$($left -join ', ')], on record '$after'; rules after the cut [$($rulesCut -join ' ')], after the same installer [$($rulesHand -join ' ')], after the uninstall [$(@(Get-Rules) -join ' ')]"
+    $results.Add([pscustomobject]@{ mode = $mode; i = $i; trigger = $trigger; claims = $orphans -join ', '; rulesCut = $rulesCut.Count; rulesHand = $rulesHand.Count; claimsLater = $still -join ', '; listed = $listed; refused = $refused -join ', '; left = $left -join ', '; listedAfter = $after })
     if ($left -or $after) { Clear-All $tag }
 }
 try {
@@ -172,8 +174,8 @@ try {
     foreach ($group in $results | Group-Object mode) {
         $bad = @($group.Group | Where-Object { $_.left -or $_.listedAfter })
         Write-Host "RESULT $($group.Name): $($group.Count) cuts, $($bad.Count) with leftovers"
-        $group.Group | Group-Object claims, refused, left, listed | Sort-Object Count -Descending | ForEach-Object {
-            $r = $_.Group[0]; Write-Host "  $($_.Count) x claims [$($r.claims)] refused [$($r.refused)] left [$($r.left)] on record before the uninstall '$($r.listed)'"
+        $group.Group | Group-Object claims, refused, left, listed, rulesCut, rulesHand | Sort-Object Count -Descending | ForEach-Object {
+            $r = $_.Group[0]; Write-Host "  $($_.Count) x claims [$($r.claims)] refused [$($r.refused)] left [$($r.left)] on record before the uninstall '$($r.listed)' rules after the cut $($r.rulesCut), after the same installer $($r.rulesHand)"
         }
     }
 }

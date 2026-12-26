@@ -22,8 +22,8 @@ jobs:
       max-parallel: 2
       matrix:
         include:
-          - { name: failed-2.0.0, run: 52006916116, artifact: windows-packages, test: 0, spread: 20, aimed: 10 }
-          - { name: failed-2.1.0, run: 52010623498, artifact: packages-2.1.0, test: 0, spread: 20, aimed: 10 }
+          - { name: failed-2.0.0, run: 52006916116, artifact: windows-packages, test: 0, spread: 40, aimed: 10 }
+          - { name: failed-2.1.0, run: 52010623498, artifact: packages-2.1.0, test: 0, spread: 40, aimed: 10 }
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
