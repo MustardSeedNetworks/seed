@@ -152,7 +152,7 @@ describe('api client retry after refresh', () => {
   });
 
   it('retries with a CSRF token minted after the refresh', async () => {
-    mockRefreshThen(403, JSON.stringify({ error: 'Invalid CSRF token' }));
+    mockRefreshThen(403, JSON.stringify({ message: 'Invalid CSRF token' }));
 
     // The error describes the retry's response, not the 401 that preceded it.
     await expect(api.post('/api/v1/settings', { theme: 'dark' })).rejects.toMatchObject({

@@ -34,6 +34,11 @@ function outcomeText(
         ? t('update.outcome.rolled_back', { to })
         : t('update.outcome.undone', { to });
     case 'failed':
+      if (attempt.cause === 'in_use') {
+        return attempt.process
+          ? t('update.outcome.in_use_process', { process: String(attempt.process) })
+          : t('update.outcome.in_use');
+      }
       return t('update.outcome.failed', { to });
     case 'run_active':
       return t('update.outcome.run_active', { to });
@@ -79,7 +84,7 @@ export function UpdateLastAttempt({
         FAILED.has(attempt.outcome) || attempt.cutShort ? 'text-status-error' : 'text-text-muted',
       )}
     >
-      {attempt.error
+      {attempt.error && attempt.cause !== 'in_use'
         ? t('update.lastAttemptError', { time, outcome, reason: attempt.error })
         : t('update.lastAttempt', { time, outcome })}
     </p>

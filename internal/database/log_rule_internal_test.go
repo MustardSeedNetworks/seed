@@ -118,13 +118,11 @@ var (
 func TestOnlyKnownPlacesOpenOrWriteBack(t *testing.T) {
 	t.Parallel()
 	known := map[string]string{
-		"access_file.go: openFile(":      "changeHeld: Seed is stopped, and the change must reach the main file",
+		"access_file.go: openFile(":      "openToChange: Seed is stopped, and a log that was there is kept",
 		"access_file.go: sql.Open(":      "openFile itself",
-		"access_file.go: wal_checkpoint": "changeHeld",
+		"access_file.go: wal_checkpoint": "changing.finish, only for a log of its own",
 		"access_forward.go: openFile(":   "a new file",
 		"access_state.go: openFile(":     "read-only, or a working copy",
-		"audit_carry.go: openFile(":      "Seed is stopped, and the change must reach the main file",
-		"audit_carry.go: wal_checkpoint": "as above",
 		"compact.go: openHandle(":        "Seed is stopped; roomForLog comes first",
 		"compact.go: wal_checkpoint":     "as above",
 		"database.go: sql.Open(":         "openHandle itself",

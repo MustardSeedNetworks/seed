@@ -117,6 +117,10 @@ func (s *Server) Shutdown(ctx context.Context) error {
 		s.updates.runs.onIdle(nil)
 	}
 
+	// A server that has only just begun to serve may still be starting its work.
+	// stopServices would miss what starts after it.
+	stopPart(ctx, "work that is still starting", noError(s.startNoMoreWork))
+
 	// The SSE hub goes first, ahead of the drain rather than with the rest of
 	// the teardown: an SSE handler parks on its client channel until the hub
 	// closes it, so with one browser tab open the drain below would otherwise
@@ -131,6 +135,14 @@ func (s *Server) Shutdown(ctx context.Context) error {
 	s.stopServices(ctx)
 
 	return drainErr
+}
+
+// startNoMoreWork waits for a startWork that is running, and keeps later ones from
+// starting anything.
+func (s *Server) startNoMoreWork() {
+	s.working.Lock()
+	defer s.working.Unlock()
+	s.stopping = true
 }
 
 // drainTimeout is how long requests in flight get to finish. It leaves the rest

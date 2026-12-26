@@ -87,10 +87,7 @@ func runBackgroundPanicChild() {
 	components := &api.BackgroundComponents{Outbox: relay}
 
 	ctx := context.Background()
-	if err := components.Start(ctx); err != nil {
-		log.Error("child start failed", "error", err.Error())
-		os.Exit(1)
-	}
+	components.Start(ctx)
 
 	// Two drains after the panicking one prove the loop was restarted rather
 	// than merely recovered-and-abandoned: the restart's own replay, then a

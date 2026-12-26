@@ -203,10 +203,9 @@ func (p *seedProgram) runOnce(ctx context.Context) (bool, error) {
 	})
 
 	if p.components != nil {
-		if err = p.components.Start(ctx); err != nil {
-			return false, fmt.Errorf("start components: %w", err)
+		if err = p.components.Load(ctx); err != nil {
+			return false, fmt.Errorf("load components: %w", err)
 		}
-		logging.GetLogger().InfoContext(ctx, "All components started successfully")
 	}
 
 	// Start server in goroutine

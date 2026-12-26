@@ -158,6 +158,12 @@ show some.
   Only the parts of long rows that do not fit into a page stay unknown. Every
   page is read only if they decide it, and after 10 minutes Seed refuses and
   names the most it can need (`withRoom`).
+- **An update has to have room for its undo too (D-SEED-311).** Undoing takes two
+  more copies of the data directory, and only Seed knows how much a migration adds
+  to it. So the updater's own check (`update.Product.CheckUndoRoom` in roots) is
+  asked together with the check for the copy, and with the same figures: an upper
+  bound first, and a better one if that does not fit. Only the last refusal is told
+  to the updater (`tellUpdaterNoRoom`).
 - **Reading a large log after a crash** reports progress too: SQLite extends the
   log's index file for every 4096 pages it has read, and only that growth counts
   (`followLogRead`).

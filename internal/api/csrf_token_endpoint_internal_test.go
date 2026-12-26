@@ -155,9 +155,9 @@ func TestStaleCSRFTokenIsNamed(t *testing.T) {
 		if w.Code != http.StatusForbidden {
 			t.Fatalf("token %q: status = %d, want 403: %s", token, w.Code, w.Body)
 		}
-		// Spelled out: ui/src/api/client.ts compares it with this literal.
-		if got := decodeErr(t, w).Field; got != "X-Csrf-Token" {
-			t.Errorf("token %q: field = %q, want X-Csrf-Token", token, got)
+		// auth-ui's CSRF_HEADER, which ui/src/api/client.ts compares it with.
+		if got := decodeErr(t, w).Field; got != csrf.HeaderName {
+			t.Errorf("token %q: field = %q, want %s", token, got, csrf.HeaderName)
 		}
 	}
 }

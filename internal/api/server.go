@@ -15,6 +15,7 @@ import (
 	"io"
 	"net/http"
 	"net/netip"
+	"sync"
 	"sync/atomic"
 	"time"
 
@@ -337,6 +338,10 @@ type Server struct {
 	// drives Registry.Start; Shutdown drives Registry.Stop in reverse
 	// registration order. V1.0 NMS expansion — Stage A3.5d.
 	engines *engine.Registry
+
+	// working is held while startWork runs. Once stopping is set, it starts nothing.
+	working  sync.Mutex
+	stopping bool
 
 	// Runtime state
 	icmpAvailable      bool                        // Whether raw ICMP sockets are available

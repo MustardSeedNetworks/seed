@@ -134,11 +134,27 @@ func (p *restorePlan) prepare(ctx context.Context, file io.ReadSeeker, choice re
 	if err != nil {
 		return fmt.Errorf("the backup's database cannot be used: %w; nothing was changed", err)
 	}
+	if err = database.RequireRoomToRestore(dbPath, filepath.Dir(p.to.DBPath)); err != nil {
+		return fmt.Errorf("%w; nothing was changed", err)
+	}
+	return p.installPrepared(dbPath)
+}
+
+// installPrepared has the restore install the database as it was prepared. A log
+// that came with it has some of the backup's rows and the access changes, so the
+// two go together. The replaced database's log goes in every case.
+func (p *restorePlan) installPrepared(dbPath string) error {
+	logged, err := fileExists(dbPath + "-wal")
+	if err != nil {
+		return err
+	}
 	for i := range p.targets {
 		switch p.targets[i].Entry {
 		case support.EntryDatabase:
 			p.targets[i].From = dbPath
-		case support.EntryDatabaseWAL, support.EntryDatabaseSHM:
+		case support.EntryDatabaseWAL:
+			p.targets[i].From, p.targets[i].Skip = dbPath+"-wal", !logged
+		case support.EntryDatabaseSHM:
 			p.targets[i].Skip = true
 		}
 	}
@@ -154,7 +170,11 @@ func (p *restorePlan) readCurrent(ctx context.Context, path string) (*database.A
 		return nil, err
 	}
 	var state *database.AccessState
-	if state, p.currentErr = database.ReadAccessState(ctx, path, p.dir); p.currentErr != nil {
+	state, p.currentErr = database.ReadAccessState(ctx, path, p.dir)
+	if noRoom, ok := errors.AsType[*database.NoRoomError](p.currentErr); ok {
+		return nil, fmt.Errorf("%w, or move the backup to a disk with room and restore it from there", noRoom)
+	}
+	if p.currentErr != nil {
 		p.current = currentUnreadable
 	} else {
 		p.current = currentRead

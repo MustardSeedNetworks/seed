@@ -2,9 +2,13 @@ package api
 
 import (
 	"context"
+	"crypto/tls"
+	"crypto/x509"
 	"errors"
 	"net"
 	"net/http"
+	"os"
+	"path/filepath"
 	"testing"
 	"time"
 
@@ -22,15 +26,21 @@ const shutdownDrainTimeout = 3 * time.Second
 
 // serveOnLoopback serves handler through roots' Serving on a loopback
 // listener and records it as the server's own, which is what Shutdown drains.
-// Tests drive real requests against the returned base URL.
-func serveOnLoopback(t *testing.T, s *Server, handler http.Handler) string {
+// Tests drive real requests against the returned base URL with the client.
+func serveOnLoopback(t *testing.T, s *Server, handler http.Handler) (*http.Client, string) {
 	t.Helper()
 
-	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	certDir := t.TempDir()
+	ln, err := httpserver.Listen(t.Context(), httpserver.Config{
+		Addr: "127.0.0.1:0", CertDir: certDir, Cert: SelfSignedCertOptions(), BeforeServing: s.answering,
+	})
 	if err != nil {
 		t.Fatalf("listen: %v", err)
 	}
-	serving := httpserver.Start(&http.Server{Handler: handler, ReadHeaderTimeout: shutdownDrainTimeout}, ln)
+	serving, err := httpserver.Start(&http.Server{Handler: handler, ReadHeaderTimeout: shutdownDrainTimeout}, ln)
+	if err != nil {
+		t.Fatalf("serve: %v", err)
+	}
 	s.serving.Store(serving)
 	t.Cleanup(func() {
 		ctx, cancel := context.WithCancel(context.Background())
@@ -38,16 +48,28 @@ func serveOnLoopback(t *testing.T, s *Server, handler http.Handler) string {
 		_ = serving.Drain(ctx)
 	})
 
-	return "http://" + ln.Addr().String()
+	cert, err := os.ReadFile(filepath.Join(certDir, httpserver.DefaultCertFileName))
+	if err != nil {
+		t.Fatal(err)
+	}
+	trusted := x509.NewCertPool()
+	trusted.AppendCertsFromPEM(cert)
+	_, port, err := net.SplitHostPort(ln.Addr().String())
+	if err != nil {
+		t.Fatal(err)
+	}
+	transport := &http.Transport{TLSClientConfig: &tls.Config{MinVersion: tls.VersionTLS13, RootCAs: trusted}}
+	t.Cleanup(transport.CloseIdleConnections)
+	return &http.Client{Transport: transport}, "https://localhost:" + port
 }
 
 // get issues a plain GET bound to the test's context. The caller owns the body.
-func get(ctx context.Context, url string) (*http.Response, error) {
+func get(ctx context.Context, client *http.Client, url string) (*http.Response, error) {
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)
 	if err != nil {
 		return nil, err
 	}
-	return http.DefaultClient.Do(req)
+	return client.Do(req)
 }
 
 // TestShutdownCompletesInFlightRequestBeforeClosingTheDatabase is #2748's
@@ -73,11 +95,11 @@ func TestShutdownCompletesInFlightRequestBeforeClosingTheDatabase(t *testing.T) 
 		dbErr <- db.Ping(r.Context())
 		w.WriteHeader(http.StatusOK)
 	})
-	baseURL := serveOnLoopback(t, s, mux)
+	client, baseURL := serveOnLoopback(t, s, mux)
 
 	responses := make(chan *http.Response, 1)
 	go func() {
-		resp, err := get(t.Context(), baseURL+"/inflight")
+		resp, err := get(t.Context(), client, baseURL+"/inflight")
 		if err != nil {
 			t.Errorf("in-flight GET: %v", err)
 			responses <- nil
@@ -141,14 +163,14 @@ func TestShutdownReleasesSSEClientsSoTheDrainCompletes(t *testing.T) {
 		close(streaming)
 		s.handleSSE(w, r)
 	})
-	baseURL := serveOnLoopback(t, s, mux)
+	client, baseURL := serveOnLoopback(t, s, mux)
 
 	req, err := http.NewRequestWithContext(t.Context(), http.MethodGet, baseURL+"/events", nil)
 	if err != nil {
 		t.Fatalf("new request: %v", err)
 	}
 	req.Header.Set("Authorization", "Bearer "+token)
-	resp, err := http.DefaultClient.Do(req)
+	resp, err := client.Do(req)
 	if err != nil {
 		t.Fatalf("SSE GET: %v", err)
 	}
@@ -239,10 +261,10 @@ func TestShutdownTearsDownEvenWhenTheDrainTimesOut(t *testing.T) {
 		close(entered)
 		<-wedged
 	})
-	baseURL := serveOnLoopback(t, s, mux)
+	client, baseURL := serveOnLoopback(t, s, mux)
 
 	go func() {
-		resp, getErr := get(t.Context(), baseURL+"/wedged")
+		resp, getErr := get(t.Context(), client, baseURL+"/wedged")
 		if getErr == nil {
 			_ = resp.Body.Close()
 		}

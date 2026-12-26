@@ -58,6 +58,56 @@ func TestRollbackKeepsTheStricterAccess(t *testing.T) {
 	assert.NoDirExists(t, left)
 }
 
+// When the newer data could not be kept, the hook reads the live folder, which
+// holds the only copy of it. A Seed that was killed left its log there.
+func TestRollbackOnlyReadsTheLiveData(t *testing.T) {
+	const since = `UPDATE users SET is_active = 0 WHERE username = 'bob'`
+	for name, killed := range map[string]bool{"after a clean stop": false, "with a log": true} {
+		t.Run(name, func(t *testing.T) {
+			in, u, live := rolledBack(t, since)
+			if killed {
+				db, err := database.Open(in.dbPath)
+				require.NoError(t, err)
+				_, err = db.Exec(t.Context(), since)
+				require.NoError(t, err)
+				older, _ := in.read(in.dbPath)
+				for _, suffix := range []string{"", "-wal"} {
+					data, found := in.read(in.dbPath + suffix)
+					require.True(t, found, suffix)
+					in.writeFile(filepath.Join(live, filepath.Base(in.dbPath)+suffix), data)
+				}
+				require.NoError(t, db.Close())
+				in.writeFile(in.dbPath, older)
+				in.exec(`UPDATE users SET is_active = 1 WHERE username = 'bob'`)
+			}
+			before := snapshot(t, live)
+			require.Equal(t, killed, len(before) == 2)
+
+			require.NoError(t, u.keepAccess(t.Context(), live, filepath.Dir(in.dbPath)))
+
+			assert.Equal(t, before, snapshot(t, live))
+			assert.Contains(t, in.accounts(), "bob:hash-bob:false")
+			assert.Empty(t, u.notice)
+		})
+	}
+}
+
+// snapshot is every file in dir, with when it was last changed.
+func snapshot(t *testing.T, dir string) map[string]string {
+	t.Helper()
+	entries, err := os.ReadDir(dir)
+	require.NoError(t, err)
+	files := map[string]string{}
+	for _, entry := range entries {
+		info, infoErr := entry.Info()
+		require.NoError(t, infoErr)
+		data, readErr := os.ReadFile(filepath.Join(dir, entry.Name()))
+		require.NoError(t, readErr)
+		files[entry.Name()] = info.ModTime().String() + " " + string(data)
+	}
+	return files
+}
+
 func TestRollbackWithoutAReadableCurrentState(t *testing.T) {
 	for name, prepare := range map[string]func(t *testing.T, current string) string{
 		"none was kept": func(*testing.T, string) string { return "" },
@@ -167,9 +217,12 @@ func (*fakeInstall) Fetch(_ context.Context, _ release.Source, _, asset, dir str
 // updaterFor is Seed's updater over in, running version, with install doing
 // what a package manager would.
 func updaterFor(in *opsInstall, u *updateAccess, install *fakeInstall, version string) *update.Updater {
+	product := api.UpdateProduct()
+	// An update on macOS writes out the installed files. A Seed on this Mac is not the test's.
+	product.DarwinBinary, product.LaunchdLabel = filepath.Join(filepath.Dir(in.configPath), "seed"), "seed.test"
 	updater := &update.Updater{
-		Product: api.UpdateProduct(), Verifier: install, Source: install, Method: install,
-		DataDir: filepath.Dir(in.dbPath), Running: version, GOARCH: "amd64",
+		Product: product, Verifier: install, Source: install, Method: install,
+		DataDir: filepath.Dir(in.dbPath), LockDir: filepath.Dir(in.configPath), Running: version, GOARCH: "amd64",
 		Health: func(context.Context, string) error { return nil }, Log: u.log,
 	}
 	_ = u.extend(context.Background(), updater)

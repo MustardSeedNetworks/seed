@@ -41,15 +41,17 @@ export interface UpdateAttempt {
   from: string;
   to?: string;
   error?: string;
-  cause?: 'start_limit' | 'start_silent' | 'cut_short' | 'failed';
+  cause?: 'start_limit' | 'start_silent' | 'cut_short' | 'no_room' | 'in_use' | 'failed';
+  process?: number;
   cutShort: boolean;
 }
 export interface UndoneUpdate {
   version: string;
   at: string;
-  cause: 'start_limit' | 'start_silent' | 'cut_short' | 'failed';
+  cause: 'start_limit' | 'start_silent' | 'cut_short' | 'no_room' | 'failed';
   held: boolean;
   until?: string;
+  room?: number;
 }
 export interface UpdateRollback {
   version: string;

@@ -81,7 +81,7 @@ func TestReplacedCertificateIsServedWithoutARestart(t *testing.T) {
 
 	serveErr := make(chan error, 1)
 	go func() {
-		serveErr <- s.startHTTPS(&http.Server{Handler: http.NotFoundHandler(), ReadHeaderTimeout: time.Minute})
+		serveErr <- s.startHTTPS(&http.Server{Handler: http.NotFoundHandler(), ReadHeaderTimeout: time.Minute}, func() {})
 	}()
 	t.Cleanup(func() {
 		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)

@@ -314,6 +314,9 @@ rebuilt host gets its certificate back from it, so browsers that trust it still
 do. The license activation is device-bound and is not part of it. On Windows,
 run both from an administrator's console.
 
+Do not copy the data directory with hard links (`cp -al`) instead: Seed does not
+start while such a copy exists, and names the file. Remove the copy, or make a real one.
+
 #### When the database will not open
 
 Seed refuses to start when it cannot open its database, whatever the cause: a
@@ -365,6 +368,20 @@ and similar events); their hourly and daily summaries are in it. If the disk
 has no room for the copy and for the change itself, Seed does not start or change
 the database, and says how much space to free. While it copies and changes the
 database, `seed status` says `starting:` and the step.
+
+An update started from Settings, automatically or with `seed update` also has to
+leave room to undo it. If the new version finds that there would not be enough, it
+changes nothing and the previous version goes back on. Settings > About says how
+much space to free, and automatic updates wait for it.
+
+While it runs, the updater keeps that room reserved, so a new version that fills the
+disk cannot prevent the way back. ZFS, and Btrfs or NTFS with compression, may not
+guarantee a reservation. The update then goes on without one and logs
+`update.room_not_held`.
+
+After a new version has filled the disk, there may be no room to read the current
+accounts. Seed then signs everyone out and ends every API token, and says so in
+Settings > About. Make room, sign in again and create new tokens.
 
 If the change fails part of the way and the previous version runs again before
 the next try, Seed makes a second copy with what was written in between. It keeps

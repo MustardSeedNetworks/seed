@@ -16,6 +16,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/MustardSeedNetworks/roots/pkg/update"
 	"github.com/pressly/goose/v3"
 	"github.com/shirou/gopsutil/v4/disk"
 	"github.com/shirou/gopsutil/v4/mem"
@@ -55,6 +56,16 @@ type copySpaceError struct {
 	copied string
 }
 
+// undoSpaceError is a disk on which the update could not be undone once the
+// database has changed.
+type undoSpaceError struct{ *update.NoRoomError }
+
+func (e *undoSpaceError) Error() string {
+	return "this update could not be undone after changing the database: " + e.NoRoomError.Error()
+}
+
+func (e *undoSpaceError) Unwrap() error { return e.NoRoomError }
+
 func (e *copySpaceError) Error() string {
 	needs, bound := "needs", "at least"
 	if e.most {
@@ -90,10 +101,11 @@ type upgradeCopier struct {
 	// reached is when the database got to its schema.
 	reached time.Time
 
-	copies   uint64   // what the copy needs
-	room     uint64   // what the migrations need after it
-	most     bool     // copies and room are upper bounds
-	progress Progress // may be nil
+	copies   uint64                   // what the copy needs
+	room     uint64                   // what the migrations need after it
+	most     bool                     // copies and room are upper bounds
+	progress Progress                 // may be nil
+	undoRoom func(grows uint64) error // may be nil
 
 	measureLimit time.Duration
 }
@@ -185,8 +197,9 @@ func (c upgradeCopier) withRoom(
 }
 
 func isNoRoom(err error) bool {
-	_, ok := errors.AsType[*copySpaceError](err)
-	return ok
+	_, forCopy := errors.AsType[*copySpaceError](err)
+	_, forUndo := errors.AsType[*undoSpaceError](err)
+	return forCopy || forUndo
 }
 
 // ifTimeLeft is err, or nil when the time for it was up.
@@ -498,8 +511,18 @@ func schemaObjects(ctx context.Context, tx *sql.Tx, query string) ([]schemaObjec
 }
 
 // requireSpace refuses unless the copies and what the migrations need fit, with
-// diskReserve to spare.
+// diskReserve to spare. Undoing an update comes first: it needs more, and its
+// refusal is the one the updater hears of.
 func (c upgradeCopier) requireSpace(copies uint64) error {
+	if c.undoRoom != nil {
+		err := c.undoRoom(copies + c.room)
+		if noRoom, ok := errors.AsType[*update.NoRoomError](err); ok {
+			return &undoSpaceError{noRoom}
+		}
+		if err != nil {
+			return err
+		}
+	}
 	free, err := c.free(filepath.Dir(c.path))
 	if err != nil {
 		return err

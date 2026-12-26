@@ -28,6 +28,9 @@
             "$ref": "#/$defs/Detail"
           },
           "type": "array"
+        },
+        "text": {
+          "$ref": "#/$defs/Text"
         }
       },
       "additionalProperties": false,
@@ -52,6 +55,24 @@
       "required": [
         "reason"
       ]
+    },
+    "Text": {
+      "properties": {
+        "code": {
+          "type": "string"
+        },
+        "values": {
+          "$ref": "#/$defs/Values"
+        }
+      },
+      "additionalProperties": false,
+      "type": "object",
+      "required": [
+        "code"
+      ]
+    },
+    "Values": {
+      "type": "object"
     }
   },
   "title": "Body",

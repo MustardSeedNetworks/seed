@@ -262,23 +262,56 @@ if pgrep -f "^/usr/local/seed/seed( |\$)" > /dev/null 2>&1; then
     sleep 1
 fi
 
-# still_trusted: succeeds if install-ca could not remove the certificate, after
-# naming it and the command that does. install-ca keeps its record until then.
+# still_trusted PRODUCT NAME RECORD UNTRUSTED: succeeds if a certificate on root's
+# record is still in the System keychain, after naming each of them and the command
+# that removes them. install-ca keeps on its record what it could not remove.
+# UNTRUSTED is false if install-ca failed. The uninstall scripts of Seed, Stem, NIAC
+# and Trellis share this function word for word.
 still_trusted() {
-    local hash=""
-    if [[ -f "$TRUST_RECORD" ]]; then
-        hash=$(openssl x509 -in "$TRUST_RECORD" -noout -fingerprint -sha256 | sed 's/.*=//; s/://g') || true
+    local product=$1 name=$2 record=$3 untrusted=$4
+    local recorded="" stored hash left=""
+    if [[ -f "$record" ]]; then
+        recorded=$(awk '/BEGIN CERTIFICATE/ { c = "openssl x509 -noout -fingerprint -sha256" }
+            c { print | c }
+            /END CERTIFICATE/ { close(c); c = "" }' "$record" | sed 's/.*=//; s/://g')
+        [[ -n "$recorded" ]] || untrusted=false
     fi
-    if [[ -n "$hash" ]] && security find-certificate -a -Z "$KEYCHAIN" | grep -F "$hash" >/dev/null; then
-        echo "Seed is removed, but its certificate \"The Seed Self-Signed\" (SHA-256 $hash) is still in this Mac's System keychain, and may still be trusted."
-        echo "To remove it, run this in Terminal on this Mac, not over ssh, and enter an administrator's password in the window macOS opens:"
-        # Trust that is gone already is no reason to stop; any other failure is.
-        cat <<EOF
-  sudo sh -c 'e=\$(security remove-trusted-cert -d "$TRUST_RECORD" 2>&1) || case \$e in *"could not be found in the keychain"*) ;; *) echo "\$e"; exit 1 ;; esac; security delete-certificate -Z $hash $KEYCHAIN && rm "$TRUST_RECORD"'
+    stored=$(security find-certificate -a -Z /Library/Keychains/System.keychain) || untrusted=false
+    for hash in $recorded; do
+        if [[ "$stored" == *"$hash"* ]]; then
+            left="$left $hash"
+        fi
+    done
+    if [[ -n "$left" ]]; then
+        echo "$product is removed, but these certificates of it, named \"$name\", are still in this Mac's System keychain, and may still be trusted:"
+        for hash in $left; do
+            echo "  SHA-256 $hash"
+        done
+        echo "To remove them, run this in Terminal on this Mac, not over ssh, and enter an administrator's password in each window macOS opens:"
+        # Trust that is gone already is no reason to stop; any other failure is, and
+        # keeps the record.
+        cat <<'EOF'
+  sudo sh -c '
+    keychain=/Library/Keychains/System.keychain
+    dir=$(mktemp -d) || exit 1
+    trap "rm -rf \"$dir\"" EXIT
+    awk -v dir="$dir" "/BEGIN CERTIFICATE/ { n++ } n { print > (dir \"/\" n) }" "$1" || exit 1
+    for cert in "$dir"/*; do
+      said=$(security remove-trusted-cert -d "$cert" 2>&1) || case $said in
+        *"could not be found in the keychain"*) ;;
+        *) echo "$said" >&2; exit 1 ;;
+      esac
+      hash=$(openssl x509 -in "$cert" -noout -fingerprint -sha256 | sed "s/.*=//; s/://g")
+      stored=$(security find-certificate -a -Z "$keychain") && [ -n "$hash" ] || exit 1
+      case $stored in
+        *"$hash"*) security delete-certificate -Z "$hash" "$keychain" || exit 1 ;;
+      esac
+    done
 EOF
-    elif [[ "$UNTRUSTED" == false ]]; then
-        echo "Seed is removed, but this Mac may still trust its certificate \"The Seed Self-Signed\"."
-        echo "To remove it, open Keychain Access on this Mac, choose System, and delete every \"The Seed Self-Signed\" there."
+        printf "    rm \"\$1\"' sh %q\n" "$record"
+    elif [[ "$untrusted" == false ]]; then
+        echo "$product is removed, but this Mac may still trust its certificate \"$name\"."
+        echo "To remove it, open Keychain Access on this Mac, choose System, and delete every \"$name\" there."
     else
         return 1
     fi
@@ -287,7 +320,6 @@ EOF
 # The installer offers to trust Seed's certificate; remove that trust while
 # the binary is still here. Nothing to do if it was never trusted.
 TRUST_RECORD="/Library/Application Support/seed/trust/trusted-root.crt"
-KEYCHAIN="/Library/Keychains/System.keychain"
 UNTRUSTED=true
 if [ -x /usr/local/seed/seed ] && { [ -f /usr/local/seed/certs/server.crt ] || [ -f "$TRUST_RECORD" ]; }; then
     log_info "macOS may now ask for an administrator's password, in a window on this Mac's screen, to remove Seed's certificate. If nobody answers within 5 minutes, the rest of Seed is still removed, and the last lines here say how to remove the certificate."
@@ -417,7 +449,7 @@ if [[ "$PURGE" != true && -d "$INSTALL_DIR" ]]; then
 fi
 
 echo ""
-if still_trusted >&2; then
+if still_trusted Seed "The Seed Self-Signed" "$TRUST_RECORD" "$UNTRUSTED" >&2; then
     exit 1
 fi
 log_info "Uninstall complete!"

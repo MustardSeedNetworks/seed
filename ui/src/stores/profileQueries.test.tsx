@@ -48,7 +48,7 @@ describe('useActiveProfileQuery errors', () => {
   });
 
   it('treats a 404 as no active profile: one request, no error', async () => {
-    const server = respondWith(404, { error: 'No active profile', code: 'NOT_FOUND' });
+    const server = respondWith(404, { message: 'No active profile', code: 'NOT_FOUND' });
 
     renderActiveProfileQuery();
 
@@ -58,7 +58,7 @@ describe('useActiveProfileQuery errors', () => {
   });
 
   it('reports a 500 whose reason mentions 404, after retrying it', async () => {
-    const server = respondWith(500, { error: 'upstream 404 from store', code: 'INTERNAL_ERROR' });
+    const server = respondWith(500, { message: 'upstream 404 from store', code: 'INTERNAL_ERROR' });
 
     renderActiveProfileQuery();
 
@@ -67,7 +67,7 @@ describe('useActiveProfileQuery errors', () => {
   });
 
   it('leaves an expired session to the session flow', async () => {
-    respondWith(401, { error: 'Unauthorized', code: 'UNAUTHORIZED' });
+    respondWith(401, { message: 'Unauthorized', code: 'UNAUTHORIZED' });
 
     renderActiveProfileQuery();
 

@@ -14,6 +14,7 @@ import type { JSX, ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useRole } from '../../../contexts/RoleContext';
 import { loadUndoneLog } from '../../../hooks/useUpdate';
+import { formatRoom } from '../../../lib/formatRoom';
 import type { UndoneUpdate } from '../../../types/generated/update-response';
 
 interface UpdateUndoneProps {
@@ -33,6 +34,7 @@ export function UpdateUndone({ undone, mode, action }: UpdateUndoneProps): JSX.E
     start_limit: t('update.undone.cause.start_limit', { version }),
     start_silent: t('update.undone.cause.start_silent', { version }),
     cut_short: t('update.undone.cause.cut_short', { version }),
+    no_room: t('update.undone.cause.no_room', { version }),
     failed: t('update.undone.cause.failed', { version }),
   };
   return (
@@ -43,6 +45,10 @@ export function UpdateUndone({ undone, mode, action }: UpdateUndoneProps): JSX.E
         title: t('update.undone.title', { version, time }),
         causes,
         waitsForNewer: t('update.undone.waitsForNewer', { version }),
+        waitsForRoom: t('update.undone.waitsForRoom', {
+          version,
+          size: formatRoom(undone.room ?? 0, locale),
+        }),
         waitsUntil: t('update.undone.waitsUntil', { version, until }),
         triedAgain: t('update.undone.triedAgain', { version }),
         onRequestOnly: t('update.undone.onRequestOnly', { version }),

@@ -104,7 +104,9 @@ type UpdateAttempt struct {
 	To      string    `json:"to,omitempty"`
 	Error   string    `json:"error,omitempty"`
 	// Cause is why an install failed, when it did.
-	Cause string `json:"cause,omitempty" jsonschema:"enum=start_limit,enum=start_silent,enum=cut_short,enum=failed"`
+	Cause string `json:"cause,omitempty" jsonschema:"enum=start_limit,enum=start_silent,enum=cut_short,enum=no_room,enum=in_use,enum=failed"`
+	// Process is the other running copy of Seed that had the data, for in_use when known.
+	Process int `json:"process,omitempty"`
 	// CutShort is an attempt that started and never ended. The next run of
 	// `seed update` finishes it.
 	CutShort bool `json:"cutShort"`
@@ -130,13 +132,15 @@ type UpdateResponse struct {
 
 // UndoneUpdate is a newer release whose update failed and was undone. Held is
 // whether automatic runs leave it alone now; without Until they do so until a
-// newer release is out. While updates are off nothing is held.
+// newer release is out, or for no_room until Room bytes are free. While updates are
+// off nothing is held.
 type UndoneUpdate struct {
 	Version string     `json:"version"`
 	At      time.Time  `json:"at"`
-	Cause   string     `json:"cause"           jsonschema:"enum=start_limit,enum=start_silent,enum=cut_short,enum=failed"`
+	Cause   string     `json:"cause"           jsonschema:"enum=start_limit,enum=start_silent,enum=cut_short,enum=no_room,enum=failed"`
 	Held    bool       `json:"held"`
 	Until   *time.Time `json:"until,omitempty"`
+	Room    uint64     `json:"room,omitempty"`
 }
 
 // UpdateUndoneLogResponse is GET /api/v1/update/undone/log: the last lines the
@@ -357,7 +361,7 @@ func (s *Server) handleUpdateRollback(w http.ResponseWriter, r *http.Request) {
 	if !decodeJSONStrict(w, r, &req, MaxBodySizeConfig) || !validateStruct(w, r, &req, i18n.FromRequest(r)) {
 		return
 	}
-	point, found, err := update.LoadRollbackPoint(s.updates.dir)
+	point, found, err := update.LoadRollbackPoint(s.updates.dir, version.GetVersion())
 	switch {
 	case err != nil:
 		writeErr(w, r, updateFileError(err, "read"))
@@ -557,7 +561,7 @@ func (s *Server) updateState() (UpdateResponse, error) {
 	if found {
 		resp.LastAttempt = &UpdateAttempt{
 			At: st.At, Outcome: string(st.Outcome), From: st.From, To: st.To, Error: st.Error,
-			Cause: string(st.Cause), CutShort: st.CutShort(time.Now()),
+			Cause: string(st.Cause), Process: st.Process, CutShort: st.CutShort(time.Now()),
 		}
 	}
 	if resp.Undone, err = u.undone(settings.CallsOut()); err != nil {
@@ -566,7 +570,7 @@ func (s *Server) updateState() (UpdateResponse, error) {
 	if _, resp.RequestPending, err = update.PendingRequest(u.dir); err != nil {
 		return UpdateResponse{}, updateFileError(err, "read")
 	}
-	point, found, err := update.LoadRollbackPoint(u.dir)
+	point, found, err := update.LoadRollbackPoint(u.dir, version.GetVersion())
 	if err != nil {
 		return UpdateResponse{}, updateFileError(err, "read")
 	}
@@ -583,7 +587,7 @@ func (u *updater) undone(updatesOn bool) (*UndoneUpdate, error) {
 	}
 	out := &UndoneUpdate{
 		Version: undone.Version, At: undone.At, Cause: string(undone.Cause),
-		Held: updatesOn && undone.Held(time.Now()),
+		Held: updatesOn && undone.Held(time.Now()), Room: undone.Room,
 	}
 	if updatesOn && !undone.Until.IsZero() {
 		out.Until = &undone.Until

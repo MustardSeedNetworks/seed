@@ -33,6 +33,7 @@ import {
   type ApiError as FleetApiError,
 } from '@mustardseednetworks/auth-ui/errors';
 import { createSessionRefresh } from '@mustardseednetworks/auth-ui/refresh';
+import { CSRF_HEADER } from '@mustardseednetworks/auth-ui/session';
 import { isStepUpRequired } from '@mustardseednetworks/auth-ui/stepup';
 import { describeThrown, LogComponents, logger } from '../lib/logger';
 import { type FileUpload, sendFile } from './upload';
@@ -116,12 +117,6 @@ let csrfToken: string | null = null;
  * caller the session's live token (roots `Manager.GetOrCreate`).
  */
 let csrfFetchPromise: Promise<string | null> | null = null;
-
-/**
- * The header the CSRF token travels in, spelled as the server names it in the
- * `field` of a refusal (roots csrf.HeaderName; TestStaleCSRFTokenIsNamed).
- */
-const CSRF_HEADER_NAME = 'X-Csrf-Token';
 
 /**
  * The pre-session endpoints, mirroring `isCSRFExemptPath` in
@@ -395,7 +390,7 @@ async function mutate<T>(
     );
     sentToken = isAuthEndpoint ? null : await getCsrfToken();
     if (sentToken) {
-      headers.set(CSRF_HEADER_NAME, sentToken);
+      headers.set(CSRF_HEADER, sentToken);
     }
     for (const [key, value] of new Headers(init?.headers).entries()) {
       headers.set(key, value);
@@ -423,7 +418,7 @@ async function mutate<T>(
     if (
       sentToken === null ||
       response.status !== 403 ||
-      (await requestError(response)).field !== CSRF_HEADER_NAME
+      (await requestError(response)).field?.toLowerCase() !== CSRF_HEADER.toLowerCase()
     ) {
       return response;
     }

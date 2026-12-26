@@ -134,9 +134,9 @@ type ownedToken struct {
 }
 
 // withTokenStore opens the install's database and runs fn over it. Opening it
-// beside a running daemon is safe (both use the write-ahead log), except that
-// opening migrates the schema: a daemon of another version is refused, so its
-// tables never change underneath it.
+// beside a running daemon is safe: both use the write-ahead log, and only the daemon
+// changes the schema. While an update is unfinished it refuses, as the other
+// commands that change the data do. The service account cannot see that yet.
 func withTokenStore(cmd *cobra.Command, state *cliState, fn func(*cobra.Command, tokenStore) error) error {
 	l, err := resolveLayout(state, cmd)
 	if err != nil {
@@ -148,6 +148,9 @@ func withTokenStore(cmd *cobra.Command, state *cliState, fn func(*cobra.Command,
 	}
 	if !exists {
 		return fmt.Errorf("no database at %s: start seed serve once, then run this again", l.DBPath)
+	}
+	if err = l.checkSettled(); err != nil {
+		return err
 	}
 	daemon, err := l.queryDaemon(cmd.Context())
 	if err != nil {
@@ -166,7 +169,7 @@ func withTokenStore(cmd *cobra.Command, state *cliState, fn func(*cobra.Command,
 	if err != nil {
 		return fmt.Errorf("read the license: %w", err)
 	}
-	db, err := database.Open(l.DBPath)
+	db, err := database.OpenAsIs(l.DBPath)
 	if err != nil {
 		return fmt.Errorf("open database %s: %w", l.DBPath, err)
 	}

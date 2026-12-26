@@ -67,6 +67,13 @@ func (e *OpenError) nextStep() string {
 		return "Free that much space on its disk, then start Seed again. Your data is untouched, " +
 			"and the previous version still opens it."
 	}
+	if _, ok := errors.AsType[*undoSpaceError](e.err); ok {
+		return "Your data is untouched, and the previous version goes back on. " +
+			"Free that much space, then install the update again."
+	}
+	if errors.Is(e.err, errOlderSchema) {
+		return "Start Seed, which does that, then run this command again."
+	}
 	if newer, ok := errors.AsType[*NewerSchemaError](e.err); ok {
 		return newer.wayBack(e.Path)
 	}
