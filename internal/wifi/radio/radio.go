@@ -5,7 +5,8 @@
 // whose link goes down meanwhile, with the radio's P2P device paused:
 // converting the managed interface, or leaving the P2P device running, leaves
 // some cards (Intel 8260) hearing one channel or none. NetworkManager keeps
-// the card throughout and reconnects when the link comes back.
+// the card throughout and reconnects when the link comes back. Sometimes it
+// brings the link up by itself meanwhile; TakeAgain is for that.
 //
 // What to give back is written on the monitor interface itself, as its alias.
 // The kernel keeps it exactly as long as the interface, so another process can
@@ -21,6 +22,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"os"
 	"slices"
 	"syscall"
 	"time"
@@ -77,6 +79,7 @@ type host interface {
 	AddMonitor(ctx context.Context, wiphy uint32, name string) (nl80211.Interface, error)
 	DeleteMonitor(ctx context.Context, ifi nl80211.Interface) error
 	p2pDevices
+	channels
 	links
 	owners
 	defaults
@@ -91,6 +94,12 @@ type p2pDevices interface {
 	P2PDevices(ctx context.Context) ([]nl80211.P2PDevice, error)
 	StopP2PDevice(ctx context.Context, dev nl80211.P2PDevice) error
 	StartP2PDevice(ctx context.Context, dev nl80211.P2PDevice) error
+}
+
+// channels is what hopping needs of the host.
+type channels interface {
+	Frequencies(ctx context.Context, wiphy uint32) ([]uint32, error)
+	TuneMonitor(ctx context.Context, ifi nl80211.Interface, mhz uint32) error
 }
 
 // links is what taking a radio changes of the host's network interfaces. It
@@ -156,16 +165,112 @@ func (r Radio) Enable(ctx context.Context, managed string) (wificapture.Monitor,
 	return m, nil
 }
 
-// monitor is a radio Seed took.
+// monitor is a radio Seed took. It moves through the channels the card and the
+// country's rules allow for listening, and never transmits.
 type monitor struct {
 	radio Radio
 	host  host
+	iface nl80211.Interface
+	card  uint32
+	freqs []uint32
+	next  int
 }
 
 // Name is the monitor interface to capture on.
 func (*monitor) Name() string { return MonitorName }
 
-// GiveBack puts the card back on its network, on connections of its own.
+// NextChannel tunes the radio to the next channel it accepts. One it refuses is
+// passed over, since the rules can change while a capture runs; it is an error
+// only when every channel is refused, or when the kernel does not answer.
+func (m *monitor) NextChannel(ctx context.Context) error {
+	var refused error
+	for range m.freqs {
+		mhz := m.freqs[m.next]
+		m.next = (m.next + 1) % len(m.freqs)
+		limited, cancel := context.WithTimeout(ctx, stepLimit)
+		err := m.tune(limited, mhz)
+		// The connection has the same deadline and can report it first.
+		late := limited.Err() != nil || errors.Is(err, os.ErrDeadlineExceeded)
+		cancel()
+		if err == nil {
+			return nil
+		}
+		if late || errors.Is(err, nl80211.ErrNoSuchDevice) || errors.Is(err, wificapture.ErrCardUp) {
+			return err
+		}
+		refused = err
+	}
+	return refused
+}
+
+// tune moves the radio to mhz. The kernel calls it busy while the card is up
+// beside the monitor interface.
+func (m *monitor) tune(ctx context.Context, mhz uint32) error {
+	err := m.host.TuneMonitor(ctx, m.iface, mhz)
+	if !errors.Is(err, syscall.EBUSY) {
+		return err
+	}
+	if card, linkErr := m.host.Link(m.card); linkErr != nil || !card.up {
+		return errors.Join(err, linkErr)
+	}
+	return fmt.Errorf("%w: %w", wificapture.ErrCardUp, err)
+}
+
+// errGivenBack means the radio is no longer on loan.
+var errGivenBack = errors.New("the Wi-Fi card was given back already")
+
+// TakeAgain takes the card and what else came up on the radio down again. A P2P
+// device that ran is the one to start afterwards: the network service may have
+// made it new. It is written down before it is stopped, as in take.
+func (m *monitor) TakeAgain(ctx context.Context) error {
+	ctx, cancel := context.WithTimeout(ctx, stepLimit)
+	defer cancel()
+	was := m.radio.owed.get()
+	if was == nil {
+		return errGivenBack
+	}
+	if err := m.host.SetUp(was.index, false); err != nil {
+		return err
+	}
+	devices, err := m.host.P2PDevices(ctx)
+	if err != nil {
+		return err
+	}
+	for _, dev := range devices {
+		if dev.Wiphy != was.wiphy {
+			continue
+		}
+		before := was.p2p
+		if !slices.Contains(before, dev.ID) {
+			was.p2p = append([]uint64{dev.ID}, before...)
+			if err = m.radio.record(m.host, *was); err != nil {
+				return err
+			}
+		}
+		err = m.host.StopP2PDevice(ctx, dev)
+		switch {
+		case err == nil:
+			was.p2p = []uint64{dev.ID} // the kernel runs one at a time
+		case errors.Is(err, syscall.ENETDOWN):
+			was.p2p = before // it did not run
+		default:
+			return err
+		}
+		if err = m.radio.record(m.host, *was); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// record keeps what is owed, in this process and for the next.
+func (r Radio) record(h host, was loan) error {
+	r.owed.set(was)
+	return h.SetAlias(was.monitor, was.String())
+}
+
+// GiveBack puts the card back on its network, on connections of its own: the
+// answer to a NextChannel that was cut short may still be unread on this one.
 func (m *monitor) GiveBack() error {
 	_ = m.host.Close()
 	return m.radio.giveBack(context.Background(), false)
@@ -196,6 +301,14 @@ func (r Radio) take(ctx context.Context, h host, managed string) (*monitor, erro
 		was.p2p = append(was.p2p, dev.ID)
 	}
 
+	freqs, err := h.Frequencies(ctx, card.Wiphy)
+	if err != nil {
+		return nil, err
+	}
+	if len(freqs) == 0 {
+		return nil, fmt.Errorf("the radio of %s lists no channel it may listen on", managed)
+	}
+
 	// The mark goes on before anything of the user's changes, so there is no
 	// moment at which a kill leaves Wi-Fi off with nothing to say so. A kill
 	// before the mark leaves the interface to be removed by hand.
@@ -204,8 +317,7 @@ func (r Radio) take(ctx context.Context, h host, managed string) (*monitor, erro
 		return nil, err
 	}
 	was.monitor = added.Index
-	r.owed.set(was)
-	if err = h.SetAlias(added.Index, was.String()); err != nil {
+	if err = r.record(h, was); err != nil {
 		return nil, err
 	}
 	if err = h.SetUp(card.Index, false); err != nil {
@@ -220,7 +332,7 @@ func (r Radio) take(ctx context.Context, h host, managed string) (*monitor, erro
 	if err != nil {
 		return nil, fmt.Errorf("%w (%w)", err, wificapture.ErrCutOff)
 	}
-	return &monitor{radio: r, host: h}, nil
+	return &monitor{radio: r, host: h, iface: added, card: card.Index, freqs: freqs}, nil
 }
 
 // pause stops the P2P devices. One that was stopped already, as a network
@@ -231,8 +343,7 @@ func (r Radio) pause(ctx context.Context, h host, devices []nl80211.P2PDevice, w
 		err := h.StopP2PDevice(ctx, dev)
 		if errors.Is(err, syscall.ENETDOWN) {
 			was.p2p = slices.DeleteFunc(was.p2p, func(id uint64) bool { return id == dev.ID })
-			r.owed.set(*was)
-			err = h.SetAlias(was.monitor, was.String())
+			err = r.record(h, *was)
 		}
 		if err != nil {
 			return err

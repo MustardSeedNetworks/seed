@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"os"
 	"slices"
 	"strings"
 	"syscall"
@@ -27,6 +28,7 @@ type fakeHost struct {
 	running map[uint64]bool
 	up      map[string]bool
 	alias   map[string]string
+	freqs   map[uint32][]uint32
 	steps   []string
 	failOn  string
 	// failures is how often failOn fails, 0 for always.
@@ -43,6 +45,8 @@ type fakeHost struct {
 
 	// hangOn is a change that takes until its caller gives up.
 	hangOn string
+	// late is a change whose connection gives up a moment before its caller.
+	late string
 	// lost is a change that is made while its answer is lost.
 	lost     string
 	routes   []defaultRoute
@@ -66,6 +70,7 @@ func newFakeHost() *fakeHost {
 		up:      map[string]bool{"wlan0": true, "wlan1": true},
 		stale:   -1,
 		alias:   map[string]string{},
+		freqs:   map[uint32][]uint32{0: {2412, 5180, 5260}, 1: {2437}},
 	}
 }
 
@@ -204,6 +209,27 @@ func (f *fakeHost) SetUp(index uint32, up bool) error {
 func (f *fakeHost) SetAlias(index uint32, alias string) error {
 	name := f.name(index)
 	return f.step("mark "+name, func() { f.alias[name] = alias })
+}
+
+func (f *fakeHost) Frequencies(_ context.Context, wiphy uint32) ([]uint32, error) {
+	return f.freqs[wiphy], nil
+}
+
+func (f *fakeHost) TuneMonitor(ctx context.Context, ifi nl80211.Interface, mhz uint32) error {
+	name := fmt.Sprintf("tune %s %d", ifi.Name, mhz)
+	if name == f.hangOn {
+		<-ctx.Done()
+		return ctx.Err()
+	}
+	if name == f.late {
+		return os.ErrDeadlineExceeded
+	}
+	if f.up["wlan0"] || slices.ContainsFunc(f.p2p, func(dev nl80211.P2PDevice) bool {
+		return dev.Wiphy == ifi.Wiphy && f.running[dev.ID]
+	}) {
+		return syscall.EBUSY
+	}
+	return f.step(name, func() {})
 }
 
 func (f *fakeHost) Close() error { return nil }
@@ -637,5 +663,176 @@ func TestEnableRefusesAnotherKindOfInterface(t *testing.T) {
 		_, err := f.radio().Enable(t.Context(), name)
 		require.ErrorContains(t, err, name)
 	}
+	require.Empty(t, f.steps)
+}
+
+// TestNextChannelGoesRound: every channel the card and the rules allow, in
+// turn, and one refused since is passed over.
+func TestNextChannelGoesRound(t *testing.T) {
+	f := newFakeHost()
+	lent, err := f.radio().Enable(t.Context(), "wlan0")
+	require.NoError(t, err)
+	f.steps = nil
+	for range 4 {
+		require.NoError(t, lent.NextChannel(t.Context()))
+	}
+	require.Equal(t, []string{
+		"tune seedmon0 2412", "tune seedmon0 5180", "tune seedmon0 5260", "tune seedmon0 2412",
+	}, f.steps)
+
+	f.steps, f.failOn = nil, "tune seedmon0 5180"
+	require.NoError(t, lent.NextChannel(t.Context()))
+	require.Equal(t, []string{"tune seedmon0 5260"}, f.steps)
+}
+
+// NetworkManager may take the lost link for a failure and bring the card up in
+// the middle of a capture, with a P2P device that is new.
+func TestACardThatComesUpDuringACapture(t *testing.T) {
+	for name, giveBack := range map[string]func(*fakeHost, wificapture.Monitor) error{
+		"stopped": func(_ *fakeHost, lent wificapture.Monitor) error { return lent.GiveBack() },
+		"killed":  func(f *fakeHost, _ wificapture.Monitor) error { return f.radio().Restore(t.Context()) },
+	} {
+		t.Run(name, func(t *testing.T) {
+			f := newFakeHost()
+			lent, err := f.radio().Enable(t.Context(), "wlan0")
+			require.NoError(t, err)
+			require.NoError(t, lent.NextChannel(t.Context()))
+			f.p2p = append(f.p2p, nl80211.P2PDevice{ID: 9})
+			f.up["wlan0"], f.running[9] = true, true
+
+			require.ErrorIs(t, lent.NextChannel(t.Context()), wificapture.ErrCardUp)
+			require.NoError(t, lent.TakeAgain(t.Context()))
+			require.False(t, f.up["wlan0"] || f.running[9])
+			require.NoError(t, lent.NextChannel(t.Context()))
+
+			require.NoError(t, giveBack(f, lent))
+			require.True(t, f.up["wlan0"] && f.running[9])
+		})
+	}
+}
+
+// Whatever cuts TakeAgain short, the P2P device that ran is started again.
+func TestTakeAgainIsCutShort(t *testing.T) {
+	cuts := map[string]func(*fakeHost){
+		"the answer to the P2P stop is lost": func(f *fakeHost) { f.lost = "pause 9" },
+	}
+	for i, after := range []string{"wlan0 up=false", "the first mark", "pause 9"} {
+		cuts["after "+after] = func(f *fakeHost) { f.killAt = len(f.steps) + i + 1 }
+	}
+	for name, cut := range cuts {
+		for _, killed := range []bool{false, true} {
+			t.Run(fmt.Sprintf("%s, killed %t", name, killed), func(t *testing.T) {
+				f := newFakeHost()
+				lent, err := f.radio().Enable(t.Context(), "wlan0")
+				require.NoError(t, err)
+				f.p2p = append(f.p2p, nl80211.P2PDevice{ID: 9})
+				f.up["wlan0"], f.running[9] = true, true
+				cut(f)
+				require.Error(t, lent.TakeAgain(t.Context()))
+
+				f.killAt = 0
+				if killed {
+					err = f.radio().Restore(t.Context())
+				} else {
+					err = lent.GiveBack()
+				}
+				require.NoError(t, err)
+				require.True(t, f.up["wlan0"] && f.running[9])
+				require.False(t, f.running[7])
+				require.Len(t, f.ifaces, 2)
+			})
+		}
+	}
+}
+
+func TestTakeAgainAfterTheGiveBack(t *testing.T) {
+	f := newFakeHost()
+	lent, err := f.radio().Enable(t.Context(), "wlan0")
+	require.NoError(t, err)
+	require.NoError(t, lent.GiveBack())
+	require.ErrorIs(t, lent.TakeAgain(t.Context()), errGivenBack)
+	f.requireGivenBack(t)
+}
+
+// One that did not run stays stopped, and the one from before is still owed.
+func TestTakeAgainLeavesAStoppedP2PDevice(t *testing.T) {
+	f := newFakeHost()
+	lent, err := f.radio().Enable(t.Context(), "wlan0")
+	require.NoError(t, err)
+	f.p2p = append(f.p2p, nl80211.P2PDevice{ID: 9})
+	f.up["wlan0"] = true
+	require.NoError(t, lent.TakeAgain(t.Context()))
+	require.NoError(t, f.radio().Restore(t.Context()))
+	require.True(t, f.up["wlan0"] && f.running[7])
+	require.False(t, f.running[9])
+}
+
+// Busy for another reason is an error like any other: the card stays as it is.
+func TestABusyRadioWhoseCardIsDown(t *testing.T) {
+	f := newFakeHost()
+	lent, err := f.radio().Enable(t.Context(), "wlan0")
+	require.NoError(t, err)
+	f.running[7] = true
+	err = lent.NextChannel(t.Context())
+	require.ErrorIs(t, err, syscall.EBUSY)
+	require.NotErrorIs(t, err, wificapture.ErrCardUp)
+	require.True(t, f.running[7])
+}
+
+func TestNextChannelFailsWhenEveryChannelIsRefused(t *testing.T) {
+	f := newFakeHost()
+	f.freqs[0] = []uint32{2412}
+	lent, err := f.radio().Enable(t.Context(), "wlan0")
+	require.NoError(t, err)
+	f.failOn = "tune seedmon0 2412"
+	require.ErrorIs(t, lent.NextChannel(t.Context()), errStep)
+	require.NoError(t, lent.GiveBack())
+	f.requireGivenBack(t)
+}
+
+// TestGiveBackAfterAHopWasCutShort: the stop that ends a capture often lands in
+// the middle of a channel change.
+func TestGiveBackAfterAHopWasCutShort(t *testing.T) {
+	f := newFakeHost()
+	ctx, cancel := context.WithCancel(t.Context())
+	lent, err := f.radio().Enable(ctx, "wlan0")
+	require.NoError(t, err)
+	f.cancelOn, f.cancel = "tune seedmon0 2412", cancel
+	require.ErrorIs(t, lent.NextChannel(ctx), context.Canceled)
+	require.NoError(t, lent.GiveBack())
+	f.requireGivenBack(t)
+}
+
+// An answer that never comes ends the capture, not only the hop.
+func TestAHopWithoutAnAnswer(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		f := newFakeHost()
+		lent, err := f.radio().Enable(t.Context(), "wlan0")
+		require.NoError(t, err)
+		f.hangOn = "tune seedmon0 2412"
+		begun := time.Now()
+		require.ErrorIs(t, lent.NextChannel(t.Context()), context.DeadlineExceeded)
+		require.Equal(t, stepLimit, time.Since(begun))
+		require.NoError(t, lent.GiveBack())
+		f.requireGivenBack(t)
+	})
+}
+
+// The connection can report the deadline before the context does. The answer is
+// then still unread, so nothing more may be asked on it.
+func TestAHopWhoseConnectionTimesOutFirst(t *testing.T) {
+	f := newFakeHost()
+	lent, err := f.radio().Enable(t.Context(), "wlan0")
+	require.NoError(t, err)
+	f.steps, f.late = nil, "tune seedmon0 2412"
+	require.ErrorIs(t, lent.NextChannel(t.Context()), os.ErrDeadlineExceeded)
+	require.Empty(t, f.steps)
+}
+
+func TestEnableRefusesARadioWithNoChannel(t *testing.T) {
+	f := newFakeHost()
+	f.freqs[0] = nil
+	_, err := f.radio().Enable(t.Context(), "wlan0")
+	require.ErrorContains(t, err, "no channel")
 	require.Empty(t, f.steps)
 }
