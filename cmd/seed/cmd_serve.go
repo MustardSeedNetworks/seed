@@ -685,14 +685,11 @@ func stopServing(ctx context.Context, server gracefulServer, stopComponents func
 func runServerWithShutdown(
 	server *api.Server, cfg *config.Config, components *api.BackgroundComponents, reload <-chan os.Signal,
 ) error {
-	// Start components
-	ctx := context.Background()
 	if components != nil {
-		if err := components.Start(ctx); err != nil {
-			logging.GetLogger().Error("Failed to start components", "error", err)
+		if err := components.Load(context.Background()); err != nil {
+			logging.GetLogger().Error("Failed to load components", "error", err)
 			os.Exit(1)
 		}
-		logging.GetLogger().Info("All components started successfully")
 	}
 
 	serverErrors := make(chan error, 1)

@@ -67,13 +67,10 @@ func (s *Server) Handler() http.Handler {
 	return s.transport(i18n.Middleware()(s.routes.Handler()))
 }
 
-// Start brings the server fully online: it starts the link monitor(s),
-// discovery service, VLAN traffic monitor, and background engines, kicks off
-// an initial discovery scan when network discovery is enabled, then blocks
-// serving HTTPS via startHTTPS until the listener is drained or fails. A failure
-// to start any individual subsystem is logged and does not abort startup.
+// Start serves HTTPS via startHTTPS and brings everything else online with
+// startWork. It blocks until the listener is drained or fails.
 // It returns nil once Shutdown has drained the listener, and the listener's
-// error if it fails to bind or stops serving on its own.
+// error if it fails to bind, may not serve or stops serving on its own.
 func (s *Server) Start() error {
 	srv := &http.Server{
 		Handler:      s.Handler(),
@@ -86,6 +83,24 @@ func (s *Server) Start() error {
 	// Start WebSocket broadcast loop
 	s.startBroadcastLoop()
 
+	// Read every sweep the service drives: its startup sweep, the rescan
+	// ticker and an interface change — learning target networks (seed#2695)
+	// and promoting the devices that answered SNMP (seed#2692). Registered
+	// before anything can start a sweep.
+	s.discoveryService().SetSweepObserver(s.afterSweep)
+
+	return s.startHTTPS(srv, s.startWork)
+}
+
+// startWork starts the link monitor(s), discovery service, VLAN traffic monitor,
+// background engines and components, and kicks off an initial discovery scan when
+// network discovery is enabled. A failure to start any individual subsystem is
+// logged and does not end the server.
+//
+// All of them save things, so it runs only once the server serves. Until then an
+// updater may take the data for data that nobody has worked with, and put the older
+// data back without a copy.
+func (s *Server) startWork() {
 	// Start link state monitor
 	if err := s.linkMonitor().Start(); err != nil {
 		logging.GetLogger().Warn("Link monitor failed to start", "error", err)
@@ -110,12 +125,6 @@ func (s *Server) Start() error {
 		}
 	}
 
-	// Read every sweep the service drives: its startup sweep, the rescan
-	// ticker and an interface change — learning target networks (seed#2695)
-	// and promoting the devices that answered SNMP (seed#2692). Registered
-	// before Start so the startup sweep is already observed.
-	s.discoveryService().SetSweepObserver(s.afterSweep)
-
 	s.startDiscoveryService()
 	s.syncRogueDetector()
 
@@ -129,7 +138,18 @@ func (s *Server) Start() error {
 
 	s.startBackgroundEngines()
 
-	return s.startHTTPS(srv)
+	if s.background != nil {
+		s.background.Start(context.Background())
+		logging.GetLogger().Info("Background components started")
+	}
+}
+
+// answering takes back the updater's mark that this release has not answered yet.
+func (s *Server) answering() error {
+	if s.updates == nil {
+		return nil
+	}
+	return UpdateProduct().Answering(s.updates.dir)()
 }
 
 // startDiscoveryService starts the unified discovery service, whose passive
@@ -245,8 +265,8 @@ func SelfSignedCertOptions() httpserver.CertOptions {
 // the self-signed default and the same-port plaintext 308 redirect) and serves
 // srv on it until Shutdown drains it or the listener fails. It is the only
 // listener: a plaintext request on the TLS port gets a redirect to https and
-// nothing else.
-func (s *Server) startHTTPS(srv *http.Server) error {
+// nothing else. It calls onServing as soon as srv is served.
+func (s *Server) startHTTPS(srv *http.Server, onServing func()) error {
 	certFile := s.config.Server.CertFile
 	keyFile := s.config.Server.KeyFile
 	if (certFile == "") != (keyFile == "") {
@@ -260,6 +280,8 @@ func (s *Server) startHTTPS(srv *http.Server) error {
 		CertDir:  s.certDir,
 		Cert:     SelfSignedCertOptions(),
 		Logger:   logging.GetLogger(),
+
+		BeforeServing: s.answering,
 	})
 	if listenErr != nil {
 		return fmt.Errorf("https server: %w", listenErr)
@@ -279,9 +301,13 @@ func (s *Server) startHTTPS(srv *http.Server) error {
 	logging.GetLogger().
 		Info("Starting HTTPS server", "addr", srv.Addr, "tls_version", "1.3")
 	s.listener.Store(ln)
-	serving := httpserver.Start(srv, ln)
+	serving, err := httpserver.Start(srv, ln)
+	if err != nil {
+		return fmt.Errorf("https server: %w", err)
+	}
 	s.serving.Store(serving)
-	if err := <-serving.Err(); err != nil {
+	onServing()
+	if err = <-serving.Err(); err != nil {
 		return fmt.Errorf("https server: %w", err)
 	}
 	return nil

@@ -46,7 +46,7 @@ func EnsureSelfSignedCert() (string, string, error) {
 // StartHTTPSForTest starts the production TLS listener with a focused handler.
 func (s *Server) StartHTTPSForTest(handler http.Handler, initialized chan<- struct{}) error {
 	close(initialized)
-	return s.startHTTPS(&http.Server{Handler: handler, ReadHeaderTimeout: time.Minute})
+	return s.startHTTPS(&http.Server{Handler: handler, ReadHeaderTimeout: time.Minute}, func() {})
 }
 
 // ShutdownHTTPSForTest stops the focused production listener.

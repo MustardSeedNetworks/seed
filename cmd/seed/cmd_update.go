@@ -233,6 +233,7 @@ func updateCLI(l layout, out, logTo io.Writer) update.CLI {
 		// lock.
 		DataDir:      filepath.Dir(l.DBPath),
 		DataDirTrust: l.dataTrust(),
+		LockDir:      l.lockDir(),
 		// The whole tree that prepareServiceDirs verifies, not only the data in it.
 		// Set on Windows alone, where the service has one.
 		ServiceDirs:   []string{paths.Resolve(paths.ModeSystem).Root},

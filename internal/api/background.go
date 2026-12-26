@@ -2,6 +2,7 @@ package api
 
 import (
 	"context"
+	"sync"
 
 	"github.com/MustardSeedNetworks/roots/pkg/supervise"
 	"github.com/MustardSeedNetworks/roots/pkg/update"
@@ -34,7 +35,10 @@ type BackgroundComponents struct {
 	// checking on (ADR-0037). Built during server init, like Outbox.
 	UpdateChecker *update.Checker
 
-	group *supervise.Group
+	// mu guards what follows: Start runs in the server's goroutine, Stop in the one that ends it.
+	mu      sync.Mutex
+	group   *supervise.Group
+	stopped bool
 }
 
 // backgroundRestarts is how many times a faulted background loop is restarted
@@ -46,7 +50,19 @@ type BackgroundComponents struct {
 // the supervisor logs.
 const backgroundRestarts = 3
 
-// Start runs every configured component as a supervised worker (#2748). Before
+// Load reads what the components need. It fails startup: an unreadable template
+// directory or schedule table is a misconfigured install, not a fault to
+// recover from. It comes before the server listens.
+func (b *BackgroundComponents) Load(ctx context.Context) error {
+	if b.Reporting == nil {
+		return nil
+	}
+	return b.Reporting.Load(ctx)
+}
+
+// Start runs every configured component as a supervised worker (#2748), unless
+// [BackgroundComponents.Stop] was called before. [Server.Start] calls it once the
+// server serves, because the components save things. Before
 // this each component spawned its own goroutine, so a panic anywhere in a
 // background loop took the daemon down with it; now the supervisor recovers it,
 // logs one line naming the worker, and restarts the loop.
@@ -55,14 +71,11 @@ const backgroundRestarts = 3
 // because supervise.Group.Stop cancels workers last-registered-first: capture
 // (the producer) stops before the visibility loop it feeds, and the outbox
 // relay — the last thing still able to deliver an event — stops first.
-func (b *BackgroundComponents) Start(ctx context.Context) error {
-	// Loading is synchronous and still fails startup: an unreadable template
-	// directory or schedule table is a misconfigured install, not a fault to
-	// recover from.
-	if b.Reporting != nil {
-		if err := b.Reporting.Load(ctx); err != nil {
-			return err
-		}
+func (b *BackgroundComponents) Start(ctx context.Context) {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	if b.stopped {
+		return
 	}
 
 	group := supervise.New(logging.GetLogger())
@@ -83,7 +96,6 @@ func (b *BackgroundComponents) Start(ctx context.Context) error {
 	}
 	b.group = group
 	group.Start(ctx)
-	return nil
 }
 
 // Stop cancels the supervised workers in reverse registration order and blocks
@@ -91,11 +103,13 @@ func (b *BackgroundComponents) Start(ctx context.Context) error {
 // request in flight still reaches live components. Safe when Start was never
 // called. Once ctx ends it returns without the workers that have not exited.
 func (b *BackgroundComponents) Stop(ctx context.Context) error {
+	b.mu.Lock()
 	group := b.group
+	b.group, b.stopped = nil, true
+	b.mu.Unlock()
 	if group == nil {
 		return nil
 	}
-	b.group = nil
 	if err := group.Stop(ctx); err != nil {
 		logging.GetLogger().WarnContext(ctx, "background components did not stop cleanly", "error", err.Error())
 	}
