@@ -30,3 +30,8 @@ internal/license/licensetest   # test helper, intentionally not shipped
 # Test-only by design: a capture.Opener that models libpcap's close-waits-on-read
 # behaviour on a quiet interface, for the stop-promptly tests (seed#2862).
 internal/capture/capturetest   # test helper, intentionally not shipped
+
+# Test-only by design: temporary directories that only administrators can change, which
+# the tests need on Windows (#4734). internal/testutil cannot hold it: it imports
+# internal/config and with it internal/logging, whose tests need these directories.
+internal/testutil/tmpdir   # test helper, intentionally not shipped
