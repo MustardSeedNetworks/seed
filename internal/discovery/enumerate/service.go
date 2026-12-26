@@ -379,7 +379,7 @@ func (s *Service) queueDevicesForProfiling() {
 	devices := s.deviceDiscovery.GetDevices()
 	queued := 0
 	for _, device := range devices {
-		if device.IP != "" && s.profiler.GetProfile(device.IP) == nil &&
+		if s.deviceDiscovery.HasAddress(device) && s.profiler.GetProfile(device.IP) == nil &&
 			!s.profiler.IsProfiling(device.IP) {
 			_ = s.profiler.QueueProfile(device.IP)
 			queued++
@@ -440,7 +440,13 @@ func (s *Service) SetInterface(name string) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
-	if err := s.deviceDiscovery.SetInterface(name); err != nil {
+	before := s.deviceDiscovery.GetInterfaceName()
+	err := s.deviceDiscovery.SetInterface(name)
+	// Also if only the protocol captures did not follow.
+	if s.deviceDiscovery.GetInterfaceName() != before {
+		s.profiler.Forget()
+	}
+	if err != nil {
 		return err
 	}
 
@@ -481,7 +487,7 @@ func (s *Service) GetDevices() []*DiscoveredDevice {
 func (s *Service) Enrich(devices []*DiscoveredDevice) []*DiscoveredDevice {
 	// Attach profiles, SNMP data, resolved names, and queue profiling for unprofiled devices
 	for _, device := range devices {
-		if device.IP == "" {
+		if !s.deviceDiscovery.HasAddress(device) {
 			continue
 		}
 
@@ -658,9 +664,7 @@ func (s *Service) GetOptions() config.DiscoveryOptions {
 // ClearDevices removes all discovered devices and profiles from memory.
 func (s *Service) ClearDevices() {
 	s.deviceDiscovery.ClearDevices()
-	s.profiler.ClearProfiles()
-	s.profiler.ClearSNMPData()
-	s.profiler.ClearResolvedNames()
+	s.profiler.Forget()
 }
 
 // DeviceDiscovery returns the underlying DeviceDiscovery for direct access if needed.

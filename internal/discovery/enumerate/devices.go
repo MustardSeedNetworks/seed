@@ -33,6 +33,7 @@ import (
 // DeviceDiscovery aggregates device discovery from all sources.
 type DeviceDiscovery struct {
 	interfaceName   string
+	interfaceSince  time.Time // When interfaceName replaced another; zero for the first
 	oui             *resolve.OUIDatabase
 	arpScanner      *ARPScanner
 	ndpScanner      *NDPScanner
@@ -112,7 +113,7 @@ func NewDeviceDiscoveryWithOUI(interfaceName, ouiPath string, opts ...Option) *D
 		ndpScanner:      NewNDPScanner(interfaceName),
 		protoManager:    NewManager(interfaceName, opts...),
 		netbiosResolver: resolve.NewNetBIOSResolver(),
-		mdnsResolver:    resolve.NewMDNSResolver(interfaceName),
+		mdnsResolver:    resolve.NewMDNSResolver(),
 		mdnsListener:    resolve.NewMDNSListener(interfaceName),
 		devices:         make(map[string]*DiscoveredDevice),
 		nameResolution:  true,                       // Enabled by default
@@ -213,18 +214,31 @@ func (d *DeviceDiscovery) SetInterface(name string) error {
 	}
 
 	d.mu.Lock()
-	d.interfaceName = name
+	if name != d.interfaceName {
+		d.interfaceName, d.interfaceSince = name, time.Now()
+	}
 	d.mu.Unlock()
 
 	// Update all sub-components that can accept interface changes (fixes #840)
 	d.arpScanner.SetInterface(name)
 	d.mdnsListener.SetInterface(name)
-
-	// Note: NDPScanner, resolve.MDNSResolver, and resolve.NetBIOSResolver
-	// don't have SetInterface methods - they're bound to the original interface.
-	// For a complete interface change, Stop() and recreate the DeviceDiscovery.
+	d.ndpScanner.SetInterface(name)
 
 	return d.protoManager.SetInterface(name)
+}
+
+// HasAddress reports whether device was heard at its address since the interface was
+// chosen. The address of one heard only before may be another device's now, so nothing
+// found by address belongs to it.
+func (d *DeviceDiscovery) HasAddress(device *DiscoveredDevice) bool {
+	d.mu.RLock()
+	defer d.mu.RUnlock()
+	return d.hasAddress(device)
+}
+
+// hasAddress is HasAddress for a caller that holds mu.
+func (d *DeviceDiscovery) hasAddress(device *DiscoveredDevice) bool {
+	return device.IP != "" && !device.AddressSeen.Before(d.interfaceSince)
 }
 
 // SetTargetNetworks configures extra subnets to scan.
@@ -405,10 +419,11 @@ func (d *DeviceDiscovery) ResolveNetBIOSNames(ctx context.Context) {
 	}
 
 	d.mu.RLock()
+	iface := d.interfaceName
 	var ips []string
 	for _, device := range d.devices {
 		// Resolve for all devices without a NetBIOS name (not just local)
-		if device.IP != "" && device.NetBIOSName == "" {
+		if d.hasAddress(device) && device.NetBIOSName == "" {
 			ips = append(ips, device.IP)
 		}
 	}
@@ -431,7 +446,7 @@ func (d *DeviceDiscovery) ResolveNetBIOSNames(ctx context.Context) {
 			names[result.IP] = result.Name
 		}
 	}
-	d.storeNames(names, func(device *DiscoveredDevice, name string) { device.NetBIOSName = name })
+	d.storeNames(iface, names, func(device *DiscoveredDevice, name string) { device.NetBIOSName = name })
 }
 
 // ResolveMDNSNames triggers active mDNS name resolution for discovered devices.
@@ -442,10 +457,11 @@ func (d *DeviceDiscovery) ResolveMDNSNames(ctx context.Context) {
 	}
 
 	d.mu.RLock()
+	iface := d.interfaceName
 	var ips []string
 	for _, device := range d.devices {
 		// Resolve for all devices without an mDNS name
-		if device.IP != "" && device.MDNSName == "" {
+		if d.hasAddress(device) && device.MDNSName == "" {
 			ips = append(ips, device.IP)
 		}
 	}
@@ -468,7 +484,7 @@ func (d *DeviceDiscovery) ResolveMDNSNames(ctx context.Context) {
 			names[result.IP] = result.Name
 		}
 	}
-	d.storeNames(names, func(device *DiscoveredDevice, name string) {
+	d.storeNames(iface, names, func(device *DiscoveredDevice, name string) {
 		device.MDNSName = name
 		if !containsMethod(device.DiscoveryMethod, MethodMDNS) {
 			device.DiscoveryMethod = append(device.DiscoveryMethod, MethodMDNS)
@@ -477,12 +493,18 @@ func (d *DeviceDiscovery) ResolveMDNSNames(ctx context.Context) {
 }
 
 // storeNames gives the devices the names found for their addresses. The lookups take
-// a while, so it asks the devices known now, not those of when they began (#987).
-func (d *DeviceDiscovery) storeNames(byIP map[string]string, store func(*DiscoveredDevice, string)) {
+// a while, so it asks the devices known now, not those of when they began (#987). Names
+// asked for on another interface are dropped: the address may be another device's here.
+func (d *DeviceDiscovery) storeNames(
+	iface string, byIP map[string]string, store func(*DiscoveredDevice, string),
+) {
 	d.mu.Lock()
 	defer d.mu.Unlock()
+	if iface != d.interfaceName {
+		return
+	}
 	for _, device := range d.devices {
-		if name, found := byIP[device.IP]; found {
+		if name, found := byIP[device.IP]; found && d.hasAddress(device) {
 			store(device, name)
 			device.DisplayName = device.ComputeDisplayName()
 		}

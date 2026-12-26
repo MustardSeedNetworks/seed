@@ -43,7 +43,7 @@ type DeviceProfiler struct {
 	queue           chan string               // IPs to profile
 	stopCh          chan struct{}
 	wg              sync.WaitGroup
-	interfaceName   string // For mDNS resolver
+	network         int // Counts the calls of Forget
 }
 
 // NewDeviceProfiler creates a new device profiler.
@@ -112,7 +112,7 @@ func NewDeviceProfiler(cfg *ProfilerConfig, snmpCreds SNMPCredentialProvider) *D
 			p.netbiosResolver = resolve.NewNetBIOSResolver()
 		}
 		if cfg.ResolveMDNS {
-			p.mdnsResolver = resolve.NewMDNSResolver("") // Interface set later via SetInterface
+			p.mdnsResolver = resolve.NewMDNSResolver()
 		}
 		logging.GetLogger().Info("Name resolution initialized",
 			"dns", cfg.ResolveDNS,
@@ -267,6 +267,33 @@ func (p *DeviceProfiler) ReprofileSNMPSilent() int {
 		}
 	}
 	return queued
+}
+
+// Forget drops everything known by address. After a change of network, an address may
+// belong to another device.
+func (p *DeviceProfiler) Forget() {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	p.network++
+	p.profiles = make(map[string]*DeviceProfile)
+	p.snmpData = make(map[string]*SNMPFullData)
+	p.resolvedNames = make(map[string]*ResolvedNames)
+	// New ones, as a lookup under way still writes to the cache of the one it uses.
+	if p.netbiosResolver != nil {
+		p.netbiosResolver = resolve.NewNetBIOSResolver()
+	}
+	if p.mdnsResolver != nil {
+		p.mdnsResolver = resolve.NewMDNSResolver()
+	}
+}
+
+// keep runs store under the lock, unless Forget was called since network was read.
+func (p *DeviceProfiler) keep(network int, store func()) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if network == p.network {
+		store()
+	}
 }
 
 // checkShutdown checks if the profiler is shutting down.

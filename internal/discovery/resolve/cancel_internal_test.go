@@ -19,7 +19,7 @@ func TestUnansweredLookupEndsWithItsContext(t *testing.T) {
 			return r.ResolveIP
 		},
 		"mDNS": func(port int) func(context.Context, string) (string, error) {
-			r := NewMDNSResolver("")
+			r := NewMDNSResolver()
 			r.port, r.timeout = port, timeout
 			return r.ResolveIP
 		},
