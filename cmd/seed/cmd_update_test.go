@@ -98,40 +98,6 @@ func TestUpdateRefusesBadFlagsFirst(t *testing.T) {
 	}
 }
 
-func TestCheckDaemonBuild(t *testing.T) {
-	t.Parallel()
-
-	for _, tc := range []struct {
-		name    string
-		status  daemonStatus
-		wantErr string
-	}{
-		{name: "healthy", status: daemonStatus{Running: true, Version: "v0.300.0", UIBuildHash: "abc"}},
-		{name: "stopped", status: daemonStatus{}, wantErr: "not running"},
-		{name: "not answering", status: daemonStatus{Running: true, Error: "refused"}, wantErr: "refused"},
-		{
-			name:    "old version",
-			status:  daemonStatus{Running: true, Version: "0.299.0", UIBuildHash: "abc"},
-			wantErr: "reports version",
-		},
-		{
-			name:    "no web UI",
-			status:  daemonStatus{Running: true, Version: "0.300.0"},
-			wantErr: "uiBuildHash",
-		},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			t.Parallel()
-
-			err := checkDaemonBuild(tc.status, "0.300.0")
-			if tc.wantErr == "" && err != nil ||
-				tc.wantErr != "" && (err == nil || !strings.Contains(err.Error(), tc.wantErr)) {
-				t.Fatalf("checkDaemonBuild = %v, want %q", err, tc.wantErr)
-			}
-		})
-	}
-}
-
 // The package scripts refuse a removal on statuses 3 and 4 alone, so nothing else
 // `update` ends with may be either. `setup` has a 3 and a 4 of its own, which must
 // not come out here.
@@ -159,13 +125,13 @@ func TestUpdateStatusTellsAnUnfinishedUpdate(t *testing.T) {
 }
 
 // The update waits for a release only if it is told that it is starting.
-func TestUpdateHealthSaysThatTheServiceIsStarting(t *testing.T) {
+func TestTheUpdateHearsThatTheServiceIsStarting(t *testing.T) {
 	in := newOpsInstall(t, nil)
 	in.holdLockStarting("updating the database, step 1 of 1")
 	l := layout{ConfigPath: in.configPath}
-	err := l.updateHealth(t.Context(), "0.300.0")
+	err := updateCLI(l, io.Discard, io.Discard).DaemonHealth(t.Context(), "0.300.0")
 	starting, ok := errors.AsType[*update.StartingError](err)
 	if !ok || starting.Step != "updating the database, step 1 of 1" || starting.Beat == 0 {
-		t.Fatalf("updateHealth = %#v, want the step and its sign of life", err)
+		t.Fatalf("DaemonHealth = %#v, want the step and its sign of life", err)
 	}
 }

@@ -57,13 +57,22 @@ func prepareServiceDirs(sp *paths.Paths, opts securedir.Options) (*paths.Paths, 
 		resolved.Root, resolved.ConfigDir, resolved.DataDir, resolved.LogDir, resolved.CertDir,
 	} {
 		if ensureErr := securedir.Ensure(dir, opts); ensureErr != nil {
-			return nil, fmt.Errorf("secure service directory %s: %w", dir, ensureErr)
+			return nil, withRepairAdvice(fmt.Errorf("secure service directory %s: %w", dir, ensureErr))
 		}
 	}
 	if verifyErr := securedir.Verify(resolved.Root, opts); verifyErr != nil {
-		return nil, fmt.Errorf("verify service directory %s: %w", resolved.Root, verifyErr)
+		return nil, withRepairAdvice(fmt.Errorf("verify service directory %s: %w", resolved.Root, verifyErr))
 	}
 	return resolved, nil
+}
+
+// withRepairAdvice adds what an administrator does about the file that err refuses,
+// if securedir says. The service's refusal goes to the Windows event log with it.
+func withRepairAdvice(err error) error {
+	if advice := securedir.RepairAdvice(err); advice != "" {
+		return fmt.Errorf("%w\n%s", err, advice)
+	}
+	return err
 }
 
 // verifyDataDir fails unless root is a private tree securedir can show nobody

@@ -55,6 +55,10 @@ type Paths struct {
 	CertDir string
 }
 
+// WindowsServiceName is the Service Control Manager name the MSI and
+// `seed service install` register.
+const WindowsServiceName = "SeedNetworkDiagnostics"
+
 // Resolve determines paths based on mode and environment.
 //
 // For ModeAuto, it detects whether to use system or user paths by checking:

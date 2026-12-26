@@ -3,8 +3,11 @@
 package main
 
 import (
+	"crypto/rand"
 	"errors"
 	"io"
+	"os"
+	"os/exec"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -14,6 +17,7 @@ import (
 
 	"github.com/MustardSeedNetworks/roots/pkg/securedir"
 
+	"github.com/MustardSeedNetworks/seed/internal/license"
 	"github.com/MustardSeedNetworks/seed/internal/paths"
 )
 
@@ -40,6 +44,33 @@ func TestUpdateVerifiesWhatTheServiceDoes(t *testing.T) {
 	cli := updateCLI(layout{DBPath: filepath.Join(system.DataDir, "seed.db")}, io.Discard, io.Discard)
 	if !slices.Equal(cli.ServiceDirs, []string{system.Root}) {
 		t.Fatalf("the update looks at %v, the service at %s", cli.ServiceDirs, system.Root)
+	}
+}
+
+// The task that finishes a cut-off update runs as SYSTEM, so an update of the
+// service's data by an administrator must not give that administrator's account
+// its files, wherever the service keeps them.
+func TestAnUpdateOfTheServiceTrustsNoAccountOfItsOwn(t *testing.T) {
+	system := paths.Resolve(paths.ModeSystem)
+	own := t.TempDir()
+	ownConfig, ownDB := filepath.Join(own, "seed.json"), filepath.Join(own, "data", "seed.db")
+	config, db := system.ConfigFile, filepath.Join(system.DataDir, "seed.db")
+	for name, tt := range map[string]struct {
+		layout  layout
+		account bool
+	}{
+		"the packaged folders":              {layout{ConfigPath: config, DBPath: db}, false},
+		"its data elsewhere":                {layout{ConfigPath: config, DBPath: ownDB}, false},
+		"another configuration on its data": {layout{ConfigPath: ownConfig, DBPath: db}, false},
+		"a user's own":                      {layout{ConfigPath: ownConfig, DBPath: ownDB}, true},
+	} {
+		trusted := updateCLI(tt.layout, io.Discard, io.Discard).DataDirTrust.ExtraTrustedSIDs
+		if (len(trusted) > 0) != tt.account {
+			t.Errorf("%s: the update trusts %v", name, trusted)
+		}
+		if asked := tt.layout.dataTrust().ExtraTrustedSIDs; !slices.Equal(asked, trusted) {
+			t.Errorf("%s: a command that looks for a cut-off update trusts %v, the update %v", name, asked, trusted)
+		}
 	}
 }
 
@@ -98,5 +129,52 @@ func TestPrepareServiceDirsRefusesAWritableCertDir(t *testing.T) {
 
 	if _, err := prepareServiceDirs(sp, opts); !errors.Is(err, securedir.ErrUnsafeAccess) {
 		t.Fatalf("prepareServiceDirs error = %v, want ErrUnsafeAccess", err)
+	}
+}
+
+// A license file that is open to the administrator who wrote it keeps the service
+// from starting. The refusal, which goes to the event log, carries the command that
+// repairs it. The service's own trust is what counts, so the tree is in %ProgramData%,
+// below nobody's own folder.
+func TestPrepareServiceDirsNamesTheRepair(t *testing.T) {
+	if !windows.GetCurrentProcessToken().IsElevated() {
+		t.Skip("the test process is not an elevated administrator")
+	}
+	if err := securedir.OwnFilesAsAdministrators(); err != nil { // as main does
+		t.Fatal(err)
+	}
+	programData, err := windows.KnownFolderPath(windows.FOLDERID_ProgramData, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	root := filepath.Join(programData, "seed-repair-"+rand.Text())
+	t.Cleanup(func() { _ = os.RemoveAll(root) })
+	sp, err := prepareServiceDirs(servicePathsUnder(root), securedir.Options{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	path := filepath.Join(sp.ConfigDir, license.Policy().LicenseFileName)
+	file, err := securedir.CreateFile(path, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err = file.Close(); err != nil {
+		t.Fatal(err)
+	}
+
+	_, err = prepareServiceDirs(sp, securedir.Options{})
+	if !errors.Is(err, securedir.ErrUnsafeAccess) {
+		t.Fatalf("prepareServiceDirs error = %v, want ErrUnsafeAccess", err)
+	}
+	_, command, found := strings.Cut(err.Error(), "then try again: ")
+	if !found || !strings.Contains(command, path) {
+		t.Fatalf("no command for %s in: %v", path, err)
+	}
+	if out, runErr := exec.CommandContext(
+		t.Context(), "powershell", "-NoProfile", "-Command", command).CombinedOutput(); runErr != nil {
+		t.Fatalf("%s: %v: %s", command, runErr, out)
+	}
+	if _, err = prepareServiceDirs(sp, securedir.Options{}); err != nil {
+		t.Errorf("after %s: %v", command, err)
 	}
 }

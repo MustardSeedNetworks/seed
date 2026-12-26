@@ -119,6 +119,12 @@ func (l layout) resolve(p string) string {
 
 func (l layout) lockDir() string { return lockDir(l.ConfigPath) }
 
+// dataTrust is whom an update trusts with the data directory and its own files
+// beside it. Whatever looks for those files has to trust the same accounts.
+func (l layout) dataTrust() securedir.Options {
+	return paths.InstallTrust(l.ConfigPath, filepath.Dir(l.DBPath))
+}
+
 func (l layout) credentialKeyPath() string {
 	return filepath.Join(filepath.Dir(l.ConfigPath), config.KeyringFileName)
 }
@@ -174,12 +180,11 @@ var errUpdateUnfinished = errors.New(
 // update or rollback still has to be finished: that may put another copy of the
 // data in place, and the change would be gone. The service does not ask this,
 // because the update starts it to see whether it comes up.
-func checkSettled(dbPath string) error {
-	if err := checkState(dbPath); err != nil {
+func (l layout) checkSettled() error {
+	if err := checkState(l.DBPath); err != nil {
 		return err
 	}
-	dataDir := filepath.Dir(dbPath)
-	if update.Unfinished(api.UpdateProduct(), dataDir, paths.ServiceTrust(dataDir)) {
+	if update.Unfinished(api.UpdateProduct(), filepath.Dir(l.DBPath), l.dataTrust()) {
 		return errUpdateUnfinished
 	}
 	return nil
@@ -309,8 +314,6 @@ type daemonStatus struct {
 	Error          string `json:"error,omitempty"`
 	// Starting is what the daemon is doing before it listens.
 	Starting string `json:"starting,omitempty"`
-
-	starting instance.Starting
 }
 
 // queryDaemon asks the install's daemon what it is. The instance lock is the
@@ -328,7 +331,6 @@ func (l layout) queryDaemon(ctx context.Context) (daemonStatus, error) {
 	}
 	status := daemonStatus{Running: true, PID: info.PID, Port: info.Port}
 	if info.Port == 0 && info.Starting.Step != "" {
-		status.starting = info.Starting
 		status.Starting = info.Starting.String()
 		return status, nil
 	}

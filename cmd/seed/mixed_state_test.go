@@ -147,7 +147,7 @@ func cutAndChange(t *testing.T, rollback bool) {
 				func(after func()) { _, _ = changeUpdater(in, install, after).Run(t.Context()) },
 			)
 
-			if err := checkSettled(in.dbPath); err != nil {
+			if err := (layout{ConfigPath: in.configPath, DBPath: in.dbPath}).checkSettled(); err != nil {
 				refused++
 				code, _, stderr := in.run("reset-database", "--force")
 				assert.NotZero(t, code)

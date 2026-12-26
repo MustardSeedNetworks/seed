@@ -86,7 +86,7 @@ type LicenseStatusResponse struct {
 	Tier        string `json:"tier"`      // "Free" | "Starter" | "Pro" | "Trial"
 	TierValue   int    `json:"tierValue"` // numeric (0=Free, 1=Starter, 2=Pro)
 	IsTrialMode bool   `json:"isTrialMode"`
-	// TrialDaysLeft is absent on the trial's last day, when Pro still works.
+	// TrialDaysLeft is rounded up: 1 is the trial's last 24 hours.
 	TrialDaysLeft int  `json:"trialDaysLeft,omitempty"`
 	CanMintTokens bool `json:"canMintTokens"` // true iff Tier >= Pro or active trial
 	Activated     bool `json:"activated"`

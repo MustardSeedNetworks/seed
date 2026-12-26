@@ -144,6 +144,7 @@ func (*fakeInstall) Asset(version, _ string) (string, error) { return "seed-" + 
 func (f *fakeInstall) Apply(context.Context, string) error   { return f.applyErr }
 func (*fakeInstall) Stop(context.Context) error              { return nil }
 func (*fakeInstall) Start(context.Context) error             { return nil }
+func (*fakeInstall) Down(context.Context) (bool, error)      { return false, nil }
 func (*fakeInstall) Restarts(context.Context) (int, error)   { return 0, nil }
 func (*fakeInstall) Latest(context.Context) (string, error)  { return "v1.1.0", nil }
 func (*fakeInstall) Verify(string, string, string) error     { return nil }

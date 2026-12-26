@@ -29,6 +29,10 @@ Resolution order (`internal/paths.ResolveConfigPath`):
    (`config.yaml`, `seed.yaml`, `config.json`, `.seed.yaml`), it is loaded so
    pre-rename installs keep working — the content has always been JSON.
 
+The packaged service on Linux and macOS does not start with another file than
+`/etc/seed/seed.json`, because its updates read that one. The first two are for a
+Seed you run by hand, and for the Windows service.
+
 ## Precedence
 
 `flags > SEED_* env vars > config file > built-in defaults`. **Secrets**

@@ -16,13 +16,13 @@ import (
 	"strings"
 	"time"
 
+	"github.com/MustardSeedNetworks/roots/pkg/securedir"
 	"github.com/MustardSeedNetworks/roots/pkg/supportbundle"
 	"github.com/spf13/cobra"
 
 	"github.com/MustardSeedNetworks/seed/internal/api"
 	"github.com/MustardSeedNetworks/seed/internal/fsutil"
 	"github.com/MustardSeedNetworks/seed/internal/license"
-	"github.com/MustardSeedNetworks/seed/internal/paths"
 	"github.com/MustardSeedNetworks/seed/internal/support"
 	"github.com/MustardSeedNetworks/seed/internal/version"
 )
@@ -300,7 +300,7 @@ func createArchive(output, stem string) (*os.File, string, error) {
 		name = stem + archiveSuffix
 	}
 	for number := 2; ; number++ {
-		file, err := paths.CreateArchive(name)
+		file, err := securedir.CreateFile(name, serviceDirs())
 		if err == nil {
 			return file, name, nil
 		}

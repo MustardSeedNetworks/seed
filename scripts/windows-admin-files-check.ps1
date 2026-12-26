@@ -46,6 +46,63 @@ function Uninstall-Seed([string]$purge) {
     if ($removal.ExitCode -ne 0) { throw "the uninstall ended with $($removal.ExitCode)" }
 }
 
+# The listing of a folder can show an old time for a folder in it, so each is asked itself.
+function Get-DataTree {
+    (Get-ChildItem -LiteralPath $dir -Recurse -Force | Sort-Object FullName | ForEach-Object {
+        "$($_.FullName) $($_.Length) $([IO.File]::GetLastWriteTimeUtc($_.FullName).Ticks) $((Get-Acl -LiteralPath $_.FullName).Sddl)"
+    }) -join "`n"
+}
+
+function Test-Refused([string]$case, [string]$from, [string[]]$arguments) {
+    $said = Join-Path $env:RUNNER_TEMP "by-hand.txt"
+    $run = Start-Process $exe (@("serve") + $arguments) -PassThru -NoNewWindow -WorkingDirectory $from -RedirectStandardError $said
+    $null = $run.Handle # or the exit code is lost
+    if (-not $run.WaitForExit(30000)) { $run.Kill(); throw "${case}: $name serve runs beside the service" }
+    $text = Get-Content -Raw $said
+    if ($run.ExitCode -eq 0 -or $text -notlike "*belongs to the installed service $service*Start-Service $service*") {
+        throw "${case}: exit $($run.ExitCode), $text"
+    }
+}
+
+# Run by hand on the service's directories, Seed would leave files there that
+# the service refuses. Without the service nothing stops it, so setup reset, which the
+# MSI runs, repairs that and keeps the certificate. The service is stopped after it.
+function Test-ByHand {
+    $certs = Join-Path $dir "certs"
+    $certificate = Join-Path $certs "server.crt"
+    $own = Join-Path $env:RUNNER_TEMP "seed-own"
+    New-Item -ItemType Directory $own | Out-Null
+    $apart = @("--config", "$own\seed.json", "--cert-dir", "$own\certs")
+    # The first start makes the certificate a moment after the service runs.
+    foreach ($i in 1..60) { if (Test-Path $certificate) { break }; Start-Sleep -Milliseconds 500 }
+    if (-not (Test-Path $certificate)) { throw "the installed service made no certificate" }
+    Stop-Service $service
+    $before = Get-DataTree
+    Test-Refused "no settings" $own @()
+    Test-Refused "started in the service's directory" $dir ($apart + @("--data-dir", "$own\data"))
+    Test-Refused "the service's data directory" $own ($apart + @("--data-dir", "$dir\data"))
+    $after = Get-DataTree
+    if ($after -cne $before) { Compare-Object ($before -split "`n") ($after -split "`n") -CaseSensitive | Format-Table -Wrap | Out-Host; throw "a refused start changed $dir" }
+    if (Get-ChildItem $own -Force) { throw "a refused start left files in $own" }
+
+    $served = (Get-FileHash $certificate).Hash
+    foreach ($path in $certs, $certificate) {
+        & icacls.exe $path /grant "*$($me.User):F" | Out-Null
+        if ($LASTEXITCODE -ne 0) { throw "icacls exited $LASTEXITCODE on $path" }
+    }
+    Start-Service $service -ErrorAction SilentlyContinue
+    Start-Sleep -Seconds 5
+    if ((Get-Service $service).Status -eq "Running") { throw "the service runs on a certificate that somebody else can change, so this proves nothing" }
+    & $exe setup reset
+    if ($LASTEXITCODE -ne 0) { throw "$name setup reset exited $LASTEXITCODE" }
+    Start-Service $service
+    Start-Sleep -Seconds 5
+    if ((Get-Service $service).Status -ne "Running") { throw "the service did not start after setup reset" }
+    if ((Get-FileHash $certificate).Hash -ne $served) { throw "the certificate was replaced" }
+    Stop-Service $service
+    Write-Host "Seed run by hand is refused, and setup reset repairs what one left."
+}
+
 $ok = $true
 foreach ($shell in "PowerShell", "Git Bash") {
     Start-Process msiexec.exe -Wait -ArgumentList "/i", "`"$Msi`"", "/qn", "/norestart", "FIREWALL=0", "TRUSTCERT=0"
@@ -69,23 +126,35 @@ foreach ($shell in "PowerShell", "Git Bash") {
         }
         $ok = (Test-Files "$shell, $name $command") -and $ok
     }
-    # What `seed backup` or a restore of 0.306 or 0.307 left. The package runs
-    # `setup reset`, which repairs it also beside an archive anybody could have
-    # changed: that one it refuses.
-    $left = "$data/old-backup.tar.gz"
+    # A backup in another folder is open to the administrator who made it, and stays so
+    # when it is moved here. The package runs `setup reset`, which repairs it also
+    # beside an archive anybody could have changed: that one it refuses.
+    $made = "$env:USERPROFILE/moved.tar.gz"
+    $moved = "$data/moved.tar.gz"
     $refused = "$data/changed-by-anybody.tar.gz"
-    foreach ($file in $left, $refused) { [IO.File]::WriteAllText($file, "") }
-    & icacls.exe $left.Replace("/", "\") /grant "$($me.Name):(F)" | Out-Null
+    & $exe backup -o $made | Out-Null
+    if ($LASTEXITCODE -ne 0) { throw "${shell}: the backup to move exited $LASTEXITCODE" }
+    Move-Item $made $moved
+    if ((Get-Acl $moved).GetAccessRules($true, $true, [Security.Principal.SecurityIdentifier]).IdentityReference -notcontains $me.User) {
+        throw "${shell}: $moved is not open to this account, so this proves nothing"
+    }
+    [IO.File]::WriteAllText($refused, "")
     & icacls.exe $refused.Replace("/", "\") /grant "*S-1-5-32-545:(M)" | Out-Null
     & $exe setup reset *> $null
     if ($LASTEXITCODE -eq 0) { throw "${shell}: setup reset accepted $refused" }
     Remove-Item $refused
-    $ok = (Test-Files "$shell, what an earlier release left") -and $ok
+    $ok = (Test-Files "$shell, a backup moved here") -and $ok
     # Going back to an older release: uninstall, with the data kept.
     Uninstall-Seed "PURGE=0"
     if (-not (Test-Path $backup)) { throw "the uninstall removed the data" }
     Start-Process msiexec.exe -Wait -ArgumentList "/i", "`"$Msi`"", "/qn", "/norestart", "FIREWALL=0", "TRUSTCERT=0"
     Uninstall-Seed "PURGE=1"
 }
+# On an install of its own. The purge before it can leave files that a service
+# which had just started still made, and a new install does not start on those.
+if (Test-Path $dir) { Remove-Item $dir -Recurse -Force }
+Start-Process msiexec.exe -Wait -ArgumentList "/i", "`"$Msi`"", "/qn", "/norestart", "FIREWALL=0", "TRUSTCERT=0"
+Test-ByHand
+Uninstall-Seed "PURGE=1"
 if (-not $ok) { throw "the service would refuse files an administrator's command left" }
 exit 0

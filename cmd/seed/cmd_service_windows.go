@@ -196,8 +196,8 @@ func (p *seedProgram) runOnce(ctx context.Context) (bool, error) {
 		return false, fmt.Errorf("build the server: %w", err)
 	}
 	p.server = server
-	server.SetBoundAddrObserver(func(addr netip.AddrPort) {
-		if setErr := p.lock.SetAddr(addr); setErr != nil {
+	server.SetBoundAddrObserver(func(addr netip.AddrPort, certificate string) {
+		if setErr := p.lock.Publish(addr, certificate); setErr != nil {
 			logging.GetLogger().WarnContext(ctx, "Could not publish the bound address", "error", setErr)
 		}
 	})

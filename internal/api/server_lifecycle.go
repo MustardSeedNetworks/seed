@@ -216,12 +216,13 @@ func (s *Server) startInitialScan() {
 }
 
 // SetBoundAddrObserver registers the callback that receives where the
-// listener actually is, once the +1..+9 fallback has settled. It is how
-// cmd/seed publishes the running address on the single-instance lock.
+// listener actually is, once the +1..+9 fallback has settled, and the fingerprint
+// of the certificate it serves. It is how cmd/seed publishes both on the
+// single-instance lock.
 //
 // Registered before Start; there is no lock because nothing reads or writes it
 // afterwards.
-func (s *Server) SetBoundAddrObserver(observe func(netip.AddrPort)) {
+func (s *Server) SetBoundAddrObserver(observe func(addr netip.AddrPort, certificate string)) {
 	s.boundAddr = observe
 }
 
@@ -272,7 +273,7 @@ func (s *Server) startHTTPS(srv *http.Server) error {
 	srv.Addr = ln.Addr().String()
 	s.initPasskeys(actualPort)
 	if s.boundAddr != nil {
-		s.boundAddr(tcpAddr.AddrPort())
+		s.boundAddr(tcpAddr.AddrPort(), ln.Fingerprint())
 	}
 
 	logging.GetLogger().

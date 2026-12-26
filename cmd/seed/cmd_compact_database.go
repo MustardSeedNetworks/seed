@@ -51,7 +51,7 @@ func runCompactDatabase(cmd *cobra.Command, state *cliState) error {
 		return err
 	}
 	defer release()
-	if err = checkSettled(l.DBPath); err != nil {
+	if err = l.checkSettled(); err != nil {
 		return err
 	}
 	if err = database.RefuseNewer(cmd.Context(), l.DBPath); err != nil {

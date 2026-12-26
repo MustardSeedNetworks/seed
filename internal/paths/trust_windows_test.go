@@ -140,3 +140,41 @@ func shortName(t *testing.T, path string) string {
 	}
 	return windows.UTF16ToString(buf)
 }
+
+func TestSameFileSeesThroughNames(t *testing.T) {
+	t.Parallel()
+
+	base := t.TempDir()
+	data := filepath.Join(base, "data")
+	if err := os.Mkdir(data, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	config, other := filepath.Join(data, "seed.json"), filepath.Join(base, "seed.json")
+	for _, file := range []string{config, other} {
+		if err := os.WriteFile(file, nil, 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	link := filepath.Join(base, "link")
+	mklink := exec.CommandContext(t.Context(), "cmd", "/c", "mklink", "/J", link, data)
+	if out, err := mklink.CombinedOutput(); err != nil {
+		t.Fatalf("mklink: %v: %s", err, out)
+	}
+	gone := filepath.Join(data, "gone.json")
+	for _, tc := range []struct {
+		name, a, b string
+		want       bool
+	}{
+		{"the plain name", config, config, true},
+		{"a prefix", `\\?\` + config, config, true},
+		{"a junction", filepath.Join(link, "seed.json"), config, true},
+		{"not there yet, in another case", strings.ToUpper(gone), gone, true},
+		{"a name that cannot be looked up", filepath.Join(base, invalidName), config, true},
+		{"another file", other, config, false},
+		{"another that is not there yet", other, gone, false},
+	} {
+		if got := paths.ExportSameFile(tc.a, tc.b); got != tc.want {
+			t.Errorf("%s: sameFile(%q, %q) = %v, want %v", tc.name, tc.a, tc.b, got, tc.want)
+		}
+	}
+}

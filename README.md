@@ -143,6 +143,9 @@ uninstalling fails: run `seed update` as administrator first, or uninstall with
 `msiexec /i seed-<version>-windows-amd64.msi /qn`. The MSI is not code-signed
 yet, so SmartScreen warns before it runs.
 
+On Windows, a link (symbolic link or junction) inside the data folder isn't
+supported: the service doesn't start with one, and an update is refused.
+
 After install, Seed is in the app menu (deb/rpm), in `/Applications` on macOS
 and in the Start Menu on Windows. The entry runs `seed open`, which finds the
 port the service bound and opens it in your browser, or says how to start the
@@ -222,8 +225,10 @@ It finds the installed service's certificate from any directory
 (`/var/lib/seed/certs/server.crt` on Linux, `/usr/local/seed/certs/server.crt`
 on macOS, `%ProgramData%\Seed\certs\server.crt` on Windows) and never trusts
 a certificate from the directory you run it in; pass `--cert` to trust another
-file. A `seed serve` run by hand on a host where the service is installed
-uses that same directory.
+file. A `seed serve` run by hand on a Linux or macOS host where the service is
+installed uses that same directory. On Windows it does not start on the
+service's directories: give it `--config`, `--cert-dir` and `--data-dir` of its
+own.
 
 This adds that authority to the macOS Keychain, the Linux system
 CA bundle (Debian/Ubuntu via `update-ca-certificates`, RHEL/Fedora via

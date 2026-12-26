@@ -81,9 +81,14 @@ for (const lang of ['en', 'es'] as const) {
       await expect(rail.getByTestId('rail-apps')).toBeVisible();
       const icons = await Promise.all(ids.map((id) => box(rail.getByTestId(id))));
 
-      const slot = await box(rail.getByTestId('rail-product-slot'));
-      const last = icons[icons.length - 1];
-      expect((last?.x ?? 0) + (last?.width ?? 0)).toBeLessThanOrEqual(slot.x + slot.width + 0.5);
+      // Inside the rail, with the same space on both sides.
+      const footer = await box(rail.getByTestId('rail-footer'));
+      const [first, last] = [icons[0], icons[icons.length - 1]];
+      const before = (first?.x ?? 0) - footer.x;
+      const after = footer.x + footer.width - ((last?.x ?? 0) + (last?.width ?? 0));
+      expect(before).toBeGreaterThan(0);
+      expect(Math.abs(before - after)).toBeLessThanOrEqual(1);
+      for (const icon of icons) expect(icon.width).toBeGreaterThanOrEqual(40);
 
       const steps = icons.slice(1).map((icon, i) => icon.x - (icons[i]?.x ?? 0));
       expect(Math.max(...steps) - Math.min(...steps)).toBeLessThanOrEqual(1);
