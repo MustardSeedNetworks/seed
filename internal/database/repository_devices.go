@@ -17,6 +17,12 @@ import (
 // ErrDeviceNotFound is returned when a device is not found.
 var ErrDeviceNotFound = errors.New("device not found")
 
+// ErrNetworkUnknown is returned for a device that may be one that is stored already, or
+// another with the same address.
+var ErrNetworkUnknown = errors.New(
+	"not stored, as the last scan did not hear the gateway and so cannot tell the network: try again after the next",
+)
+
 // DeviceRepository provides operations for discovered devices. They belong to
 // the install, not to a client: the table has no client_id.
 type DeviceRepository struct {
@@ -110,7 +116,7 @@ func (r *DeviceRepository) upsertByMAC(ctx context.Context, tx *sql.Tx, device *
 // record is the one of the address there; a record of an unknown network may be another
 // site's, unless it is from the time that this computer has been here. If the sweep only
 // missed the gateway, a device whose address has a record in some network gets no second
-// one, but ErrDeviceNotFound: the next sweep tells whether it is that one. A device that is
+// one, but ErrNetworkUnknown: the next sweep tells whether it is that one. A device that is
 // not present updates the record of its own network only.
 func (r *DeviceRepository) upsertByAddress(ctx context.Context, tx *sql.Tx, device *Device, present bool) error {
 	network, err := networkID(ctx, tx, device.Place.Network)
@@ -118,7 +124,7 @@ func (r *DeviceRepository) upsertByAddress(ctx context.Context, tx *sql.Tx, devi
 		return err
 	}
 	existing, err := r.scanDevice(tx.QueryRowContext(ctx, deviceWithoutMAC, device.IPAddress, network,
-		device.Place.Since.UTC().Format(time.RFC3339), device.LastSeen.UTC().Format(time.RFC3339), present))
+		device.Place.Since.UTC().Format(time.RFC3339), time.Now().UTC().Format(time.RFC3339), present))
 	switch {
 	case errors.Is(err, ErrDeviceNotFound) && present:
 		err = createByAddress(ctx, tx, device)
@@ -136,13 +142,15 @@ func createByAddress(ctx context.Context, tx *sql.Tx, device *Device) error {
 	if device.Place.Missed {
 		var known bool
 		row := tx.QueryRowContext(ctx, `SELECT EXISTS (
-			SELECT 1 FROM devices WHERE ip_address = ? AND COALESCE(mac_address, '') = '' AND network_id IS NOT NULL
+			SELECT 1 FROM devices
+			WHERE ip_address = ? AND COALESCE(mac_address, '') = '' AND id NOT LIKE '__:__:__:__:__:__'
+			  AND network_id IS NOT NULL
 		)`, device.IPAddress)
 		if err := row.Scan(&known); err != nil {
 			return fmt.Errorf("failed to look for the device in other networks: %w", err)
 		}
 		if known {
-			return ErrDeviceNotFound
+			return ErrNetworkUnknown
 		}
 	}
 	return createDevice(ctx, tx, device)
@@ -192,7 +200,8 @@ const (
 		       first_seen, last_seen, ports_json, metadata_json
 		FROM devices
 		WHERE ip_address = ?1 AND COALESCE(mac_address, '') = '' AND id NOT LIKE '__:__:__:__:__:__'
-		  AND (network_id IS ?2 OR ?5 AND network_id IS NULL AND first_seen > ?3 AND first_seen <= ?4)
+		  AND (network_id = ?2 OR ?5 AND network_id IS NULL
+			AND (?2 IS NULL OR first_seen > ?3 AND first_seen <= ?4))
 		ORDER BY network_id IS NULL, last_seen DESC, id LIMIT 1`
 )
 

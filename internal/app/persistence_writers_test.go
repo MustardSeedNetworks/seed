@@ -134,6 +134,31 @@ func TestAVulnerabilityScanDoesNotHearTheDevice(t *testing.T) {
 	}
 }
 
+// The address has a record in some network, and the last sweep missed the gateway.
+func TestAVulnerabilityScanSaysThatTheNetworkIsUnknown(t *testing.T) {
+	t.Parallel()
+	db := dbtest.Open(t)
+	persistence := app.NewPersistence(db)
+	network := discovery.DeviceNetwork{Prefix: "198.51.100.0/24", GatewayMAC: "02:00:00:00:00:AA"}
+	device := &discovery.DiscoveredDevice{
+		IP: "198.51.100.7", LastSeen: time.Now(), Place: discovery.Place{Network: network},
+	}
+	scan := func() error {
+		return app.NewVulnStore(persistence).SaveScan(t.Context(), device, &discovery.DeviceVulnerabilities{
+			ScanTime:        time.Now(),
+			Vulnerabilities: []discovery.Vulnerability{{CVEID: "CVE-2099-0001", Severity: "HIGH"}},
+		})
+	}
+	require.NoError(t, scan())
+	device.Place = discovery.Place{Missed: true}
+	require.ErrorIs(t, scan(), database.ErrNetworkUnknown)
+	device.Place = discovery.Place{Network: network}
+	require.NoError(t, scan())
+	var devices int
+	require.NoError(t, db.QueryRow(t.Context(), `SELECT COUNT(*) FROM devices`).Scan(&devices))
+	require.Equal(t, 1, devices)
+}
+
 // TestDeviceWriterFlushSurvivesOneFailure: a device the store rejects is
 // reported, and the devices after it in the same flush are still written.
 func TestDeviceWriterFlushSurvivesOneFailure(t *testing.T) {

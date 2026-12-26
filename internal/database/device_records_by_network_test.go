@@ -125,6 +125,7 @@ func TestAMissedGatewayStoresAnAddressThatIsNew(t *testing.T) {
 func TestARecordFromTheFutureMayBeOfAnotherSite(t *testing.T) {
 	t.Parallel()
 	s := newAddressTest(t)
+	s.now = s.now.AddDate(1, 0, 0)
 	before := s.sweep("printer", discovery.Place{}, true)
 	s.now = s.now.AddDate(-1, 0, 0)
 	here := discovery.Place{Network: behindRouter("02:00:00:00:00:AA"), Since: s.now.Add(-time.Minute)}
@@ -140,6 +141,7 @@ func TestADeviceThatWasNotHeardLeavesTheRecordsOfOthers(t *testing.T) {
 	require.NoError(t, err)
 	atB := s.sweep("camera", discovery.Place{Since: s.now}, true)
 	s.sweep("printer", atA, false)
+	s.sweep("printer", discovery.Place{}, false)
 	require.Equal(t, map[string]string{atB: "camera"}, s.names())
 	var network *int
 	require.NoError(t, s.db.QueryRow(t.Context(), `SELECT network_id FROM devices`).Scan(&network))
