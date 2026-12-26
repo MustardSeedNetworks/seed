@@ -5,6 +5,37 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/), and this project adheres to
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.310.0](https://github.com/MustardSeedNetworks/seed/compare/v0.309.0...v0.310.0) (2026-12-26)
+
+
+### ⚠ BREAKING CHANGES
+
+* **update:** keep the service on its own data directory and take roots 0.79.0 ([#4674](https://github.com/MustardSeedNetworks/seed/issues/4674))
+
+### Features
+
+* **network:** keep a fixed address on Linux ([#4693](https://github.com/MustardSeedNetworks/seed/issues/4693)) ([26c3228](https://github.com/MustardSeedNetworks/seed/commit/26c32280c215848926b9526377be5e1f167f3cca))
+* **network:** set addresses on Linux through a root helper ([#4684](https://github.com/MustardSeedNetworks/seed/issues/4684)) ([7db8954](https://github.com/MustardSeedNetworks/seed/commit/7db8954cee10360506de54170adac3fdb5c8967b))
+* **ui:** use the shared rail and phone menu ([#4688](https://github.com/MustardSeedNetworks/seed/issues/4688)) ([aae788b](https://github.com/MustardSeedNetworks/seed/commit/aae788bc7bf448ef651972e6fc4821ef28f8003a))
+* **update:** keep the service on its own data directory and take roots 0.79.0 ([#4674](https://github.com/MustardSeedNetworks/seed/issues/4674)) ([665c477](https://github.com/MustardSeedNetworks/seed/commit/665c4771fe4ec5979a91d4a59e95d3e2238d6b3e))
+* **update:** show which update was undone, why, and what comes next ([#4695](https://github.com/MustardSeedNetworks/seed/issues/4695)) ([ce337e5](https://github.com/MustardSeedNetworks/seed/commit/ce337e5b46da6ce4b57d61705eadb2e6a7e57038))
+
+
+### Bug Fixes
+
+* **deviceconfig:** say that a device job was stopped, not that the device was unreachable ([#4690](https://github.com/MustardSeedNetworks/seed/issues/4690)) ([cbd8641](https://github.com/MustardSeedNetworks/seed/commit/cbd8641ec4a93dfbedec7f2336dcfa6431533d8a))
+* **discovery:** start a scan over when the link comes up ([#4683](https://github.com/MustardSeedNetworks/seed/issues/4683)) ([cfb13f3](https://github.com/MustardSeedNetworks/seed/commit/cfb13f32e4827c80273c0f7b801241485732a755))
+* **export:** do not crash when the Wi-Fi adapter has no network ([#4698](https://github.com/MustardSeedNetworks/seed/issues/4698)) ([5721eba](https://github.com/MustardSeedNetworks/seed/commit/5721ebaa8febeacab495b702a3f1085f53a400bd))
+* **release:** leave the service as the operator had it after an upgrade ([#4686](https://github.com/MustardSeedNetworks/seed/issues/4686)) ([ead283f](https://github.com/MustardSeedNetworks/seed/commit/ead283f526a25c1e633c2a571ebe1f47350f53f7))
+* **release:** remove the helper sockets with the package ([#4700](https://github.com/MustardSeedNetworks/seed/issues/4700)) ([00db1bc](https://github.com/MustardSeedNetworks/seed/commit/00db1bccfb82aa5734a4600a04d80ccf69e1e25e)), closes [#4699](https://github.com/MustardSeedNetworks/seed/issues/4699)
+* **security:** close findings on a device's record without a MAC ([#4676](https://github.com/MustardSeedNetworks/seed/issues/4676)) ([6367dd3](https://github.com/MustardSeedNetworks/seed/commit/6367dd304843cc3acc47bfbf153f6c5d443fff71))
+* **update:** finish a cut-off update when the config cannot be used ([#4691](https://github.com/MustardSeedNetworks/seed/issues/4691)) ([c43fe35](https://github.com/MustardSeedNetworks/seed/commit/c43fe354f2aeeb3e8f15c9548bcd12be0088d59f))
+
+
+### Documentation
+
+* **flows:** name the sFlow trademark and test the decoder's fields ([#4682](https://github.com/MustardSeedNetworks/seed/issues/4682)) ([bbea858](https://github.com/MustardSeedNetworks/seed/commit/bbea8580aba75f80cb43b4499a33dfe411413b58))
+
 ## [0.309.0](https://github.com/MustardSeedNetworks/seed/compare/v0.308.0...v0.309.0) (2026-12-26)
 
 
