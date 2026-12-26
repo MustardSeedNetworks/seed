@@ -30,6 +30,9 @@ func (p *DeviceProfiler) profileDevice(ip string) {
 	if stopCh == nil {
 		return
 	}
+	p.mu.RLock()
+	network := p.network
+	p.mu.RUnlock()
 
 	ctx, _, cleanup := p.createProfilingContext(stopCh)
 	defer cleanup()
@@ -44,13 +47,13 @@ func (p *DeviceProfiler) profileDevice(ip string) {
 	profile.SNMPInfo = p.probeSNMPAndLog(ctx, ip)
 
 	// Collect full SNMP MIB data if SNMP collector is available
-	p.collectFullSNMPData(ctx, ip)
+	p.collectFullSNMPData(ctx, network, ip)
 
 	// Perform name resolution (DNS, NetBIOS, mDNS)
-	p.resolveDeviceNames(ctx, ip)
+	p.resolveDeviceNames(ctx, network, ip)
 
 	p.inferDeviceType(profile)
-	p.storeProfileAndLog(ctx, ip, profile)
+	p.storeProfileAndLog(ctx, network, ip, profile)
 }
 
 // scanPorts scans the configured ports and returns open ports found.
@@ -147,12 +150,11 @@ func (p *DeviceProfiler) probeSNMPAndLog(ctx context.Context, ip string) *SNMPIn
 // storeProfileAndLog stores the profile and logs the result.
 func (p *DeviceProfiler) storeProfileAndLog(
 	ctx context.Context,
+	network int,
 	ip string,
 	profile *DeviceProfile,
 ) {
-	p.mu.Lock()
-	p.profiles[ip] = profile
-	p.mu.Unlock()
+	p.keep(network, func() { p.profiles[ip] = profile })
 
 	logging.GetLogger().InfoContext(ctx,
 		"Profiled device",
@@ -165,7 +167,7 @@ func (p *DeviceProfiler) storeProfileAndLog(
 
 // collectFullSNMPData performs full SNMP MIB collection for a device.
 // This is called automatically when SNMP credentials are configured.
-func (p *DeviceProfiler) collectFullSNMPData(ctx context.Context, ip string) {
+func (p *DeviceProfiler) collectFullSNMPData(ctx context.Context, network int, ip string) {
 	if p.snmpCollector == nil {
 		return
 	}
@@ -179,9 +181,7 @@ func (p *DeviceProfiler) collectFullSNMPData(ctx context.Context, ip string) {
 	}
 
 	// Store the SNMP data
-	p.mu.Lock()
-	p.snmpData[ip] = data
-	p.mu.Unlock()
+	p.keep(network, func() { p.snmpData[ip] = data })
 
 	// Log summary of what was collected
 	ifCount := len(data.Interfaces)

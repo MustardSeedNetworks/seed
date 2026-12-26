@@ -6,7 +6,10 @@ import (
 	"testing"
 	"time"
 
+	"github.com/stretchr/testify/require"
+
 	"github.com/MustardSeedNetworks/seed/internal/config"
+	"github.com/MustardSeedNetworks/seed/internal/discovery"
 )
 
 // realInterface names an interface that exists on this host. SetInterface
@@ -94,4 +97,74 @@ func TestSetInterfaceDoesNotScanWithoutAnActiveMethod(t *testing.T) {
 		t.Fatal("scanned with every active discovery method off")
 	case <-time.After(250 * time.Millisecond):
 	}
+}
+
+// Profiles are kept by IP address, which may be another device's on the new network.
+func TestSetInterfaceForgetsTheProfilesOfTheNetworkBefore(t *testing.T) {
+	const ip = "192.0.2.5"
+	iface := realInterface(t)
+	profiler := discovery.NewDeviceProfiler(&discovery.ProfilerConfig{Enabled: true, MaxConcurrent: 1}, nil)
+	profiler.Start()
+	defer profiler.Stop()
+	svc := &Service{cfg: &config.Config{}, deviceDiscovery: NewDeviceDiscovery("before0"), profiler: profiler}
+
+	require.NoError(t, profiler.QueueProfile(ip))
+	require.Eventually(t, func() bool { return profiler.IsProfiled(ip) }, 10*time.Second, 10*time.Millisecond)
+	require.NoError(t, svc.SetInterface(iface))
+	require.False(t, profiler.IsProfiled(ip))
+
+	require.NoError(t, profiler.QueueProfile(ip))
+	require.Eventually(t, func() bool { return profiler.IsProfiled(ip) }, 10*time.Second, 10*time.Millisecond)
+	require.NoError(t, svc.SetInterface(iface))
+	require.True(t, profiler.IsProfiled(ip), "the interface is the same")
+}
+
+// Two networks often give their gateway the same address. The first device answers on
+// the second one too, but only over IPv6.
+func TestDevicesOfTwoNetworksAtOneAddress(t *testing.T) {
+	const ip, first, second = "192.168.1.1", "02:00:00:00:00:01", "02:00:00:00:00:02"
+	profiler := discovery.NewDeviceProfiler(&discovery.ProfilerConfig{Enabled: true, MaxConcurrent: 1}, nil)
+	profiler.Start()
+	defer profiler.Stop()
+	d := NewDeviceDiscovery("before0")
+	svc := &Service{cfg: &config.Config{}, deviceDiscovery: d, profiler: profiler}
+	heard := func(mac string) {
+		d.arpScanner.mu.Lock()
+		d.arpScanner.entries = map[string]*ARPEntry{ip: {IP: ip, MAC: mac, LastSeen: time.Now()}}
+		d.arpScanner.mu.Unlock()
+		d.aggregateResults()
+	}
+	asked := func(iface, name string) {
+		d.storeNames(iface, map[string]string{ip: name},
+			func(device *DiscoveredDevice, name string) { device.NetBIOSName = name })
+	}
+	devices := func() map[string]*DiscoveredDevice {
+		byMAC := make(map[string]*DiscoveredDevice)
+		for _, device := range svc.GetDevices() {
+			byMAC[device.MAC] = device
+		}
+		return byMAC
+	}
+	profiled := func(mac string) func() bool {
+		return func() bool { return devices()[mac].Profile != nil }
+	}
+
+	heard(first)
+	asked("before0", "FIRST")
+	require.Eventually(t, profiled(first), 10*time.Second, 10*time.Millisecond)
+
+	iface := realInterface(t)
+	require.NoError(t, svc.SetInterface(iface))
+	heard(second)
+	d.mu.Lock()
+	d.mergeNDPNeighborIntoDevice(d.devices[first], NDPNeighbor{IPv6: "fe80::1", MAC: first, LastSeen: time.Now()})
+	d.mu.Unlock()
+	asked(iface, "SECOND")
+	require.Eventually(t, profiled(second), 10*time.Second, 10*time.Millisecond)
+
+	got := devices()
+	require.Len(t, got, 2)
+	require.Equal(t, "FIRST", got[first].NetBIOSName)
+	require.Nil(t, got[first].Profile, "what is at the address now is another device")
+	require.Equal(t, "SECOND", got[second].NetBIOSName)
 }

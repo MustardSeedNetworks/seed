@@ -257,18 +257,18 @@ func TestDeviceProfiler_GetAllProfiles(t *testing.T) {
 	}
 }
 
-func TestDeviceProfiler_ClearProfiles(t *testing.T) {
+func TestDeviceProfiler_Forget(t *testing.T) {
 	cfg := discovery.DefaultProfilerConfig()
 	snmpSession := &snmp.Session{Communities: []snmp.Community{{String: "public"}}}
 
 	profiler := discovery.NewDeviceProfiler(cfg, testutil.StaticSNMPCredentials{Session: snmpSession})
 
-	// Clear should work even when empty
-	profiler.ClearProfiles()
+	// Forget should work even when empty
+	profiler.Forget()
 
 	profiles := profiler.GetAllProfiles()
 	if len(profiles) != 0 {
-		t.Errorf("Expected 0 profiles after clear, got %d", len(profiles))
+		t.Errorf("Expected 0 profiles after Forget, got %d", len(profiles))
 	}
 }
 

@@ -11,6 +11,7 @@ import (
 	"fmt"
 	"math"
 	"net"
+	"sync"
 	"syscall"
 	"time"
 	"unsafe"
@@ -22,25 +23,13 @@ import (
 
 // NDPScanner reads the IPv6 neighbour cache on macOS.
 type NDPScanner struct {
+	mu            sync.RWMutex
 	interfaceName string
-	neighbors     map[string]*NDPNeighbor
-}
-
-// NDPNeighbor represents an IPv6 neighbor.
-type NDPNeighbor struct {
-	IPv6     string
-	MAC      string
-	IsRouter bool
-	State    string
-	LastSeen time.Time
 }
 
 // NewNDPScanner creates a new IPv6 NDP scanner.
 func NewNDPScanner(interfaceName string) *NDPScanner {
-	return &NDPScanner{
-		interfaceName: interfaceName,
-		neighbors:     make(map[string]*NDPNeighbor),
-	}
+	return &NDPScanner{interfaceName: interfaceName}
 }
 
 // Start reports that macOS has no passive NDP listener; GetNeighbors reads the
@@ -54,9 +43,11 @@ func (ns *NDPScanner) Stop() error {
 	return nil
 }
 
-// IsRunning returns false on macOS.
-func (ns *NDPScanner) IsRunning() bool {
-	return false
+// SetInterface makes GetNeighbors read the table of another interface.
+func (ns *NDPScanner) SetInterface(name string) {
+	ns.mu.Lock()
+	defer ns.mu.Unlock()
+	ns.interfaceName = name
 }
 
 const (
@@ -100,7 +91,11 @@ const (
 
 // GetNeighbors returns the IPv6 neighbours read from the kernel's table.
 func (ns *NDPScanner) GetNeighbors() map[string]*NDPNeighbor {
-	neighbors, err := readNDPTable(ns.interfaceName)
+	ns.mu.RLock()
+	name := ns.interfaceName
+	ns.mu.RUnlock()
+
+	neighbors, err := readNDPTable(name)
 	if err != nil {
 		logging.GetLogger().Error("IPv6 neighbour read failed", "error", err)
 
@@ -277,9 +272,4 @@ func nd6StateName(state int32) string {
 	default:
 		return "UNKNOWN"
 	}
-}
-
-// CleanupStale is a no-op on macOS.
-func (ns *NDPScanner) CleanupStale(_ time.Duration) {
-	// No-op
 }

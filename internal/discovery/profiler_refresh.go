@@ -25,6 +25,7 @@ func (p *DeviceProfiler) RefreshIPAddresses(ctx context.Context) {
 		return
 	}
 	p.mu.RLock()
+	network := p.network
 	answered := make(map[string]snmp.CredentialRef, len(p.snmpData))
 	for ip, data := range p.snmpData {
 		if data.System != nil {
@@ -39,26 +40,28 @@ func (p *DeviceProfiler) RefreshIPAddresses(ctx context.Context) {
 		wg.Go(func() {
 			sem <- struct{}{}
 			defer func() { <-sem }()
-			p.refreshIPAddresses(ctx, ip, ref)
+			p.refreshIPAddresses(ctx, network, ip, ref)
 		})
 	}
 	wg.Wait()
 }
 
-func (p *DeviceProfiler) refreshIPAddresses(ctx context.Context, ip string, ref snmp.CredentialRef) {
+func (p *DeviceProfiler) refreshIPAddresses(
+	ctx context.Context, network int, ip string, ref snmp.CredentialRef,
+) {
 	addrs, err := p.ipAddresses(ctx, ip, ref)
 	if err != nil || len(addrs) == 0 {
 		logging.GetLogger().DebugContext(ctx, "IP-MIB refresh kept the last addresses",
 			"ip", ip, "error", err)
 		return
 	}
-	p.mu.Lock()
-	defer p.mu.Unlock()
-	// Replaced, not changed in place: devices already handed out hold the
-	// old record, and readers of it take no lock.
-	if cur := p.snmpData[ip]; cur != nil {
-		updated := *cur
-		updated.IPAddresses = addrs
-		p.snmpData[ip] = &updated
-	}
+	p.keep(network, func() {
+		// Replaced, not changed in place: devices already handed out hold the
+		// old record, and readers of it take no lock.
+		if cur := p.snmpData[ip]; cur != nil {
+			updated := *cur
+			updated.IPAddresses = addrs
+			p.snmpData[ip] = &updated
+		}
+	})
 }
