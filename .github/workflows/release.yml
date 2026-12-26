@@ -153,9 +153,9 @@ jobs:
     needs: [verify-tag]
     runs-on: ${{ matrix.runner }}
     env:
-      IPERF3_VERSION: "3.21"
-      # SHA-256 published with the upstream 3.21 release tarball.
-      IPERF3_SHA256: "656e4405ebd620121de7ceca3eaf43a88f79ea1b857d041a6a0b1314801acdd8"
+      IPERF3_VERSION: "3.22.2"
+      # SHA-256 published with the upstream 3.22.2 release tarball.
+      IPERF3_SHA256: "b9c1cc6c7e16152e0fff7921bd3a88d9d242c4670edf4df6ef815e89d9b260a4"
     strategy:
       fail-fast: false
       matrix:
