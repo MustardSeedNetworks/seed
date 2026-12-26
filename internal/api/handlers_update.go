@@ -37,6 +37,7 @@ import (
 	"github.com/MustardSeedNetworks/seed/internal/i18n"
 	"github.com/MustardSeedNetworks/seed/internal/identity/roles"
 	"github.com/MustardSeedNetworks/seed/internal/ifapproval"
+	"github.com/MustardSeedNetworks/seed/internal/license"
 	"github.com/MustardSeedNetworks/seed/internal/logging"
 	"github.com/MustardSeedNetworks/seed/internal/paths"
 	"github.com/MustardSeedNetworks/seed/internal/version"
@@ -56,6 +57,10 @@ func UpdateProduct() update.Product {
 			UpgradeCode: "30FD0766-C044-453A-8E22-0E96F336FEDE",
 			InstallDir:  "Seed",
 		},
+		// The license lies beside the database only where the settings put the
+		// database there. An older copy would lose a key entered since, or not
+		// know that the trial was used.
+		KeepOnRollback: []string{license.Policy().LicenseFileName},
 	}
 }
 
