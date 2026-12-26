@@ -216,8 +216,8 @@
         "hint": "Paste the whole key exactly as issued: it starts with MSN1. and contains two dots, with no spaces or line breaks."
       },
       "bad_signature": {
-        "message": "The license key was altered, or it was not issued by Mustard Seed Networks.",
-        "hint": "Copy the key again from your license email. If it still fails, contact support and name your order. Do not send the key."
+        "message": "This license key is not valid. It was altered, or a new key has replaced it.",
+        "hint": "Enter a new license key. If this is already your newest one, copy it again from your license email. If it still fails, contact support and name your order. Do not send the key."
       },
       "unsupported_version": {
         "message": "This version of Seed cannot read the license key.",

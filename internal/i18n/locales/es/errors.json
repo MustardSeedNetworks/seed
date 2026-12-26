@@ -216,8 +216,8 @@
         "hint": "Pegue la clave completa tal como la recibió: empieza por MSN1. y contiene en total dos signos de punto (.), sin espacios ni saltos de línea."
       },
       "bad_signature": {
-        "message": "La clave de licencia se modificó o no la emitió Mustard Seed Networks.",
-        "hint": "Copie de nuevo la clave del correo electrónico en el que la recibió. Si sigue fallando, contacte con soporte e indique su pedido. No envíe la clave."
+        "message": "Esta clave de licencia no es válida. Se modificó o una clave nueva la ha sustituido.",
+        "hint": "Introduzca una clave de licencia nueva. Si esta ya es la más reciente, cópiela de nuevo del correo electrónico en el que la recibió. Si sigue fallando, contacte con soporte e indique su pedido. No envíe la clave."
       },
       "unsupported_version": {
         "message": "Esta versión de Seed no puede leer la clave de licencia.",
