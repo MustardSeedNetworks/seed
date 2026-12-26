@@ -219,11 +219,25 @@ func (s *Server) syncRogueDetector() {
 	}
 }
 
-// startDHCPMonitor measures the DHCP exchanges of the interface in use, if an
+// startListeners starts what could not listen before, because the interface was
+// down or not there. A capture that runs outlives a link drop by itself.
+func (s *Server) startListeners() {
+	s.working.Lock()
+	defer s.working.Unlock()
+	if s.stopping {
+		return
+	}
+	s.choice.mu.Lock() // not while moveListeners moves them
+	defer s.choice.mu.Unlock()
+	s.startDHCPMonitor()
+	s.syncRogueDetector()
+}
+
+// startDHCPMonitor measures the DHCP exchanges of the monitor's interface, if an
 // administrator approved it.
 func (s *Server) startDHCPMonitor() {
 	monitor := s.dhcpMonitor()
-	if monitor == nil || !s.backgroundInterfaceApproved("DHCP times", s.currentInterface(), actionDHCPTimes) {
+	if monitor == nil || !s.backgroundInterfaceApproved("DHCP times", monitor.Interface(), actionDHCPTimes) {
 		return
 	}
 	if err := monitor.Start(); err != nil {

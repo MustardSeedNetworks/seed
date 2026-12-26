@@ -166,6 +166,13 @@ func hardwareAddrOf(iface string) net.HardwareAddr {
 	return nil
 }
 
+// Interface returns the name of the interface that the monitor listens on.
+func (m *Monitor) Interface() string {
+	m.mu.RLock()
+	defer m.mu.RUnlock()
+	return m.interfaceName
+}
+
 // Start begins monitoring for DHCP packets.
 // Note: Requires root/CAP_NET_RAW for packet capture.
 func (m *Monitor) Start() error {
