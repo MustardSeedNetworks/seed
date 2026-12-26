@@ -2,21 +2,30 @@ package api
 
 import (
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
 	"github.com/MustardSeedNetworks/roots/pkg/update"
+
+	"github.com/MustardSeedNetworks/seed/internal/version"
 )
 
 // keepRollbackPoint writes the daemon's copy of a rollback point the way the
 // update verb does, so the routes see what an in-place update leaves.
 func keepRollbackPoint(t *testing.T, dir string) {
 	t.Helper()
-	point, err := json.Marshal(update.RollbackPoint{Version: "0.299.0", ReplacedBy: "0.300.0", At: time.Now().UTC()})
+	keepRollbackPointOf(t, dir, strings.TrimPrefix(version.GetVersion(), "v"))
+}
+
+func keepRollbackPointOf(t *testing.T, dir, replacedBy string) {
+	t.Helper()
+	point, err := json.Marshal(update.RollbackPoint{Version: "0.299.0", ReplacedBy: replacedBy, At: time.Now().UTC()})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -32,16 +41,20 @@ func allUpdateModes() []update.Mode {
 	return []update.Mode{update.ModeOff, update.ModeCheck, update.ModeAutomatic}
 }
 
-// With no rollback point kept there is nothing to offer or to request, in any
-// update mode.
+// With no rollback point kept, or one of an update before the release that was then
+// installed by hand, there is nothing to offer or to request, in any update mode.
 func TestUpdateRollbackWithoutAPoint(t *testing.T) {
 	t.Parallel()
 
-	for _, mode := range allUpdateModes() {
-		t.Run(string(mode), func(t *testing.T) {
+	for i, mode := range append(allUpdateModes(), allUpdateModes()...) {
+		installedByHand := i >= len(allUpdateModes())
+		t.Run(fmt.Sprintf("%s, installed by hand %v", mode, installedByHand), func(t *testing.T) {
 			t.Parallel()
 
 			s := newUpdateTestServer(t, newReleaseMirror(t, "v0.301.0", false), update.Settings{Mode: mode})
+			if installedByHand {
+				keepRollbackPointOf(t, s.updates.dir, "0.300.0")
+			}
 			if _, resp := updateCall(t, s, http.MethodGet, "", "viewer1", ""); resp.Rollback != nil {
 				t.Fatalf("rollback offered with no point: %+v", resp.Rollback)
 			}
@@ -69,7 +82,7 @@ func TestUpdateRollbackRequest(t *testing.T) {
 			s := newUpdateTestServer(t, mirror, update.Settings{Mode: mode})
 			keepRollbackPoint(t, s.updates.dir)
 			if _, before := updateCall(t, s, http.MethodGet, "", "viewer1", ""); before.Rollback == nil ||
-				before.Rollback.Version != "0.299.0" || before.Rollback.ReplacedBy != "0.300.0" {
+				before.Rollback.Version != "0.299.0" {
 				t.Fatalf("rollback before the request = %+v", before.Rollback)
 			}
 			rec, resp := updateCall(t, s, http.MethodPost, "/rollback", "admin", rollbackBody)

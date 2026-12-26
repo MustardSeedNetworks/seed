@@ -314,6 +314,9 @@ rebuilt host gets its certificate back from it, so browsers that trust it still
 do. The license activation is device-bound and is not part of it. On Windows,
 run both from an administrator's console.
 
+Do not copy the data directory with hard links (`cp -al`) instead: Seed does not
+start while such a copy exists, and names the file. Remove the copy, or make a real one.
+
 #### When the database will not open
 
 Seed refuses to start when it cannot open its database, whatever the cause: a

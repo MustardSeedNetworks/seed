@@ -357,7 +357,7 @@ func (s *Server) handleUpdateRollback(w http.ResponseWriter, r *http.Request) {
 	if !decodeJSONStrict(w, r, &req, MaxBodySizeConfig) || !validateStruct(w, r, &req, i18n.FromRequest(r)) {
 		return
 	}
-	point, found, err := update.LoadRollbackPoint(s.updates.dir)
+	point, found, err := update.LoadRollbackPoint(s.updates.dir, version.GetVersion())
 	switch {
 	case err != nil:
 		writeErr(w, r, updateFileError(err, "read"))
@@ -566,7 +566,7 @@ func (s *Server) updateState() (UpdateResponse, error) {
 	if _, resp.RequestPending, err = update.PendingRequest(u.dir); err != nil {
 		return UpdateResponse{}, updateFileError(err, "read")
 	}
-	point, found, err := update.LoadRollbackPoint(u.dir)
+	point, found, err := update.LoadRollbackPoint(u.dir, version.GetVersion())
 	if err != nil {
 		return UpdateResponse{}, updateFileError(err, "read")
 	}
