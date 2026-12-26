@@ -281,3 +281,8 @@ common:licenseNotice.reason.
 #   t(`auditLog.credentialName.${field}`), t(`auditLog.credentialChange.${change}`)
 settings:auditLog.credentialName.
 settings:auditLog.credentialChange.
+
+# wifiCaptureErr (internal/api/handlers_wifi_capture.go) answers a capture that
+# did not start or stop: say("tooSlow") reads errors.wifiCapture.tooSlow and
+# errors.wifiCapture.tooSlowHint.
+errors:wifiCapture.
