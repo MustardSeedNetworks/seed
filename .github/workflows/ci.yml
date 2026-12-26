@@ -383,11 +383,12 @@ jobs:
         env:
           CGO_ENABLED: "0"
         run: |
-          go test -count=1 ./internal/paths ./internal/license ./internal/netif/... ./internal/validation ./internal/platform/winnet
+          go test -count=1 -v ./internal/paths
+          go test -count=1 ./internal/license ./internal/netif/... ./internal/validation ./internal/platform/winnet
           go test -count=1 -v ./internal/platform/neterr ./internal/platform/tcpprobe
           go test -count=1 -run "TestCommand|TestEveryAdapterHasALine" ./internal/ifapproval
           go test -count=1 -v -run 'TestTrace|TestNoRoute|TestTCPAndUDPTraces' ./internal/discovery ./internal/api
-          go test -count=1 -v -run 'TestAnchorServicePaths|TestPrepareServiceDirs|TestVerifyDataDir|TestSavePrivateConfig|TestCheckElevation|TestCheckSystemTree|TestSetupInstallerVerbsExitCodes|TestSetupComplete|TestRestoreBringsTheCertificateBack|TestUpdateVerifiesWhatTheServiceDoes' ./cmd/seed
+          go test -count=1 -v -run 'TestAnchorServicePaths|TestPrepareServiceDirs|TestVerifyDataDir|TestSavePrivateConfig|TestCheckElevation|TestCheckSystemTree|TestSetupInstallerVerbsExitCodes|TestSetupComplete|TestRestoreBringsTheCertificateBack|TestUpdateVerifiesWhatTheServiceDoes|TestAnUpdateOfTheService' ./cmd/seed
 
       # Docker's network is the second adapter.
       - name: Approvals follow a renamed adapter
