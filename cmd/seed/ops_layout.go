@@ -15,6 +15,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strconv"
 	"time"
 
@@ -200,8 +201,16 @@ func checkState(dbPath string) error {
 }
 
 // errUpdateUnfinished refuses a change that finishing an update would undo.
-var errUpdateUnfinished = errors.New(
-	"an update was cut off before it was finished: run `sudo seed update` to finish it, then run this command again")
+var errUpdateUnfinished = errors.New("an update was cut off before it was finished: run " +
+	finishUpdateHint(runtime.GOOS) + " to finish it, then run this command again")
+
+// finishUpdateHint is how an operator finishes an update by hand on goos.
+func finishUpdateHint(goos string) string {
+	if goos == "windows" {
+		return "`seed update` as administrator"
+	}
+	return "`sudo seed update`"
+}
 
 // checkSettled is for a command that changes the data. It also refuses while an
 // update or rollback still has to be finished: that may put another copy of the
@@ -381,7 +390,7 @@ func (l layout) puttingBack() string {
 		return ""
 	}
 	return fmt.Sprintf("Seed %s is being put back. The service is down meanwhile, for minutes if there is much data. "+
-		"If that was cut short, `sudo seed update` finishes it.", version)
+		"If that was cut short, %s finishes it.", version, finishUpdateHint(runtime.GOOS))
 }
 
 // askDaemon fills status from the daemon's /__version, or records why it

@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 	"time"
@@ -33,7 +34,7 @@ func TestStatusExitCodes(t *testing.T) {
 			wantStdout: []string{
 				"Status: NOT RUNNING",
 				"Seed 0.308.0 is being put back.",
-				"`sudo seed update` finishes it",
+				finishUpdateHint(runtime.GOOS) + " finishes it",
 			},
 		},
 		{

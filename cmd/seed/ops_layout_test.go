@@ -84,3 +84,17 @@ func TestFindInstallWithAConfigThatCannotBeUsed(t *testing.T) {
 		})
 	}
 }
+
+// Windows has no sudo: the hint there says to run the command as administrator.
+func TestFinishUpdateHint(t *testing.T) {
+	t.Parallel()
+	for goos, want := range map[string]string{
+		"linux":   "`sudo seed update`",
+		"darwin":  "`sudo seed update`",
+		"windows": "`seed update` as administrator",
+	} {
+		if got := finishUpdateHint(goos); got != want {
+			t.Errorf("finishUpdateHint(%s) = %q, want %q", goos, got, want)
+		}
+	}
+}
