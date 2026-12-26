@@ -1,6 +1,7 @@
 package database
 
 import (
+	"cmp"
 	"context"
 	"database/sql"
 	"errors"
@@ -104,6 +105,7 @@ func (r *DeviceRepository) upsertByMAC(ctx context.Context, tx *sql.Tx, device *
 	device.ID = existing.ID
 	device.FirstSeen = existing.FirstSeen
 	device.LastSeen = discovery.LastHeard(existing.LastSeen, device.LastSeen, time.Now())
+	device.IPAddress = cmp.Or(device.IPAddress, existing.IPAddress) // heard over IPv6 only
 	return updateDevice(ctx, tx, device)
 }
 

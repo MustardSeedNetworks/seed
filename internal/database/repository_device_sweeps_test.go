@@ -91,6 +91,7 @@ func TestOnlyACoveredNetworkCounts(t *testing.T) {
 		"swept in part":                        {siteA(), false, nil, 0},
 		"the same addresses at another site":   {siteB, true, nil, 0},
 		"the SNMP probe did not get to it":     {siteA(), true, []string{"192.0.2.2"}, 0},
+		"its IPv6 addresses were not asked":    {siteA(), true, []string{quietMAC}, 0},
 		"the SNMP probe did not get to others": {siteA(), true, []string{"192.0.2.77"}, 1},
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -254,4 +255,32 @@ func TestADeviceLastHeardInTheFutureCollectsMissedDays(t *testing.T) {
 	s.now = right
 	require.NoError(t, s.sweep(siteA(), true, nil, liveMAC))
 	require.Equal(t, 1, s.missed(quietMAC))
+}
+
+// An IPv6 address does not say which IPv4 network the device is in.
+func TestADeviceHeardOverIPv6OnlyKeepsItsPlace(t *testing.T) {
+	t.Parallel()
+	s := newSweepTest(t)
+	require.NoError(t, s.sweep(siteA(), true, nil, liveMAC, quietMAC))
+	s.now = s.now.Add(24 * time.Hour)
+	require.NoError(t, s.sweep(siteA(), true, nil, liveMAC))
+	require.Equal(t, 1, s.missed(quietMAC))
+
+	require.NoError(t, s.db.Devices().RecordSweep(t.Context(), database.DeviceSweep{
+		At: s.now, Covered: []discovery.DeviceNetwork{siteA()}, Devices: []database.SweptDevice{{
+			// Seed has started again since it heard the IPv4 address.
+			Heard: true, Hearing: discovery.Hearing{IPv6Only: true},
+			Device: database.Device{ID: quietMAC, MACAddress: quietMAC, LastSeen: s.now},
+		}},
+	}))
+	require.Zero(t, s.missed(quietMAC))
+	require.Equal(t, 1, countRows(
+		t,
+		s.db,
+		"SELECT COUNT(*) FROM devices WHERE id = '"+quietMAC+"' AND ip_address = '192.0.2.2' AND network_id IS NOT NULL",
+	))
+
+	s.now = s.now.Add(24 * time.Hour)
+	require.NoError(t, s.sweep(siteA(), true, nil, liveMAC))
+	require.Equal(t, 1, s.missed(quietMAC), "it counts again once it is silent")
 }

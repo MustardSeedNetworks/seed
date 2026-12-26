@@ -3,11 +3,16 @@
 package enumerate
 
 import (
+	"maps"
 	"net"
+	"os/exec"
+	"strings"
 	"syscall"
 	"testing"
+	"time"
 	"unsafe"
 
+	"github.com/stretchr/testify/require"
 	"golang.org/x/net/route"
 )
 
@@ -178,4 +183,39 @@ func TestReadNDPTable_ReadsTheLiveTable(t *testing.T) {
 			t.Errorf("incomplete neighbour %+v", n)
 		}
 	}
+}
+
+// TestTheStatesMatchNdp compares the reader with "ndp -an". In CI, macOS shows the table
+// to both, see TestTheStatesMatchArp.
+func TestTheStatesMatchNdp(t *testing.T) {
+	names := map[string]string{"R": neighReachable, "S": neighStale, "D": neighDelay, "P": neighProbe}
+	var got, want map[string]string
+	for range 5 { // a state may change between the two
+		out, err := exec.CommandContext(t.Context(), "/usr/sbin/ndp", "-an").Output()
+		require.NoError(t, err)
+		got, want = map[string]string{}, map[string]string{}
+		for line := range strings.Lines(string(out)) {
+			// Neighbor, Linklayer Address, Netif, Expire, St, ...
+			fields := strings.Fields(line)
+			if len(fields) >= 5 && names[fields[4]] != "" && fields[3] != "permanent" {
+				address, _, _ := strings.Cut(fields[0], "%")
+				want[address] = names[fields[4]]
+			}
+		}
+		table, err := readNDPTable("")
+		require.NoError(t, err)
+		for _, n := range table {
+			if n.MAC != "" {
+				got[n.IPv6] = n.State
+			}
+		}
+		if len(want) == 0 && len(got) == 0 {
+			t.Skip("no IPv6 neighbour, or macOS hides them")
+		}
+		if maps.Equal(got, want) {
+			return
+		}
+		time.Sleep(time.Second)
+	}
+	require.Equal(t, want, got)
 }

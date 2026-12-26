@@ -91,8 +91,10 @@ func windowsTable(states ...uint32) []byte {
 }
 
 func TestNetRows(t *testing.T) {
-	rows, err := netRows(windowsTable(0, 1, 2, 3, 4, 5, 6, 7))
+	table := windowsTable(0, 1, 2, 3, 4, 5, 6, 7)
+	rows, err := netRows(table, familyIPv4)
 	require.NoError(t, err)
+	clear(table) // the memory goes back to Windows before the rows are used
 	got := map[string]string{}
 	for _, row := range rows {
 		require.Equal(t, uint32(7), row.index)
@@ -108,12 +110,29 @@ func TestNetRows(t *testing.T) {
 func TestADamagedWindowsTableIsAnError(t *testing.T) {
 	whole := windowsTable(5, 5)
 	for _, size := range []int{0, 7, 8, len(whole) - 1} {
-		_, err := netRows(whole[:size])
+		_, err := netRows(whole[:size], familyIPv4)
 		require.Error(t, err, size)
 	}
 	whole[8] = 23 // IPv6
 	whole[8+88+72] = 0
-	rows, err := netRows(whole)
+	rows, err := netRows(whole, familyIPv4)
 	require.NoError(t, err)
 	require.Empty(t, rows)
+}
+
+func TestNetRowsOfIPv6(t *testing.T) {
+	table := windowsTable(5, 4, 0)
+	table[8+2*88] = windowsIPv6
+	row := table[8:]
+	row[0] = windowsIPv6
+	addr := netip.MustParseAddr("fe80::1").As16()
+	copy(row[8:], addr[:])
+	row[80] = 1
+	rows, err := netRows(table, windowsIPv6)
+	require.NoError(t, err)
+	require.Len(t, rows, 2, "the other one is IPv4")
+	require.Equal(t, neighFailed, rows[1].state)
+	require.Equal(t, "fe80::1", rows[0].ip.String())
+	require.True(t, rows[0].isRouter)
+	require.Equal(t, neighReachable, rows[0].state)
 }

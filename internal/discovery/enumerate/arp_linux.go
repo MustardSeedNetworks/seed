@@ -32,7 +32,7 @@ func readARPTablePlatform() ([]*ARPEntry, error) {
 		state := neighStateToString(neigh.State)
 
 		// Skip failed/incomplete entries
-		if state == "INCOMPLETE" || state == "FAILED" {
+		if state == "INCOMPLETE" || state == neighFailed {
 			continue
 		}
 
@@ -88,7 +88,7 @@ func neighStateToString(state int) string {
 	case state&nudIncomplete != 0:
 		return "INCOMPLETE"
 	case state&nudFailed != 0:
-		return "FAILED"
+		return neighFailed
 	default:
 		return neighUnknown
 	}

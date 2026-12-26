@@ -77,6 +77,7 @@ func newMovingComputer(t *testing.T) *movingComputer {
 	m.moveTo(oldGateway, oldDevice)
 	m.address = "192.0.2.2"
 	m.nameLookups = nil
+	m.ndpScanner.read = func(string) ([]NDPNeighbor, error) { return nil, nil }
 	m.SetDBWriter(m)
 	m.SetGatewayLookup(func(string) (string, error) { return "192.0.2.1", nil })
 	s := m.arpScanner

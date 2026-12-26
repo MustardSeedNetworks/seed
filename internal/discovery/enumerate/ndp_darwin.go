@@ -2,53 +2,16 @@
 
 package enumerate
 
-// macOS has no passive NDP listener; the scanner reads the kernel's neighbour
-// cache on demand instead.
-
 import (
 	"encoding/binary"
-	"errors"
 	"fmt"
 	"math"
 	"net"
-	"sync"
 	"syscall"
-	"time"
 	"unsafe"
 
 	"golang.org/x/net/route"
-
-	"github.com/MustardSeedNetworks/seed/internal/logging"
 )
-
-// NDPScanner reads the IPv6 neighbour cache on macOS.
-type NDPScanner struct {
-	mu            sync.RWMutex
-	interfaceName string
-}
-
-// NewNDPScanner creates a new IPv6 NDP scanner.
-func NewNDPScanner(interfaceName string) *NDPScanner {
-	return &NDPScanner{interfaceName: interfaceName}
-}
-
-// Start reports that macOS has no passive NDP listener; GetNeighbors reads the
-// table directly.
-func (ns *NDPScanner) Start() error {
-	return errors.New("IPv6 NDP scanning not implemented on macOS (production target is Linux)")
-}
-
-// Stop is a stub on macOS.
-func (ns *NDPScanner) Stop() error {
-	return nil
-}
-
-// SetInterface makes GetNeighbors read the table of another interface.
-func (ns *NDPScanner) SetInterface(name string) {
-	ns.mu.Lock()
-	defer ns.mu.Unlock()
-	ns.interfaceName = name
-}
 
 const (
 	// macOctets is the length of an Ethernet link-layer address.
@@ -89,22 +52,6 @@ const (
 	nd6LLInfoProbe      = 4
 )
 
-// GetNeighbors returns the IPv6 neighbours read from the kernel's table.
-func (ns *NDPScanner) GetNeighbors() map[string]*NDPNeighbor {
-	ns.mu.RLock()
-	name := ns.interfaceName
-	ns.mu.RUnlock()
-
-	neighbors, err := readNDPTable(name)
-	if err != nil {
-		logging.GetLogger().Error("IPv6 neighbour read failed", "error", err)
-
-		return map[string]*NDPNeighbor{}
-	}
-
-	return neighbors
-}
-
 // readNDPTable reads the IPv6 neighbour cache the way `ndp -an` does, without
 // running it (#2336, #2530): the routing socket lists the entries, and
 // SIOCGNBRINFO_IN6 supplies each one's state and router flag, which the
@@ -116,7 +63,7 @@ func (ns *NDPScanner) GetNeighbors() map[string]*NDPNeighbor {
 // a link address. Of the 22 rows, 14 are the host's own addresses (RTF_LOCAL,
 // printed "permanent"), which the Linux reader never sees either, and 8 are
 // neighbours, with the same link addresses, states and router flag as ndp.
-func readNDPTable(ifaceName string) (map[string]*NDPNeighbor, error) {
+func readNDPTable(ifaceName string) ([]NDPNeighbor, error) {
 	rib, err := route.FetchRIB(syscall.AF_INET6, ribTypeFlags, syscall.RTF_LLINFO)
 	if err != nil {
 		return nil, fmt.Errorf("fetch routing table: %w", err)
@@ -133,8 +80,7 @@ func readNDPTable(ifaceName string) (map[string]*NDPNeighbor, error) {
 	}
 	defer func() { _ = syscall.Close(fd) }()
 
-	now := time.Now()
-	neighbors := make(map[string]*NDPNeighbor)
+	var neighbors []NDPNeighbor
 	for _, msg := range msgs {
 		rm, ok := msg.(*route.RouteMessage)
 		if !ok {
@@ -145,19 +91,14 @@ func readNDPTable(ifaceName string) (map[string]*NDPNeighbor, error) {
 			continue
 		}
 
-		n := &NDPNeighbor{
-			IPv6:     row.ip.String(),
-			MAC:      row.mac,
-			State:    "UNKNOWN",
-			LastSeen: now,
-		}
+		n := NDPNeighbor{IPv6: row.ip.String(), MAC: row.mac, State: neighUnknown}
 		// The entry can expire between the two reads; ndp prints such a row
 		// without a state, and so does this.
 		if info, infoErr := neighbourInfo(fd, row); infoErr == nil {
 			n.State = nd6StateName(info.state)
 			n.IsRouter = info.isRouter != 0
 		}
-		neighbors[n.IPv6] = n
+		neighbors = append(neighbors, n)
 	}
 
 	return neighbors, nil
@@ -262,14 +203,14 @@ func nd6StateName(state int32) string {
 	case nd6LLInfoIncomplete:
 		return "INCOMPLETE"
 	case nd6LLInfoReachable:
-		return "REACHABLE"
+		return neighReachable
 	case nd6LLInfoStale:
-		return "STALE"
+		return neighStale
 	case nd6LLInfoDelay:
-		return "DELAY"
+		return neighDelay
 	case nd6LLInfoProbe:
-		return "PROBE"
+		return neighProbe
 	default:
-		return "UNKNOWN"
+		return neighUnknown
 	}
 }
