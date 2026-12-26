@@ -8,6 +8,7 @@ MAC = "52:54:00:77:00:01"
 DHCP = "10.77.0.100/24"
 PASSWORD = open("/root/password").read().strip()
 BEFORE = "/root/before.json"
+ASLEEP = "/root/asleep.json"
 UBUNTU = os.path.exists("/usr/bin/apt-get")
 os.environ["DEBIAN_FRONTEND"] = "noninteractive"
 FOLDERS = ("/run/systemd/network", "/etc/systemd/network", "/run/NetworkManager/system-connections",
@@ -496,6 +497,36 @@ def five_minutes(meanwhile):
     print(f"      after {took:.0f} s")
     check("no file of Seed is left", not files(), files())
     seed.shows_dhcp()
+    no_failed_units()
+
+
+def fall_asleep():
+    """A trial starts. The host then has the machine sleep, which would cut this step off."""
+    ready().fix("10.77.0.75")
+    began = uptime()
+    want("on trial", "10.77.0.75/24")
+    with open(ASLEEP, "w") as f:
+        json.dump({"began": began, "slept": uptime() - time.monotonic()}, f)
+
+
+def awake():
+    """After a sleep in the middle of the trial, or past its end."""
+    before = json.load(open(ASLEEP))
+    slept = uptime() - time.monotonic() - before["slept"]
+    print(f"      slept for {slept:.0f} s, {uptime() - before['began']:.0f} s after the trial began")
+    check("the machine slept", slept > 60, f"{slept:.0f} s")
+    if slept < 300:
+        check("still on trial", addresses() == ["10.77.0.75/24"] and reverting(), addresses())
+    want("back by itself", DHCP, 330)
+    took = uptime() - before["began"]
+    print(f"      after {took:.0f} s, sleep included")
+    if slept < 300:
+        check("after five minutes, neither earlier nor later", 298 <= took <= 312, f"{took:.0f} s")
+    else:
+        woke = took - slept
+        check("soon after it woke up", woke < 60, f"{woke:.0f} s awake in all")
+    check("no file of Seed is left", not files(), files())
+    ready().shows_dhcp()
     no_failed_units()
 
 
