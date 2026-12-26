@@ -170,7 +170,7 @@ func (s *ARPScanner) enrichEntries(ctx context.Context, entries []*ARPEntry) {
 			resolveCtx, cancel := context.WithTimeout(ctx, hostnameResolveMs*time.Millisecond)
 			defer cancel()
 
-			names, err := net.DefaultResolver.LookupAddr(resolveCtx, e.IP)
+			names, err := s.lookupAddr(resolveCtx, e.IP)
 			if err == nil && len(names) > 0 {
 				s.mu.Lock()
 				if existing, ok := s.entries[e.IP]; ok {

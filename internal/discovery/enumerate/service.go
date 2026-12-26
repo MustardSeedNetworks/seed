@@ -160,7 +160,7 @@ func (s *Service) Start() error {
 	// Sweep at once rather than waiting for the first tick, so GetStatus()
 	// reports a subnet and the pages have devices on them straight away.
 	if s.shouldDoActiveScanLocked() {
-		s.triggerScanLocked("startup")
+		s.triggerScanLocked("startup", s.Scan)
 	}
 
 	return nil
@@ -260,9 +260,22 @@ func (s *Service) rescanLoop() {
 	}
 }
 
+// Rescan scans the network that the interface leads to now. A scan that is running
+// starts over, as it began on the one before.
+func (s *Service) Rescan(ctx context.Context) error {
+	if s.deviceDiscovery.StartOver() {
+		return nil
+	}
+	return s.scanWith(ctx, s.deviceDiscovery.ScanAfterLinkUp)
+}
+
 // Scan performs an active network scan (if enabled in options).
 // Returns ErrScanInProgress if a scan is already running.
 func (s *Service) Scan(ctx context.Context) error {
+	return s.scanWith(ctx, s.deviceDiscovery.Scan)
+}
+
+func (s *Service) scanWith(ctx context.Context, scan func(context.Context) error) error {
 	s.mu.RLock()
 	running := s.running
 	s.mu.RUnlock()
@@ -278,7 +291,7 @@ func (s *Service) Scan(ctx context.Context) error {
 
 	scanStart := time.Now()
 
-	if err := s.deviceDiscovery.Scan(ctx); err != nil {
+	if err := scan(ctx); err != nil {
 		// ErrScanInProgress is not a failure - just means scan was already running
 		if errors.Is(err, ErrScanInProgress) {
 			logging.GetLogger().DebugContext(ctx, "Discovery: scan skipped - already in progress")
@@ -432,7 +445,7 @@ func (s *Service) SetInterface(name string) error {
 	}
 
 	if s.running && s.shouldDoActiveScanLocked() {
-		s.triggerScanLocked("interface change")
+		s.triggerScanLocked("interface change", s.Rescan)
 	}
 
 	return nil
@@ -440,10 +453,9 @@ func (s *Service) SetInterface(name string) error {
 
 // triggerScanLocked sweeps in the background. The caller holds s.mu, which the
 // sweep itself takes, so it cannot run inline.
-func (s *Service) triggerScanLocked(reason string) {
-	scan := s.scanFunc
-	if scan == nil {
-		scan = s.Scan
+func (s *Service) triggerScanLocked(reason string, scan func(context.Context) error) {
+	if s.scanFunc != nil {
+		scan = s.scanFunc
 	}
 
 	go func() {

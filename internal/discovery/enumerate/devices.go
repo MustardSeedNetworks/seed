@@ -51,9 +51,12 @@ type DeviceDiscovery struct {
 	nameResWg   sync.WaitGroup // Track name resolution goroutines (fixes #836)
 	// life ends, by endLife, when Stop runs: it ends every sweep and name
 	// lookup started before. Stop replaces it, since a reload goes on sweeping.
-	life     context.Context
-	endLife  context.CancelFunc
-	dbWriter DBDeviceWriter // Database writer for persistence
+	life    context.Context
+	endLife context.CancelFunc
+	// startOver is set while the running scan has to begin again; endRound ends its sweep.
+	startOver bool
+	endRound  func()
+	dbWriter  DBDeviceWriter // Database writer for persistence
 	// gatewayOf finds the default gateway of an interface; nil knows none.
 	gatewayOf func(iface string) (string, error)
 	// opener sends and captures the ARP that finds duplicate addresses.
