@@ -421,6 +421,8 @@
     "unavailableHint": "The service log from startup names why reporting did not start. Fix that and restart the service.",
     "invalidRequestHint": "Choose a report type and format from the list on the Reports page.",
     "groupUnsupportedHint": "Remove the device group, or choose the capacity or summary report.",
+    "languageUnsupported": "A report cannot be written in this language",
+    "languageUnsupportedHint": "Pick `en` (English) or `es` (Spanish).",
     "invalidIDHint": "Open the report from the Reports page list.",
     "notFoundHint": "Refresh the report list; it may have expired or been deleted. Generate it again if you still need it."
   },

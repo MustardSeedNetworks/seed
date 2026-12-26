@@ -5,9 +5,12 @@ import (
 	"errors"
 	"slices"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+
+	"github.com/MustardSeedNetworks/roots/pkg/reporttext"
 
 	"github.com/MustardSeedNetworks/seed/internal/database"
 	"github.com/MustardSeedNetworks/seed/internal/devicegroups"
@@ -174,12 +177,13 @@ func TestRunScheduledReport_GroupScope(t *testing.T) {
 				ss.SetGroupResolver(tt.resolver)
 			}
 			sr := &reporting.ScheduledReport{
-				Name:     tt.name,
-				Template: "summary",
-				Format:   reporting.FormatJSON,
-				Schedule: reporting.Schedule{Frequency: reporting.FrequencyDaily, Hour: 6, Timezone: "UTC"},
-				GroupID:  group.ID,
-				Enabled:  true,
+				Name:       tt.name,
+				Template:   "summary",
+				Format:     reporting.FormatJSON,
+				Schedule:   reporting.Schedule{Frequency: reporting.FrequencyDaily, Hour: 6, Timezone: "UTC"},
+				GroupID:    group.ID,
+				Enabled:    true,
+				Parameters: reporting.ReportParams{Language: reporttext.English},
 			}
 			require.NoError(t, ss.Create(ctx, sr))
 			before, err := gs.ListReports(ctx)
@@ -206,6 +210,97 @@ func TestRunScheduledReport_GroupScope(t *testing.T) {
 			assert.Equal(t, group.ID, stored.GroupID)
 		})
 	}
+}
+
+// Nobody is there to ask for a language when a schedule runs: its reports are in
+// that of whoever set it up, whoever edits it later and after a restart.
+func TestRunScheduledReport_Language(t *testing.T) {
+	db, cleanup := testDBHelper(t)
+	defer cleanup()
+
+	cfg := testConfigHelper()
+	ts := reporting.NewTemplateService(cfg)
+	require.NoError(t, ts.Load())
+	gs := newGenerator(cfg, db, ts, reporting.NewAggregatorService(cfg, database.NewReportMetricsRepository(db)))
+	repo := database.NewReportScheduleRepository(db)
+	ctx := context.Background()
+
+	sr := &reporting.ScheduledReport{
+		Name: "nightly", Template: "executive", Format: reporting.FormatPDF, Enabled: true,
+		Schedule:   reporting.Schedule{Frequency: reporting.FrequencyDaily, Hour: 6, Timezone: "UTC"},
+		Parameters: reporting.ReportParams{Language: reporttext.Spanish},
+	}
+	ss := reporting.NewSchedulerService(cfg, repo, gs)
+	require.NoError(t, ss.Create(ctx, sr))
+	edit := *sr
+	edit.Name = "renamed"
+	require.NoError(t, ss.Update(ctx, &edit))
+
+	restarted := reporting.NewSchedulerService(cfg, repo, gs)
+	require.NoError(t, restarted.Load(ctx))
+	due, err := restarted.Get(ctx, sr.ID)
+	require.NoError(t, err)
+	restarted.ExportRunScheduledReport(ctx, due)
+
+	var report reporting.Report
+	require.Eventually(t, func() bool {
+		reports, listErr := gs.ListReports(ctx)
+		if listErr != nil || len(reports) != 1 {
+			return false
+		}
+		report = reports[0]
+		return report.Status == reporting.StatusComplete
+	}, 10*time.Second, 10*time.Millisecond)
+	assert.Contains(t, report.Name, "Informe ejecutivo - ")
+	assert.Contains(t, pdfText(t, report.FilePath), "Resumen ejecutivo")
+}
+
+// A stored schedule without a language cannot run and says why. It is still
+// listed, and the others run.
+func TestAScheduleWithoutALanguageFailsAlone(t *testing.T) {
+	db, cleanup := testDBHelper(t)
+	defer cleanup()
+
+	cfg := testConfigHelper()
+	ts := reporting.NewTemplateService(cfg)
+	require.NoError(t, ts.Load())
+	gs := newGenerator(cfg, db, ts, reporting.NewAggregatorService(cfg, database.NewReportMetricsRepository(db)))
+	repo := database.NewReportScheduleRepository(db)
+	ctx := t.Context()
+
+	past := time.Now().Add(-time.Minute)
+	for id, language := range map[string]reporttext.Language{"broken": "", "sound": reporttext.Spanish} {
+		require.NoError(t, repo.SaveSchedule(ctx, &reporting.ScheduledReport{
+			ID: id, Name: id, Template: "executive", Format: reporting.FormatPDF, Enabled: true, NextRun: &past,
+			Schedule:   reporting.Schedule{Frequency: reporting.FrequencyDaily, Hour: 6, Timezone: "UTC"},
+			Parameters: reporting.ReportParams{Language: language},
+		}))
+	}
+	ss := reporting.NewSchedulerService(cfg, repo, gs)
+	require.NoError(t, ss.Load(ctx))
+	listed, err := ss.List(ctx)
+	require.NoError(t, err)
+	assert.Len(t, listed, 2)
+
+	broken, err := ss.Get(ctx, "broken")
+	require.NoError(t, err)
+	err = ss.ExportGenerateScheduled(ctx, broken)
+	require.ErrorIs(t, err, reporttext.ErrLanguage)
+	require.ErrorContains(t, err, "the schedule has no language")
+
+	ss.ExportCheckSchedules(ctx)
+	require.Eventually(t, func() bool {
+		for _, id := range []string{"broken", "sound"} {
+			if ran, getErr := ss.Get(ctx, id); getErr != nil || ran.LastRun == nil {
+				return false
+			}
+		}
+		reports, listErr := gs.ListReports(ctx)
+		return listErr == nil && len(reports) == 1 && reports[0].Status == reporting.StatusComplete
+	}, 10*time.Second, 10*time.Millisecond, "only the sound schedule makes a report")
+	reports, err := gs.ListReports(ctx)
+	require.NoError(t, err)
+	assert.Contains(t, reports[0].Name, "Informe ejecutivo")
 }
 
 // The group survives a restart, and a group that does not exist is refused by

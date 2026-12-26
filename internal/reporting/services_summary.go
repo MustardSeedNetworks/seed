@@ -7,7 +7,6 @@ package reporting
 // because its numbers are meant to be checked against those stores.
 
 import (
-	"bytes"
 	"cmp"
 	"context"
 	"encoding/json"
@@ -17,8 +16,6 @@ import (
 	"time"
 
 	"github.com/MustardSeedNetworks/roots/pkg/apierr"
-
-	"github.com/MustardSeedNetworks/roots/pkg/pdfdoc"
 )
 
 const (
@@ -27,9 +24,7 @@ const (
 	summaryWindow = 24 * time.Hour
 	// summaryListLimit caps each ranked list, in the JSON and in the PDF.
 	summaryListLimit = 10
-	// summaryTimeLayout is how the PDF prints a time. The window is UTC.
-	summaryTimeLayout = "2006-01-02 15:04 UTC"
-	fullPercent       = 100
+	fullPercent      = 100
 )
 
 // NetworkSummary is the daily network summary: how the interfaces ran, what
@@ -288,129 +283,173 @@ func marshalWindowedJSON(report *Report, key string, body any) ([]byte, error) {
 }
 
 func (s *GeneratorService) generateSummaryPDF(report *Report, sum *NetworkSummary) ([]byte, error) {
-	pdf, err := pdfdoc.New()
+	pdf, err := newDocument(report)
 	if err != nil {
 		return nil, err
 	}
-	pdf.SetAutoPageBreak(true, pdfPageMarginBottom)
 
 	pdf.AddPage()
 	s.addPDFCover(pdf, report)
 
 	pdf.AddPage()
-	s.addPDFSectionHeader(pdf, "Network Summary")
+	s.addPDFSectionHeader(pdf, pdf.words.Say("summary.title"))
 	metrics := []pdfMetric{
-		{"Window", sum.Window.Start.Format(summaryTimeLayout) + " to " + sum.Window.End.Format(summaryTimeLayout)},
+		{pdf.words.Say("summary.window"), pdf.words.Say(
+			"range", "from", pdf.words.ShortMoment(sum.Window.Start), "to", pdf.words.ShortMoment(sum.Window.End),
+		)},
 	}
 	if sum.Group != "" {
-		metrics = append(metrics, pdfMetric{"Device group", sum.Group})
+		metrics = append(metrics, pdfMetric{pdf.words.Say("summary.group"), sum.Group})
 	}
 	metrics = append(metrics,
-		pdfMetric{"Interfaces rated", strconv.Itoa(sum.Interfaces.Rated)},
-		pdfMetric{"Interfaces with errors", strconv.Itoa(sum.Interfaces.Faulty)},
-		pdfMetric{"Alerts raised", fmt.Sprintf("%d (%d still open)", sum.Alerts.Total, sum.Alerts.Open)},
-		pdfMetric{"New devices", strconv.Itoa(len(sum.Topology.NewNodes))},
-		pdfMetric{"New links", strconv.Itoa(len(sum.Topology.NewLinks))},
-		pdfMetric{"Probe checks failed", fmt.Sprintf("%d of %d", sum.Probes.Failures, sum.Probes.Checks)},
+		pdfMetric{pdf.words.Say("summary.rated"), pdf.words.Int(sum.Interfaces.Rated)},
+		pdfMetric{pdf.words.Say("summary.faulty"), pdf.words.Int(sum.Interfaces.Faulty)},
+		pdfMetric{pdf.words.Say("summary.alerts"), pdf.words.Say(
+			"summary.alertsValue", "total", pdf.words.Int(sum.Alerts.Total), "open", pdf.words.Int(sum.Alerts.Open),
+		)},
+		pdfMetric{pdf.words.Say("summary.devices"), pdf.words.Int(len(sum.Topology.NewNodes))},
+		pdfMetric{pdf.words.Say("summary.links"), pdf.words.Int(len(sum.Topology.NewLinks))},
+		pdfMetric{
+			pdf.words.Say("summary.probes"),
+			pdf.words.Say(
+				"summary.probesValue",
+				"failed",
+				pdf.words.Int(sum.Probes.Failures),
+				"checks",
+				pdf.words.Int(sum.Probes.Checks),
+			),
+		},
 	)
 	addPDFMetrics(pdf, metrics)
 
 	pdf.Ln(pdfSectionSpacingMed)
-	s.addPDFSectionHeader(pdf, "Interface Health")
+	s.addPDFSectionHeader(pdf, pdf.words.Say("interfaces.title"))
 	addSummaryInterfaces(pdf, &sum.Interfaces)
 
 	pdf.Ln(pdfSectionSpacingMed)
-	s.addPDFSectionHeader(pdf, "Alerts")
+	s.addPDFSectionHeader(pdf, pdf.words.Say("alerts.title"))
 	addPDFMetrics(pdf, []pdfMetric{
-		{"Critical", strconv.Itoa(sum.Alerts.Critical)},
-		{"Error", strconv.Itoa(sum.Alerts.Error)},
-		{"Warning", strconv.Itoa(sum.Alerts.Warning)},
-		{"Info", strconv.Itoa(sum.Alerts.Info)},
-		{"Still open", strconv.Itoa(sum.Alerts.Open)},
+		{pdf.words.Say("alerts.critical"), pdf.words.Int(sum.Alerts.Critical)},
+		{pdf.words.Say("alerts.error"), pdf.words.Int(sum.Alerts.Error)},
+		{pdf.words.Say("alerts.warning"), pdf.words.Int(sum.Alerts.Warning)},
+		{pdf.words.Say("alerts.info"), pdf.words.Int(sum.Alerts.Info)},
+		{pdf.words.Say("alerts.open"), pdf.words.Int(sum.Alerts.Open)},
 	})
 
 	pdf.Ln(pdfSectionSpacingMed)
-	s.addPDFSectionHeader(pdf, "Topology Changes")
+	s.addPDFSectionHeader(pdf, pdf.words.Say("topology.title"))
 	addSummaryTopology(pdf, &sum.Topology)
 
 	pdf.Ln(pdfSectionSpacingMed)
-	s.addPDFSectionHeader(pdf, "Probe Results")
+	s.addPDFSectionHeader(pdf, pdf.words.Say("probes.title"))
 	addSummaryProbes(pdf, &sum.Probes)
 
-	var buf bytes.Buffer
-	if err = pdf.Output(&buf); err != nil {
-		return nil, fmt.Errorf("pdf output: %w", err)
-	}
-	return buf.Bytes(), nil
+	return pdf.bytes()
 }
 
 // The summary tables' column widths are in mm, and each table's add up to the
 // 190 mm between the margins.
 
-func addSummaryInterfaces(pdf *pdfdoc.Document, sum *InterfaceSummary) {
-	addPDFSubsection(pdf, "Busiest interfaces (utilization of line rate)")
+func addSummaryInterfaces(pdf *document, sum *InterfaceSummary) {
+	addPDFSubsection(pdf, pdf.words.Say("interfaces.busiest"))
 	rows := make([][]string, 0, len(sum.Busiest))
 	for _, h := range sum.Busiest {
 		rows = append(rows, []string{
-			h.label(), percent(h.PeakUtilization), percent(h.AvgInUtilization), percent(h.AvgOutUtilization),
+			h.label(),
+			pdf.percent(h.PeakUtilization),
+			pdf.percent(h.AvgInUtilization),
+			pdf.percent(h.AvgOutUtilization),
 		})
 	}
-	addPDFTable(pdf, []float64{100, 30, 30, 30}, []string{"Interface", "Peak", "Mean in", "Mean out"}, rows,
-		"No interface with a known line rate was rated in this window.")
+	addPDFTable(pdf, []float64{100, 30, 30, 30}, []string{
+		pdf.words.Say(
+			"interfaces.interface",
+		),
+		pdf.words.Say("interfaces.peak"),
+		pdf.words.Say("interfaces.meanIn"),
+		pdf.words.Say("interfaces.meanOut"),
+	}, rows,
+		pdf.words.Say("interfaces.noneRated"))
 
-	addPDFSubsection(pdf, "Interfaces with errors or discards (mean per second)")
+	addPDFSubsection(pdf, pdf.words.Say("interfaces.faulted"))
 	rows = make([][]string, 0, len(sum.Faulted))
 	for _, h := range sum.Faulted {
 		rows = append(rows, []string{
 			h.label(),
-			perSecond(h.InErrors),
-			perSecond(h.OutErrors),
-			perSecond(h.InDiscards),
-			perSecond(h.OutDiscards),
+			pdf.words.Number(h.InErrors, exactDecimals),
+			pdf.words.Number(h.OutErrors, exactDecimals),
+			pdf.words.Number(h.InDiscards, exactDecimals),
+			pdf.words.Number(h.OutDiscards, exactDecimals),
 		})
 	}
 	addPDFTable(pdf, []float64{90, 25, 25, 25, 25},
-		[]string{"Interface", "In errors", "Out errors", "In discards", "Out discards"},
-		rows, "No interface counted an error or discard in this window.")
+		[]string{
+			pdf.words.Say(
+				"interfaces.interface",
+			),
+			pdf.words.Say("interfaces.inErrors"),
+			pdf.words.Say("interfaces.outErrors"),
+			pdf.words.Say("interfaces.inDiscards"),
+			pdf.words.Say("interfaces.outDiscards"),
+		},
+		rows, pdf.words.Say("interfaces.noneFaulted"))
 }
 
-func addSummaryTopology(pdf *pdfdoc.Document, changes *TopologyChanges) {
-	addPDFSubsection(pdf, "New devices")
+func addSummaryTopology(pdf *document, changes *TopologyChanges) {
+	addPDFSubsection(pdf, pdf.words.Say("summary.devices"))
 	rows := make([][]string, 0, summaryListLimit)
 	for _, n := range changes.NewNodes[:min(len(changes.NewNodes), summaryListLimit)] {
-		rows = append(rows, []string{n.Name, n.Address, n.FirstSeen.UTC().Format(summaryTimeLayout)})
+		rows = append(rows, []string{n.Name, n.Address, pdf.words.ShortMoment(n.FirstSeen.UTC())})
 	}
-	addPDFTable(pdf, []float64{88, 64, 38}, []string{"Device", "Address", "First seen"}, rows,
-		"No new device appeared in this window.")
+	addPDFTable(pdf, []float64{88, 64, 38}, []string{
+		pdf.words.Say("topology.device"), pdf.words.Say("topology.address"), pdf.words.Say("topology.seen"),
+	}, rows,
+		pdf.words.Say("topology.noDevice"))
 	addPDFMore(pdf, len(changes.NewNodes))
 
-	addPDFSubsection(pdf, "New links")
+	addPDFSubsection(pdf, pdf.words.Say("summary.links"))
 	rows = make([][]string, 0, summaryListLimit)
 	for _, l := range changes.NewLinks[:min(len(changes.NewLinks), summaryListLimit)] {
 		rows = append(rows, []string{
 			endpoint(l.Source, l.SourceInterface), endpoint(l.Target, l.TargetInterface),
-			l.Type, l.FirstSeen.UTC().Format(summaryTimeLayout),
+			pdf.words.Code("topology.link", l.Type), pdf.words.ShortMoment(l.FirstSeen.UTC()),
 		})
 	}
-	addPDFTable(pdf, []float64{66, 66, 20, 38}, []string{"From", "To", "Type", "First seen"}, rows,
-		"No new link appeared in this window.")
+	addPDFTable(pdf, []float64{66, 66, 20, 38}, []string{
+		pdf.words.Say(
+			"topology.from",
+		),
+		pdf.words.Say("topology.to"),
+		pdf.words.Say("topology.type"),
+		pdf.words.Say("topology.seen"),
+	}, rows,
+		pdf.words.Say("topology.noLink"))
 	addPDFMore(pdf, len(changes.NewLinks))
 }
 
-func addSummaryProbes(pdf *pdfdoc.Document, probes *ProbeSummary) {
+func addSummaryProbes(pdf *document, probes *ProbeSummary) {
 	rows := make([][]string, 0, summaryListLimit)
 	for _, p := range probes.Outcomes[:min(len(probes.Outcomes), summaryListLimit)] {
 		latency := "-"
 		if p.Failures < p.Checks {
-			latency = fmt.Sprintf("%.1f ms", p.AvgLatencyMs)
+			latency = pdf.words.Number(p.AvgLatencyMs, 1) + " ms"
 		}
 		rows = append(rows, []string{
-			p.Name, p.Kind, strconv.Itoa(p.Checks), strconv.Itoa(p.Failures), percent(p.availability()), latency,
+			p.Name, p.Kind, pdf.words.Int(p.Checks), pdf.words.Int(p.Failures), pdf.percent(p.availability()), latency,
 		})
 	}
 	addPDFTable(pdf, []float64{60, 30, 20, 20, 30, 30},
-		[]string{"Probe", "Kind", "Checks", "Failed", "Available", "Mean latency"},
-		rows, "No probe ran in this window.")
+		[]string{
+			pdf.words.Say(
+				"probes.probe",
+			),
+			pdf.words.Say("probes.kind"),
+			pdf.words.Say("probes.checks"),
+			pdf.words.Say("probes.failed"),
+			pdf.words.Say("probes.available"),
+			pdf.words.Say("probes.latency"),
+		},
+		rows, pdf.words.Say("probes.none"))
 	addPDFMore(pdf, len(probes.Outcomes))
 }
 
@@ -419,7 +458,7 @@ type pdfMetric struct {
 	value string
 }
 
-func addPDFMetrics(pdf *pdfdoc.Document, metrics []pdfMetric) {
+func addPDFMetrics(pdf *document, metrics []pdfMetric) {
 	pdf.SetFont("", pdfFontSizeBody)
 	for _, m := range metrics {
 		pdf.SetTextColor(pdfColorGrayDark, pdfColorGrayDark, pdfColorGrayDark)
@@ -430,7 +469,7 @@ func addPDFMetrics(pdf *pdfdoc.Document, metrics []pdfMetric) {
 }
 
 // addPDFSubsection prints title with room below it for the lines it is about.
-func addPDFSubsection(pdf *pdfdoc.Document, title string) {
+func addPDFSubsection(pdf *document, title string) {
 	pdf.KeepTogether(pdfSubsectionStart)
 	pdf.Ln(pdfSectionSpacingSmall)
 	pdf.SetFont("B", pdfFontSizeSubsection)
@@ -441,7 +480,7 @@ func addPDFSubsection(pdf *pdfdoc.Document, title string) {
 // addPDFTable prints a header row and rows, or empty when there are no rows.
 // The first column is left-aligned and the rest right-aligned. A long name takes
 // several lines, because an interface is told from its neighbours at the end.
-func addPDFTable(pdf *pdfdoc.Document, widths []float64, header []string, rows [][]string, empty string) {
+func addPDFTable(pdf *document, widths []float64, header []string, rows [][]string, empty string) {
 	if len(rows) == 0 {
 		pdf.SetFont("", pdfFontSizeBody)
 		pdf.SetTextColor(pdfColorGrayMid, pdfColorGrayMid, pdfColorGrayMid)
@@ -482,14 +521,14 @@ func addPDFTable(pdf *pdfdoc.Document, widths []float64, header []string, rows [
 }
 
 // addPDFMore notes how many of total a capped list left out.
-func addPDFMore(pdf *pdfdoc.Document, total int) {
+func addPDFMore(pdf *document, total int) {
 	if total <= summaryListLimit {
 		return
 	}
 	pdf.SetFont("I", pdfFontSizeSmall)
 	pdf.SetTextColor(pdfColorGrayMid, pdfColorGrayMid, pdfColorGrayMid)
 	pdf.CellFormat(0, pdfCellHeightSeverity,
-		fmt.Sprintf("and %d more; the JSON summary lists every one.", total-summaryListLimit),
+		pdf.words.Say("list.more", "count", pdf.words.Int(total-summaryListLimit)),
 		"", 1, "L", false, 0, "")
 	pdf.SetTextColor(0, 0, 0)
 }
@@ -500,6 +539,3 @@ func endpoint(node, iface string) string {
 	}
 	return node + " " + iface
 }
-
-func percent(v float64) string   { return fmt.Sprintf("%.1f%%", v) }
-func perSecond(v float64) string { return fmt.Sprintf("%.2f", v) }

@@ -13,6 +13,7 @@ export interface ReportScheduleInfo {
   schedule: Schedule;
   enabled: boolean;
   groupId?: string;
+  language: 'en' | 'es';
   lastRun?: string;
   nextRun?: string;
   createdAt: string;

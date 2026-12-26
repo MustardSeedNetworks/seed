@@ -13,6 +13,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/MustardSeedNetworks/roots/pkg/reporttext"
 	"github.com/MustardSeedNetworks/roots/pkg/supervise"
 	"github.com/google/uuid"
 
@@ -241,6 +242,9 @@ func (s *SchedulerService) runScheduledReport(ctx context.Context, schedule *Sch
 // the run fails, and is never widened to every device.
 func (s *SchedulerService) generateScheduled(ctx context.Context, schedule *ScheduledReport) error {
 	params := schedule.Parameters
+	if params.Language == "" {
+		return fmt.Errorf("the schedule has no language, create it again: %w", reporttext.ErrLanguage)
+	}
 	if schedule.GroupID != "" {
 		s.mu.RLock()
 		resolve := s.resolve
@@ -422,7 +426,8 @@ func (s *SchedulerService) List(_ context.Context) ([]ScheduledReport, error) {
 
 // Update validates sr and replaces the scheduled report with its ID. CreatedAt
 // and LastRun belong to the scheduler and are carried over from the stored
-// entry; NextRun is recomputed from the new schedule.
+// entry, as is the language of whoever set it up where sr names none; NextRun
+// is recomputed from the new schedule.
 func (s *SchedulerService) Update(ctx context.Context, sr *ScheduledReport) error {
 	if err := s.validate(sr); err != nil {
 		return err

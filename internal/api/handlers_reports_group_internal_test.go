@@ -8,6 +8,8 @@ import (
 
 	"github.com/stretchr/testify/require"
 
+	"github.com/MustardSeedNetworks/roots/pkg/reporttext"
+
 	"github.com/MustardSeedNetworks/seed/internal/app"
 	"github.com/MustardSeedNetworks/seed/internal/config"
 	"github.com/MustardSeedNetworks/seed/internal/database"
@@ -43,7 +45,11 @@ func TestReportGenerateScopesToTheCallersGroup(t *testing.T) {
 
 	for _, reportType := range []string{"capacity", "summary"} {
 		t.Run(reportType, func(t *testing.T) {
-			w := generateReport(t, s, GenerateReportRequest{Type: reportType, Format: "json", GroupID: g.ID})
+			w := generateReport(
+				t,
+				s,
+				GenerateReportRequest{Type: reportType, Language: "en", Format: "json", GroupID: g.ID},
+			)
 			require.Equal(t, http.StatusAccepted, w.Code, w.Body.String())
 			var created ReportInfo
 			require.NoError(t, json.Unmarshal(w.Body.Bytes(), &created))
@@ -54,6 +60,26 @@ func TestReportGenerateScopesToTheCallersGroup(t *testing.T) {
 				ID: g.ID, Name: "core", Targets: []string{target.ID}, Addresses: []string{"10.0.0.1"},
 			}, report.Parameters.Group)
 		})
+	}
+}
+
+func TestReportGenerateUsesTheLanguageAskedFor(t *testing.T) {
+	s, _, _ := newReportGroupTestServer(t)
+	for language, want := range map[string]reporttext.Language{
+		"en": reporttext.English, "es": reporttext.Spanish,
+	} {
+		w := generateReport(t, s, GenerateReportRequest{Type: "summary", Format: "json", Language: language})
+		require.Equal(t, http.StatusAccepted, w.Code, w.Body.String())
+		var created ReportInfo
+		require.NoError(t, json.Unmarshal(w.Body.Bytes(), &created))
+		report, err := s.background.Reporting.Generator().GetReport(t.Context(), created.ID)
+		require.NoError(t, err)
+		require.Equal(t, want, report.Parameters.Language)
+	}
+	for _, language := range []string{"", "fr"} {
+		w := generateReport(t, s, GenerateReportRequest{Type: "summary", Format: "json", Language: language})
+		require.Equal(t, http.StatusBadRequest, w.Code, w.Body.String())
+		require.Contains(t, w.Body.String(), `"field":"language"`)
 	}
 }
 
@@ -68,12 +94,12 @@ func TestReportGenerateRefusesABadGroupFilter(t *testing.T) {
 	}{
 		{
 			"neither a capacity nor a summary report",
-			GenerateReportRequest{Type: "executive", Format: "json", GroupID: g.ID},
+			GenerateReportRequest{Type: "executive", Language: "en", Format: "json", GroupID: g.ID},
 			http.StatusBadRequest,
 		},
 		{
 			"unknown group",
-			GenerateReportRequest{Type: "capacity", Format: "json", GroupID: "no-such-group"},
+			GenerateReportRequest{Type: "capacity", Language: "en", Format: "json", GroupID: "no-such-group"},
 			http.StatusNotFound,
 		},
 	}
@@ -97,6 +123,10 @@ func TestReportGenerateDoesNotReachAnotherClientsGroup(t *testing.T) {
 	other, err := s.deviceGroups.Create(t.Context(), devicegroups.Group{ClientID: otherClientID, Name: "theirs"})
 	require.NoError(t, err)
 
-	w := generateReport(t, s, GenerateReportRequest{Type: "capacity", Format: "json", GroupID: other.ID})
+	w := generateReport(
+		t,
+		s,
+		GenerateReportRequest{Type: "capacity", Language: "en", Format: "json", GroupID: other.ID},
+	)
 	require.Equal(t, http.StatusNotFound, w.Code, w.Body.String())
 }

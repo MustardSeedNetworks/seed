@@ -21,7 +21,7 @@ const schedulesPath = "/api/v1/report-schedules"
 
 // nightlyInventory is a valid create body: the inventory template produces CSV.
 const nightlyInventory = `{"name":"Nightly inventory","template":"inventory","format":"csv",` +
-	`"schedule":{"frequency":"daily","hour":2,"minute":30,"timezone":"UTC"},"enabled":true}`
+	`"schedule":{"frequency":"daily","hour":2,"minute":30,"timezone":"UTC"},"language":"es","enabled":true}`
 
 func createSchedule(t *testing.T, s *api.Server, body string) api.ReportScheduleInfo {
 	t.Helper()
@@ -87,6 +87,7 @@ func TestReportSchedules_RoundTrip(t *testing.T) {
 
 	created := createSchedule(t, s, nightlyInventory)
 	assert.NotEmpty(t, created.ID)
+	assert.Equal(t, "es", created.Language)
 	assert.Equal(t, "Nightly inventory", created.Name)
 	assert.True(t, created.Enabled)
 	assert.Empty(t, created.LastRun)
@@ -105,12 +106,13 @@ func TestReportSchedules_RoundTrip(t *testing.T) {
 	byID := schedulesPath + "/" + created.ID
 	updated := reportsDo(t, s, http.MethodPut, byID,
 		`{"name":"Weekly vulnerabilities","template":"vulnerability","format":"pdf",`+
-			`"schedule":{"frequency":"weekly","dayOfWeek":1,"hour":7,"minute":0,"timezone":"UTC"},"enabled":false}`)
+			`"schedule":{"frequency":"weekly","dayOfWeek":1,"hour":7,"minute":0,"timezone":"UTC"},"language":"en","enabled":false}`)
 	require.Equal(t, http.StatusOK, updated.Code, "body: %s", updated.Body.String())
 	var put api.ReportScheduleInfo
 	require.NoError(t, json.Unmarshal(updated.Body.Bytes(), &put))
 	assert.Equal(t, created.ID, put.ID)
 	assert.Equal(t, created.CreatedAt, put.CreatedAt, "a PUT keeps the creation time")
+	assert.Equal(t, "en", put.Language)
 	assert.False(t, put.Enabled)
 	next, err = time.Parse(time.RFC3339, put.NextRun)
 	require.NoError(t, err)
@@ -176,6 +178,12 @@ func TestReportSchedules_RejectsInvalidBodies(t *testing.T) {
 			body:    strings.Replace(nightlyInventory, `"UTC"`, `"Mars/Olympus"`, 1),
 			details: "timezone",
 		},
+		{
+			name:    "another language",
+			body:    strings.Replace(nightlyInventory, `"language":"es"`, `"language":"fr"`, 1),
+			details: "language",
+		},
+		{name: "language left out", body: strings.Replace(nightlyInventory, `"language":"es",`, "", 1), details: "language"},
 		{name: "enabled left out", body: strings.Replace(nightlyInventory, `,"enabled":true`, "", 1)},
 		{name: "unknown field", body: strings.Replace(nightlyInventory, `"enabled":true`, `"enabled":true,"recipients":[]`, 1)},
 	} {

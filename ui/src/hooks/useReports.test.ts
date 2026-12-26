@@ -16,6 +16,7 @@ import { act, renderHook, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { ApiError } from '../api/client';
+import i18n from '../i18n';
 import { useReports } from './useReports';
 
 const mockGet = vi.fn<(path: string) => Promise<unknown>>();
@@ -51,7 +52,26 @@ describe('useReports mutations', () => {
     expect(mockPost).toHaveBeenCalledWith('/api/v1/reports/generate', {
       type: 'summary',
       format: 'json',
+      language: 'en',
     });
+  });
+
+  it('asks for the report in the language the product is set to', async () => {
+    mockPost.mockResolvedValue({});
+    await i18n.changeLanguage('es');
+    try {
+      const { result } = renderHook(() => useReports());
+      await waitFor(() => expect(result.current.loading).toBe(false));
+      await act(async () => {
+        await result.current.generate('summary', 'pdf');
+      });
+      expect(mockPost).toHaveBeenCalledWith(
+        '/api/v1/reports/generate',
+        expect.objectContaining({ language: 'es' }),
+      );
+    } finally {
+      await i18n.changeLanguage('en');
+    }
   });
 
   it('deletes through the api client, so the CSRF token is attached', async () => {

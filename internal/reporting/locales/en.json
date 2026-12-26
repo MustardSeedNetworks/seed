@@ -1,0 +1,131 @@
+{
+  "alerts": {
+    "critical": "Critical",
+    "error": "Error",
+    "info": "Info",
+    "open": "Still open",
+    "title": "Alerts",
+    "warning": "Warning"
+  },
+  "capacity": {
+    "afterDay": "after {{day}}",
+    "alreadyOver": "already over",
+    "busyHour": "Busy hour",
+    "confidence": "{{share}} range",
+    "forecast": "Interfaces forecast",
+    "fromDay": "from {{day}}",
+    "history": "History",
+    "method": "Busy hour is a day's busiest hour, in the busier direction. The trend is a straight line fitted to the daily busy hours; the range is where its {{share}} confidence band reaches the threshold. A forecast reaches no further ahead than the interface's history reaches back.",
+    "none": "No interface has {{days}} days of utilization history yet.",
+    "over": "Already over",
+    "pressing": "Interfaces, most pressing first",
+    "reaches": "Reaches {{threshold}}",
+    "reaching": "Reaching it",
+    "short": "Too little history",
+    "steady": "not rising",
+    "threshold": "Threshold",
+    "thresholdValue": "{{threshold}} of line rate in the busy hour",
+    "title": "Capacity Forecast",
+    "trend": "Trend/day"
+  },
+  "cover": {
+    "generated": "Generated: {{moment}}",
+    "title": "Network Report",
+    "type": "Type: {{type}}"
+  },
+  "interfaces": {
+    "busiest": "Busiest interfaces (utilization of line rate)",
+    "faulted": "Interfaces with errors or discards (mean per second)",
+    "inDiscards": "In discards",
+    "inErrors": "In errors",
+    "interface": "Interface",
+    "meanIn": "Mean in",
+    "meanOut": "Mean out",
+    "noneFaulted": "No interface counted an error or discard in this window.",
+    "noneRated": "No interface with a known line rate was rated in this window.",
+    "outDiscards": "Out discards",
+    "outErrors": "Out errors",
+    "peak": "Peak",
+    "title": "Interface Health"
+  },
+  "list": {
+    "more": "and {{count}} more; the JSON report lists every one."
+  },
+  "name": "{{type}} - {{date}}",
+  "performance": {
+    "bandwidth": "Average Bandwidth",
+    "loss": "Packet Loss",
+    "title": "Performance Metrics"
+  },
+  "period": {
+    "critical": "Critical Issues",
+    "devices": "Devices Heard in Period",
+    "inventory": "Device Inventory",
+    "label": "Report Period",
+    "latency": "Average Latency",
+    "title": "Executive Summary",
+    "uptime": "Uptime",
+    "vulnerabilities": "Their Open Vulnerabilities"
+  },
+  "probes": {
+    "available": "Available",
+    "checks": "Checks",
+    "failed": "Failed",
+    "kind": "Kind",
+    "latency": "Mean latency",
+    "none": "No probe ran in this window.",
+    "probe": "Probe",
+    "title": "Probe Results"
+  },
+  "range": "{{from}} to {{to}}",
+  "summary": {
+    "alerts": "Alerts raised",
+    "alertsValue": "{{total}} ({{open}} still open)",
+    "devices": "New devices",
+    "faulty": "Interfaces with errors",
+    "group": "Device group",
+    "links": "New links",
+    "probes": "Probe checks failed",
+    "probesValue": "{{failed}} of {{checks}}",
+    "rated": "Interfaces rated",
+    "title": "Network Summary",
+    "window": "Window"
+  },
+  "topology": {
+    "address": "Address",
+    "device": "Device",
+    "from": "From",
+    "link": {
+      "unknown": "unknown"
+    },
+    "noDevice": "No new device appeared in this window.",
+    "noLink": "No new link appeared in this window.",
+    "seen": "First seen",
+    "title": "Topology Changes",
+    "to": "To",
+    "type": "Type"
+  },
+  "type": {
+    "capacity": "Capacity Report",
+    "compliance": "Compliance Report",
+    "custom": "Custom Report",
+    "detailed": "Detailed Report",
+    "executive": "Executive Report",
+    "incident": "Incident Report",
+    "inventory": "Inventory Report",
+    "performance": "Performance Report",
+    "summary": "Summary Report",
+    "vulnerability": "Vulnerability Report"
+  },
+  "vulnerability": {
+    "critical": "Critical",
+    "descriptions": "The vulnerability descriptions come from the CVE data and are in English.",
+    "high": "High",
+    "issue": "{{number}}. {{issue}} (devices: {{devices}})",
+    "low": "Low",
+    "medium": "Medium",
+    "severities": "Severity Distribution",
+    "title": "Vulnerability Assessment",
+    "top": "Top Issues"
+  }
+}

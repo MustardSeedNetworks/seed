@@ -9,4 +9,5 @@ export interface GenerateReportRequest {
   type: string;
   format: string;
   groupId?: string;
+  language: 'en' | 'es';
 }

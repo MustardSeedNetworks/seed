@@ -12,6 +12,7 @@ const weekly: ReportScheduleInfo = {
   format: 'pdf',
   schedule: { frequency: 'weekly', dayOfWeek: 1, hour: 6, minute: 0, timezone: 'UTC' },
   enabled: true,
+  language: 'en',
   nextRun: '2026-10-12T06:00:00Z',
   createdAt: '2026-10-08T00:00:00Z',
   updatedAt: '2026-10-08T00:00:00Z',

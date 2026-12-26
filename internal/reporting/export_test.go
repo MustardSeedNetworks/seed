@@ -81,6 +81,11 @@ func (s *SchedulerService) ExportRunScheduledReport(ctx context.Context, schedul
 	s.runScheduledReport(ctx, schedule)
 }
 
+// ExportGenerateScheduled exposes the generateScheduled method for testing.
+func (s *SchedulerService) ExportGenerateScheduled(ctx context.Context, schedule *ScheduledReport) error {
+	return s.generateScheduled(ctx, schedule)
+}
+
 // ExportSaveSchedule exposes the saveSchedule method for testing.
 func (s *SchedulerService) ExportSaveSchedule(ctx context.Context, sr *ScheduledReport) error {
 	return s.saveSchedule(ctx, sr)

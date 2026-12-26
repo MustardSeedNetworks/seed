@@ -190,7 +190,7 @@ func TestReports_GenerateAcceptsAndAppearsInList(t *testing.T) {
 	s := reportsTestServer(t)
 
 	rec := reportsDo(t, s, http.MethodPost, "/api/v1/reports/generate",
-		`{"type":"executive","format":"json"}`)
+		`{"type":"executive","format":"json","language":"en"}`)
 	require.Equal(t, http.StatusAccepted, rec.Code, "body: %s", rec.Body.String())
 
 	var created api.ReportInfo
@@ -219,7 +219,7 @@ func TestReports_DeleteRemovesTheRecord(t *testing.T) {
 	s := reportsTestServer(t)
 
 	rec := reportsDo(t, s, http.MethodPost, "/api/v1/reports/generate",
-		`{"type":"executive","format":"json"}`)
+		`{"type":"executive","format":"json","language":"en"}`)
 	require.Equal(t, http.StatusAccepted, rec.Code)
 
 	var created api.ReportInfo
@@ -240,7 +240,7 @@ func TestReports_GenerateRejectsUnknownTypeAndFormat(t *testing.T) {
 		name string
 		body string
 	}{
-		{"unknown type", `{"type":"not-a-type","format":"json"}`},
+		{"unknown type", `{"type":"not-a-type","format":"json","language":"en"}`},
 		{"unknown format", `{"type":"executive","format":"not-a-format"}`},
 		{"both empty", `{"type":"","format":""}`},
 	}
@@ -319,7 +319,7 @@ func TestReports_DownloadDistinguishesPendingFromMissing(t *testing.T) {
 	s := reportsTestServer(t)
 
 	rec := reportsDo(t, s, http.MethodPost, "/api/v1/reports/generate",
-		`{"type":"executive","format":"json"}`)
+		`{"type":"executive","format":"json","language":"en"}`)
 	require.Equal(t, http.StatusAccepted, rec.Code)
 
 	var created api.ReportInfo

@@ -2,6 +2,8 @@ package reporting
 
 import (
 	"time"
+
+	"github.com/MustardSeedNetworks/roots/pkg/reporttext"
 )
 
 // statusCritical is the shared "critical" value used by the vulnerability
@@ -78,6 +80,9 @@ type ReportParams struct {
 	// Group scopes a capacity forecast or a network summary to a device
 	// group's members.
 	Group *GroupScope `json:"group,omitempty"`
+	// Language is that of the user who asked for the report, or who set up
+	// the schedule it comes from. English when empty.
+	Language reporttext.Language `json:"language,omitempty"`
 }
 
 // GroupScope is a device group as it stood when the report was requested,

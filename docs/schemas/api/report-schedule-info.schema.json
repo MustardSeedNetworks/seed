@@ -26,6 +26,13 @@
         "groupId": {
           "type": "string"
         },
+        "language": {
+          "type": "string",
+          "enum": [
+            "en",
+            "es"
+          ]
+        },
         "lastRun": {
           "type": "string"
         },
@@ -48,6 +55,7 @@
         "format",
         "schedule",
         "enabled",
+        "language",
         "createdAt",
         "updatedAt"
       ]

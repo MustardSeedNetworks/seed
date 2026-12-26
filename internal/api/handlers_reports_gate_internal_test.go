@@ -42,7 +42,7 @@ func TestReportGenerateGatesPDFOnAuditPDF(t *testing.T) {
 	}
 
 	post := func(format string) *httptest.ResponseRecorder {
-		body, _ := json.Marshal(GenerateReportRequest{Type: "executive", Format: format})
+		body, _ := json.Marshal(GenerateReportRequest{Type: "executive", Format: format, Language: "en"})
 		req := newAuthedRequest(http.MethodPost, APIVersionPrefix+"/reports/generate", body, "alice")
 		w := httptest.NewRecorder()
 		s.Mux().ServeHTTP(w, req)

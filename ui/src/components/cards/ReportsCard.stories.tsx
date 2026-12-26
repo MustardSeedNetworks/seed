@@ -29,7 +29,7 @@ type Story = StoryObj<typeof meta>;
 
 const completed = {
   id: 'rep-1',
-  name: 'Executive Report - 2026-08-27',
+  name: 'Executive Report - August 27, 2026',
   type: 'executive',
   format: 'pdf',
   status: 'complete',
@@ -48,7 +48,7 @@ export const Completed: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
 
-    await expect(canvas.getByText('Executive Report - 2026-08-27')).toBeInTheDocument();
+    await expect(canvas.getByText('Executive Report - August 27, 2026')).toBeInTheDocument();
     await expect(canvas.getByText('PDF')).toBeInTheDocument();
     await expect(canvas.getByTestId('report-download-rep-1')).toHaveAttribute(
       'href',

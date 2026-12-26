@@ -12,6 +12,8 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/MustardSeedNetworks/roots/pkg/reporttext"
+
 	"github.com/MustardSeedNetworks/seed/internal/database"
 	"github.com/MustardSeedNetworks/seed/internal/polling"
 	"github.com/MustardSeedNetworks/seed/internal/reporting"
@@ -115,7 +117,12 @@ func newCapacityGenerator(t *testing.T, db *database.DB) (capacityGenerator, *re
 
 func generateCapacity(t *testing.T, gen capacityGenerator, format reporting.ExportFormat) *reporting.Report {
 	t.Helper()
-	created, err := gen.GenerateFromTemplate(t.Context(), "capacity", format, nil)
+	created, err := gen.GenerateFromTemplate(
+		t.Context(),
+		"capacity",
+		format,
+		&reporting.ReportParams{Language: reporttext.English},
+	)
 	require.NoError(t, err)
 	require.Equal(t, created.ID, <-gen.reports.finished)
 	report, err := gen.GetReport(t.Context(), created.ID)
@@ -193,7 +200,7 @@ func TestCapacityPDFShowsTheEstimate(t *testing.T) {
 	at := slices.Index(text, "core-sw1 ifIndex 1")
 	require.GreaterOrEqual(t, at, 0, "no row for the trending interface in %q", text)
 	require.Less(t, at+4, len(text))
-	day := func(t time.Time) string { return t.UTC().Format("2006-01-02") }
+	day := func(t time.Time) string { return t.UTC().Format("Jan 2, 2006") }
 	assert.Equal(t, []string{
 		"core-sw1 ifIndex 1",
 		fmt.Sprintf("%.1f%%", rising.BusyHour),
@@ -394,11 +401,11 @@ func TestCapacityReportScopedToAGroup(t *testing.T) {
 		return slices.Compact(out)
 	}
 
-	all := read(nil)
+	all := read(&reporting.ReportParams{Language: reporttext.English})
 	require.Equal(t, []string{"core-sw1", "edge-sw1"}, targets(all), "both switches have the history to forecast")
 	assert.Empty(t, all.Group)
 
-	scoped := read(&reporting.ReportParams{Group: &reporting.GroupScope{
+	scoped := read(&reporting.ReportParams{Language: reporttext.English, Group: &reporting.GroupScope{
 		ID: "g1", Name: "core", Targets: []string{coreID},
 	}})
 	assert.Equal(t, []string{"core-sw1"}, targets(scoped))
@@ -406,8 +413,15 @@ func TestCapacityReportScopedToAGroup(t *testing.T) {
 	assert.Equal(t, 1, scoped.ShortHistory)
 	assert.Equal(t, "core", scoped.Group)
 
-	created, err := gen.Generate(t.Context(), reporting.ReportTypeCapacity, reporting.FormatPDF,
-		&reporting.ReportParams{Group: &reporting.GroupScope{ID: "g1", Name: "core", Targets: []string{coreID}}})
+	created, err := gen.Generate(
+		t.Context(),
+		reporting.ReportTypeCapacity,
+		reporting.FormatPDF,
+		&reporting.ReportParams{
+			Language: reporttext.English,
+			Group:    &reporting.GroupScope{ID: "g1", Name: "core", Targets: []string{coreID}},
+		},
+	)
 	require.NoError(t, err)
 	require.Equal(t, created.ID, <-gen.reports.finished)
 	report, err := gen.GetReport(t.Context(), created.ID)
@@ -426,6 +440,11 @@ func TestCapacityRejectsFormatsItDoesNotRender(t *testing.T) {
 	db := openSummaryDB(t)
 	gen, _ := newCapacityGenerator(t, db)
 
-	_, err := gen.GenerateFromTemplate(t.Context(), "capacity", reporting.FormatCSV, nil)
+	_, err := gen.GenerateFromTemplate(
+		t.Context(),
+		"capacity",
+		reporting.FormatCSV,
+		&reporting.ReportParams{Language: reporttext.English},
+	)
 	require.Error(t, err)
 }

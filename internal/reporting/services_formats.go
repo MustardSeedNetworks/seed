@@ -8,17 +8,18 @@ import (
 	"encoding/csv"
 	"encoding/json"
 	"fmt"
+	"html/template"
 	"strconv"
 	"time"
 )
 
-// generateHTML creates an HTML report.
-func (s *GeneratorService) generateHTML(report *Report, data *AggregatedData) ([]byte, error) {
-	html := fmt.Sprintf(
-		`<!DOCTYPE html>
-<html>
+// htmlReport is the HTML report as a template, which escapes what it is filled
+// with.
+const htmlReport = `<!DOCTYPE html>
+<html lang="{{.Language}}">
 <head>
-    <title>%s</title>
+    <meta charset="utf-8">
+    <title>{{.Name}}</title>
     <style>
         body { font-family: Arial, sans-serif; max-width: 800px; margin: 0 auto; padding: 20px; }
         h1 { color: #333; border-bottom: 2px solid #d4a017; padding-bottom: 10px; }
@@ -33,50 +34,91 @@ func (s *GeneratorService) generateHTML(report *Report, data *AggregatedData) ([
     </style>
 </head>
 <body>
-    <h1>%s</h1>
-    <p>Generated: %s</p>
-    <p>Period: %s to %s</p>
+    <h1>{{.Name}}</h1>
+    <p>{{.Generated}}</p>
+{{- range .Sections}}
 
-    <h2>Executive Summary</h2>
-    <div class="metric"><span class="metric-label">`+labelDevices+`</span><span class="metric-value">%d</span></div>
-    <div class="metric"><span class="metric-label">`+labelFindings+`</span><span class="metric-value">%d</span></div>
-    <div class="metric"><span class="metric-label">Average Latency</span><span class="metric-value">%.2f ms</span></div>
-    <div class="metric"><span class="metric-label">Uptime</span><span class="metric-value">%.2f%%</span></div>
-
-    <h2>Vulnerability Summary</h2>
-    <div class="metric"><span class="metric-label severity-critical">Critical</span><span class="metric-value">%d</span></div>
-    <div class="metric"><span class="metric-label severity-high">High</span><span class="metric-value">%d</span></div>
-    <div class="metric"><span class="metric-label severity-medium">Medium</span><span class="metric-value">%d</span></div>
-    <div class="metric"><span class="metric-label severity-low">Low</span><span class="metric-value">%d</span></div>
-
-    <h2>Performance Metrics</h2>
-    <div class="metric"><span class="metric-label">Average Latency</span><span class="metric-value">%.2f ms</span></div>
-    <div class="metric"><span class="metric-label">Packet Loss</span><span class="metric-value">%.2f%%</span></div>
-    <div class="metric"><span class="metric-label">Bandwidth</span><span class="metric-value">%.2f Mbps</span></div>
+    <h2>{{.Title}}</h2>
+{{- range .Metrics}}
+    <div class="metric"><span class="metric-label{{with .Class}} {{.}}{{end}}">{{.Label}}</span>` +
+	`<span class="metric-value">{{.Value}}</span></div>
+{{- end}}
+{{- end}}
 </body>
-</html>`,
-		report.Name,
-		report.Name,
-		time.Now().Format("January 2, 2006 15:04"),
-		data.StartDate.Format("Jan 2"),
-		data.EndDate.Format("Jan 2, 2006"),
-		data.DeviceCount,
-		data.VulnCount.Total,
-		data.Performance.AvgLatencyMs,
-		data.Performance.UptimePercent,
-		data.VulnCount.Critical,
-		data.VulnCount.High,
-		data.VulnCount.Medium,
-		data.VulnCount.Low,
-		data.Performance.AvgLatencyMs,
-		data.Performance.AvgPacketLoss,
-		data.Performance.AvgBandwidthMbps,
-	)
+</html>
+`
 
-	return []byte(html), nil
+type htmlMetric struct{ Label, Value, Class string }
+
+type htmlSection struct {
+	Title   string
+	Metrics []htmlMetric
 }
 
-// generateCSV creates a CSV report.
+// generateHTML creates an HTML report.
+func (s *GeneratorService) generateHTML(report *Report, data *AggregatedData) ([]byte, error) {
+	words, err := report.Parameters.texts()
+	if err != nil {
+		return nil, err
+	}
+	perf, found := data.Performance, data.VulnCount
+	latency := htmlMetric{
+		Label: words.Say("period.latency"),
+		Value: words.Number(perf.AvgLatencyMs, exactDecimals) + " ms",
+	}
+	severity := func(name string, n int) htmlMetric {
+		return htmlMetric{Label: words.Say("vulnerability." + name), Value: words.Int(n), Class: "severity-" + name}
+	}
+	page := struct {
+		Language, Name, Generated string
+		Sections                  []htmlSection
+	}{
+		Language:  string(words.Language()),
+		Name:      report.Name,
+		Generated: words.Say("cover.generated", "moment", words.Moment(time.Now())),
+		Sections: []htmlSection{
+			{words.Say("period.title"), []htmlMetric{
+				{Label: words.Say("period.label"), Value: words.Say(
+					"range", "from", words.Date(data.StartDate), "to", words.Date(data.EndDate),
+				)},
+				{Label: words.Say("period.devices"), Value: words.Int(data.DeviceCount)},
+				{Label: words.Say("period.vulnerabilities"), Value: words.Int(found.Total)},
+				latency,
+				{Label: words.Say("period.uptime"), Value: words.Percent(perf.UptimePercent, exactDecimals)},
+			}},
+			{words.Say("vulnerability.title"), []htmlMetric{
+				severity("critical", found.Critical), severity("high", found.High),
+				severity("medium", found.Medium), severity("low", found.Low),
+			}},
+			{
+				words.Say("performance.title"),
+				[]htmlMetric{
+					latency,
+					{Label: words.Say("performance.loss"), Value: words.Percent(perf.AvgPacketLoss, exactDecimals)},
+					{
+						Label: words.Say("performance.bandwidth"),
+						Value: words.Number(perf.AvgBandwidthMbps, exactDecimals) + " Mbps",
+					},
+				},
+			},
+		},
+	}
+	if err = words.Err(); err != nil {
+		return nil, err
+	}
+	layout, err := template.New("report").Parse(htmlReport)
+	if err != nil {
+		return nil, fmt.Errorf("reading the HTML layout: %w", err)
+	}
+	var buf bytes.Buffer
+	if err = layout.Execute(&buf, page); err != nil {
+		return nil, fmt.Errorf("writing HTML report: %w", err)
+	}
+	return buf.Bytes(), nil
+}
+
+// generateCSV creates a CSV report. A program reads it, so its labels, numbers
+// and dates are the same in every language, as in the JSON.
 func (s *GeneratorService) generateCSV(report *Report, data *AggregatedData) ([]byte, error) {
 	var buf bytes.Buffer
 	writer := csv.NewWriter(&buf)

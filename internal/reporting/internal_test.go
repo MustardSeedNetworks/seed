@@ -13,6 +13,8 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/MustardSeedNetworks/roots/pkg/reporttext"
+
 	"github.com/MustardSeedNetworks/seed/internal/config"
 	"github.com/MustardSeedNetworks/seed/internal/database"
 	"github.com/MustardSeedNetworks/seed/internal/database/dbtest"
@@ -118,9 +120,10 @@ func TestGenerateHTML_Internal(t *testing.T) {
 	gs := newGenerator(cfg, db, ts, as)
 
 	report := &reporting.Report{
-		ID:   "test-html",
-		Name: "Test HTML Report",
-		Type: reporting.ReportTypeExecutive,
+		Parameters: reporting.ReportParams{Language: reporttext.English},
+		ID:         "test-html",
+		Name:       "Test HTML Report",
+		Type:       reporting.ReportTypeExecutive,
 	}
 
 	data := &reporting.AggregatedData{
@@ -165,9 +168,10 @@ func TestGenerateCSV_Internal(t *testing.T) {
 	gs := newGenerator(cfg, db, ts, as)
 
 	report := &reporting.Report{
-		ID:   "test-csv",
-		Name: "Test CSV Report",
-		Type: reporting.ReportTypeExecutive,
+		Parameters: reporting.ReportParams{Language: reporttext.English},
+		ID:         "test-csv",
+		Name:       "Test CSV Report",
+		Type:       reporting.ReportTypeExecutive,
 	}
 
 	data := &reporting.AggregatedData{
@@ -211,9 +215,10 @@ func TestGenerateJSON_Internal(t *testing.T) {
 	gs := newGenerator(cfg, db, ts, as)
 
 	report := &reporting.Report{
-		ID:   "test-json",
-		Name: "Test JSON Report",
-		Type: reporting.ReportTypePerformance,
+		Parameters: reporting.ReportParams{Language: reporttext.English},
+		ID:         "test-json",
+		Name:       "Test JSON Report",
+		Type:       reporting.ReportTypePerformance,
 	}
 
 	data := &reporting.AggregatedData{
@@ -297,9 +302,10 @@ func TestGeneratePDF_Internal(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			report := &reporting.Report{
-				ID:   "test-pdf-" + string(tt.reportType),
-				Name: "Test PDF Report - " + string(tt.reportType),
-				Type: tt.reportType,
+				Parameters: reporting.ReportParams{Language: reporttext.English},
+				ID:         "test-pdf-" + string(tt.reportType),
+				Name:       "Test PDF Report - " + string(tt.reportType),
+				Type:       tt.reportType,
 			}
 
 			content, err := gs.ExportGeneratePDF(report, data)
@@ -334,32 +340,36 @@ func TestSaveReportFile_Internal(t *testing.T) {
 		{
 			name: "save PDF file",
 			report: &reporting.Report{
-				ID:     "save-test-pdf",
-				Format: reporting.FormatPDF,
+				Parameters: reporting.ReportParams{Language: reporttext.English},
+				ID:         "save-test-pdf",
+				Format:     reporting.FormatPDF,
 			},
 			content: []byte("%PDF-1.4 test content"),
 		},
 		{
 			name: "save HTML file",
 			report: &reporting.Report{
-				ID:     "save-test-html",
-				Format: reporting.FormatHTML,
+				Parameters: reporting.ReportParams{Language: reporttext.English},
+				ID:         "save-test-html",
+				Format:     reporting.FormatHTML,
 			},
 			content: []byte("<html><body>Test</body></html>"),
 		},
 		{
 			name: "save JSON file",
 			report: &reporting.Report{
-				ID:     "save-test-json",
-				Format: reporting.FormatJSON,
+				Parameters: reporting.ReportParams{Language: reporttext.English},
+				ID:         "save-test-json",
+				Format:     reporting.FormatJSON,
 			},
 			content: []byte(`{"test": "data"}`),
 		},
 		{
 			name: "save CSV file",
 			report: &reporting.Report{
-				ID:     "save-test-csv",
-				Format: reporting.FormatCSV,
+				Parameters: reporting.ReportParams{Language: reporttext.English},
+				ID:         "save-test-csv",
+				Format:     reporting.FormatCSV,
 			},
 			content: []byte("header1,header2\nvalue1,value2"),
 		},
@@ -576,7 +586,8 @@ func TestSaveSchedule_Internal(t *testing.T) {
 			Timezone:  "UTC",
 		},
 		Parameters: reporting.ReportParams{
-			Filters: map[string]string{"device_type": "server"},
+			Language: reporttext.English,
+			Filters:  map[string]string{"device_type": "server"},
 		},
 		Recipients: []reporting.Recipient{
 			{Email: "test@example.com", Name: "Test User"},
@@ -630,12 +641,13 @@ func TestFailReport_Internal(t *testing.T) {
 	ctx := context.Background()
 
 	report := &reporting.Report{
-		ID:        "fail-test-report",
-		Name:      "Fail Test Report",
-		Type:      reporting.ReportTypeExecutive,
-		Format:    reporting.FormatPDF,
-		Status:    reporting.StatusGenerating,
-		CreatedAt: time.Now(),
+		Parameters: reporting.ReportParams{Language: reporttext.English},
+		ID:         "fail-test-report",
+		Name:       "Fail Test Report",
+		Type:       reporting.ReportTypeExecutive,
+		Format:     reporting.FormatPDF,
+		Status:     reporting.StatusGenerating,
+		CreatedAt:  time.Now(),
 	}
 
 	// Save the report first
@@ -677,17 +689,19 @@ func TestSaveReport_Internal(t *testing.T) {
 		{
 			name: "save pending report",
 			report: &reporting.Report{
-				ID:        "save-report-1",
-				Name:      "Save Test Report 1",
-				Type:      reporting.ReportTypeExecutive,
-				Format:    reporting.FormatPDF,
-				Status:    reporting.StatusPending,
-				CreatedAt: now,
+				Parameters: reporting.ReportParams{Language: reporttext.English},
+				ID:         "save-report-1",
+				Name:       "Save Test Report 1",
+				Type:       reporting.ReportTypeExecutive,
+				Format:     reporting.FormatPDF,
+				Status:     reporting.StatusPending,
+				CreatedAt:  now,
 			},
 		},
 		{
 			name: "save complete report",
 			report: &reporting.Report{
+				Parameters:  reporting.ReportParams{Language: reporttext.English},
 				ID:          "save-report-2",
 				Name:        "Save Test Report 2",
 				Type:        reporting.ReportTypeVulnerability,
@@ -703,13 +717,14 @@ func TestSaveReport_Internal(t *testing.T) {
 		{
 			name: "save failed report",
 			report: &reporting.Report{
-				ID:        "save-report-3",
-				Name:      "Save Test Report 3",
-				Type:      reporting.ReportTypePerformance,
-				Format:    reporting.FormatJSON,
-				Status:    reporting.StatusFailed,
-				Error:     "Generation failed",
-				CreatedAt: now,
+				Parameters: reporting.ReportParams{Language: reporttext.English},
+				ID:         "save-report-3",
+				Name:       "Save Test Report 3",
+				Type:       reporting.ReportTypePerformance,
+				Format:     reporting.FormatJSON,
+				Status:     reporting.StatusFailed,
+				Error:      "Generation failed",
+				CreatedAt:  now,
 			},
 		},
 		{
@@ -721,6 +736,7 @@ func TestSaveReport_Internal(t *testing.T) {
 				Format: reporting.FormatCSV,
 				Status: reporting.StatusPending,
 				Parameters: reporting.ReportParams{
+					Language: reporttext.English,
 					DateRange: &reporting.DateRange{
 						Start: now.AddDate(0, 0, -7),
 						End:   now,
@@ -922,6 +938,7 @@ func TestGeneratorService_GenerateWithDateRanges(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			now := time.Now()
 			params := &reporting.ReportParams{
+				Language: reporttext.English,
 				DateRange: &reporting.DateRange{
 					Start: now.AddDate(0, 0, -tt.daysRange),
 					End:   now,
@@ -1140,6 +1157,7 @@ func TestRecipient_Struct(t *testing.T) {
 func TestReportParams_Struct(t *testing.T) {
 	now := time.Now()
 	params := reporting.ReportParams{
+		Language: reporttext.English,
 		DateRange: &reporting.DateRange{
 			Start: now.AddDate(0, 0, -7),
 			End:   now,

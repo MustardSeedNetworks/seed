@@ -13,13 +13,21 @@
         },
         "groupId": {
           "type": "string"
+        },
+        "language": {
+          "type": "string",
+          "enum": [
+            "en",
+            "es"
+          ]
         }
       },
       "additionalProperties": false,
       "type": "object",
       "required": [
         "type",
-        "format"
+        "format",
+        "language"
       ]
     }
   },

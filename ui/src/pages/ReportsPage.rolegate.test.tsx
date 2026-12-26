@@ -34,6 +34,7 @@ const schedules: ReportScheduleInfo[] = [
     schedule: { frequency: 'weekly', dayOfWeek: 1, hour: 6, minute: 0, timezone: 'UTC' },
     enabled: true,
     createdAt: '2026-10-08T00:00:00Z',
+    language: 'en',
     updatedAt: '2026-10-08T00:00:00Z',
   },
 ];

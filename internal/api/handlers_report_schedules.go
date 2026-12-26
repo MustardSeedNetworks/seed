@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/MustardSeedNetworks/roots/pkg/apierr"
+	"github.com/MustardSeedNetworks/roots/pkg/reporttext"
 
 	"github.com/MustardSeedNetworks/seed/internal/i18n"
 	"github.com/MustardSeedNetworks/seed/internal/logging"
@@ -29,6 +30,10 @@ type ReportScheduleRequest struct {
 	// GroupID scopes a capacity or summary schedule to one of the caller's
 	// device groups.
 	GroupID string `json:"groupId,omitempty"`
+	// Language is the language the reports are written in, en or es: that of
+	// the user setting the schedule up, because nobody is there to ask when it
+	// runs.
+	Language string `json:"language" validate:"required" jsonschema:"enum=en,enum=es"`
 }
 
 // ReportScheduleInfo is a scheduled report as the API presents it. Times are
@@ -41,6 +46,7 @@ type ReportScheduleInfo struct {
 	Schedule  reporting.Schedule `json:"schedule"`
 	Enabled   bool               `json:"enabled"`
 	GroupID   string             `json:"groupId,omitempty"`
+	Language  string             `json:"language"          jsonschema:"enum=en,enum=es"`
 	LastRun   string             `json:"lastRun,omitempty"`
 	NextRun   string             `json:"nextRun,omitempty"`
 	CreatedAt string             `json:"createdAt"`
@@ -61,6 +67,7 @@ func toReportScheduleInfo(sr *reporting.ScheduledReport) ReportScheduleInfo {
 		Schedule:  sr.Schedule,
 		Enabled:   sr.Enabled,
 		GroupID:   sr.GroupID,
+		Language:  string(sr.Parameters.Language),
 		LastRun:   "",
 		NextRun:   "",
 		CreatedAt: sr.CreatedAt.Format(time.RFC3339),
@@ -182,8 +189,12 @@ func (s *Server) handleReportScheduleByID(w http.ResponseWriter, r *http.Request
 // scheduler validates the schedule itself.
 func decodeScheduleRequest(w http.ResponseWriter, r *http.Request, req *ReportScheduleRequest) bool {
 	localizer := i18n.FromRequest(r)
-	return decodeJSONStrictLocalized(w, r, req, MaxBodySizeJSON, logging.FromContext(r.Context()), localizer) &&
-		validateStruct(w, r, req, localizer)
+	if !decodeJSONStrictLocalized(w, r, req, MaxBodySizeJSON, logging.FromContext(r.Context()), localizer) ||
+		!validateStruct(w, r, req, localizer) {
+		return false
+	}
+	_, ok := reportLanguage(w, r, req.Language)
+	return ok
 }
 
 func (req *ReportScheduleRequest) toScheduledReport(id string) *reporting.ScheduledReport {
@@ -195,6 +206,9 @@ func (req *ReportScheduleRequest) toScheduledReport(id string) *reporting.Schedu
 		Schedule: req.Schedule,
 		Enabled:  *req.Enabled,
 		GroupID:  req.GroupID,
+		Parameters: reporting.ReportParams{
+			Language: reporttext.Language(req.Language),
+		},
 	}
 }
 
