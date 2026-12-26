@@ -84,6 +84,11 @@ class Seed:
         token = self.ask("POST", "/auth/step-up", {"password": PASSWORD}, csrf)["token"]
         return self.ask(method, "/telemetry/ipconfig/settings" + path, body, {**csrf, "X-Seed-Step-Up": token})
 
+    def selected(self):
+        now = self.ask("GET", "/interface")
+        check(f"{NAME} is the interface selected in Seed", now["interface"] == NAME, now)
+        return self
+
     def settings(self):
         return self.ask("GET", f"/telemetry/ipconfig/settings?interface={NAME}")
 
@@ -145,7 +150,9 @@ def prepare(folder):
         code = f.read().strip()
     seed.ask("POST", "/setup/complete", {"code": code, "username": "accept", "password": PASSWORD, "updates": "off"})
     out("seed", "interface", "approve", NAME)
-    return seed.sign_in()
+    seed.sign_in()
+    seed.ask("PUT", "/interface", {"interface": NAME}, seed.csrf())
+    return seed.selected()
 
 
 def install():
@@ -187,12 +194,14 @@ def install_last():
     name = next(k for k in display if isinstance(display[k], bool))
     display[name] = not display[name]
     seed.ask("PUT", "/settings", {"displayOptions": display}, seed.csrf())
-    seed.ask("POST", "/profiles", {"name": "Accepted", "description": "made before the update", "config": {},
-                                   "isDefault": False}, seed.csrf())
+    # A free install has one profile.
+    old = seed.ask("GET", "/profiles")["profiles"][0]
+    seed.ask("PUT", f"/profiles/{old['id']}", {"name": "Accepted", "description": "written before the update",
+                                               "isDefault": old["isDefault"]}, seed.csrf())
     settings = seed.ask("GET", "/settings")
     check(f"a setting was changed ({name})", settings["displayOptions"][name] == display[name], settings["displayOptions"])
     profiles = {p["id"]: p for p in seed.ask("GET", "/profiles")["profiles"]}
-    check("a profile was made", any(p["name"] == "Accepted" for p in profiles.values()), list(profiles))
+    check("a profile was renamed", any(p["name"] == "Accepted" for p in profiles.values()), list(profiles))
     time.sleep(5)
     with open(BEFORE, "w") as f:
         json.dump({"version": out("seed", "version"), "settings": settings, "profiles": profiles,
@@ -210,6 +219,7 @@ def unchanged():
     check("setup is not asked for again", not seed.setup["needsSetup"], "it is")
     seed.sign_in()
     print("ok    the account and its password still work")
+    seed.selected()
     diff = lost(before["settings"], seed.ask("GET", "/settings"))
     check("the settings are the same", not diff, diff)
     now = {p["id"]: p for p in seed.ask("GET", "/profiles")["profiles"]}
@@ -276,7 +286,7 @@ def keep():
 
 def after_restart():
     want("after a restart of the machine", "10.77.0.71/24")
-    now = Seed().sign_in().settings()
+    now = Seed().sign_in().selected().settings()
     check("the page shows it as kept", now["seeds"]["kept"] and now["mode"] == "static", now)
     no_failed_units()
     no_denials()
