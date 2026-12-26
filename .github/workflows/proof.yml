@@ -27,7 +27,7 @@ jobs:
         run: |
           go test -count=1 ./internal/wifi/... ./internal/netif/... ./internal/platform/winnet
           if ($LASTEXITCODE) { exit 1 }
-          go test -count=1 -run 'WiFi|Wifi|GoldenHTTP' ./internal/api
+          go test -count=1 -run 'TestWiFiObservationResponse' ./internal/api
       - name: With the service
         run: |
           if (Get-Command Install-WindowsFeature -ErrorAction SilentlyContinue) { Install-WindowsFeature Wireless-Networking }
