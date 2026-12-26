@@ -193,6 +193,7 @@
     },
     "dnsServerLimit": "This install's license tests {{limit}} added DNS servers at most, and {{enabled}} are listed.",
     "dnsServerLimitHint": "Remove servers until {{limit}} remain. Starter tests 5 and Pro any number.",
+    "pollingNotLicensed": "The device is saved, but not polled: polling needs Seed Starter or Pro.",
     "featureNotLicensed": "The `{{feature}}` feature is not included in this install's {{tier}} licence.",
     "replaces": "This replaces your current license. Current edition: {{current}}. New edition: {{next}}.",
     "replacesHint": "Confirm that you want to replace it, then enter your password.",

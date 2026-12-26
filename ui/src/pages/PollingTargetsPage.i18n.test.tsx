@@ -13,6 +13,7 @@
 import { render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { LicenseProvider } from '../contexts/LicenseContext';
 import { type CurrentUser, RoleProvider } from '../contexts/RoleContext';
 import i18n from '../i18n';
 import { must } from '../test/must';
@@ -46,12 +47,13 @@ const paused: PollingTargetResponse = {
   lastPolledAt: undefined,
 };
 
-const state = { targets: [healthy, paused] as PollingTargetResponse[] };
+const state = { targets: [healthy, paused] as PollingTargetResponse[], needed: false };
+let licenseStatus = {};
 
 vi.mock('../hooks/usePollingTargets', () => ({
   usePollingTargets: () => ({
     targets: state.targets,
-    license: { limit: 0, pastLimit: 0 },
+    license: { limit: 0, pastLimit: 0, needed: state.needed },
     loading: false,
     error: null,
     create: vi.fn(),
@@ -63,6 +65,7 @@ vi.mock('../hooks/usePollingTargets', () => ({
 const mockGet = vi.fn<(path: string) => Promise<unknown>>();
 vi.mock('../api/client', () => ({
   api: { get: (path: string): Promise<unknown> => mockGet(path) },
+  setActionRefusedCallback: vi.fn(),
 }));
 
 const { PollingTargetsPage } = await import('./PollingTargetsPage');
@@ -72,11 +75,13 @@ async function renderIn(language: string, role: CurrentUser['role'] = 'admin'): 
   mockGet.mockImplementation((path: string) =>
     path.includes('/users/me')
       ? Promise.resolve({ username: 'u', role, isActive: true })
-      : Promise.resolve({}),
+      : Promise.resolve(path.endsWith('/license') ? licenseStatus : {}),
   );
   render(
     <RoleProvider isAuthenticated={true}>
-      <PollingTargetsPage />
+      <LicenseProvider isAuthenticated={true}>
+        <PollingTargetsPage />
+      </LicenseProvider>
     </RoleProvider>,
   );
   const first = must(state.targets[0]);
@@ -86,6 +91,8 @@ async function renderIn(language: string, role: CurrentUser['role'] = 'admin'): 
 beforeEach(() => {
   mockGet.mockReset();
   state.targets = [healthy, paused];
+  state.needed = false;
+  licenseStatus = {};
 });
 
 afterEach(async () => {
@@ -94,6 +101,61 @@ afterEach(async () => {
 });
 
 describe('PollingTargetsPage — real locale copy', () => {
+  it.each([
+    {
+      name: 'Free',
+      language: 'en',
+      status: { tier: 'Free', trialAvailable: true },
+      notice: /does not poll them\. .* Start a 14-day Pro trial, or enter a Starter key/,
+      pill: 'Not polled without a license',
+      interval: 'Poll interval',
+      test: 'Test device',
+    },
+    {
+      name: 'a trial that ended',
+      language: 'en',
+      status: { tier: 'Free', reason: 'trialExpired' },
+      notice: /does not poll them\. .* Enter a Starter key/,
+      pill: 'Not polled without a license',
+      interval: 'Poll interval',
+      test: 'Test device',
+    },
+    {
+      name: 'a saved license',
+      language: 'es',
+      status: { tier: 'Free', restartFor: 'Starter' },
+      notice: /no los sondea\. .* Guardado: Starter\. Reinicie Seed para usarla\./,
+      pill: 'Sin sondeo: falta la licencia',
+      interval: 'Intervalo de sondeo',
+      test: 'Probar dispositivo',
+    },
+  ])('says once that a device is only kept: $name', async (tc) => {
+    state.targets = [{ ...healthy, lastPolledAt: undefined, lastStatus: '' }];
+    state.needed = true;
+    licenseStatus = tc.status;
+    await renderIn(tc.language);
+
+    await waitFor(() =>
+      expect(screen.getByTestId('polling-needs-license')).toHaveTextContent(tc.notice),
+    );
+    expect(screen.getByText(tc.pill)).toBeVisible();
+    expect(screen.queryByText(tc.interval)).toBeNull();
+    expect(screen.queryByText(/every 300s|cada 300 s/)).toBeNull();
+    expect(screen.queryByText(/No poll completed yet|Aún no se ha completado/)).toBeNull();
+    const test = screen.getByRole('button', { name: tc.test });
+    expect(test).toHaveAttribute('aria-disabled', 'true');
+    expect(test).toHaveAccessibleDescription(tc.notice);
+  });
+
+  it('says that an address cannot be polled also without a license', async () => {
+    state.targets = [{ ...healthy, addressUsable: false }];
+    state.needed = true;
+    await renderIn('en');
+
+    expect(screen.getByText('Address cannot be polled')).toBeVisible();
+    expect(screen.queryByText('Not polled without a license')).toBeNull();
+  });
+
   it('renders the English count, filters and detail', async () => {
     await renderIn('en');
 
@@ -119,7 +181,9 @@ describe('PollingTargetsPage — real locale copy', () => {
     mockGet.mockImplementation(() => Promise.resolve({ username: 'u', role: 'admin' }));
     render(
       <RoleProvider isAuthenticated={true}>
-        <PollingTargetsPage />
+        <LicenseProvider isAuthenticated={true}>
+          <PollingTargetsPage />
+        </LicenseProvider>
       </RoleProvider>,
     );
 

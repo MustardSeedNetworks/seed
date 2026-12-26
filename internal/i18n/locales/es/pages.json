@@ -484,7 +484,6 @@
     "pollingNormally": "Sondeo normal",
     "collectorChain": "Cadena de recolectores",
     "defaultChain": "Usando la cadena predeterminada para esta versión de SNMP.",
-    "enabledHint": "Habilitado (sondeado en el próximo ciclo)",
     "credentialRequired": "Un dispositivo habilitado necesita una credencial: v1/v2c necesita una comunidad y v3 necesita un usuario, así que no hay ninguna versión de SNMP que sondee con credenciales vacías. El sondeador omite ese dispositivo en lugar de intentarlo sin autenticar. Elija una o guárdelo deshabilitado.",
     "chainServerDefault": "El servidor aplica su cadena de colectores predeterminada.",
     "readOnly": "Solo lectura — se requiere el rol de operador para añadir, editar o eliminar un dispositivo",
@@ -512,6 +511,9 @@
     "lastPollPartial": "Sondeo parcial: fallaron algunos recolectores",
     "lastPollFailed": "El último sondeo falló",
     "noPollYet": "Aún no se ha completado ningún sondeo",
+    "needsLicense": "Seed guarda estos dispositivos, pero no los sondea. El sondeo empieza cuando Seed funcione con Starter o Pro.",
+    "needsLicenseShort": "Sin sondeo: falta la licencia",
+    "noTargetsUnpolled": "Aún no hay dispositivos. Añada uno y Seed lo guardará hasta que empiece el sondeo.",
     "pollingPaused": "Sondeo pausado",
     "rest": {
       "elsewhere": "En reposo: encontrado en otra red",
