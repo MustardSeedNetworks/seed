@@ -136,6 +136,15 @@ func TestApplyOutcomes(t *testing.T) {
 			reason:  "the device reverts by itself",
 		},
 		{
+			name: "stopped after the commit",
+			arrange: func(f pushFixture) {
+				f.device.afterErr, f.device.rollbackErr = context.Canceled, context.Canceled
+			},
+			outcome: deviceconfig.ApplyReverting,
+			steps:   []string{"commit", "dry-run", "rollback"},
+			reason:  "the post-check could not log in: the job was stopped; the rollback failed (the job was stopped)",
+		},
+		{
 			name: "the startup configuration is not saved",
 			arrange: func(f pushFixture) {
 				f.device.confirmErr = fmt.Errorf("%w: write memory: %% flash full", deviceconfig.ErrStartupNotSaved)

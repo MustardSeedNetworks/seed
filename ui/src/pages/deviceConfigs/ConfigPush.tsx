@@ -79,7 +79,11 @@ function PushManager({ target, onTargetChanged, onBackedUp }: ConfigPushProps): 
     }
     onBackedUp();
   });
-  const applying = usePushJob<PushApplyResult>(target.id, onBackedUp);
+  const applying = usePushJob<PushApplyResult>(
+    target.id,
+    onBackedUp,
+    t('deviceConfigs.stoppedHint'),
+  );
   const busy = planning.run.kind === 'running' || applying.run.kind === 'running';
 
   const pushOn = Boolean(target.pushCredentialsId);

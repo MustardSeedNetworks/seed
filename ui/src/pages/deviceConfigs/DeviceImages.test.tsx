@@ -90,12 +90,16 @@ function show(): void {
   );
 }
 
-function end(result: unknown): void {
+function endAs(ended: Partial<JobResponse>): void {
   act(() => {
     for (const listener of [...listeners]) {
-      listener({ ...job, state: 'succeeded', result });
+      listener({ ...job, ...ended });
     }
   });
+}
+
+function end(result: unknown): void {
+  endAs({ state: 'succeeded', result });
 }
 
 describe('DeviceImages', () => {
@@ -184,6 +188,22 @@ describe('DeviceImages', () => {
     await screen.findByText(/Reloading core-01/);
     end(result);
     expect(screen.getByTestId('device-image-reload-status')).toHaveTextContent(text);
+  });
+
+  it.each([
+    ['stage', /Staging the image on core-01/],
+    ['reload', /Reloading core-01/],
+  ])('says that a %s that was stopped may have changed the device', async (step, running) => {
+    const user = userEvent.setup();
+    show();
+    await user.click(await screen.findByTestId(`device-image-${step}-dim-1`));
+    await user.selectOptions(screen.getByTestId('device-image-target'), 'dct-1');
+    await user.click(screen.getByTestId('device-image-step-submit'));
+
+    await screen.findByText(running);
+    endAs({ state: 'cancelled' });
+    expect(screen.getByText('The job was stopped before it ended.')).toBeVisible();
+    expect(screen.getByText('The device may already have changed; check it.')).toBeVisible();
   });
 
   it('deletes an image after asking', async () => {

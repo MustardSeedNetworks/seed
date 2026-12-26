@@ -49,8 +49,9 @@ export function DeviceImages({ targets }: { targets: DeviceConfigTarget[] }): JS
   /** The device the last staging or reload was for. */
   const [device, setDevice] = useState('');
   const action = useApiActionError([]);
-  const staging = useJobRun(isStageResult, () => undefined);
-  const reloading = useJobRun(isReloadResult, () => undefined);
+  const stoppedHint = t('deviceConfigs.stoppedHint');
+  const staging = useJobRun(isStageResult, () => undefined, stoppedHint);
+  const reloading = useJobRun(isReloadResult, () => undefined, stoppedHint);
   const busy = staging.run.kind === 'running' || reloading.run.kind === 'running';
 
   const close = (): void => setOpen(null);

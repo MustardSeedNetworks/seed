@@ -227,7 +227,7 @@ func TestReloadOneJobPerTarget(t *testing.T) {
 	cancel()
 	res := <-done
 	require.Equal(t, deviceconfig.ReloadFailed, res.Outcome)
-	require.Contains(t, res.Reason, "cancelled after it was told to reload")
+	require.Contains(t, res.Reason, "stopped after the device was told to reload")
 	events := f.reloadEvents()
 	require.Equal(t, "reload_failed", events[len(events)-1], "the outcome is audited after the cancel")
 }

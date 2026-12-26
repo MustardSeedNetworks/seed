@@ -280,6 +280,6 @@ func onDeviceFor(ctx context.Context, timeout time.Duration, step func(context.C
 }
 
 func failedStage(res StageResult, step string, err error) StageResult {
-	res.Outcome, res.Reason = StageFailed, step+": "+err.Error()
+	res.Outcome, res.Reason = StageFailed, step+": "+why(err)
 	return res
 }

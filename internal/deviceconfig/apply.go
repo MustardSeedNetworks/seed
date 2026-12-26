@@ -159,7 +159,7 @@ func (p *Pushes) apply(ctx context.Context, t Target, plan Plan) ApplyResult {
 	window := ConfirmWindow.String()
 	if err = p.onDevice(ctx, req, p.device.Commit); err != nil {
 		return ApplyResult{Outcome: ApplyFailed, Reason: fmt.Sprintf(
-			"the commit did not complete: %v; if the device made it, it reverts by itself within %s", err, window)}
+			"the commit did not complete: %s; if the device made it, it reverts by itself within %s", why(err), window)}
 	}
 
 	// The post-check is a dry run of the same candidate from a new login: it
@@ -176,11 +176,11 @@ func (p *Pushes) apply(ctx context.Context, t Target, plan Plan) ApplyResult {
 	}
 	reason := fmt.Sprintf("the post-check found %d lines still to change", check.Added+check.Removed)
 	if err != nil {
-		reason = fmt.Sprintf("the post-check could not log in: %v", err)
+		reason = "the post-check could not log in: " + why(err)
 	}
 	if err = p.onDevice(ctx, req, p.device.Rollback); err != nil {
 		return ApplyResult{Outcome: ApplyReverting, Reason: fmt.Sprintf(
-			"%s; the rollback failed (%v), so the device reverts by itself within %s", reason, err, window)}
+			"%s; the rollback failed (%s), so the device reverts by itself within %s", reason, why(err), window)}
 	}
 	return ApplyResult{Outcome: ApplyRolledBack, Reason: reason}
 }
@@ -194,13 +194,13 @@ func (p *Pushes) confirm(ctx context.Context, t Target, req DeviceRequest) Apply
 		notes = append(notes, fmt.Sprintf("%v; a reload loses the change until it is saved", err))
 	case err != nil:
 		return ApplyResult{Outcome: ApplyReverting, Reason: fmt.Sprintf(
-			"the confirm failed: %v; the device reverts by itself within %s", err, ConfirmWindow)}
+			"the confirm failed: %s; the device reverts by itself within %s", why(err), ConfirmWindow)}
 	}
 	res := ApplyResult{Outcome: ApplyConfirmed}
 	after, err := p.backups.backupOne(ctx, t)
 	switch {
 	case err != nil:
-		notes = append(notes, "the backup after it failed: "+err.Error())
+		notes = append(notes, "the backup after it failed: "+why(err))
 	case after.Status != StatusOK:
 		notes = append(notes, fmt.Sprintf("the backup after it failed: %s: %s", after.Status, after.Error))
 	default:
@@ -222,7 +222,16 @@ func (p *Pushes) onDevice(
 }
 
 func failed(step string, err error) ApplyResult {
-	return ApplyResult{Outcome: ApplyFailed, Reason: step + ": " + err.Error()}
+	return ApplyResult{Outcome: ApplyFailed, Reason: step + ": " + why(err)}
+}
+
+// why is err as an outcome's reason names it. A cancelled job was cancelled by
+// somebody, or Seed stopped during it.
+func why(err error) string {
+	if errors.Is(err, context.Canceled) {
+		return "the job was stopped"
+	}
+	return err.Error()
 }
 
 // commitID names one apply's commit. It is a NETCONF persist token, so only

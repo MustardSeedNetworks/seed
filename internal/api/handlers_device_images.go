@@ -367,7 +367,8 @@ func newDeviceImageStageHandler(svc func() *deviceconfig.Pushes) jobs.Handler {
 		if pushes == nil {
 			return nil, deviceconfig.ErrUnavailable
 		}
-		return pushes.Stage(ctx, p.Request)
+		res, err := pushes.Stage(ctx, p.Request)
+		return res, orStopped(ctx, res.Outcome == deviceconfig.StageFailed, err)
 	}
 }
 
@@ -386,6 +387,6 @@ func newDeviceImageReloadHandler(svc func() *deviceconfig.Pushes) jobs.Handler {
 		if errors.Is(err, deviceconfig.ErrNotStaged) {
 			return res, errImageNotStaged()
 		}
-		return res, err
+		return res, orStopped(ctx, res.Outcome == deviceconfig.ReloadFailed, err)
 	}
 }

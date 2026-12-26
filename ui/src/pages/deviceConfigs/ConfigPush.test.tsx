@@ -210,6 +210,38 @@ describe('ConfigPush', () => {
     expect(await screen.findByText('This change cannot be planned: no banner.')).toBeVisible();
   });
 
+  it('says that a plan was stopped, which leaves the device alone', async () => {
+    const user = userEvent.setup();
+    streamOpen = true;
+    job = { ...job, state: 'cancelled' };
+    show();
+
+    await user.click(screen.getByTestId('config-push-plan'));
+    await user.type(screen.getByTestId('config-push-candidate'), 'x');
+    await user.click(screen.getByTestId('config-push-plan-submit'));
+
+    expect(await screen.findByText('The job was stopped before it ended.')).toBeVisible();
+    expect(screen.queryByText(/may already have changed/)).toBeNull();
+  });
+
+  it('says that an apply that was stopped may have changed the device', async () => {
+    const user = userEvent.setup();
+    streamOpen = true;
+    plans = [plan()];
+    job = { ...job, state: 'cancelled' };
+    show();
+
+    await user.click(await screen.findByTestId('config-push-plan-dcp-000000000001'));
+    await user.click(await screen.findByTestId('config-push-apply'));
+    await user.click(
+      within(screen.getByTestId('confirm-dialog')).getByRole('button', {
+        name: 'Apply to the device',
+      }),
+    );
+
+    expect(await screen.findByText('The device may already have changed; check it.')).toBeVisible();
+  });
+
   it('does not offer to apply an expired plan', async () => {
     const user = userEvent.setup();
     plans = [plan({ expiresAt: new Date(Date.now() - 1000).toISOString() })];

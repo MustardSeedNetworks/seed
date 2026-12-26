@@ -7,6 +7,7 @@
 import { toApiError } from '@mustardseednetworks/auth-ui/errors';
 import type { ActionErrorValue } from '@mustardseednetworks/ui-shared/ActionError';
 import { useEffect, useEffectEvent, useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import { getJob, isTerminalJobState } from '../lib/jobsClient';
 import { LogComponents, logger } from '../lib/logger';
 import type { JobResponse } from '../types/generated/job-response';
@@ -24,11 +25,16 @@ export interface UseJobRunResult<T> {
   start: (submit: () => Promise<JobResponse>) => Promise<void>;
 }
 
-/** onFinished is called when the job ends, however it ends. */
+/**
+ * onFinished is called when the job ends, however it ends. stoppedHint is the
+ * next step when the job was stopped, by somebody or because Seed stopped.
+ */
 export function useJobRun<T>(
   isResult: (value: unknown) => value is T,
   onFinished: (state: JobRunState<T>) => void,
+  stoppedHint?: string,
 ): UseJobRunResult<T> {
+  const { t } = useTranslation('common');
   const [run, setRun] = useState<JobRunState<T>>({ kind: 'idle' });
   const runningId = run.kind === 'running' ? run.jobId : null;
 
@@ -41,10 +47,10 @@ export function useJobRun<T>(
         ? { kind: 'finished', result: job.result }
         : {
             kind: 'failed',
-            error: {
-              message: job.error || job.state,
-              ...(job.errorHint ? { hint: job.errorHint } : {}),
-            },
+            error:
+              job.state === 'cancelled'
+                ? withHint(t('status.jobStopped'), stoppedHint)
+                : withHint(job.error || job.state, job.errorHint),
           };
     setRun(ended);
     onFinished(ended);
@@ -85,4 +91,8 @@ export function useJobRun<T>(
   };
 
   return { run, start };
+}
+
+function withHint(message: string, hint: string | undefined): ActionErrorValue {
+  return hint ? { message, hint } : { message };
 }

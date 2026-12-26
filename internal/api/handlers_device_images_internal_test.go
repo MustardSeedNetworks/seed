@@ -1,8 +1,10 @@
 package api
 
 import (
+	"context"
 	"crypto/sha512"
 	"encoding/hex"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -11,6 +13,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/MustardSeedNetworks/roots/pkg/apierr"
 
@@ -311,9 +314,9 @@ func TestDeviceImageReloadThroughTheAPI(t *testing.T) {
 	if err := s.jobsRunner().Cancel(jobID); err != nil {
 		t.Fatalf("cancel the reload job: %v", err)
 	}
-	waitFor(t, "the reload job ends", func() bool {
+	waitFor(t, "the reload job ends as cancelled", func() bool {
 		job, _ := s.jobsRunner().GetFor(database.DefaultClientID, jobID)
-		return job.State.Terminal()
+		return job.State == jobs.StateCancelled
 	})
 
 	device.mu.Lock()
@@ -326,6 +329,36 @@ func TestDeviceImageReloadThroughTheAPI(t *testing.T) {
 		"device_config.image.staged", "device_config.image.verified", "device_config.image.boot_set",
 		"device_config.image.reload_requested", "device_config.image.reload_sent",
 		"device_config.image.reload_failed")
+}
+
+// TestAStoppedJobKeepsTheOutcomeOfTheDevice: only a failure becomes the
+// cancellation, so the page still says that an image was staged or that a change
+// is being undone.
+func TestAStoppedJobKeepsTheOutcomeOfTheDevice(t *testing.T) {
+	stopped, cancel := context.WithCancel(t.Context())
+	cancel()
+	late, cancelLate := context.WithDeadline(t.Context(), time.Unix(0, 0))
+	defer cancelLate()
+	refused := errors.New("refused")
+	for _, tc := range []struct {
+		name   string
+		ctx    context.Context
+		failed bool
+		err    error
+		want   error
+	}{
+		{"stopped and failed", stopped, true, nil, context.Canceled},
+		{"stopped after the device was done", stopped, false, nil, nil},
+		{"ran out of time and failed", late, true, nil, nil},
+		{"failed", t.Context(), true, nil, nil},
+		{"refused before the device", stopped, true, refused, refused},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := orStopped(tc.ctx, tc.failed, tc.err); !errors.Is(got, tc.want) {
+				t.Errorf("error = %v, want %v", got, tc.want)
+			}
+		})
+	}
 }
 
 // TestDeviceImageReloadJunosNeedsStaging: a Junos reload onto an image Seed
