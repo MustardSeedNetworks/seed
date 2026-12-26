@@ -10,8 +10,8 @@ package api
 //   POST /api/v1/update/install   ask the root-owned trigger to install it
 //   POST /api/v1/update/rollback  ask it to restore the release it replaced
 //
-// Any signed-in user may read, except that log: it is for who may install, as is
-// changing anything. The daemon
+// Any signed-in user may read, except that log and why an update or a check failed:
+// those are for who may install, as is changing anything. The daemon
 // runs unprivileged and never installs: it writes the mode and the install
 // request into the directory that holds its database, and the privileged
 // `seed update` verb, started by a systemd path unit, a launchd WatchPaths job
@@ -33,6 +33,7 @@ import (
 	"github.com/MustardSeedNetworks/roots/pkg/release"
 	"github.com/MustardSeedNetworks/roots/pkg/update"
 
+	"github.com/MustardSeedNetworks/seed/internal/auth"
 	"github.com/MustardSeedNetworks/seed/internal/config"
 	"github.com/MustardSeedNetworks/seed/internal/i18n"
 	"github.com/MustardSeedNetworks/seed/internal/identity/roles"
@@ -84,7 +85,8 @@ func UpdateDir(dbPath, workDir string) string {
 	return filepath.Dir(dbPath)
 }
 
-// UpdateSettings is the persisted update choice.
+// UpdateSettings is the persisted update choice. Who may not install gets "own" for
+// a Source other than "github".
 type UpdateSettings struct {
 	Mode   string `json:"mode"   jsonschema:"enum=off,enum=check,enum=automatic"`
 	Source string `json:"source"`
@@ -98,17 +100,19 @@ type UpdateAvailability struct {
 	Available bool      `json:"available"`
 	// NotesURL is the release's notes page; empty for a mirror or directory.
 	NotesURL string `json:"notesUrl,omitempty"`
-	// Error is why the last check failed, when it did.
-	Error string `json:"error,omitempty"`
+	// Failed is a last check that failed. Error is why, for who may install.
+	Failed bool   `json:"failed"`
+	Error  string `json:"error,omitempty"`
 }
 
 // UpdateAttempt is the outcome of the last install the verb attempted.
 type UpdateAttempt struct {
 	At      time.Time `json:"at"`
-	Outcome string    `json:"outcome"         jsonschema:"enum=installed,enum=up_to_date,enum=rolled_back,enum=failed,enum=run_active,enum=reverted,enum=rollback_refused,enum=held,enum=unsettled"`
+	Outcome string    `json:"outcome"      jsonschema:"enum=installed,enum=up_to_date,enum=rolled_back,enum=failed,enum=run_active,enum=reverted,enum=rollback_refused,enum=held,enum=unsettled"`
 	From    string    `json:"from"`
 	To      string    `json:"to,omitempty"`
-	Error   string    `json:"error,omitempty"`
+	// Error and Process are for who may install.
+	Error string `json:"error,omitempty"`
 	// Cause is why an install failed, when it did.
 	Cause string `json:"cause,omitempty" jsonschema:"enum=start_limit,enum=start_silent,enum=cut_short,enum=no_room,enum=in_use,enum=failed"`
 	// Process is the other running copy of Seed that had the data, for in_use when known.
@@ -116,6 +120,8 @@ type UpdateAttempt struct {
 	// CutShort is an attempt that started and never ended. The next run of
 	// `seed update` finishes it.
 	CutShort bool `json:"cutShort"`
+	// DetailsHidden is an attempt with an error or a process this reader does not get.
+	DetailsHidden bool `json:"detailsHidden,omitempty"`
 }
 
 // UpdateResponse is GET /api/v1/update and the answer to every update
@@ -239,8 +245,11 @@ func (s *Server) initUpdate(cfg *config.Config) error {
 	return nil
 }
 
+// updateInstallRole may install a release, and reads why an update failed.
+const updateInstallRole = roles.Admin
+
 func (s *Server) updateRoutes() []route.Route {
-	admin := roles.Admin
+	admin := updateInstallRole
 	return []route.Route{
 		{Path: APIVersionPrefix + "/update", Handler: s.handleUpdate, Methods: []string{http.MethodGet}, Auth: true},
 		{
@@ -501,7 +510,7 @@ func (s *Server) handleUpdateChangelog(w http.ResponseWriter, r *http.Request) {
 // redaction is certain, so it asks for the role itself: the route's Scope would
 // let every role read.
 func (s *Server) handleUpdateUndoneLog(w http.ResponseWriter, r *http.Request) {
-	if !s.requireRole(w, r, roles.Admin) {
+	if !s.requireRole(w, r, updateInstallRole) {
 		return
 	}
 	lines, err := update.LoadUndoneLog(s.updates.dir, s.updates.running)
@@ -535,7 +544,49 @@ func (s *Server) writeUpdateState(w http.ResponseWriter, r *http.Request, status
 		writeErr(w, r, err)
 		return
 	}
+	if !s.mayInstallUpdates(r) {
+		resp = resp.withoutDetails()
+	}
 	apierr.WriteJSON(w, r, logging.FromContext(r.Context()), status, resp)
+}
+
+// mayInstallUpdates applies the install route's rule to a read. A token scope
+// nobody knows counts as too low.
+func (s *Server) mayInstallUpdates(r *http.Request) bool {
+	if scope := auth.TokenScopeFromContext(r.Context()); scope != "" && !roles.IsValid(scope) {
+		return false
+	}
+	role, ok := s.callerRole(r)
+	return ok && roles.Rank(role) >= roles.Rank(updateInstallRole)
+}
+
+// ownSource stands for a source other than GitHub in the answer to who may not
+// install.
+const ownSource = "own"
+
+// withoutDetails is the state for who may not install. It lists what stays, so a
+// new field is left out too.
+func (resp UpdateResponse) withoutDetails() UpdateResponse {
+	short := UpdateResponse{
+		Settings: UpdateSettings{Mode: resp.Settings.Mode, Source: resp.Settings.Source},
+		Undone:   resp.Undone, RequestPending: resp.RequestPending, RunActive: resp.RunActive, Rollback: resp.Rollback,
+	}
+	if short.Settings.Source != update.DefaultSource {
+		short.Settings.Source = ownSource
+	}
+	if a := resp.Availability; a != nil {
+		short.Availability = &UpdateAvailability{
+			CheckedAt: a.CheckedAt, Running: a.Running, Latest: a.Latest, Available: a.Available,
+			NotesURL: a.NotesURL, Failed: a.Failed,
+		}
+	}
+	if a := resp.LastAttempt; a != nil {
+		short.LastAttempt = &UpdateAttempt{
+			At: a.At, Outcome: a.Outcome, From: a.From, To: a.To, Cause: a.Cause, CutShort: a.CutShort,
+			DetailsHidden: a.Error != "" || a.Process != 0,
+		}
+	}
+	return short
 }
 
 func (s *Server) updateState() (UpdateResponse, error) {
@@ -557,6 +608,7 @@ func (s *Server) updateState() (UpdateResponse, error) {
 			Latest:    avail.Latest,
 			Available: avail.Available,
 			NotesURL:  avail.NotesURL,
+			Failed:    avail.Error != "",
 			Error:     avail.Error,
 		}
 	}

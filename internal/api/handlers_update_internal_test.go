@@ -21,6 +21,7 @@ import (
 	"github.com/MustardSeedNetworks/roots/pkg/csrf"
 	"github.com/MustardSeedNetworks/roots/pkg/update"
 
+	"github.com/MustardSeedNetworks/seed/internal/auth"
 	"github.com/MustardSeedNetworks/seed/internal/identity/roles"
 	"github.com/MustardSeedNetworks/seed/internal/identity/users"
 	"github.com/MustardSeedNetworks/seed/internal/ifapproval"
@@ -205,7 +206,7 @@ func TestUpdateSettingsRoundTrip(t *testing.T) {
 			if tc.wantCode == http.StatusOK && resp.Settings != want {
 				t.Fatalf("answered %+v, want %+v", resp.Settings, want)
 			}
-			if _, again := updateCall(t, s, http.MethodGet, "", "viewer1", ""); again.Settings != want {
+			if _, again := updateCall(t, s, http.MethodGet, "", "admin", ""); again.Settings != want {
 				t.Fatalf("read back %+v, want %+v", again.Settings, want)
 			}
 			if mirror.requests.Load() != 0 {
@@ -566,6 +567,87 @@ func TestUpdateStateFollowsTheOptIn(t *testing.T) {
 	_, resp = updateCall(t, s, http.MethodGet, "", "viewer1", "")
 	if resp.LastAttempt == nil || resp.LastAttempt.Outcome != "rolled_back" || resp.LastAttempt.To != "0.301.0" {
 		t.Fatalf("lastAttempt = %+v", resp.LastAttempt)
+	}
+}
+
+// Every role reads what happened; the details are for who may install.
+func TestUpdateDetailsAreForWhoMayInstall(t *testing.T) {
+	t.Parallel()
+
+	s := newUpdateTestServer(t, newReleaseMirror(t, "v0.301.0", true), update.Settings{Mode: update.ModeCheck})
+	_, checked := updateCall(t, s, http.MethodPost, "/check", "admin", "")
+	if checked.Availability == nil || checked.Availability.Error == "" {
+		t.Fatalf("availability = %+v, want a failed check", checked.Availability)
+	}
+	settings := update.Settings{Mode: update.ModeCheck, Source: "https://mirror.planted.example/seed"}
+	if err := update.SaveSettings(s.updates.dir, settings); err != nil {
+		t.Fatal(err)
+	}
+	const reason, process = "open /opt/planted/seed.db: held by planted-tool", 4711
+	st := update.Status{
+		At: time.Now().UTC(), Outcome: update.OutcomeFailed, From: "0.300.0", To: "0.301.0",
+		Cause: update.CauseInUse, Error: reason, Process: process,
+	}
+	if err := update.SaveStatus(s.updates.dir, st); err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct {
+		user, tokenScope string
+		details          bool
+	}{
+		{"viewer1", "", false},
+		{"operator1", "", false},
+		{"operator1", roles.Admin, false},
+		{"admin", roles.Viewer, false},
+		{"admin", roles.Operator, false},
+		{"admin", "superuser", false},
+		{"admin", roles.Admin, true},
+		{"admin", "", true},
+	} {
+		req := authedRequest(t, s, http.MethodGet, updatePath, tc.user, "")
+		if tc.tokenScope != "" {
+			req = req.WithContext(auth.WithTokenScope(req.Context(), tc.tokenScope))
+		}
+		rec := httptest.NewRecorder()
+		s.routes.Handler().ServeHTTP(rec, fromNewPeer(req))
+		var resp UpdateResponse
+		if err := json.Unmarshal(rec.Body.Bytes(), &resp); err != nil {
+			t.Fatalf("%+v: decode %q: %v", tc, rec.Body.String(), err)
+		}
+		attempt, avail := resp.LastAttempt, resp.Availability
+		if attempt == nil || attempt.Outcome != "failed" || attempt.Cause != "in_use" || attempt.From != "0.300.0" ||
+			attempt.To != "0.301.0" || !attempt.At.Equal(st.At) || attempt.DetailsHidden == tc.details {
+			t.Errorf("%+v: lastAttempt = %+v", tc, attempt)
+		}
+		if avail == nil || !avail.Failed || avail.Running != "0.300.0" {
+			t.Errorf("%+v: availability = %+v, want failed", tc, avail)
+		}
+		if short := resp.Settings.Source == "own"; short == tc.details || resp.Settings.Mode != "check" {
+			t.Errorf("%+v: settings = %+v", tc, resp.Settings)
+		}
+		answerHolds(
+			t,
+			rec.Body.String(),
+			tc.details,
+			"planted.example",
+			"/opt/planted",
+			"4711",
+			checked.Availability.Error,
+		)
+	}
+}
+
+// answerHolds checks which of the texts are in the JSON body, all of them or none.
+func answerHolds(t *testing.T, body string, want bool, texts ...string) {
+	t.Helper()
+	for _, text := range texts {
+		quoted, err := json.Marshal(text)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := strings.Contains(body, strings.Trim(string(quoted), `"`)); got != want {
+			t.Errorf("the answer holds %q: %v, want %v", text, got, want)
+		}
 	}
 }
 

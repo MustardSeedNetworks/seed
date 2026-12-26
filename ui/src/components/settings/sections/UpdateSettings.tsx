@@ -56,15 +56,17 @@ function CheckResult({ state }: { state: UpdateResponse }): JSX.Element | null {
   }
   const time = new Date(availability.checkedAt).toLocaleString(locale);
   let text = t('update.current', { time, running: availability.running });
-  if (availability.error) {
-    text = t('update.checkFailed', { time, reason: availability.error });
+  if (availability.failed) {
+    text = availability.error
+      ? t('update.checkFailed', { time, reason: availability.error })
+      : `${t('update.checkFailedNoReason', { time })} ${t('update.detailsForAdmin')}`;
   } else if (availability.available && availability.latest) {
     text = t('update.availableAt', { time, latest: availability.latest });
   }
   return (
     <p
       data-testid="update-check-result"
-      className={cn('caption', availability.error ? 'text-status-error' : 'text-text-muted')}
+      className={cn('caption', availability.failed ? 'text-status-error' : 'text-text-muted')}
     >
       {text}
     </p>
@@ -150,9 +152,9 @@ export function UpdateSettings(): JSX.Element {
           <>
             {callsOut ? (
               <p data-testid="update-source" className="caption text-text-muted">
-                {t('update.source', {
-                  source: state.settings.source || 'github',
-                })}
+                {state.settings.source === 'own'
+                  ? t('update.sourceOwn')
+                  : t('update.source', { source: state.settings.source || 'github' })}
               </p>
             ) : null}
             <CheckResult state={state} />

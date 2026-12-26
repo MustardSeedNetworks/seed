@@ -87,6 +87,9 @@
         },
         "cutShort": {
           "type": "boolean"
+        },
+        "detailsHidden": {
+          "type": "boolean"
         }
       },
       "additionalProperties": false,
@@ -116,6 +119,9 @@
         "notesUrl": {
           "type": "string"
         },
+        "failed": {
+          "type": "boolean"
+        },
         "error": {
           "type": "string"
         }
@@ -125,7 +131,8 @@
       "required": [
         "checkedAt",
         "running",
-        "available"
+        "available",
+        "failed"
       ]
     },
     "UpdateResponse": {
