@@ -167,7 +167,7 @@ export function BluetoothDeviceModal({
       title={t('bluetooth.modalTitle')}
       closeLabel={t('common:buttons.close')}
     >
-      <div className="stack-md" data-testid="bluetooth-modal">
+      <div className="stack" data-testid="bluetooth-modal">
         {stats ? (
           <div className={cn('flex flex-wrap gap-default', spacing.margin.bottom.inline)}>
             <StatChip label={t('bluetooth.statTotal')} value={stats.totalDevices} />

@@ -90,7 +90,7 @@ export const PhoneShowsOneProductMark: Story = {
 /** The collapsed rail is 64px wide; a menu that opened over it would hide the controls it hangs off. */
 export const CollapsedRailOpensItsMenuBesideIt: Story = {
   // The collapsed state is persisted, and would otherwise reach the next story.
-  beforeEach: () => () => localStorage.removeItem('seed-sidebar-collapsed'),
+  beforeEach: () => () => localStorage.removeItem('msn-rail-collapsed'),
   play: async () => {
     await setViewport(1440, 900);
     await userEvent.click(visible('rail-collapse'));
@@ -104,7 +104,7 @@ export const CollapsedRailOpensItsMenuBesideIt: Story = {
 
 /** A collapsed rail names its buttons only in a bubble, and Escape closes the bubble without more. */
 export const CollapsedRailBubbleClosesOnEscape: Story = {
-  beforeEach: () => () => localStorage.removeItem('seed-sidebar-collapsed'),
+  beforeEach: () => () => localStorage.removeItem('msn-rail-collapsed'),
   play: async () => {
     await setViewport(1440, 900);
     await userEvent.click(visible('rail-collapse'));

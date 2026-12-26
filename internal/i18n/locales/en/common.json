@@ -117,6 +117,8 @@
     "skipToMainContent": "Skip to main content",
     "collapseSidebar": "Collapse sidebar",
     "expandSidebar": "Expand sidebar",
+    "navigationRail": "Navigation",
+    "navigationMenu": "Navigation menu",
     "manageProfiles": "Create, edit, and delete profiles",
     "pageHelpHint": "What is {{title}}?",
     "openPageHelp": "Open help for {{title}}",

@@ -231,28 +231,30 @@ export function AppShell({ orchestration, logout, logoutFailed }: AppShellProps)
             it the last controls on /path and /device-configs sat under the
             button and could not be pressed (#4144). */}
         <div className={cn(section.width.xl, 'mx-auto sm:pb-40')}>
-          {daemonStatus === 'disconnected' ? (
-            <DaemonBanner />
-          ) : (
-            <ConnectionNotice status={sseStatus} onReconnect={reconnect} />
-          )}
-          <LicenseNotice />
-          <CapabilityWarnings capabilities={capabilities} />
-          <UpdateNotice />
-          <InterfaceUnusableNotice
-            currentInterface={currentInterface}
-            onSwitch={interfaceSlot.onSelect}
-          />
-          <InterfaceNotice warning={interfaceWarning} error={approval.error ?? interfaceError} />
-          {logoutFailed ? (
-            <div
-              role="alert"
-              data-testid="logout-error"
-              className="pad-sm body-small border border-status-error/20 bg-status-error/10 text-status-error-strong"
-            >
-              {t('errors.logoutFailed')}
-            </div>
-          ) : null}
+          <div className="*:mb-4">
+            {daemonStatus === 'disconnected' ? (
+              <DaemonBanner />
+            ) : (
+              <ConnectionNotice status={sseStatus} onReconnect={reconnect} />
+            )}
+            <LicenseNotice />
+            <CapabilityWarnings capabilities={capabilities} />
+            <UpdateNotice />
+            <InterfaceUnusableNotice
+              currentInterface={currentInterface}
+              onSwitch={interfaceSlot.onSelect}
+            />
+            <InterfaceNotice warning={interfaceWarning} error={approval.error ?? interfaceError} />
+            {logoutFailed ? (
+              <div
+                role="alert"
+                data-testid="logout-error"
+                className="pad-sm body-small border border-status-error/20 bg-status-error/10 text-status-error-strong"
+              >
+                {t('errors.logoutFailed')}
+              </div>
+            ) : null}
+          </div>
 
           <PageErrorBoundary key={routePath}>
             <Suspense fallback={<PageLoader label={t('status.loading')} />}>

@@ -62,7 +62,7 @@ describe('SidebarLayout device name', () => {
   });
 
   it('leaves the collapsed rail to the mark alone', () => {
-    localStorage.setItem('seed-sidebar-collapsed', 'true');
+    localStorage.setItem('msn-rail-collapsed', 'true');
     render(
       <SidebarLayout groups={groups} footer={footer} deviceName="seed-idf-3b">
         <div />
@@ -75,7 +75,9 @@ describe('SidebarLayout device name', () => {
 });
 
 // The rail as the owner approved it on 2026-11-30, rendered rather than read
-// from the data: Reports is one item and goes without a heading of its own.
+// from the data. Reports and Logs are one item each and go without a heading;
+// for System that replaces the 2026-11-30 choice (one rule in every product).
+// Logs keeps its place, last above the footer, set off by a line.
 describe('SidebarLayout with the approved rail', () => {
   it('lists the headings and the routes in order', () => {
     const { result } = renderHook(() => useNavGroups());
@@ -86,9 +88,9 @@ describe('SidebarLayout with the approved rail', () => {
     );
 
     expect(
-      screen.getAllByTestId('sidebar-group-heading').map((heading) => heading.textContent),
-    ).toEqual(['Overview', 'This device', 'Tests', 'Devices', 'Network monitoring', 'System']);
-    expect(screen.getAllByTestId(/^sidebar-nav-/).map((item) => item.textContent)).toEqual([
+      screen.getAllByTestId('nav-group-heading').map((heading) => heading.textContent),
+    ).toEqual(['Overview', 'This device', 'Tests', 'Devices', 'Network monitoring']);
+    expect(screen.getAllByTestId(/^nav-item-/).map((item) => item.textContent)).toEqual([
       'Dashboard',
       'Alerts',
       'Link',

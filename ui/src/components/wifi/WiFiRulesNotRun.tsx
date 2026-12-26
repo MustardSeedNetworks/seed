@@ -40,7 +40,7 @@ function RuleList({ reason, rules, testId }: RuleListProps) {
     return null;
   }
   return (
-    <div data-testid={testId} className="stack-2xs">
+    <div data-testid={testId} className="stack-xs">
       <p className="text-xs text-text-muted">{reason}</p>
       <ul className="text-xs text-text-secondary">
         {rules.map((r) => (

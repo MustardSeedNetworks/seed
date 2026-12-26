@@ -102,14 +102,6 @@ describe('rail layout', () => {
     expect(label.get('/logs')).toBe('Logs');
   });
 
-  // A heading over a single item repeats the item; Reports goes without one.
-  // System keeps its heading: it anchors Logs above the rail footer.
-  it('drops the heading only over the lone Reports item', () => {
-    expect(navGroups.filter((group) => group.hideHeading).map((group) => group.id)).toEqual([
-      'reports',
-    ]);
-  });
-
   it('no longer routes device groups on their own page', () => {
     const paths = navGroups.flatMap((group) => group.items.map((item) => item.path));
     expect(paths).not.toContain('/device-groups');

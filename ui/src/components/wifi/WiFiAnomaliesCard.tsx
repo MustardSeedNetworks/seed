@@ -49,7 +49,7 @@ export function WiFiAnomaliesCard() {
           {t('wifi.anomaliesUnavailable')}
         </p>
       ) : (
-        <div className="stack-md">
+        <div className="stack">
           <WiFiAnomalyStream anomalies={data.anomalies} />
           <WiFiRulesNotRun status={data.status} />
         </div>

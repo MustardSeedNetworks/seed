@@ -18,7 +18,7 @@ function StationRows({ bss }: { bss: BSSView }) {
     return null;
   }
   return (
-    <ul className="ml-content stack-2xs">
+    <ul className="ml-content stack-xs">
       {bss.stations.map((s) => (
         <li key={s.mac} data-testid="wifi-station" className="text-xs text-text-muted">
           <span className="font-mono">{s.mac}</span> · {s.signalDbm} dBm · {s.frames} frames
@@ -30,9 +30,9 @@ function StationRows({ bss }: { bss: BSSView }) {
 
 function BSSRows({ ap }: { ap: APGroup }) {
   return (
-    <ul className="ml-content stack-2xs">
+    <ul className="ml-content stack-xs">
       {ap.bsses.map((b) => (
-        <li key={b.bssid} data-testid="wifi-bss" className="stack-2xs">
+        <li key={b.bssid} data-testid="wifi-bss" className="stack-xs">
           <p className="text-xs text-text-secondary">
             <span className="font-mono">{b.bssid}</span> · {b.band} ch {b.channel}
             {b.channelWidthMhz > 0 ? ` (${b.channelWidthMhz} MHz)` : ''} · {b.security} ·{' '}
@@ -78,7 +78,7 @@ export function WiFiAirspaceTree({ ssids, clientsWithheld }: WiFiAirspaceTreePro
           </summary>
           <div className="mt-inline stack-xs">
             {g.aps.map((ap) => (
-              <div key={ap.key} data-testid="wifi-ap-group" className="stack-2xs">
+              <div key={ap.key} data-testid="wifi-ap-group" className="stack-xs">
                 <p className="text-xs font-medium text-text-secondary">
                   AP {ap.vendor ? `· ${ap.vendor}` : ''}
                 </p>

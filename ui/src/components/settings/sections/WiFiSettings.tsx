@@ -292,7 +292,7 @@ export function WiFiSettings({ wifiSettings, setWifiSettings, wifiStatus }: WiFi
         </div>
       }
     >
-      <div className="stack-md">
+      <div className="stack">
         {/* Interface Selection */}
         <div>
           <FormField id="wifi-interface" label={t('wifi.title')}>

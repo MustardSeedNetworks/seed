@@ -15,7 +15,7 @@ export function DaemonBanner(): JSX.Element {
       className={cn(
         spacing.pad.sm,
         radius.lg,
-        'mb-default border border-status-error/40 bg-status-error/10 body-small text-status-error-strong',
+        'border border-status-error/40 bg-status-error/10 body-small text-status-error-strong',
       )}
     >
       {t('status.daemonUnreachable')}

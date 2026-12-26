@@ -17,7 +17,7 @@ test('a page file that fails once loads after one reload', async ({ page }) => {
   await page.goto('/dashboard');
   await expect(page.getByTestId('page-header-title')).toBeVisible();
 
-  await page.getByTestId('sidebar-desktop').getByTestId('sidebar-nav-security').click();
+  await page.getByTestId('sidebar-desktop').getByTestId('nav-item-security').click();
 
   await expect(page.getByTestId('page-header-title')).toHaveText('Security');
   await expect(page).toHaveURL(/\/security$/);
@@ -30,10 +30,10 @@ test('a page file that never loads leaves the rest of the app working', async ({
   await expect(page.getByTestId('page-header-title')).toBeVisible();
   const rail = page.getByTestId('sidebar-desktop');
 
-  await rail.getByTestId('sidebar-nav-security').click();
+  await rail.getByTestId('nav-item-security').click();
   await expect(page.getByTestId('page-load-error')).toContainText('Seed was updated');
 
-  await rail.getByTestId('sidebar-nav-link').click();
+  await rail.getByTestId('nav-item-link').click();
   await expect(page.getByTestId('page-header-title')).toHaveText('Link');
   await expect(page.getByTestId('page-load-error')).toHaveCount(0);
 });
