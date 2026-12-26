@@ -1,6 +1,7 @@
 package netif
 
 import (
+	"cmp"
 	"fmt"
 	"maps"
 	"net"
@@ -86,7 +87,24 @@ func (m *Manager) collectCandidates() *interfaceCandidates {
 		case InterfaceTypeLoopback, InterfaceTypeVirtual:
 		}
 	}
+	if len(c.otherWithIP) > 1 {
+		c.orderOthers(defaultRouteInterfaces())
+	}
 	return c
+}
+
+// orderOthers puts the interfaces of another kind that have a default route first, in the
+// order of the routes.
+func (c *interfaceCandidates) orderOthers(defaultRoutes []string) {
+	rank := func(name string) int {
+		if at := slices.Index(defaultRoutes, name); at >= 0 {
+			return at
+		}
+		return len(defaultRoutes)
+	}
+	slices.SortStableFunc(c.otherWithIP, func(a, b string) int {
+		return cmp.Compare(rank(a), rank(b))
+	})
 }
 
 // selectBest returns the best interface in priority order.
