@@ -175,17 +175,26 @@ func (s *Server) resolveChoice(
 	if req.Automatic {
 		return info, none, nil
 	}
+	guid, refusal := s.identifyAdapter(r, name)
+	if refusal != nil {
+		return nil, none, refusal
+	}
+	return info, config.ChosenInterface{Name: name, GUID: guid}, nil
+}
+
+// identifyAdapter is the GUID to remember name's adapter by, empty where a name lasts.
+func (s *Server) identifyAdapter(r *http.Request, name string) (string, *apierr.Error) {
 	guid, err := s.choice.names.Identify(name)
 	switch {
 	case err == nil:
-		return info, config.ChosenInterface{Name: name, GUID: guid}, nil
+		return guid, nil
 	case errors.Is(err, ifapproval.ErrSameName):
 		loc := i18n.FromRequest(r)
 		message := loc.TWithData("errors.interfaceApproval.sameName", map[string]any{"interface": name})
-		return nil, none, apierr.Wrap(err, apierr.Precondition, message,
+		return "", apierr.Wrap(err, apierr.Precondition, message,
 			loc.T("errors.network.interfaceSameNameHint")).WithField("interface")
 	default:
-		return nil, none, localErr(r, apierr.InvalidInput, "errors.network.interfaceNoIdentity",
+		return "", localErr(r, apierr.InvalidInput, "errors.network.interfaceNoIdentity",
 			"errors.interfaceApproval.noGUIDHint").WithField("interface").WithCause(err)
 	}
 }
@@ -251,18 +260,6 @@ func (s *Server) moveListeners(ctx context.Context, loc *i18n.Localizer, name st
 	}
 	s.recordInterfaceInUse()
 	return warning, hint
-}
-
-// reconcileLinkMonitors watches the current interface and every one of the Pro
-// multi_interface lists.
-func (s *Server) reconcileLinkMonitors() {
-	if s.linkMonPool == nil {
-		return
-	}
-	s.config.RLock()
-	names := append(s.config.Interface.AllEthernet(), s.config.Interface.AllWiFi()...)
-	s.config.RUnlock()
-	s.linkMonPool.Reconcile(append(names, s.currentInterface()))
 }
 
 // moveRogueDetector points the rogue DHCP detector at the selected interface and

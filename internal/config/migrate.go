@@ -97,6 +97,16 @@ func removedKeys() []removedKey {
 			replacement: "nothing used these limits; the Network card has fixed ones",
 		},
 		{
+			path:        []string{"interface"},
+			key:         "ethernet",
+			replacement: neverShownInterfaceList,
+		},
+		{
+			path:        []string{"interface"},
+			key:         "wifi_list",
+			replacement: neverShownInterfaceList,
+		},
+		{
 			key: "ip",
 			replacement: "Seed reads the interface's address settings from the system; " +
 				"there is nothing to keep",
@@ -247,6 +257,11 @@ func isFixedProviderSSO(value any) bool {
 	}
 	return false
 }
+
+// neverShownInterfaceList is the report for the two lists of interfaces that were
+// watched without anyone being told.
+const neverShownInterfaceList = "Seed never showed what it saw there; " +
+	"list the interfaces again in Settings > Network Interfaces"
 
 // neverReadDatabaseSetting is the report for a database setting that was
 // accepted and saved but never applied.

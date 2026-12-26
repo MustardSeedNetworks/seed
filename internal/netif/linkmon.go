@@ -90,9 +90,11 @@ type LinkMonitor struct {
 	running       bool
 	pollInterval  time.Duration
 	// History tracking
-	history    []LinkEvent
-	maxHistory int
-	startTime  time.Time
+	history     []LinkEvent
+	maxHistory  int
+	startTime   time.Time
+	since       time.Time // When lastState was first seen
+	linkChanges int       // Since startTime
 	// Rate limiting for callback goroutines (fixes #857)
 	lastCallbackTime time.Time
 	minCallbackGap   time.Duration // Minimum time between callback bursts
@@ -141,7 +143,10 @@ func (m *LinkMonitor) Start() error {
 	m.mu.Unlock()
 
 	// Get initial state
-	m.lastState = m.checkLinkState()
+	state := m.checkLinkState()
+	m.mu.Lock()
+	m.lastState, m.since = state, time.Now()
+	m.mu.Unlock()
 
 	// pollLoop reads stopCh as a parameter, not via m.stopCh, so Stop's
 	// close-then-reassign cycle on a future Start can't race the read.
@@ -162,10 +167,15 @@ func (m *LinkMonitor) Stop() {
 	m.running = false
 }
 
-// SetInterface changes the monitored interface.
+// SetInterface changes the monitored interface. What was counted belongs to the one before.
 func (m *LinkMonitor) SetInterface(name string) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
+	if name != m.interfaceName {
+		m.history, m.linkChanges = nil, 0
+		m.startTime = time.Now()
+		m.since = m.startTime
+	}
 	m.interfaceName = name
 	m.lastState = LinkStateUnknown
 	m.seen = sighting{}
@@ -181,6 +191,23 @@ func (m *LinkMonitor) GetState() LinkState {
 // IsUp returns true if the link is up.
 func (m *LinkMonitor) IsUp() bool {
 	return m.GetState() == LinkStateUp
+}
+
+// LinkWatch is what a monitor saw of its interface.
+type LinkWatch struct {
+	State LinkState
+	// Since is when State was first seen.
+	Since time.Time
+	// Changes are the link's since CountedSince.
+	Changes      int
+	CountedSince time.Time
+}
+
+// Watch returns what the monitor saw so far.
+func (m *LinkMonitor) Watch() LinkWatch {
+	m.mu.RLock()
+	defer m.mu.RUnlock()
+	return LinkWatch{State: m.lastState, Since: m.since, Changes: m.linkChanges, CountedSince: m.startTime}
 }
 
 // stateChangeResult holds the result of processing a link state change.
@@ -232,7 +259,6 @@ func (m *LinkMonitor) processStateChange(newState LinkState) (stateChangeResult,
 		return stateChangeResult{}, false
 	}
 
-	m.lastState = newState
 	m.changes++
 
 	event := LinkEvent{
@@ -242,7 +268,12 @@ func (m *LinkMonitor) processStateChange(newState LinkState) (stateChangeResult,
 		Change:    m.changes,
 	}
 
-	m.recordEvent(event)
+	// The first look at an interface is no change of its link.
+	if m.lastState != LinkStateUnknown {
+		m.linkChanges++
+		m.recordEvent(event)
+	}
+	m.lastState, m.since = newState, event.Timestamp
 
 	callbacks := make([]LinkStateCallback, len(m.callbacks))
 	copy(callbacks, m.callbacks)

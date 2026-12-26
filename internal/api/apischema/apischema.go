@@ -197,6 +197,8 @@ func Targets() []Target {
 		{&api.SetInterfaceRequest{}, "set-interface-request.schema.json"},
 		{&api.SetInterfaceResponse{}, "set-interface-response.schema.json"},
 		{&api.InterfaceSelectionResponse{}, "interface-selection-response.schema.json"},
+		{&api.SetMonitoredInterfacesRequest{}, "set-monitored-interfaces-request.schema.json"},
+		{&api.MonitoredInterfacesResponse{}, "monitored-interfaces-response.schema.json"},
 		{&api.WiFiSettingsResponse{}, "wifi-settings-response.schema.json"},
 		{&api.WiFiStatusResponse{}, "wifi-status-response.schema.json"},
 

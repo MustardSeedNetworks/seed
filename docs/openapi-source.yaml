@@ -667,6 +667,33 @@ operations:
           application/json:
             schema:
               $ref: '#/components/schemas/CategorizedInterfacesResponse'
+  GET /api/v1/interfaces/monitored:
+    responses:
+      "200":
+        description: >
+          The interfaces whose link Seed watches beside the one in use, and what it
+          saw of each. The changes are counted since Seed started to watch it.
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/MonitoredInterfacesResponse'
+  PUT /api/v1/interfaces/monitored:
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/SetMonitoredInterfacesRequest'
+    responses:
+      "200":
+        description: >
+          The whole list is replaced and watched at once. Without Pro, a new
+          interface beyond one Ethernet and one Wi-Fi interface answers 422; the
+          one in use counts.
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/MonitoredInterfacesResponse'
   GET /api/v1/ip-sla/operations:
     responses:
       "200":

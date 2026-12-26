@@ -1,16 +1,12 @@
 package api
 
-// profile_license_gates.go holds the licence gates a profile write passes:
-// multiple clients and multiple interfaces per profile.
+// profile_license_gates.go holds the licence gate a new profile passes.
 
 import (
-	"encoding/json"
 	"net/http"
-	"slices"
 
 	"github.com/MustardSeedNetworks/roots/pkg/apierr"
 
-	"github.com/MustardSeedNetworks/seed/internal/config"
 	"github.com/MustardSeedNetworks/seed/internal/i18n"
 	"github.com/MustardSeedNetworks/seed/internal/license"
 	"github.com/MustardSeedNetworks/seed/internal/logging"
@@ -54,47 +50,4 @@ func (s *Server) enforceMultiClientGate(w http.ResponseWriter, r *http.Request) 
 	writeErr(w, r, apierr.New(apierr.Precondition, localizer.T("errors.profile.multiClientRequired"),
 		s.upgradeHint(r, license.TierPro)))
 	return false
-}
-
-// enforceMultiInterfaceGate returns true if the request may proceed. Without the
-// `multi_interface` feature it writes a 422 and returns false when the profile
-// lists an interface besides the selected one and the one for Wi-Fi.
-func (s *Server) enforceMultiInterfaceGate(w http.ResponseWriter, r *http.Request, rawConfig json.RawMessage) bool {
-	logger := logging.FromContext(r.Context())
-
-	if len(rawConfig) == 0 {
-		return true
-	}
-
-	var profile struct {
-		Interface config.InterfaceConfig `json:"interface"`
-	}
-	if err := json.Unmarshal(rawConfig, &profile); err != nil {
-		// Malformed JSON is the caller's problem to surface; let the downstream
-		// validation reject it. We must not gate on parse failure or we'd lock
-		// operators out of fixing bad configs.
-		logger.DebugContext(r.Context(), "multi_interface gate: skipping due to config parse error", "error", err)
-		return true
-	}
-
-	ifc := profile.Interface
-	// While Seed waits for the chosen interface, that one is selected as well.
-	selected := []string{"", s.currentInterface(), s.chosenInterface().Name}
-	if !namesOther(ifc.Ethernet, selected) && !namesOther(ifc.WiFiList, append(selected, ifc.WiFi)) {
-		return true
-	}
-
-	if s.hasFeature("multi_interface") {
-		return true
-	}
-
-	localizer := i18n.FromRequest(r)
-	writeErr(w, r, apierr.New(apierr.Precondition, localizer.T("errors.profile.multiInterfaceRequired"),
-		s.upgradeHint(r, license.TierPro)))
-	return false
-}
-
-// namesOther reports whether names has one that is not in known.
-func namesOther(names, known []string) bool {
-	return slices.ContainsFunc(names, func(name string) bool { return !slices.Contains(known, name) })
 }

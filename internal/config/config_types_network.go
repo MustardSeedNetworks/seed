@@ -5,7 +5,6 @@ package config
 // discovery, network device discovery, fingerprinting, and subnet config.
 
 import (
-	"slices"
 	"time"
 )
 
@@ -26,13 +25,14 @@ type ServerConfig struct {
 type InterfaceConfig struct {
 	// Chosen is the interface an operator selected. Only selecting one writes
 	// it, never a start.
-	Chosen           ChosenInterface `json:"chosen"`
-	Fallbacks        []string        `json:"fallbacks"`
-	WiFi             string          `json:"wifi,omitempty"`      // Separate WiFi interface (optional)
-	Ethernet         []string        `json:"ethernet,omitempty"`  // Pro: additional ethernet interfaces to monitor (seed#1192)
-	WiFiList         []string        `json:"wifi_list,omitempty"` // Pro: additional Wi-Fi interfaces to monitor (seed#1192)
-	StartupRetries   int             `json:"startup_retries"`     // Number of retries when finding interface at startup (fixes #528)
-	StartupRetryWait time.Duration   `json:"startup_retry_wait"`  // Delay between startup retries (fixes #528)
+	Chosen    ChosenInterface `json:"chosen"`
+	Fallbacks []string        `json:"fallbacks"`
+	WiFi      string          `json:"wifi,omitempty"` // Separate WiFi interface (optional)
+	// Monitored are the interfaces whose link Seed watches beside the one in use,
+	// in the order in which a license that allows fewer keeps them.
+	Monitored        []MonitoredInterface `json:"monitored,omitempty"`
+	StartupRetries   int                  `json:"startup_retries"`    // Number of retries when finding interface at startup (fixes #528)
+	StartupRetryWait time.Duration        `json:"startup_retry_wait"` // Delay between startup retries (fixes #528)
 }
 
 // ChosenInterface is the interface an operator selected. The zero value is
@@ -43,44 +43,17 @@ type ChosenInterface struct {
 	GUID string `json:"guid,omitempty"`
 }
 
+// MonitoredInterface is an interface on the list of those that Seed watches.
+type MonitoredInterface struct {
+	Name string `json:"name"`
+	// GUID is the adapter's on Windows, as in [ChosenInterface].
+	GUID string `json:"guid,omitempty"`
+	// Wireless is kept, because a missing interface cannot be asked.
+	Wireless bool `json:"wireless"`
+}
+
 // Automatic reports whether nobody chose an interface.
 func (c ChosenInterface) Automatic() bool { return c == ChosenInterface{} }
-
-// AllEthernet returns the additional ethernet interfaces to monitor, each once.
-func (c *InterfaceConfig) AllEthernet() []string {
-	out := make([]string, 0, len(c.Ethernet))
-	for _, name := range c.Ethernet {
-		if name != "" && !slices.Contains(out, name) {
-			out = append(out, name)
-		}
-	}
-	return out
-}
-
-// AllWiFi returns the de-duplicated list of Wi-Fi interfaces the
-// operator configured. WiFi is folded in as the first element so the
-// legacy single-interface workflow remains the canonical "primary".
-func (c *InterfaceConfig) AllWiFi() []string {
-	// Sized without the +1 for the same reason as AllEthernet above
-	// (CodeQL alerts 409-410).
-	seen := make(map[string]struct{}, len(c.WiFiList))
-	out := make([]string, 0, len(c.WiFiList))
-	if c.WiFi != "" {
-		seen[c.WiFi] = struct{}{}
-		out = append(out, c.WiFi)
-	}
-	for _, name := range c.WiFiList {
-		if name == "" {
-			continue
-		}
-		if _, dup := seen[name]; dup {
-			continue
-		}
-		seen[name] = struct{}{}
-		out = append(out, name)
-	}
-	return out
-}
 
 // VLANConfig contains VLAN settings.
 type VLANConfig struct {
