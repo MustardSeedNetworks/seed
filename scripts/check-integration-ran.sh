@@ -73,7 +73,7 @@ if [ -n "$skipped" ]; then
 fi
 
 for required in "$@"; do
-  if ! printf '%s\n' "$passed" | grep -qx "$required"; then
+  if ! grep -qx "$required" <<<"$passed"; then
     echo "::error::required integration test '$required' did not run and pass." >&2
     echo "A suite that runs nothing is not a passing suite — check the build tag and the agent." >&2
     status=1

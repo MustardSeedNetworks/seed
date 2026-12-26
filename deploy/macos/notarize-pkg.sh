@@ -26,7 +26,7 @@ INSTALLER_IDENTITY="${SEED_INSTALLER_IDENTITY:-Developer ID Installer}"
 RED='\033[0;31m'; GREEN='\033[0;32m'; NC='\033[0m'
 die() { echo -e "${RED}$*${NC}" >&2; exit 1; }
 
-security find-identity -v | grep -q "$INSTALLER_IDENTITY" \
+grep -q "$INSTALLER_IDENTITY" <<<"$(security find-identity -v)" \
     || die "No '$INSTALLER_IDENTITY' identity in the keychain.
 This is a different certificate from 'Developer ID Application'. Create it at
 developer.apple.com > Certificates > Developer ID Installer."

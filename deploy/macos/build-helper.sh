@@ -58,7 +58,7 @@ sed -e "s|<string>0\.0\.0</string>|<string>$VERSION</string>|g" \
 
 plutil -lint "$BUNDLE/Contents/Info.plist" > /dev/null
 
-if ! security find-identity -v -p codesigning | grep -q "$SIGN_IDENTITY"; then
+if ! grep -q "$SIGN_IDENTITY" <<<"$(security find-identity -v -p codesigning)"; then
     echo -e "${RED}No '$SIGN_IDENTITY' identity found in the keychain.${NC}"
     echo "The helper must be signed with the identity the daemon's code requirement names;"
     echo "an unsigned helper is refused at runtime. Set SEED_SIGN_IDENTITY to override."

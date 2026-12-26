@@ -22,10 +22,10 @@ import { SnmpAgent } from './snmp-agent';
  *
  * The suite's daemon is unlicensed and shared by every worker, so the paid
  * flows (polling, alerting, reports, API tokens, a second user) cannot run on
- * it. This one is the same binary under scripts/e2e-daemon.sh with a HOME of
- * its own, so the 14-day trial the product offers starts there and touches
- * nothing else on the machine. Its syslog listener and the SNMP port it polls
- * are unprivileged loopback ports.
+ * it. This one is the same binary with a folder of its own, where the 14-day
+ * trial the product offers starts. scripts/e2e-seed.sh keeps it in that folder,
+ * and starts nothing on a computer where Seed is installed. Its syslog listener
+ * and the SNMP port it polls are unprivileged loopback ports.
  */
 
 const REPO = resolve(import.meta.dirname, '../../..');
@@ -99,9 +99,9 @@ export class OwnDaemon {
   async license(...args: string[]): Promise<CommandResult> {
     return new Promise((done) => {
       execFile(
-        join(REPO, 'seed'),
-        ['license', ...args],
-        { ...ACCOUNT, cwd: this.#dir, env: { ...process.env, HOME: this.#dir } },
+        join(REPO, 'scripts/e2e-seed.sh'),
+        [this.#dir, 'license', ...args],
+        ACCOUNT,
         (error, stdout, stderr) => {
           const code = error ? (typeof error.code === 'number' ? error.code : -1) : 0;
           done({ code, output: `${stdout}${stderr}${code === -1 ? error?.message : ''}` });
