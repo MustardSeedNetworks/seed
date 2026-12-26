@@ -166,6 +166,8 @@ func runServe(_ *cobra.Command, _ []string, state *cliState) error {
 		return err
 	}
 
+	writeFirstSettings(configPath, func() error { return cfg.Save(configPath) })
+
 	netMgr, err := startNetwork(cfg, state.interfaceStore())
 	if err != nil {
 		return err

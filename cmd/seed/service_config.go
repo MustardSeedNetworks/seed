@@ -3,6 +3,7 @@ package main
 import (
 	"errors"
 	"fmt"
+	"os"
 	"path/filepath"
 
 	"github.com/MustardSeedNetworks/roots/pkg/securedir"
@@ -29,6 +30,19 @@ func anchorServicePaths(cfg *config.Config, sp *paths.Paths) {
 	cfg.NetworkDiscovery.OUIFilePath = anchor(cfg.NetworkDiscovery.OUIFilePath)
 	cfg.Server.CertFile = anchor(cfg.Server.CertFile)
 	cfg.Server.KeyFile = anchor(cfg.Server.KeyFile)
+}
+
+// writeFirstSettings saves the settings of a first start. Off Windows the file is
+// what tells the commands and the license that the service is installed, so it has to
+// be there before either looks.
+func writeFirstSettings(path string, save func() error) {
+	if _, err := os.Stat(path); !errors.Is(err, os.ErrNotExist) {
+		return
+	}
+	if err := save(); err != nil {
+		logging.GetLogger().Warn("Could not write the settings file",
+			"event", "config.first_save_failed", "path", path, "error", err)
+	}
 }
 
 func loadAndConfigureConfigForService(configPath string, opts securedir.Options) (*config.Config, error) {

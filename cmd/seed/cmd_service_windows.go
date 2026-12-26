@@ -162,6 +162,8 @@ func (p *seedProgram) runOnce(ctx context.Context) (bool, error) {
 		return false, err
 	}
 
+	writeFirstSettings(configPath, func() error { return savePrivateConfig(cfg, configPath, securedir.Options{}) })
+
 	netMgr, err := startNetwork(cfg, ifapproval.Installed())
 	if err != nil {
 		return false, err
