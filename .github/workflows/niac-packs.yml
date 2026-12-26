@@ -23,6 +23,8 @@
 # routed: scripts/e2e-niac-routed.sh puts the running product on the hospital
 # pack's transit network and drives the UI through learning the site networks
 # behind the edge router (seed#2695, seed#2832).
+# The same job then runs scripts/e2e-niac-link.sh: a first start on one link, whose
+# devices must be listed within 90 s, then polled and shown in the topology.
 #
 # On a PR the packs run only when a harness or the code it proves changes:
 # the SNMP client and collectors, the interface rater, the anomaly and alert
@@ -91,8 +93,9 @@ jobs:
           - 'internal/anomaly/**'
           - 'internal/discovery/**'
           - '.github/actions/install-niac-release/**'
-          - 'scripts/e2e-niac-routed.sh'
-          - 'ui/e2e/niac-routed-learned-subnets.spec.ts'
+          - 'scripts/e2e-niac-*.sh'
+          - 'ui/e2e/*niac*.spec.ts'
+          - 'ui/e2e/credential-picker.spec.ts'
           - 'internal/diagnostics/autotest/**'
           - 'internal/diagnostics/dhcp/**'
           - 'internal/diagnostics/dns/**'
@@ -194,7 +197,7 @@ jobs:
     # About 9 minutes on dev-srv-ubuntu (2026-10-10): the UI and Go builds,
     # then 5.5 minutes of spec, most of it waiting on one discovery sweep per
     # site network.
-    timeout-minutes: 30
+    timeout-minutes: 45
     env:
       GOMODCACHE: ${{ github.workspace }}/.cache/go/pkg/mod
       GOCACHE: ${{ github.workspace }}/.cache/go/build
@@ -234,6 +237,7 @@ jobs:
         run: node ./node_modules/playwright/cli.js install chromium
 
       - name: Install the NIAC release
+        id: niac
         uses: ./.github/actions/install-niac-release
         with:
           tag: ${{ inputs.niac_release || env.NIAC_RELEASE }}
@@ -242,6 +246,16 @@ jobs:
       - name: Run the routed E2E
         timeout-minutes: 20
         run: ./scripts/e2e-niac-routed.sh
+
+      # Also after a failed routed run, so that one red does not hide the other.
+      - name: Run the first-run E2E on one link
+        if: ${{ !cancelled() && steps.niac.outcome == 'success' }}
+        timeout-minutes: 15
+        run: |
+          if [ -x ./seed ]; then
+            export E2E_SKIP_BUILD=1
+          fi
+          ./scripts/e2e-niac-link.sh
 
       - name: Harness logs
         if: failure()

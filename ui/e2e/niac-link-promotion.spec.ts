@@ -81,7 +81,12 @@ async function topologySysNames(request: APIRequestContext): Promise<Set<string>
   return new Set((nodes ?? []).map((node) => node.sysName ?? ''));
 }
 
+const HAND_ADDED = 'hand-added-v2c';
+
 test.describe('promotion over a NIAC link', () => {
+  // In this order: promotion skips an address that already has a target, and the last test
+  // adds one.
+  test.describe.configure({ mode: 'serial' });
   test.setTimeout(PROMOTION_MS + POLL_MS + RECONCILE_MS + 30_000);
 
   test('the active interface is listed where the UI selects it', async ({ page }) => {
@@ -159,19 +164,27 @@ test.describe('promotion over a NIAC link', () => {
     });
   });
 
+  // A repeat runs all three again, so the target must not outlive a failure either.
+  test.afterEach(async ({ page: { request } }) => {
+    for (const { id } of (await pollingTargets(request)).filter((t) => t.name === HAND_ADDED)) {
+      await request.delete(`/api/v1/polling-targets/${id}`, {
+        headers: { 'X-CSRF-Token': await csrfToken(request) },
+      });
+    }
+  });
+
   test('a hand-added v2c target polls the agent on Test target', async ({ page }) => {
-    const name = 'hand-added-v2c';
     await page.goto('/polling-targets');
     await page.getByTestId('target-add').click();
     const dialog = page.getByRole('dialog', { name: 'Add device' });
-    await dialog.getByTestId('target-name').fill(name);
+    await dialog.getByTestId('target-name').fill(HAND_ADDED);
     await dialog.getByTestId('target-ip').fill(agentIPs[0] ?? '');
     await dialog.getByTestId('target-version').selectOption('v2c');
     await dialog.getByTestId('target-credential').selectOption({ label: 'discovery-first-run' });
     await dialog.getByTestId('target-save').click();
     await expect(dialog).toBeHidden();
 
-    const added = (await pollingTargets(page.request)).find((t) => t.name === name);
+    const added = (await pollingTargets(page.request)).find((t) => t.name === HAND_ADDED);
     expect(added, 'the hand-added target').toBeDefined();
     expect(added?.enabled, 'a new target saves disabled').toBe(false);
     expect(added?.lastPolledAt, 'nothing polled the disabled target').toBeUndefined();
@@ -181,7 +194,7 @@ test.describe('promotion over a NIAC link', () => {
 
     await expect(page.getByTestId('target-last-status')).toContainText('ok', { timeout: 25_000 });
     await expect(page.getByTestId('target-last-success')).not.toContainText('Never');
-    const polled = (await pollingTargets(page.request)).find((t) => t.name === name);
+    const polled = (await pollingTargets(page.request)).find((t) => t.name === HAND_ADDED);
     expect(polled?.lastStatus).toBe('ok');
     expect(polled?.lastSuccessAt, 'lastSuccessAt after a successful test poll').toBeTruthy();
   });
