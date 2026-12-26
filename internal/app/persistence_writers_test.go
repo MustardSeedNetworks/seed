@@ -181,6 +181,81 @@ func TestDeviceWriterFlushSurvivesOneFailure(t *testing.T) {
 	require.Equal(t, "02:00:00:00:00:09", got.MACAddress)
 }
 
+// A scan that began before the clean-up has an old copy of the device.
+func TestAVulnerabilityScanDoesNotBringADeletedDeviceBack(t *testing.T) {
+	t.Parallel()
+	db := dbtest.Open(t)
+	store := app.NewVulnStore(app.NewPersistence(db))
+	result := &discovery.DeviceVulnerabilities{
+		ScanTime: time.Now(), Vulnerabilities: []discovery.Vulnerability{{CVEID: "CVE-2025-1", Severity: "HIGH"}},
+	}
+	count := func(table string) int {
+		var n int
+		require.NoError(t, db.QueryRow(t.Context(), "SELECT COUNT(*) FROM "+table).Scan(&n))
+		return n
+	}
+	for _, mac := range []string{"02:00:00:00:00:07", ""} {
+		device := &discovery.DiscoveredDevice{IP: "192.0.2.7", MAC: mac, LastSeen: time.Now().Add(-48 * time.Hour)}
+		require.NoError(t, store.SaveScan(t.Context(), device, result))
+		require.Zero(t, count("devices"))
+
+		require.NoError(t, app.NewDeviceWriter(app.NewPersistence(db)).PersistSweep(t.Context(), discovery.DeviceSweep{
+			Devices: []*discovery.DiscoveredDevice{device},
+			Heard:   map[*discovery.DiscoveredDevice]discovery.Hearing{device: {}},
+		}))
+		require.NoError(t, store.SaveScan(t.Context(), device, result))
+		require.Equal(t, 1, count("device_vulnerabilities"), "it is stored, however long it has been silent")
+		_, err := db.Exec(t.Context(), "DELETE FROM devices")
+		require.NoError(t, err)
+
+		device.LastSeen = time.Now().Add(-time.Hour)
+		require.NoError(t, store.SaveScan(t.Context(), device, result))
+		require.Equal(t, 1, count("device_vulnerabilities"), "a new device is stored with its scan")
+		_, err = db.Exec(t.Context(), "DELETE FROM devices")
+		require.NoError(t, err)
+	}
+}
+
+// Behind a router only the address of a device is known, and another site can have the same.
+func TestAnOldScanTellsTheSitesApart(t *testing.T) {
+	t.Parallel()
+	db := dbtest.Open(t)
+	store := app.NewVulnStore(app.NewPersistence(db))
+	here := discovery.Place{Network: discovery.DeviceNetwork{
+		Prefix: "198.51.100.0/24", GatewayMAC: "02:00:00:00:00:AA",
+	}}
+	elsewhere := discovery.Place{Network: discovery.DeviceNetwork{
+		Prefix: "198.51.100.0/24", GatewayMAC: "02:00:00:00:00:BB",
+	}}
+	scan := func(place discovery.Place, heard time.Time) error {
+		return store.SaveScan(t.Context(),
+			&discovery.DiscoveredDevice{IP: "198.51.100.7", LastSeen: heard, Place: place},
+			&discovery.DeviceVulnerabilities{
+				ScanTime:        time.Now(),
+				Vulnerabilities: []discovery.Vulnerability{{CVEID: "CVE-2099-0001", Severity: "HIGH"}},
+			})
+	}
+	count := func(table string) int {
+		var n int
+		require.NoError(t, db.QueryRow(t.Context(), "SELECT COUNT(*) FROM "+table).Scan(&n))
+		return n
+	}
+	old := time.Now().Add(-48 * time.Hour)
+	require.NoError(t, scan(elsewhere, time.Now()))
+
+	require.NoError(t, scan(here, old))
+	require.Equal(t, 1, count("devices"), "the device here was deleted, the other one is not it")
+	require.Equal(t, 1, count("device_networks"))
+	require.ErrorIs(t, scan(discovery.Place{Missed: true}, old), database.ErrNetworkUnknown)
+
+	require.NoError(t, scan(here, time.Now()))
+	_, err := db.Exec(t.Context(), "DELETE FROM device_vulnerabilities")
+	require.NoError(t, err)
+	require.NoError(t, scan(here, old))
+	require.Equal(t, 2, count("devices"))
+	require.Equal(t, 1, count("device_vulnerabilities"), "it is stored, however long it has been silent")
+}
+
 func TestStoredAddresses(t *testing.T) {
 	t.Parallel()
 	db := dbtest.Open(t)

@@ -81,6 +81,10 @@ type RetentionPolicy struct {
 	// count, so a Seed that was off deletes nothing.
 	BluetoothMissedDays int
 
+	// DeviceMissedDays is after how many days with a scan of its network that did
+	// not hear a device it is removed (0 = never).
+	DeviceMissedDays int
+
 	// AuditLogDays is how many days to keep audit logs (0 = forever)
 	AuditLogDays int
 
@@ -143,6 +147,7 @@ type CleanupResult struct {
 	SNMPObservationsDeleted  int64
 	ListenerEventsDeleted    int64
 	BluetoothDevicesDeleted  int64
+	DevicesDeleted           int64
 	Duration                 time.Duration
 }
 
@@ -231,6 +236,13 @@ func (db *DB) RunCleanup(ctx context.Context, policy RetentionPolicy) (*CleanupR
 			errs = append(errs, fmt.Errorf("failed to cleanup bluetooth devices: %w", err))
 		}
 		result.BluetoothDevicesDeleted = deleted
+	}
+	if policy.DeviceMissedDays > 0 {
+		deleted, err := db.Devices().DeleteMissed(ctx, policy.DeviceMissedDays, now)
+		if err != nil {
+			errs = append(errs, fmt.Errorf("failed to cleanup devices: %w", err))
+		}
+		result.DevicesDeleted = deleted
 	}
 	result.Duration = time.Since(start)
 

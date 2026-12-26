@@ -7,14 +7,17 @@ package app
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"strings"
+	"time"
 
 	"github.com/MustardSeedNetworks/seed/internal/database"
 	"github.com/MustardSeedNetworks/seed/internal/discovery"
 	discoveryanomaly "github.com/MustardSeedNetworks/seed/internal/discovery/anomaly"
 	"github.com/MustardSeedNetworks/seed/internal/discovery/enumerate"
 	"github.com/MustardSeedNetworks/seed/internal/discovery/vuln"
+	"github.com/MustardSeedNetworks/seed/internal/logging"
 )
 
 // NewDeviceWriter returns discovery's database writer.
@@ -38,7 +41,7 @@ func NewBluetoothStore(persist *Persistence) enumerate.BluetoothStore {
 // device first, so a finding never waits on the next discovery flush.
 func NewVulnStore(persist *Persistence) vuln.Store {
 	db := persist.handle()
-	return vulnStore{devices: deviceWriter{db: db}, db: db}
+	return vulnStore{db: db}
 }
 
 type deviceWriter struct {
@@ -85,19 +88,12 @@ func deviceRecord(d *discovery.DiscoveredDevice) *database.Device {
 	}
 }
 
-// persist upserts one device and returns its stored id. A device without a MAC
-// falls back to its address in its network.
-func (w deviceWriter) persist(ctx context.Context, d *discovery.DiscoveredDevice) (string, error) {
-	rec := deviceRecord(d)
-	if err := w.db.Devices().UpsertByMAC(ctx, rec); err != nil {
-		return "", err
-	}
-	return rec.ID, nil
-}
+// newDevice is for how long after it was heard a device may be stored for the first time
+// by a scan of it. The clean-up deletes none that was heard this lately.
+const newDevice = 24 * time.Hour
 
 type vulnStore struct {
-	devices deviceWriter
-	db      *database.DB
+	db *database.DB
 }
 
 func (s vulnStore) SaveScan(
@@ -105,7 +101,13 @@ func (s vulnStore) SaveScan(
 	device *discovery.DiscoveredDevice,
 	result *discovery.DeviceVulnerabilities,
 ) error {
-	deviceID, err := s.devices.persist(ctx, device)
+	rec := deviceRecord(device)
+	err := s.db.Devices().UpsertHeardSince(ctx, rec, time.Now().Add(-newDevice))
+	if errors.Is(err, database.ErrDeviceDeleted) {
+		logging.GetLogger().InfoContext(ctx, "The device was deleted meanwhile, so its vulnerability scan is dropped",
+			"ip", device.IP, "mac", device.MAC)
+		return nil
+	}
 	if err != nil {
 		return fmt.Errorf("persisting device %s: %w", device.IP, err)
 	}
@@ -124,5 +126,5 @@ func (s vulnStore) SaveScan(
 			AffectedVersion:   result.Version,
 		})
 	}
-	return s.db.Vulnerabilities().RecordScan(ctx, deviceID, findings, result.ScanTime)
+	return s.db.Vulnerabilities().RecordScan(ctx, rec.ID, findings, result.ScanTime)
 }

@@ -30,6 +30,16 @@ const (
 // purgeOlderThan runs stmt, a DELETE taking (cutoff, row limit), until no row
 // before cutoff is left, and returns the number of rows deleted.
 func (db *DB) purgeOlderThan(ctx context.Context, table, stmt string, cutoff any) (int64, error) {
+	return db.purge(ctx, table, purgeBatch, func(limit int64) (sql.Result, error) {
+		return db.Exec(ctx, stmt, cutoff, limit)
+	})
+}
+
+// purge runs deleteBatch, a DELETE of at most limit rows, until no row is left to
+// delete, and returns the number of rows deleted. It begins with batches of batch rows.
+func (db *DB) purge(
+	ctx context.Context, table string, batch int64, deleteBatch func(limit int64) (sql.Result, error),
+) (int64, error) {
 	// Until a large log is written back it holds every page that a purge
 	// touches, so a purge would take space instead of making some. The next one
 	// catches up.
@@ -42,8 +52,9 @@ func (db *DB) purgeOlderThan(ctx context.Context, table, stmt string, cutoff any
 	_ = db.checkpoint(ctx, db.writeConn, "PASSIVE")
 
 	total, err := purgeInBatches(
+		batch,
 		func(limit int64) (int64, error) {
-			res, err := db.Exec(ctx, stmt, cutoff, limit)
+			res, err := deleteBatch(limit)
 			if err != nil {
 				return 0, err
 			}
@@ -62,9 +73,10 @@ func (db *DB) purgeOlderThan(ctx context.Context, table, stmt string, cutoff any
 // the WAL lets the next batch reuse the space the file already has, and a
 // smaller batch fits in less of it, so the purge that frees space still runs
 // when there is none (#4315).
-func purgeInBatches(deleteBatch func(limit int64) (int64, error), restartWAL func() error) (int64, error) {
+func purgeInBatches(
+	limit int64, deleteBatch func(limit int64) (int64, error), restartWAL func() error,
+) (int64, error) {
 	var total int64
-	limit := int64(purgeBatch)
 	for {
 		n, err := deleteBatch(limit)
 		if isDiskFull(err) && limit > minPurgeBatch {

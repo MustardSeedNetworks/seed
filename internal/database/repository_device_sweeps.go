@@ -1,11 +1,15 @@
 package database
 
 import (
+	"cmp"
 	"context"
 	"database/sql"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"net"
+	"net/netip"
+	"strings"
 	"time"
 
 	"modernc.org/sqlite"
@@ -273,6 +277,179 @@ func countMissedDeviceDay(ctx context.Context, tx *sql.Tx, sweep DeviceSweep, he
 		}
 	}
 	return nil
+}
+
+// missedDevicesBatch caps the devices of one statement: their findings go with them, and
+// scans wait for it to save.
+const missedDevicesBatch = 1000
+
+// deleteMissedDevices takes the days not heard, the row limit, what a finding's last
+// change says once it has moved to the device's record with a MAC address, and the time
+// before which the device was heard last, in seconds: one count alone deletes nothing,
+// and nor does a time that cannot be read. Last comes what targetHosts returns, as
+// JSON. A finding that has moved keeps nothing if a
+// person has judged the same one there. Alerts name a device by its addresses or its
+// polling target, in the source or in the subject of the anomaly behind them.
+const deleteMissedDevices = `
+	WITH alerted(name) AS (
+		SELECT lower(device_id) FROM alerts WHERE device_id <> ''
+		UNION SELECT lower(source) FROM alerts WHERE source <> ''
+		-- Alerts on syslog messages and traps have the port, too: 192.0.2.9:162, [fe80::9]:162.
+		UNION SELECT substr(source, 1, instr(source, ':') - 1) FROM alerts WHERE source LIKE '%.%:%'
+		UNION SELECT lower(substr(source, 2, instr(source, ']') - 2)) FROM alerts WHERE source LIKE '[%]%'
+		UNION SELECT lower(substr(source, 2, instr(source, '%') - 2)) FROM alerts WHERE source LIKE '[%' AND instr(source, '%') > 0
+		UNION SELECT lower(substr(source, 1, instr(source, '%') - 1)) FROM alerts WHERE instr(source, '%') > 0
+		-- Only CASE promises that damaged JSON is not read.
+		UNION SELECT lower(subject) FROM (
+			SELECT CASE WHEN json_valid(metadata_json) THEN metadata_json ->> 'subjectId' END AS subject FROM alerts)
+			WHERE subject <> ''
+		UNION SELECT lower(t.ip_address) FROM alerts a JOIN polling_targets t ON t.id = a.source)
+	DELETE FROM devices WHERE id IN (
+		SELECT d.id FROM devices d
+		WHERE d.missed_days >= ?1 AND unixepoch(d.last_seen) < ?4 AND d.network_id IS NOT NULL
+		  AND NOT EXISTS (SELECT 1 FROM device_authorizations a
+			WHERE d.mac_address <> '' AND a.mac = d.mac_address COLLATE NOCASE)
+		  AND lower(d.id) NOT IN alerted
+		  AND lower(d.ip_address) NOT IN alerted
+		  AND NOT EXISTS (SELECT 1 FROM device_ipv6_addresses a WHERE a.device_id = d.id AND lower(a.address) IN alerted)
+		  AND lower(d.ip_address) NOT IN (SELECT value FROM json_each(?5))
+		  AND rtrim(lower(COALESCE(d.hostname, '')), '.') NOT IN (SELECT value FROM json_each(?5))
+		  AND NOT EXISTS (SELECT 1 FROM device_ipv6_addresses a
+			WHERE a.device_id = d.id AND lower(a.address) IN (SELECT value FROM json_each(?5)))
+		  AND lower(COALESCE(d.mac_address, '')) NOT IN alerted
+		  AND NOT EXISTS (SELECT 1 FROM device_vulnerabilities v WHERE v.device_id = d.id AND (
+			COALESCE(v.notes, '') <> ''
+			OR EXISTS (SELECT 1 FROM vulnerability_status_history
+				WHERE vulnerability_id = v.id AND actor IS NOT NULL)
+			AND NOT EXISTS (
+				SELECT 1 FROM vulnerability_status_history last
+				JOIN devices other ON other.mac_address = substr(last.reason, length(?3) + 1) COLLATE NOCASE
+				JOIN device_vulnerabilities there ON there.device_id = other.id AND there.cve_id = v.cve_id
+				JOIN vulnerability_status_history judged
+					ON judged.vulnerability_id = there.id AND judged.actor IS NOT NULL
+				WHERE last.id = (SELECT MAX(id) FROM vulnerability_status_history WHERE vulnerability_id = v.id)
+				  AND last.actor IS NULL AND substr(last.reason, 1, length(?3)) = ?3)))
+		LIMIT ?2)`
+
+// DeleteMissed removes the devices, with their findings, that Seed did not hear on at
+// least days days on which it scanned their network, and records how many in the audit
+// log. Kept are a device that an operator gave a class, one with a finding that a person
+// has judged or noted something on, one that an alert names, and one whose address or
+// name is that of a target for polling, for configuration backups or for the Windows inventory
+// (see targetHosts).
+// Seed does not count for a device whose network it does not know.
+//
+// A stop ends it between two batches. What was deleted is recorded even then; only a
+// crash there loses the entry.
+func (r *DeviceRepository) DeleteMissed(ctx context.Context, days int, now time.Time) (int64, error) {
+	return r.deleteMissed(ctx, days, now, func() {})
+}
+
+// targetHosts are the hosts of all that an operator has Seed poll, back up or take the
+// inventory of: addresses in their short spelling, names in lower case. A polling target
+// that a scan added and nobody edited is not one of them once its network is known: it keeps
+// the device's MAC address too, and so finds it again if it comes back.
+func targetHosts(ctx context.Context, tx *sql.Tx) ([]string, error) {
+	var storedJSON string
+	if err := tx.QueryRowContext(ctx, `
+		SELECT json_group_array(host) FROM (
+			SELECT ip_address AS host FROM polling_targets WHERE NOT found OR edited OR network_prefix = ''
+			UNION SELECT host FROM device_config_targets
+			UNION SELECT host FROM wmi_targets)`).Scan(&storedJSON); err != nil {
+		return nil, fmt.Errorf("read the hosts of the targets: %w", err)
+	}
+	var stored []string
+	if err := json.Unmarshal([]byte(storedJSON), &stored); err != nil {
+		return nil, fmt.Errorf("read the hosts of the targets: %w", err)
+	}
+	hosts := []string{}
+	for _, host := range stored {
+		if host = targetHost(host); host != "" {
+			hosts = append(hosts, host)
+		}
+	}
+	return hosts, nil
+}
+
+// targetHost cleans up the host of a target. The API takes that of a polling target as
+// it was typed: with spaces, brackets, a port or zeros in front of a number. A dot at the
+// end of a name only says that the name is complete.
+func targetHost(typed string) string {
+	host := strings.TrimSpace(typed)
+	if withoutPort, _, err := net.SplitHostPort(host); err == nil {
+		host = withoutPort
+	}
+	host = strings.TrimSuffix(strings.Trim(host, "[]"), ".")
+	if addr, err := netip.ParseAddr(host); err == nil {
+		return addr.Unmap().WithZone("").String()
+	}
+	numbers := strings.Split(host, ".")
+	for i, number := range numbers {
+		numbers[i] = cmp.Or(strings.TrimLeft(number, "0"), "0")
+	}
+	if addr, err := netip.ParseAddr(strings.Join(numbers, ".")); err == nil {
+		return addr.String()
+	}
+	return strings.ToLower(host)
+}
+
+// deleteMissedBatch deletes at most limit devices.
+func (r *DeviceRepository) deleteMissedBatch(
+	ctx context.Context, days int, limit, heardBefore int64,
+) (sql.Result, error) {
+	var res sql.Result
+	err := r.db.WithTx(ctx, func(tx *sql.Tx) error {
+		targets, err := targetHosts(ctx, tx)
+		if err != nil {
+			return err
+		}
+		targetsJSON, err := json.Marshal(targets)
+		if err != nil {
+			return fmt.Errorf("encode the hosts of the targets: %w", err)
+		}
+		res, err = tx.ExecContext(ctx, deleteMissedDevices, days, limit, movedReason, heardBefore, string(targetsJSON))
+		return err
+	})
+	return res, err
+}
+
+// deleteMissed calls afterBatch after each batch, when others can write.
+func (r *DeviceRepository) deleteMissed(
+	ctx context.Context, days int, now time.Time, afterBatch func(),
+) (int64, error) {
+	whole := context.WithoutCancel(ctx)
+	heardBefore := now.AddDate(0, 0, -days).Unix()
+	deleted, err := r.db.purge(ctx, "devices", missedDevicesBatch, func(limit int64) (sql.Result, error) {
+		if ctx.Err() != nil {
+			return nil, ctx.Err()
+		}
+		defer afterBatch()
+		return r.deleteMissedBatch(whole, days, limit, heardBefore)
+	})
+	// The days that nobody asks for any more go with time. A clock that is ahead may take
+	// today's as well, which then counts twice.
+	_, daysErr := r.db.Exec(whole, `DELETE FROM device_scan_days WHERE day < ?`,
+		now.UTC().AddDate(0, 0, -days).Format(time.DateOnly))
+	err = errors.Join(err, daysErr)
+	if deleted == 0 {
+		return 0, err
+	}
+	// A network goes with its last device, and its days with it.
+	_, networkErr := r.db.Exec(whole, `
+		DELETE FROM device_networks WHERE id NOT IN (SELECT network_id FROM devices WHERE network_id IS NOT NULL)`)
+	var noNetwork, noLinkLocal int
+	countErr := r.db.QueryRow(whole, `
+		SELECT COUNT(*) FILTER (WHERE network_id IS NULL), COUNT(*) FILTER (WHERE network_id IS NOT NULL
+			AND NOT heard_over_ipv4 AND missed_days < ?2
+			AND NOT EXISTS (SELECT 1 FROM device_ipv6_addresses WHERE device_id = d.id AND address LIKE 'fe80:%'))
+		FROM devices d WHERE unixepoch(last_seen) < ?1`, heardBefore, days).Scan(&noNetwork, &noLinkLocal)
+	return deleted, errors.Join(err, networkErr, countErr, r.db.RecordAuditLog(whole, &AuditLogEntry{
+		Action:       "devices.expired",
+		ResourceType: "devices",
+		NewValueJSON: fmt.Sprintf(
+			`{"deleted":%d,"scanDaysNotHeard":%d,"keptNetworkNotKnown":%d,"keptLinkLocalNotKnown":%d}`,
+			deleted, days, noNetwork, noLinkLocal),
+	}))
 }
 
 // Addresses are the IP addresses of the devices.

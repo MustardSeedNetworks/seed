@@ -81,6 +81,45 @@ func (r *DeviceRepository) UpsertByMAC(ctx context.Context, device *Device) erro
 	return r.db.WithTx(ctx, func(tx *sql.Tx) error { return r.upsertByMAC(ctx, tx, device, true) })
 }
 
+// ErrDeviceDeleted is for a device that is stored no longer and was not heard lately.
+var ErrDeviceDeleted = errors.New("the device has been deleted")
+
+// UpsertHeardSince is UpsertByMAC for a copy of a device that may be old: it does not
+// bring back one that is stored no longer, unless it was heard since cutoff.
+func (r *DeviceRepository) UpsertHeardSince(ctx context.Context, device *Device, cutoff time.Time) error {
+	return r.db.WithTx(ctx, func(tx *sql.Tx) error {
+		if !device.LastSeen.IsZero() && device.LastSeen.Before(cutoff) {
+			if err := r.checkStored(ctx, tx, device); err != nil {
+				return err
+			}
+		}
+		return r.upsertByMAC(ctx, tx, device, true)
+	})
+}
+
+// checkStored returns ErrDeviceDeleted if the device has no record, or ErrNetworkUnknown
+// if one in another network may be its own.
+func (r *DeviceRepository) checkStored(ctx context.Context, tx *sql.Tx, device *Device) error {
+	if device.MACAddress != "" {
+		_, err := r.scanDevice(tx.QueryRowContext(ctx, deviceForMAC, strings.ToUpper(device.MACAddress)))
+		if errors.Is(err, ErrDeviceNotFound) {
+			return ErrDeviceDeleted
+		}
+		return err
+	}
+	network, err := networkID(ctx, tx, device.Place.Network)
+	if err != nil {
+		return err
+	}
+	if _, err = r.deviceByAddress(ctx, tx, device, network, true); !errors.Is(err, ErrDeviceNotFound) {
+		return err
+	}
+	if err = checkNetworkMissed(ctx, tx, device); err != nil {
+		return err
+	}
+	return ErrDeviceDeleted
+}
+
 // upsertByMAC is UpsertByMAC. A device that is not present and has no MAC address gets no
 // new record: ErrDeviceNotFound.
 func (r *DeviceRepository) upsertByMAC(ctx context.Context, tx *sql.Tx, device *Device, present bool) error {
@@ -123,8 +162,7 @@ func (r *DeviceRepository) upsertByAddress(ctx context.Context, tx *sql.Tx, devi
 	if err != nil {
 		return err
 	}
-	existing, err := r.scanDevice(tx.QueryRowContext(ctx, deviceWithoutMAC, device.IPAddress, network,
-		device.Place.Since.UTC().Format(time.RFC3339), time.Now().UTC().Format(time.RFC3339), present))
+	existing, err := r.deviceByAddress(ctx, tx, device, network, present)
 	switch {
 	case errors.Is(err, ErrDeviceNotFound) && present:
 		err = createByAddress(ctx, tx, device)
@@ -138,22 +176,40 @@ func (r *DeviceRepository) upsertByAddress(ctx context.Context, tx *sql.Tx, devi
 	return err
 }
 
+// deviceByAddress finds the record of a device without a MAC address.
+func (r *DeviceRepository) deviceByAddress(
+	ctx context.Context, tx *sql.Tx, device *Device, network sql.NullInt64, present bool,
+) (*Device, error) {
+	return r.scanDevice(tx.QueryRowContext(ctx, deviceWithoutMAC, device.IPAddress, network,
+		device.Place.Since.UTC().Format(time.RFC3339), time.Now().UTC().Format(time.RFC3339), present))
+}
+
 func createByAddress(ctx context.Context, tx *sql.Tx, device *Device) error {
-	if device.Place.Missed {
-		var known bool
-		row := tx.QueryRowContext(ctx, `SELECT EXISTS (
-			SELECT 1 FROM devices
-			WHERE ip_address = ? AND COALESCE(mac_address, '') = '' AND id NOT LIKE '__:__:__:__:__:__'
-			  AND network_id IS NOT NULL
-		)`, device.IPAddress)
-		if err := row.Scan(&known); err != nil {
-			return fmt.Errorf("failed to look for the device in other networks: %w", err)
-		}
-		if known {
-			return ErrNetworkUnknown
-		}
+	if err := checkNetworkMissed(ctx, tx, device); err != nil {
+		return err
 	}
 	return createDevice(ctx, tx, device)
+}
+
+// checkNetworkMissed returns ErrNetworkUnknown if the sweep only missed the gateway and the
+// device's address has a record in some network.
+func checkNetworkMissed(ctx context.Context, tx *sql.Tx, device *Device) error {
+	if !device.Place.Missed {
+		return nil
+	}
+	var known bool
+	row := tx.QueryRowContext(ctx, `SELECT EXISTS (
+		SELECT 1 FROM devices
+		WHERE ip_address = ? AND COALESCE(mac_address, '') = '' AND id NOT LIKE '__:__:__:__:__:__'
+		  AND network_id IS NOT NULL
+	)`, device.IPAddress)
+	if err := row.Scan(&known); err != nil {
+		return fmt.Errorf("failed to look for the device in other networks: %w", err)
+	}
+	if known {
+		return ErrNetworkUnknown
+	}
+	return nil
 }
 
 func replaceDevice(ctx context.Context, tx *sql.Tx, device, existing *Device) error {

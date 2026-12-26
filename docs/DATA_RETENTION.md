@@ -16,7 +16,7 @@ fails does not stop the others.
 | Speed tests, microbursts, VoIP windows, syslog and trap events | `database.retention_days` (default 90) |
 | Alerts | twice `retention_days` |
 | Audit log | three times `retention_days` |
-| Discovered devices | not deleted yet |
+| Discovered devices | five times `retention_days`, at least 90, counted in days with a scan of their network |
 | Bluetooth devices | five times `retention_days`, counted in days with a scan |
 | Resolved anomalies | 90 days, fixed |
 
@@ -47,6 +47,51 @@ device counts as heard, even if the system only listed it. The audit log says ho
 many devices were deleted. After the update to the first version that counts
 this way, every device starts at 0.
 
+Seed deletes a discovered device, with its findings and their history, once it has
+scanned the device's network on five times `retention_days` days since it last heard
+the device: 450 by default, and never fewer than 90. A network is a /24, or a
+smaller one, together with the MAC address of its gateway, so two sites with the
+same addresses count apart. A day counts once for a network, and only if a scan
+covered all of it and heard another device there than the gateway. While Seed is
+off, at another site or not scanning, nothing counts, and hearing the device starts
+the count again. The system's clock has to agree: the device was last heard at least as
+many days ago. The audit log says how many devices were deleted.
+
+Some devices stay however long they are silent:
+
+- one that has a class, one with a finding that someone has noted something on, and
+  one with a finding that someone has judged, unless the finding has moved to the
+  device's record with a MAC address and is judged there;
+- one that an alert names, for as long as the alert is stored (twice
+  `retention_days`). An alert can name it by an IPv6 address that Seed stores,
+  in the short lower-case spelling (`fe80::1`);
+- one at whose address, IPv4 or IPv6, there is a polling target, a target for
+  configuration backups or one for the Windows inventory. A polling target that a scan
+  added and nobody edited keeps the device only until Seed knows the network of the target;
+  after that the target stays and finds the device again if it comes back. One
+  from before targets had a network counts as edited. A target entered by name keeps
+  the device that has exactly this name in Seed; capitals and a dot at the end make no
+  difference. A health check keeps none;
+- one whose network Seed does not know: the gateway did not answer or shares its
+  MAC address with routers elsewhere (VRRP, HSRP, GLBP), Seed has never heard the
+  device over IPv4, or a version before 0.309.0 heard it last;
+- one in a network that no scan covers: it is no longer scanned, not in full, or
+  nothing but its gateway answers;
+- one that answers SNMP only, while Seed has no SNMP credential or cannot read one of
+  them. If the credential it answered to is deleted or replaced and others are left,
+  its days count;
+- one with an IPv6 address, while the system cannot ask for it or nobody else answers
+  over IPv6: the reason may be this computer;
+- one for which Seed has stored 32 link-local addresses (`fe80::`), as many as it
+  keeps: the device may be at another one;
+- one that Seed last heard over IPv6 only, or that 0.310.0 or an earlier version heard
+  last, while Seed does not know its link-local address: the device may have
+  left its other addresses and still be there. The audit log counts these, and those
+  whose network is not known, at each deletion.
+
+A device that moves behind a router gets a second record without a MAC address. The old one
+goes like any other.
+
 To find out whether a device that uses only IPv6 is still there, each scan sends
 one empty packet (UDP, port 9) to every IPv6 neighbour in the system's table
 that the system has not just confirmed, and to IPv6 addresses at which it heard a
@@ -56,15 +101,11 @@ devices on the link (`ff02::1`). Linux, macOS and phones answer it, Windows does
 No router passes these packets on. Seed stores up to 32 IPv6 addresses of a device.
 Devices last heard behind another gateway are not asked.
 
-Seed counts the days on which it scanned a device's network and did not hear the device.
-Nothing is deleted by that count yet. For a device last heard over IPv6 only, or stored
-before the update to this version, a day counts only if nobody answers at its link-local
-address, so one whose link-local address Seed does not know does not count until it is
-heard over IPv4 again. One case is left: a device last heard over IPv4 that has used only
-IPv6 since. If it does not answer the ping, as Windows, and the address it uses is not
-among those Seed stored for it, its days count although it is there. A day does not
-count while another device claims the address of a silent one, so a device that has gone can
-stay listed.
+Seed can still miss a device that is there. The most likely case is one last heard over
+IPv4 that has used only IPv6 since. If it does not answer the ping, as Windows, and the
+address it uses is not among those Seed stored for it, its days count until it contacts
+this computer. Give a device a class to keep it. A day does not count while another
+device claims the address of a silent one, so a device that has gone can stay listed.
 
 Of a device behind a router Seed knows only the IP address, so it keeps one
 record for each address in each network. Two sites that Seed cannot tell apart,

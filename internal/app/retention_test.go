@@ -10,14 +10,16 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/MustardSeedNetworks/seed/internal/app"
+	"github.com/MustardSeedNetworks/seed/internal/database"
 	"github.com/MustardSeedNetworks/seed/internal/database/dbtest"
+	"github.com/MustardSeedNetworks/seed/internal/discovery"
 	"github.com/MustardSeedNetworks/seed/internal/listener"
 	"github.com/MustardSeedNetworks/seed/internal/polling/observation"
 )
 
 // TestRunDataRetentionScalesTheWindow pins the policy the maintenance loop
-// applies: speed tests keep the operator's window, audit logs three times it, Bluetooth devices five times it in days with a
-// scan.
+// applies: speed tests keep the operator's window, audit logs three times it, and
+// Bluetooth devices five times it in days with a scan.
 func TestRunDataRetentionScalesTheWindow(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()
@@ -43,9 +45,17 @@ func TestRunDataRetentionScalesTheWindow(t *testing.T) {
 		require.NoError(t, err)
 	}
 
+	_, err := db.Exec(ctx, `
+		INSERT INTO device_networks (id, prefix, gateway_mac) VALUES (1, '192.0.2.0/24', '02:00:00:00:00:AA');
+		INSERT INTO devices (id, ip_address, first_seen, last_seen, network_id, missed_days)
+		VALUES ('a', '192.0.2.1', '2025-01-01T00:00:00Z', '2025-01-01T00:00:00Z', 1, 89),
+		       ('b', '192.0.2.2', '2025-01-01T00:00:00Z', '2025-01-01T00:00:00Z', 1, 90)`)
+	require.NoError(t, err)
+
 	result, err := app.RunDataRetention(ctx, app.NewPersistence(db), 10, 0)
 	require.NoError(t, err)
 	require.Equal(t, int64(1), result.BluetoothDevicesDeleted)
+	require.Equal(t, int64(1), result.DevicesDeleted)
 	require.Equal(t, int64(1), result.SpeedTestsDeleted)
 	require.Equal(t, int64(1), result.AuditLogsDeleted)
 
@@ -54,6 +64,81 @@ func TestRunDataRetentionScalesTheWindow(t *testing.T) {
 	require.NoError(t, db.QueryRow(ctx, `SELECT COUNT(*) FROM audit_log WHERE action = 'login'`).Scan(&auditLogs))
 	require.Equal(t, 1, speedTests)
 	require.Equal(t, 1, auditLogs)
+}
+
+func TestADeviceStaysForFiveTimesTheRetentionButAtLeast90ScanDays(t *testing.T) {
+	t.Parallel()
+	for retentionDays, goes := range map[int]int{0: 0, 1: 90, 18: 90, 19: 95, 90: 450} {
+		db := dbtest.Open(t)
+		_, err := db.Exec(t.Context(),
+			`INSERT INTO device_networks (id, prefix, gateway_mac) VALUES (1, '192.0.2.0/24', '02:00:00:00:00:AA')`)
+		require.NoError(t, err)
+		for _, days := range []int{89, 90, 94, 95, 449, 450} {
+			_, err = db.Exec(t.Context(), `
+				INSERT INTO devices (id, ip_address, first_seen, last_seen, network_id, missed_days)
+				VALUES (?1, '192.0.2.1', '2025-01-01T00:00:00Z', '2025-01-01T00:00:00Z', 1, ?1)`, days)
+			require.NoError(t, err)
+		}
+		_, err = app.RunDataRetention(t.Context(), app.NewPersistence(db), retentionDays, 0)
+		require.NoError(t, err)
+		var most int
+		require.NoError(t, db.QueryRow(t.Context(), `SELECT MAX(missed_days) FROM devices`).Scan(&most))
+		want := map[int]int{0: 450, 90: 89, 95: 94, 450: 449}[goes]
+		require.Equal(t, want, most, "retention_days %d", retentionDays)
+	}
+}
+
+// A device had an IPv4 address once and uses only IPv6 now. The shortest retention does
+// not delete it while the scans hear it, and does when it has really gone.
+func TestTheShortestRetentionKeepsADeviceThatIsThere(t *testing.T) {
+	t.Parallel()
+	db := dbtest.Open(t)
+	const mac = "02:00:00:00:00:0B"
+	network := discovery.DeviceNetwork{Prefix: "192.0.2.0/24", GatewayMAC: "02:00:00:00:00:AA"}
+	now := time.Now().AddDate(0, 0, -200)
+	var gone []string
+	scan := func(hearing *discovery.Hearing) int {
+		now = now.AddDate(0, 0, 1)
+		sweep := database.DeviceSweep{At: now, Covered: []discovery.DeviceNetwork{network}, LinkLocalGone: gone}
+		if hearing != nil {
+			sweep.Devices = []database.SweptDevice{
+				{
+					Heard:   true,
+					Hearing: *hearing,
+					Device: database.Device{
+						ID:         mac,
+						IPAddress:  "192.0.2.9",
+						MACAddress: mac,
+						FirstSeen:  now,
+						LastSeen:   now,
+						Place:      discovery.Place{Network: network},
+					},
+				},
+			}
+		}
+		require.NoError(t, db.Devices().RecordSweep(t.Context(), sweep))
+		_, err := app.RunDataRetention(t.Context(), app.NewPersistence(db), 1, 0)
+		require.NoError(t, err)
+		var left int
+		require.NoError(t, db.QueryRow(t.Context(), `SELECT COUNT(*) FROM devices`).Scan(&left))
+		return left
+	}
+	require.Equal(t, 1, scan(&discovery.Hearing{}))
+	for range 30 {
+		require.Equal(t, 1, scan(&discovery.Hearing{IPv6Only: true, IPv6: []string{"fe80::b"}}))
+	}
+	var missed int
+	require.NoError(t, db.QueryRow(t.Context(), `SELECT missed_days FROM devices`).Scan(&missed))
+	require.Zero(t, missed)
+
+	require.Equal(t, 1, scan(nil), "nothing shows that it has gone")
+	gone = []string{mac}
+	for day := range 90 {
+		require.Equal(t, 1-(day+1)/90, scan(nil), "day %d of its silence", day+1)
+	}
+	var addresses int
+	require.NoError(t, db.QueryRow(t.Context(), `SELECT COUNT(*) FROM device_ipv6_addresses`).Scan(&addresses))
+	require.Zero(t, addresses)
 }
 
 // TestRunDataRetentionPurgesRawIngest pins that the raw ingest tables age out
