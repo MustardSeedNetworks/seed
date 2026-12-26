@@ -1,0 +1,46 @@
+name: Proof, Storybook page
+on:
+  push:
+    branches: [proof/storybook-page]
+permissions:
+  contents: read
+jobs:
+  repeat:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      max-parallel: 4
+      matrix:
+        include:
+          - { name: before, before: "1" }
+          - { name: after, before: "" }
+    name: ${{ matrix.name }}
+    container:
+      image: mcr.microsoft.com/playwright:v1.65.2-noble@sha256:d25b33f3d4d72b7cdc149823ebe8ced8df5d9cd2ceb543cfc92e1bfac071d2e5
+      options: --ipc=host --cap-add=SYS_PTRACE
+    defaults:
+      run:
+        shell: bash
+        working-directory: ui
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .nvmrc
+          package-manager-cache: false
+      - run: npm ci
+      - name: Run the whole suite five times
+        env:
+          BEFORE: ${{ matrix.before }}
+          STORYBOOK_DISABLE_TELEMETRY: "1"
+        run: |
+          bad=0
+          for _ in 1 2 3 4 5; do
+            npm run -s test:storybook:run > /tmp/run.log 2>&1 || { bad=$((bad + 1)); tail -80 /tmp/run.log; }
+            sed -E 's/\x1b\[[0-9;]*m//g' /tmp/run.log | grep -E '^ +(Test Files|Tests|Duration) '
+          done
+          echo "RESULT bad=$bad"
+          [ "$bad" -eq 0 ]

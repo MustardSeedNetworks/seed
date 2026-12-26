@@ -7,6 +7,7 @@ import { playwright } from '@vitest/browser-playwright';
 import { defineConfig } from 'vitest/config';
 import type { Reporter } from 'vitest/node';
 import { createStallWatchdog, failStalledRun } from './src/test/stallWatchdog';
+import { steadyPage } from './src/test/storybookPage';
 
 const currentDir = dirname(fileURLToPath(import.meta.url));
 
@@ -73,7 +74,7 @@ export default defineConfig({
           browser: {
             enabled: true,
             headless: true,
-            provider: playwright({}),
+            provider: process.env.BEFORE ? playwright({}) : steadyPage(playwright),
             instances: [{ browser: 'chromium' }],
           },
         },
