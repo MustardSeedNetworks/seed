@@ -19,9 +19,6 @@ import (
 
 // Device discovery timing constants.
 const (
-	// deviceScanTimeoutMin is the timeout in minutes for device scanning operations.
-	deviceScanTimeoutMin = 2
-
 	// vulnScanTimeoutMin is the timeout in minutes for vulnerability scanning operations.
 	vulnScanTimeoutMin = 5
 )
@@ -93,8 +90,7 @@ func (s *Server) handleDevicesScan(w http.ResponseWriter, r *http.Request) {
 	s.lastDeviceScanFailure.Store(nil)
 	go func(reqCtx context.Context) {
 		bgLogger := logging.FromContext(reqCtx)
-		ctx, cancel := context.WithTimeout(context.WithoutCancel(reqCtx), deviceScanTimeoutMin*time.Minute)
-		defer cancel()
+		ctx := context.WithoutCancel(reqCtx)
 
 		bgLogger.InfoContext(reqCtx, "Starting background device scan")
 		start := time.Now()
@@ -308,6 +304,15 @@ func (s *Server) updateDevicesSettings(w http.ResponseWriter, r *http.Request) {
 			apierr.Invalid("portScanPreset", "That port-scan preset does not exist.", "Choose common, secure, insecure or custom.").
 				WithCause(err),
 		)
+		return
+	}
+	if errors.Is(err, discoverysettings.ErrScanTimeoutTooShort) {
+		writeErr(w, r, localErr(
+			r,
+			apierr.InvalidInput,
+			"errors.settings.scanTimeoutTooShort",
+			"errors.settings.scanTimeoutTooShortHint",
+		).WithField("scanTimeoutMs"))
 		return
 	}
 	if err != nil {

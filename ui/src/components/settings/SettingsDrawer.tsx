@@ -240,7 +240,7 @@ export function SettingsDrawer({
   const [networkDiscoverySettings, setNetworkDiscoverySettings] =
     useState<NetworkDiscoverySettings>({
       enabled: true,
-      scanTimeoutMs: 30000,
+      scanTimeoutMs: 0,
       ipv6Enabled: true,
       options: {
         passiveProtocols: {

@@ -253,7 +253,7 @@ export const FastTiming: Story = {
     ...baseArgs(),
     networkDiscoverySettings: {
       ...defaultSettings,
-      scanTimeoutMs: 15000,
+      scanTimeoutMs: 20000,
       timing: { rescanIntervalMs: 60000 },
     },
   },

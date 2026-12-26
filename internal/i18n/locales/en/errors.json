@@ -366,7 +366,9 @@
     "saveFailed": "The settings could not be written to the configuration file.",
     "conflictHint": "Reload the settings, then apply your changes again.",
     "invalid": "A setting has a value Seed does not accept.",
-    "profileSaveFailed": "The settings were saved, but could not be copied to the active profile."
+    "profileSaveFailed": "The settings were saved, but could not be copied to the active profile.",
+    "scanTimeoutTooShort": "That scan time limit is too short.",
+    "scanTimeoutTooShortHint": "Enter at least 20 seconds, or leave it empty to let Seed set it."
   },
   "reports": {
     "unavailable": "Reporting is not running: the reporting service did not start with the service.",

@@ -115,7 +115,14 @@ export function DiscoveryServiceStatus({
             ))}
           </ul>
           {coverage.some(({ unfinished }) => unfinished) ? (
-            <p>{t('discovery.serviceStatus.sweepUnfinished')}</p>
+            <p>
+              {t('discovery.serviceStatus.sweepUnfinished')}
+              {status.scanLimitMs > 0
+                ? ` ${t('discovery.serviceStatus.sweepLimitTooShort', {
+                    seconds: status.scanLimitMs / 1000,
+                  })}`
+                : null}
+            </p>
           ) : null}
           {coverage.some(({ swept, total, unfinished }) => swept < total && !unfinished) ? (
             <p>{t('discovery.serviceStatus.sweepPartial')}</p>

@@ -221,6 +221,7 @@ func TestDiscoveryServiceStatusResponseShape(t *testing.T) {
 		"profilingStatus",
 		"rescanIntervalMs",
 		"running",
+		"scanLimitMs",
 		"scanning",
 		"snmpProbe",
 		"subnet",

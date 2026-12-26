@@ -60,7 +60,7 @@ export interface NetworkDiscoveryConfig {
   target_networks: SubnetConfig[];
   dhcp_scopes?: DHCPScope[];
   enabled: boolean;
-  scan_timeout: number;
+  scan_timeout?: number;
   oui_file_path: string;
   oui_max_age: number;
   fingerprinting?: FingerprintingConfig;

@@ -202,14 +202,7 @@ func (s *Server) moveRogueDetector(iface string) {
 // would trade a crash for a hang.
 func (s *Server) startInitialScan() {
 	group := supervise.New(logging.GetLogger())
-	group.Add("initial-scan", supervise.Fatal, func(workerCtx context.Context) error {
-		// The timeout is built inside the worker: supervise.Start detaches the
-		// context it is given with context.WithoutCancel, which strips the
-		// DEADLINE as well as the cancellation, and the scan path sizes its
-		// per-probe timeouts from ctx.Deadline().
-		scanCtx, cancel := context.WithTimeout(workerCtx, s.config.NetworkDiscovery.ScanTimeout)
-		defer cancel()
-
+	group.Add("initial-scan", supervise.Fatal, func(scanCtx context.Context) error {
 		logging.GetLogger().InfoContext(scanCtx, "Triggering initial device discovery scan on startup")
 		if err := s.deviceDiscovery().Scan(scanCtx); err != nil {
 			logging.GetLogger().WarnContext(scanCtx, "Initial device discovery scan failed", "error", err)

@@ -164,9 +164,9 @@ type NetworkDiscoveryConfig struct {
 	// out.
 	DHCPScopes []DHCPScope `json:"dhcp_scopes,omitempty"`
 
-	Enabled     bool          `json:"enabled"`       // Enable network discovery
-	ScanTimeout time.Duration `json:"scan_timeout"`  // Total scan timeout
-	OUIFilePath string        `json:"oui_file_path"` // Path to IEEE OUI file
+	Enabled     bool          `json:"enabled"`               // Enable network discovery
+	ScanTimeout time.Duration `json:"scan_timeout,omitzero"` // The longest a scan may take; 0 lets Seed work it out
+	OUIFilePath string        `json:"oui_file_path"`         // Path to IEEE OUI file
 	// OUIMaxAge opts in to refreshing OUIFilePath from the IEEE registry once
 	// it is older than this. Zero, the default, never calls out: the registry
 	// embedded in the binary is used.
@@ -301,3 +301,7 @@ const (
 func (s SubnetConfig) AwaitingDecision() bool {
 	return s.Learned && s.Decision == "" && !s.Enabled
 }
+
+// MinScanTimeout is the shortest limit for a scan. In less, a target network of 254
+// quiet addresses is never finished: a network that was cut starts from its beginning.
+const MinScanTimeout = 20 * time.Second

@@ -136,6 +136,23 @@ describe('DiscoveryTimingSettings', () => {
     expect(rescan).toHaveValue(5);
   });
 
+  it('leaves the scan time to Seed when the limit is empty', async () => {
+    serveDefaults(60_000, 0);
+    const { lastSaved } = renderTiming(60_000, 45_000);
+    await openAdvanced();
+    const limit = screen.getByLabelText('Scan time limit (seconds)');
+    expect(await screen.findByText(/Recommended: automatic\./)).toBeInTheDocument();
+
+    await userEvent.clear(limit);
+    expect(lastSaved()?.scanTimeoutMs).toBe(0);
+    fireEvent.blur(limit);
+    expect(limit).toHaveValue(null);
+    expect(limit).toHaveAttribute('placeholder', 'automatic');
+
+    await userEvent.type(limit, '30');
+    expect(lastSaved()?.scanTimeoutMs).toBe(30_000);
+  });
+
   it('leaves a value that is not a whole unit untouched until it is edited', async () => {
     serveDefaults(60_000, 30_000);
     const { onChange } = renderTiming(90_000, 7_500);

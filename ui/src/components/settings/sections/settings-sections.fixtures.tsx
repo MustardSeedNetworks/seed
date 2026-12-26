@@ -276,6 +276,7 @@ export const RAW_GET_BODIES: Record<string, unknown> = {
     deviceCount: 1,
     sweepCoverage: [],
     neighbourTableUnreadable: false,
+    scanLimitMs: 0,
   },
   '/api/v1/config/backups': {
     backups: [{ name: 'b1', createdAt: '2026-09-07T00:00:00Z', size: 1 }],

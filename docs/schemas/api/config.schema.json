@@ -1314,7 +1314,6 @@
         "timing",
         "target_networks",
         "enabled",
-        "scan_timeout",
         "oui_file_path",
         "oui_max_age",
         "ipv6_enabled"

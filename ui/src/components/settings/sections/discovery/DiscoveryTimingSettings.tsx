@@ -20,6 +20,8 @@ interface DurationFieldProps {
   unit: Unit;
   min: number;
   max: number;
+  /** What an empty field, stored as 0, means. Without it, a value is needed. */
+  whenEmpty?: string;
   onChange: (ms: number) => void;
   'data-testid': string;
 }
@@ -38,6 +40,7 @@ function DurationField({
   unit,
   min,
   max,
+  whenEmpty,
   onChange,
   'data-testid': testId,
 }: DurationFieldProps): React.JSX.Element {
@@ -47,6 +50,11 @@ function DurationField({
   const [draft, setDraft] = useState<string | null>(null);
   const perUnit = MS_PER_UNIT[unit];
   const formatted = new Intl.NumberFormat(locale, { style: 'unit', unit, unitDisplay: 'long' });
+  const isEmpty = (ms: number): boolean => whenEmpty !== undefined && ms === 0;
+  const recommendedText =
+    recommendedMs === undefined || isEmpty(recommendedMs)
+      ? whenEmpty
+      : formatted.format(recommendedMs / perUnit);
 
   return (
     <div className={spacing.margin.top.content}>
@@ -58,7 +66,7 @@ function DurationField({
             {description}
             {recommendedMs === undefined
               ? null
-              : ` ${t('discovery.recommended', { value: formatted.format(recommendedMs / perUnit) })}`}
+              : ` ${t('discovery.recommended', { value: recommendedText })}`}
           </>
         }
       >
@@ -71,11 +79,15 @@ function DurationField({
             min={min}
             max={max}
             step={1}
-            value={draft ?? String(valueMs / perUnit)}
+            placeholder={whenEmpty}
+            value={draft ?? (isEmpty(valueMs) ? '' : String(valueMs / perUnit))}
             onChange={(e): void => {
               setDraft(e.target.value);
               const units = e.target.valueAsNumber;
-              if (Number.isInteger(units) && units >= min && units <= max) {
+              // Text that is no number also reads as an empty value.
+              if (whenEmpty !== undefined && e.target.value === '' && !e.target.validity.badInput) {
+                onChange(0);
+              } else if (Number.isInteger(units) && units >= min && units <= max) {
                 onChange(units * perUnit);
               }
             }}
@@ -136,8 +148,9 @@ export function DiscoveryTimingSettings({
             valueMs={settings.scanTimeoutMs}
             recommendedMs={recommended?.scanTimeoutMs}
             unit="second"
-            min={5}
+            min={20}
             max={120}
+            whenEmpty={t('discovery.scanTimeoutAutomatic')}
             onChange={(ms): void => onSettingsChange((prev) => ({ ...prev, scanTimeoutMs: ms }))}
           />
         </CollapsibleSection>

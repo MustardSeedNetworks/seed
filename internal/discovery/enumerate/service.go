@@ -66,9 +66,11 @@ type ServiceStatus struct {
 	SNMPProbe     SNMPProbeReport `json:"snmpProbe"` // The last sweep's SNMP probe of silent addresses
 	SweepCoverage []SweepCoverage `json:"sweepCoverage"`
 	// The last sweep could not use this computer's ARP table.
-	NeighbourTableUnreadable bool             `json:"neighbourTableUnreadable"`
-	RescanInterval           time.Duration    `json:"rescanInterval"`
-	ProfilingStatus          *ProfilingStatus `json:"profilingStatus,omitempty"` // Detailed profiling state
+	NeighbourTableUnreadable bool `json:"neighbourTableUnreadable"`
+	// ScanLimitMs is the operator's limit for a scan; 0 lets Seed work it out.
+	ScanLimitMs     int64            `json:"scanLimitMs"`
+	RescanInterval  time.Duration    `json:"rescanInterval"`
+	ProfilingStatus *ProfilingStatus `json:"profilingStatus,omitempty"` // Detailed profiling state
 
 	// Metrics and health
 	Metrics           *Metrics           `json:"metrics,omitempty"`
@@ -97,6 +99,9 @@ func NewService(cfg *config.Config, registry *DeviceDiscovery, profiler *DeviceP
 		metrics:         discovery.NewMetrics(),
 	}
 	s.applyPortScanPolicy()
+	if registry != nil {
+		registry.SetScanLimit(func() time.Duration { return cfg.NetworkDiscovery.ScanTimeout })
+	}
 	return s
 }
 
@@ -248,14 +253,9 @@ func (s *Service) rescanLoop() {
 			return
 		case <-ticker.C:
 			logging.GetLogger().Debug("Discovery: starting scheduled rescan")
-			ctx, cancel := context.WithTimeout(
-				context.Background(),
-				s.cfg.NetworkDiscovery.ScanTimeout,
-			)
-			if err := s.Scan(ctx); err != nil {
+			if err := s.Scan(context.Background()); err != nil {
 				logging.GetLogger().Warn("Discovery: scheduled rescan failed", "error", err)
 			}
-			cancel()
 		}
 	}
 }
@@ -445,13 +445,10 @@ func (s *Service) triggerScanLocked(reason string) {
 	if scan == nil {
 		scan = s.Scan
 	}
-	timeout := s.cfg.NetworkDiscovery.ScanTimeout
 
 	go func() {
-		ctx, cancel := context.WithTimeout(context.Background(), timeout)
-		defer cancel()
 		logging.GetLogger().Info("Triggering discovery scan", "reason", reason)
-		if err := scan(ctx); err != nil {
+		if err := scan(context.Background()); err != nil {
 			logging.GetLogger().Warn("Discovery scan failed", "reason", reason, "error", err)
 		}
 	}()
@@ -560,6 +557,7 @@ func (s *Service) GetStatus() *ServiceStatus {
 		SweepCoverage:  s.deviceDiscovery.LastSweepCoverage(),
 
 		NeighbourTableUnreadable: s.deviceDiscovery.NeighbourTableUnreadable(),
+		ScanLimitMs:              s.cfg.NetworkDiscovery.ScanTimeout.Milliseconds(),
 	}
 
 	// Add profiling status

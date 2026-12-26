@@ -133,8 +133,9 @@ func (c *Config) validateTimeouts() []string {
 	if c.Discovery.Timeout <= 0 {
 		errs = append(errs, "discovery.timeout must be positive")
 	}
-	if c.NetworkDiscovery.ScanTimeout <= 0 {
-		errs = append(errs, "network_discovery.scan_timeout must be positive")
+	if limit := c.NetworkDiscovery.ScanTimeout; limit != 0 && limit < MinScanTimeout {
+		errs = append(errs, fmt.Sprintf("network_discovery.scan_timeout must be 0 or at least %s, got %s",
+			MinScanTimeout, limit))
 	}
 	if c.DNS.Timeout <= 0 {
 		errs = append(errs, "dns.timeout must be positive")

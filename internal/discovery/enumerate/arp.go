@@ -141,7 +141,8 @@ type ARPScanner struct {
 	neighbourProblem  string          // Why the last sweep could not use the ARP table
 	readNeighbours    func() ([]*ARPEntry, error)
 	echo              func(context.Context, []net.IP) ([]PingResult, error)
-	turns             []string // The target networks in the order the next sweep takes them
+	scanLimit         func() time.Duration // What the operator allows for a scan; nil or 0 is no limit
+	turns             []string             // The target networks in the order the next sweep takes them
 }
 
 // NewARPScanner creates a new ARP scanner for the given interface.

@@ -42,19 +42,14 @@ export function useDeviceScan({
   setNetworkDiscovery,
 }: UseDeviceScanArgs): UseDeviceScanReturn {
   const scanPollIntervalRef = useRef<ReturnType<typeof setInterval> | null>(null);
-  const scanTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [scanError, setScanError] = useState<ActionErrorValue | null>(null);
 
   const triggerDeviceScan = async () => {
     try {
-      // Clear any existing polling interval/timeout
+      // Clear any existing polling interval
       if (scanPollIntervalRef.current) {
         clearInterval(scanPollIntervalRef.current);
         scanPollIntervalRef.current = null;
-      }
-      if (scanTimeoutRef.current) {
-        clearTimeout(scanTimeoutRef.current);
-        scanTimeoutRef.current = null;
       }
 
       // A fresh attempt supersedes whatever error the last one left behind.
@@ -72,7 +67,7 @@ export function useDeviceScan({
 
       await api.post('/api/v1/security/devices/scan');
 
-      // Poll for completion
+      // Poll until the scan has ended: with many networks it takes minutes.
       scanPollIntervalRef.current = setInterval(async () => {
         try {
           const status = await api.get<DeviceDiscoveryStatusResponse>(
@@ -97,14 +92,6 @@ export function useDeviceScan({
           logger.error(LogComponents.DEVICES, 'Device scan status check failed', pollErr);
         }
       }, 1000);
-
-      // Safety timeout - stop polling after 60 seconds
-      scanTimeoutRef.current = setTimeout(() => {
-        if (scanPollIntervalRef.current) {
-          clearInterval(scanPollIntervalRef.current);
-          scanPollIntervalRef.current = null;
-        }
-      }, 60000);
     } catch (err) {
       logger.error(LogComponents.DEVICES, 'Failed to trigger device scan', err);
       setNetworkDiscovery((prev) =>
@@ -126,9 +113,6 @@ export function useDeviceScan({
     () => (): void => {
       if (scanPollIntervalRef.current) {
         clearInterval(scanPollIntervalRef.current);
-      }
-      if (scanTimeoutRef.current) {
-        clearTimeout(scanTimeoutRef.current);
       }
     },
     [],

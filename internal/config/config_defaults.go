@@ -107,7 +107,6 @@ func defaultNetworkDiscoveryConfig() NetworkDiscoveryConfig {
 		},
 		IPv6Enabled:    true,
 		Enabled:        true,
-		ScanTimeout:    defaultScanTimeoutSec * time.Second,
 		OUIFilePath:    "data/oui.txt",
 		TargetNetworks: []SubnetConfig{},
 	}
