@@ -99,6 +99,9 @@ func (r *sweepRecorder) PersistSweep(_ context.Context, sweep discovery.DeviceSw
 }
 
 func (*sweepRecorder) StoredAddresses(context.Context) ([]string, error) { return nil, nil }
+func (*sweepRecorder) StoredIPv6(context.Context, string) ([]discovery.IPv6Address, error) {
+	return nil, nil
+}
 
 // A device stays in memory for a day after it has gone, and is saved with each sweep.
 func TestASweepSaysWhichDevicesItHeard(t *testing.T) {

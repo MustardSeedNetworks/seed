@@ -167,6 +167,15 @@ type DBDeviceWriter interface {
 	PersistSweep(ctx context.Context, sweep DeviceSweep) error
 	// StoredAddresses are the IP addresses of the devices stored.
 	StoredAddresses(ctx context.Context) ([]string, error)
+	// StoredIPv6 are IPv6 addresses at which the devices stored were heard, a few of each,
+	// without those of devices last heard behind another gateway. "" is for all devices.
+	StoredIPv6(ctx context.Context, gatewayMAC string) ([]IPv6Address, error)
+}
+
+// IPv6Address is an IPv6 address and the device that was heard there.
+type IPv6Address struct {
+	MAC     string
+	Address string
 }
 
 // DeviceNetwork is a network that Seed can tell from others, also at another site
@@ -184,6 +193,8 @@ type Hearing struct {
 	// IPv6Only is set if it was heard at an IPv6 address only. That does not tell the
 	// network, so the one it was heard in before stays.
 	IPv6Only bool
+	// IPv6 are the IPv6 addresses it was heard at.
+	IPv6 []string
 }
 
 // DeviceSweep is what one sweep found out.
@@ -198,6 +209,12 @@ type DeviceSweep struct {
 	// NotAsked are silent IPv4 addresses that the SNMP probe did not get to, and the MAC
 	// addresses of silent devices whose IPv6 addresses were not all asked.
 	NotAsked []string
+	// LinkLocalGone are the MAC addresses of other silent devices on whose IPv6 link-local
+	// address the system gave up. Without that, the silence of one last heard over IPv6
+	// only does not count.
+	LinkLocalGone []string
+	// AskedIPv6 are the stored IPv6 addresses that had their turn.
+	AskedIPv6 []IPv6Address
 	// NoSNMP is set if there was no credential to ask any address with.
 	NoSNMP bool
 }

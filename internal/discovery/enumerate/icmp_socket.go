@@ -22,11 +22,8 @@ import (
 )
 
 const (
-	// ICMP protocol numbers.
-	protocolICMP   = 1
-	protocolICMPv6 = 58
-
-	maxPacketSize = 1500
+	// protocolICMP is the ICMP protocol number.
+	protocolICMP = 1
 
 	// Sequence number mask for 16-bit ICMP sequence numbers.
 	seqNumMask = 0xffff

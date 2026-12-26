@@ -121,7 +121,8 @@ func netRows(table []byte, family uint16) ([]netRow, error) {
 	for i := range count {
 		row := table[netTableHeaderLen+i*netRowLen:][:netRowLen]
 		state, resolved := states[order.Uint32(row[netRowOffState:])]
-		if !resolved || order.Uint16(row) != family || order.Uint32(row[netRowOffMACLen:]) != macLen {
+		if !resolved || order.Uint16(row) != family ||
+			order.Uint32(row[netRowOffMACLen:]) != macLen && state != neighFailed { // it may never have had one
 			continue
 		}
 		ip := net.IP(row[netRowOffIP:][:net.IPv4len])

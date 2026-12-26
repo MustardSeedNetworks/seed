@@ -21,7 +21,10 @@ func readARPTablePlatform() ([]*ARPEntry, error) {
 	if err != nil {
 		return nil, err
 	}
-	ifaceMap := buildInterfaceMap()
+	return arpEntries(rows, buildInterfaceMap()), nil
+}
+
+func arpEntries(rows []netRow, ifaceMap map[uint32]string) []*ARPEntry {
 	entries := make([]*ARPEntry, 0, len(rows))
 	for _, row := range rows {
 		mac := row.address()
@@ -35,7 +38,7 @@ func readARPTablePlatform() ([]*ARPEntry, error) {
 			State:     row.state,
 		})
 	}
-	return entries, nil
+	return entries
 }
 
 // readNeighbourRows reads the table of one address family.

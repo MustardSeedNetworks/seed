@@ -25,7 +25,7 @@ func TestOnlyAnIPv6DeviceThatWasHeardIsNew(t *testing.T) {
 	require.Len(t, d.devices, 2)
 	require.Equal(t, before, d.devices[oldMAC].LastSeen)
 	require.Equal(t, "fe80::1", d.devices[oldMAC].IPv6Address)
-	require.Equal(t, map[*DiscoveredDevice]bool{d.devices["02:00:00:00:00:C3"]: true}, heard)
+	require.Equal(t, map[*DiscoveredDevice][]string{d.devices["02:00:00:00:00:C3"]: {"fe80::3"}}, heard)
 }
 
 const oldMAC = "02:00:00:00:00:C1"
@@ -42,13 +42,18 @@ func TestASweepSaysWhoWasHeardOverIPv6(t *testing.T) {
 			{IPv6: "fe80::1", MAC: oldMAC, LastSeen: time.Now()},
 			{IPv6: "fe80::2", MAC: gatewayMAC, LastSeen: time.Now()},
 		},
-		notAsked: []string{"02:00:00:00:00:C9"},
+		notAsked:      []string{"02:00:00:00:00:C9"},
+		linkLocalGone: []string{"02:00:00:00:00:C8"},
+		asked:         []discovery.IPv6Address{{MAC: oldMAC, Address: "fe80::1"}},
 	})
 	sweep := stored.sweeps[0]
 	require.Len(t, sweep.Covered, 1)
 	require.Equal(t, []string{"02:00:00:00:00:C9"}, sweep.NotAsked)
-	require.Equal(t, discovery.Hearing{IPv6Only: true}, sweep.Heard[d.devices[oldMAC]])
+	require.Equal(t, []string{"02:00:00:00:00:C8"}, sweep.LinkLocalGone)
+	require.Equal(t, []discovery.IPv6Address{{MAC: oldMAC, Address: "fe80::1"}}, sweep.AskedIPv6)
+	require.Equal(t, discovery.Hearing{IPv6Only: true, IPv6: []string{"fe80::1"}}, sweep.Heard[d.devices[oldMAC]])
 	require.False(t, sweep.Heard[d.devices[gatewayMAC]].IPv6Only, "it was heard over IPv4 too")
+	require.Equal(t, []string{"fe80::2"}, sweep.Heard[d.devices[gatewayMAC]].IPv6)
 
 	d.aggregateResults(ndpSweep{err: errNoTable})
 	require.Empty(t, stored.sweeps[1].Covered, "nobody counts as missed")

@@ -34,9 +34,16 @@ type movingComputer struct {
 	sweeps  int
 	started chan struct{} // receives when a sweep begins
 	stored  []discovery.DeviceSweep
+	asked   []string // the gateways whose devices were asked over IPv6
 }
 
 func (*movingComputer) StoredAddresses(context.Context) ([]string, error) { return nil, nil }
+func (m *movingComputer) StoredIPv6(_ context.Context, gatewayMAC string) ([]discovery.IPv6Address, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	m.asked = append(m.asked, gatewayMAC)
+	return nil, nil
+}
 
 func (m *movingComputer) PersistSweep(_ context.Context, sweep discovery.DeviceSweep) error {
 	m.mu.Lock()
@@ -124,6 +131,31 @@ func (m *movingComputer) scanInBackground(ctx context.Context) <-chan error {
 	done := make(chan error, 1)
 	go func() { done <- m.Scan(ctx) }()
 	return done
+}
+
+// Only the devices of the site are asked over IPv6. A scan that finds itself at another
+// one asked the wrong devices, so nobody's silence counts.
+func TestAScanAsksTheDevicesOfItsSite(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		m := newMovingComputer(t)
+		for range 2 {
+			require.NoError(t, m.Scan(t.Context()))
+		}
+		m.moveTo(newGateway, newDevice)
+		for range 2 {
+			require.NoError(t, m.Scan(t.Context()))
+		}
+		var covered []string
+		for _, sweep := range m.stored {
+			gateway := ""
+			for _, network := range sweep.Covered {
+				gateway = network.GatewayMAC
+			}
+			covered = append(covered, gateway)
+		}
+		require.Equal(t, []string{"", oldGateway, oldGateway, newGateway}, m.asked)
+		require.Equal(t, []string{oldGateway, oldGateway, "", newGateway}, covered)
+	})
 }
 
 func TestAScanStartsOverOnTheNewNetwork(t *testing.T) {
