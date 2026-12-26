@@ -102,6 +102,7 @@ func (d *DeviceDiscovery) scanRound(ctx, life context.Context, awaitAddress bool
 		return nil
 	}
 
+	d.mdnsListener.Refresh()
 	if awaitAddress {
 		d.arpScanner.awaitAddress(ctx)
 	}
