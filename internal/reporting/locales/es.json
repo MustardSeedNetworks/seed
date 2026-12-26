@@ -15,12 +15,12 @@
     "forecast": "Interfaces con previsión",
     "fromDay": "desde el {{day}}",
     "history": "Historial",
-    "method": "La hora punta es la hora del día con más tráfico, en el sentido más cargado. La tendencia es una línea recta ajustada a las horas punta diarias; el intervalo es donde su banda de confianza del {{share}} alcanza el umbral. Una previsión no abarca más tiempo hacia el futuro del que cubre el historial de la interfaz.",
+    "method": "La hora punta es la hora del día con más tráfico, en el sentido más cargado. La tendencia es una línea recta ajustada a las horas punta diarias; el intervalo indica cuándo su banda de confianza del {{share}} alcanza el umbral. Una previsión no abarca más tiempo hacia el futuro del que cubre el historial de la interfaz.",
     "none": "Ninguna interfaz tiene todavía {{days}} días de historial de utilización.",
     "over": "Ya por encima",
     "pressing": "Interfaces, las más urgentes primero",
     "reaches": "Alcanza el {{threshold}}",
-    "reaching": "Lo alcanzarán",
+    "reaching": "Alcanzarán el umbral",
     "short": "Historial insuficiente",
     "steady": "no aumenta",
     "threshold": "Umbral",
@@ -65,7 +65,7 @@
     "latency": "Latencia media",
     "title": "Resumen ejecutivo",
     "uptime": "Disponibilidad",
-    "vulnerabilities": "Vulnerabilidades abiertas en ellos"
+    "vulnerabilities": "Vulnerabilidades abiertas de esos dispositivos"
   },
   "probes": {
     "available": "Disponibilidad",

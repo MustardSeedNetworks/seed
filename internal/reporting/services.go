@@ -68,7 +68,7 @@ const (
 	pdfCellHeightBody     = 8  // Height for body text cells
 	pdfCellHeightMetric   = 7  // Height for metric rows
 	pdfCellHeightSeverity = 6  // Height for severity list items
-	pdfLabelColumnWidth   = 68 // Width for label columns in metric tables
+	pdfLabelColumnWidth   = 80 // Width for label columns in metric tables
 	pdfSeverityLabelWidth = 30 // Width for severity labels
 
 	// pdfSubsectionStart is a subsection's heading with the first lines below
