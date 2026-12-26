@@ -149,9 +149,7 @@ func (d *DeviceDiscovery) Start() error {
 
 	// Start mDNS listener for passive name discovery
 	if d.nameResolution {
-		if err := d.mdnsListener.Start(); err != nil {
-			logging.GetLogger().Warn("Failed to start mDNS listener", "error", err)
-		}
+		d.mdnsListener.Start()
 	}
 
 	// Start protocol manager (LLDP/CDP/EDP captures)
@@ -220,8 +218,9 @@ func (d *DeviceDiscovery) SetInterface(name string) error {
 
 	// Update all sub-components that can accept interface changes (fixes #840)
 	d.arpScanner.SetInterface(name)
+	d.mdnsListener.SetInterface(name)
 
-	// Note: NDPScanner, resolve.MDNSResolver, resolve.MDNSListener, and resolve.NetBIOSResolver
+	// Note: NDPScanner, resolve.MDNSResolver, and resolve.NetBIOSResolver
 	// don't have SetInterface methods - they're bound to the original interface.
 	// For a complete interface change, Stop() and recreate the DeviceDiscovery.
 

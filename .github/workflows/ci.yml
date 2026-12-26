@@ -285,6 +285,7 @@ jobs:
       windows-test-command: |
         go test ./internal/system/ ./internal/wifi/ ./cmd/seed/ -run 'SameSecond|ChooseName|NamedByItsFile|Netsh' -v
         go test -v ./internal/diagnostics/iperf ./internal/discovery/enumerate ./internal/netif ./internal/support
+        go test -v ./internal/diagnostics/multicast ./internal/discovery/resolve -run 'Listen|Joined|MDNSListener'
       extra-command: |
         node --test scripts/check-ui-file-reachability.test.ts
         node scripts/check-ui-file-reachability.ts

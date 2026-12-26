@@ -8,6 +8,8 @@ import (
 
 	"golang.org/x/net/ipv4"
 	"golang.org/x/net/ipv6"
+
+	"github.com/MustardSeedNetworks/seed/internal/platform/mcast"
 )
 
 // readBufferSize absorbs a burst: a stream at line rate outruns a reader that
@@ -59,7 +61,7 @@ func openSocket(s spec) (*socketSource, error) {
 	if err != nil {
 		return nil, err
 	}
-	conn, err := net.ListenMulticastUDP(s.network(), ifi, &net.UDPAddr{IP: s.group.AsSlice(), Port: s.port})
+	conn, err := mcast.Listen(s.network(), ifi, &net.UDPAddr{IP: s.group.AsSlice(), Port: s.port})
 	if err != nil {
 		return nil, err
 	}

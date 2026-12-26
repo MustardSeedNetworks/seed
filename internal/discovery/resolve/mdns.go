@@ -21,6 +21,7 @@ import (
 
 	"github.com/MustardSeedNetworks/seed/internal/discovery/mdnswire"
 	"github.com/MustardSeedNetworks/seed/internal/logging"
+	"github.com/MustardSeedNetworks/seed/internal/platform/mcast"
 )
 
 const (
@@ -361,8 +362,10 @@ func firstRecord(data []byte, rtype mdnswire.Type) (*mdnswire.Record, error) {
 type MDNSListener struct {
 	mu            sync.RWMutex
 	names         map[string]string // IP -> mDNS name
-	running       bool
-	stopCh        chan struct{}
+	running       bool              // Started and not stopped, even without a socket
+	conn          *net.UDPConn      // Nil when not listening
+	joined        int               // Index of the interface conn joined the group on
+	failure       string            // Why there is no socket, as last logged
 	interfaceName string
 }
 
@@ -374,89 +377,117 @@ func NewMDNSListener(interfaceName string) *MDNSListener {
 	}
 }
 
-// Start begins listening for mDNS announcements.
-func (l *MDNSListener) Start() error {
+// Start begins listening for mDNS announcements. If that is not possible now,
+// the log says why, and Refresh tries again.
+func (l *MDNSListener) Start() {
 	l.mu.Lock()
-	if l.running {
-		l.mu.Unlock()
-		return nil
-	}
+	defer l.mu.Unlock()
 	l.running = true
-	l.stopCh = make(chan struct{})
-	stopCh := l.stopCh
-	l.mu.Unlock()
-
-	// Pass stopCh as a parameter so the listen goroutine works on its
-	// captured copy; if Stop swapped l.stopCh out, the goroutine would
-	// otherwise race on the field read.
-	go l.listen(stopCh)
-	return nil
+	l.refreshLocked()
 }
 
 // Stop stops the mDNS listener.
 func (l *MDNSListener) Stop() {
 	l.mu.Lock()
-	if !l.running {
-		l.mu.Unlock()
-		return
-	}
+	defer l.mu.Unlock()
 	l.running = false
-	close(l.stopCh)
-	l.mu.Unlock()
+	l.closeLocked()
 }
 
-// listen captures mDNS multicast traffic. stopCh is passed as a parameter
-// to avoid racing on l.stopCh between this goroutine and Start.
-func (l *MDNSListener) listen(stopCh <-chan struct{}) {
-	// Join mDNS multicast group
-	addr, err := net.ResolveUDPAddr("udp4", fmt.Sprintf("%s:%d", mdnsIPv4Addr, mdnsPort))
-	if err != nil {
-		logging.GetLogger().Error("mDNS: failed to resolve multicast address", "error", err)
+// SetInterface moves the listener to another interface. The names heard on the
+// old one are dropped: the same address can be another device there.
+func (l *MDNSListener) SetInterface(name string) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	if name != l.interfaceName {
+		l.interfaceName = name
+		clear(l.names)
+		l.closeLocked()
+	}
+	l.refreshLocked()
+}
+
+// Refresh opens a started listener's socket if it has none, or if its interface
+// went away and came back, which ends the group membership.
+func (l *MDNSListener) Refresh() {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	l.refreshLocked()
+}
+
+// refreshLocked is Refresh for a caller that holds l.mu. It logs a failure once,
+// not at each attempt.
+func (l *MDNSListener) refreshLocked() {
+	if !l.running {
 		return
 	}
+	if err := l.joinLocked(); err != nil {
+		l.closeLocked()
+		if err.Error() != l.failure {
+			l.failure = err.Error()
+			logging.GetLogger().Warn("mDNS listener cannot listen", "interface", l.interfaceName, "error", err)
+		}
+		return
+	}
+	l.failure = ""
+}
 
-	// Get interface
+func (l *MDNSListener) joinLocked() error {
 	var iface *net.Interface
+	index := 0
 	if l.interfaceName != "" {
-		iface, err = net.InterfaceByName(l.interfaceName)
-		if err != nil {
-			logging.GetLogger().
-				Warn("mDNS: interface not found, using default", "interface", l.interfaceName, "error", err)
+		var err error
+		if iface, err = net.InterfaceByName(l.interfaceName); err != nil {
+			return fmt.Errorf("find the interface: %w", err)
 		}
+		index = iface.Index
 	}
-
-	conn, err := net.ListenMulticastUDP("udp4", iface, addr)
+	if l.conn != nil && l.joined == index {
+		return nil
+	}
+	l.closeLocked()
+	conn, err := mcast.Listen("udp4", iface, &net.UDPAddr{IP: net.ParseIP(mdnsIPv4Addr), Port: mdnsPort})
 	if err != nil {
-		logging.GetLogger().Error("mDNS: failed to join multicast group", "error", err)
-		return
+		return fmt.Errorf("join the mDNS group: %w", err)
 	}
-	defer func() { _ = conn.Close() }()
-
-	// Set read buffer
 	_ = conn.SetReadBuffer(mdnsReadBufferSize)
-
+	l.conn, l.joined = conn, index
 	logging.GetLogger().Info("mDNS listener started", "interface", l.interfaceName)
+	go l.listen(conn)
+	return nil
+}
 
-	buf := make([]byte, mdnsPacketBufferSize)
+// closeLocked ends the read loop. The caller holds l.mu.
+func (l *MDNSListener) closeLocked() {
+	if l.conn != nil {
+		_ = l.conn.Close()
+		l.conn = nil
+	}
+}
+
+// listen reads announcements until conn is closed or fails. The buffer holds
+// any datagram, because Windows makes one that does not fit an error.
+func (l *MDNSListener) listen(conn *net.UDPConn) {
+	buf := make([]byte, mdnsReadBufferSize)
 	for {
-		select {
-		case <-stopCh:
+		n, remoteAddr, err := conn.ReadFromUDP(buf)
+		if err != nil {
+			l.lost(conn, err)
 			return
-		default:
 		}
-
-		_ = conn.SetReadDeadline(time.Now().Add(time.Second))
-		n, remoteAddr, readErr := conn.ReadFromUDP(buf)
-		if readErr != nil {
-			var netErr net.Error
-			if errors.As(readErr, &netErr) && netErr.Timeout() {
-				continue
-			}
-			continue
-		}
-
 		l.processPacket(buf[:n], remoteAddr)
 	}
+}
+
+// lost drops a socket that can no longer be read, for Refresh to open another.
+func (l *MDNSListener) lost(conn *net.UDPConn, err error) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	if l.conn != conn {
+		return // closed on purpose
+	}
+	l.closeLocked()
+	logging.GetLogger().Warn("mDNS listener lost its socket", "interface", l.interfaceName, "error", err)
 }
 
 // processPacket handles an incoming mDNS packet. Only responses
