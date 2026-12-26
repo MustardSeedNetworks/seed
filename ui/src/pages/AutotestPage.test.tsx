@@ -213,6 +213,32 @@ describe('AutotestPage', () => {
     }
   });
 
+  it('tells a cable fault by its readings, not by the English message too', () => {
+    const [stage] = unknownRun.stages;
+    if (!stage) {
+      throw new Error('the run has no stage');
+    }
+    hook.records = [
+      {
+        ...unknownRun,
+        stages: [
+          {
+            ...stage,
+            stage: 'cable',
+            outcome: 'fail',
+            reason: 'cableFault',
+            message: 'Pair 1-2 is open',
+            readings: [{ label: 'pair 1-2', value: 'open 14.3 m' }],
+          },
+        ],
+      },
+    ];
+    renderPage();
+    const shown = screen.getByTestId('autotest-stage-cable').textContent;
+    expect(shown).toContain('14.3 m');
+    expect(shown).not.toContain('Pair 1-2 is open');
+  });
+
   it('words the values of the readings, and leaves names as they are', async () => {
     const [stage] = unknownRun.stages;
     if (!stage) {

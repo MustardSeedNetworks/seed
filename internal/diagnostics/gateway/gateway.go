@@ -54,6 +54,8 @@ var (
 	ErrNoReply    = errors.New("ping timeout")
 	ErrBadAddress = errors.New("invalid gateway address")
 	ErrNoPinger   = errors.New("ICMP pinger unavailable - requires CAP_NET_RAW")
+
+	errNotConfigured = errors.New("no gateway configured")
 )
 
 // Route families as RouteInfo.Family spells them.
@@ -443,10 +445,7 @@ func (t *Tester) Ping(ctx context.Context) *PingResult {
 	t.mu.RUnlock()
 
 	if gateway == "" {
-		return &PingResult{
-			Success: false,
-			Error:   "no gateway configured",
-		}
+		return (&PingResult{}).fail(errNotConfigured)
 	}
 
 	result := &PingResult{

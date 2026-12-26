@@ -393,7 +393,8 @@ export function AutotestPage(): JSX.Element {
                       </Button>
                     )}
                   </div>
-                  {stage.message ? (
+                  {/* A cable fault's message only repeats the readings below, in English. */}
+                  {stage.message && stage.reason !== 'cableFault' ? (
                     <p className="mt-1 text-xs text-text-muted">
                       {stage.cause ? t(`autotest.cause.${stage.cause}`) : stage.message}
                     </p>

@@ -101,6 +101,9 @@ func TestTesterPingNoGateway(t *testing.T) {
 	if result.Error != "no gateway configured" {
 		t.Errorf("expected 'no gateway configured' error, got %q", result.Error)
 	}
+	if result.Err == nil || result.Err.Error() != result.Error {
+		t.Errorf("Err = %v, want what Error says", result.Err)
+	}
 }
 
 func TestTesterDetermineStatus(t *testing.T) {
