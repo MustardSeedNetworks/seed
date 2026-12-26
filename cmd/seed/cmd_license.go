@@ -251,8 +251,9 @@ func writeUnusableLicense(w io.Writer, mgr *license.Manager) {
 		_, _ = fmt.Fprintln(w, "Neither a trial nor a new key replaces state that cannot be read.")
 		return
 	}
-	_, _ = fmt.Fprintln(w, "Re-enter the key with `seed license activate -k <KEY>`;")
-	_, _ = fmt.Fprintln(w, "a trial will not replace it.")
+	_, _ = fmt.Fprintf(w, "Next step:   %s\n",
+		cmp.Or(license.RejectedFor(mgr.LoadError()).Hint(), "Enter your current license key."))
+	_, _ = fmt.Fprintln(w, "The command is `seed license activate -k <KEY>`. A trial does not replace the license.")
 }
 
 // writeLicenseStatus prints the status to w. The key is printed only when
@@ -290,7 +291,7 @@ func writeLicenseStatus(w, warn io.Writer, mgr *license.Manager, showToken bool)
 		default:
 			_, _ = fmt.Fprintln(w, "Reason:      this license file cannot be opened on this computer")
 		}
-		_, _ = fmt.Fprintln(w, "Run `seed license activate -k <KEY>` to enter the license key again.")
+		_, _ = fmt.Fprintln(w, "Run `seed license activate -k <KEY>` to enter your current license key.")
 		return
 	}
 

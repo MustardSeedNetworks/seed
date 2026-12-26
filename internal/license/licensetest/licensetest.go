@@ -105,6 +105,16 @@ func (i Issuer) Sign(t testing.TB, payload fnd.Payload) string {
 	return key
 }
 
+// Manager loads the license in dir and accepts this issuer's keys.
+func (i Issuer) Manager(t testing.TB, dir string) *license.Manager {
+	t.Helper()
+	mgr, err := fnd.NewManagerWithDir(i.Verifier, license.Policy(), dir, securedir.Options{})
+	if err != nil {
+		t.Fatalf("license manager: %v", err)
+	}
+	return mgr
+}
+
 // Key is a licence key for tier signed with priv; exp zero is perpetual.
 func Key(priv ed25519.PrivateKey, tier license.Tier, exp time.Time) (string, error) {
 	_, code, ok := license.Policy().FeaturesForTier(int(tier))
@@ -146,10 +156,7 @@ func PaidManager(t testing.TB, tier license.Tier, exp time.Time, deviceHash stri
 		DeviceHash:  deviceHash,
 		ActivatedAt: time.Now().Add(-time.Hour),
 	})
-	mgr, mgrErr := fnd.NewManagerWithDir(issuer.Verifier, license.Policy(), dir, securedir.Options{})
-	if mgrErr != nil {
-		t.Fatalf("license manager: %v", mgrErr)
-	}
+	mgr := issuer.Manager(t, dir)
 	if status := mgr.LoadStatus(); status != fnd.StatusLoaded {
 		t.Fatalf("LoadStatus = %s, want loaded (%v)", status, mgr.LoadError())
 	}

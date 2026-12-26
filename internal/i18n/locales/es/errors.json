@@ -199,9 +199,9 @@
     "alreadyActive": "Este Seed ya tiene una licencia o una prueba.",
     "alreadyActiveHint": "Si la página sigue mostrando la edición Free, reinicie Seed.",
     "trialUnusable": "En este equipo hay una licencia que Seed no puede usar. Una prueba no la reemplaza.",
-    "trialUnusableHint": "Escriba de nuevo su clave de licencia o ejecute `seed license status` en ese equipo para ver el motivo.",
+    "trialUnusableHint": "Escriba su clave de licencia actual o ejecute `seed license status` en ese equipo para ver el motivo.",
     "trialOtherDevice": "Este archivo de licencia no se puede abrir en este equipo. Una prueba no lo reemplaza.",
-    "trialOtherDeviceHint": "Escriba de nuevo su clave de licencia.",
+    "trialOtherDeviceHint": "Escriba su clave de licencia actual.",
     "trialEnded": "La licencia de este equipo ha terminado. Una prueba no la reemplaza.",
     "trialEndedHint": "Para renovarla, contacte con Mustard Seed Networks y escriba aquí la clave nueva.",
     "trialUsed": "La prueba de este equipo ya se ha usado.",
@@ -216,8 +216,8 @@
         "hint": "Pegue la clave completa tal como la recibió: empieza por MSN1. y contiene en total dos signos de punto (.), sin espacios ni saltos de línea."
       },
       "bad_signature": {
-        "message": "Esta clave de licencia no es válida. Se modificó o una clave nueva la ha sustituido.",
-        "hint": "Introduzca una clave de licencia nueva. Si esta ya es la más reciente, cópiela de nuevo del correo electrónico en el que la recibió. Si sigue fallando, contacte con soporte e indique su pedido. No envíe la clave."
+        "message": "Esta clave de licencia no es válida. Ha sido modificada o una clave nueva la ha sustituido.",
+        "hint": "Escriba una clave de licencia nueva. Si esta ya es la más reciente, cópiela de nuevo del correo electrónico en el que la recibió. Si sigue fallando, contacte con soporte e indique de qué pedido se trata. No envíe la clave."
       },
       "unsupported_version": {
         "message": "Esta versión de Seed no puede leer la clave de licencia.",
@@ -249,7 +249,7 @@
       },
       "wrong_device": {
         "message": "Este archivo de licencia no se puede abrir en este equipo.",
-        "hint": "Escriba de nuevo la clave de licencia."
+        "hint": "Escriba su clave de licencia actual."
       },
       "no_machine_id": {
         "message": "Este equipo no tiene un identificador de máquina válido en /etc/machine-id, así que no se puede usar una licencia en él.",

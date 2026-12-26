@@ -199,9 +199,9 @@
     "alreadyActive": "This Seed already has a license or a trial.",
     "alreadyActiveHint": "If the page still shows the Free edition, restart Seed.",
     "trialUnusable": "There is a license on this computer that Seed cannot use. A trial does not replace it.",
-    "trialUnusableHint": "Enter your license key again, or run `seed license status` on that computer to see why.",
+    "trialUnusableHint": "Enter your current license key, or run `seed license status` on that computer to see why.",
     "trialOtherDevice": "This license file cannot be opened on this computer. A trial does not replace it.",
-    "trialOtherDeviceHint": "Enter the license key again.",
+    "trialOtherDeviceHint": "Enter your current license key.",
     "trialEnded": "The license on this computer has ended. A trial does not replace it.",
     "trialEndedHint": "To renew, contact Mustard Seed Networks, then enter the new key here.",
     "trialUsed": "The trial on this computer has already been used.",
@@ -249,7 +249,7 @@
       },
       "wrong_device": {
         "message": "This license file cannot be opened on this computer.",
-        "hint": "Enter the license key again."
+        "hint": "Enter your current license key."
       },
       "no_machine_id": {
         "message": "This computer has no valid machine ID in /etc/machine-id, so a license cannot be used on it.",

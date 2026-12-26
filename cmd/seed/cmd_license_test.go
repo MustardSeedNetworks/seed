@@ -104,6 +104,22 @@ func TestLicenseStatusNamesOnlyTheLiveTier(t *testing.T) {
 	}
 }
 
+// TestLicenseStatusOfAKeyOfAnEarlierSigningKey: the same key again would not help.
+func TestLicenseStatusOfAKeyOfAnEarlierSigningKey(t *testing.T) {
+	t.Parallel()
+	earlier, dir := licensetest.NewIssuer(t), t.TempDir()
+	if res := earlier.Manager(t, dir).Activate(earlier.Key(t, license.TierPro, time.Time{})); !res.Success {
+		t.Fatalf("Activate = %+v", res)
+	}
+	var out bytes.Buffer
+	writeLicenseStatus(&out, io.Discard, licensetest.NewIssuer(t).Manager(t, dir), false)
+	for _, want := range []string{"Free (license state is unverified)", "Next step:   Enter a new license key.", "activate -k"} {
+		if !strings.Contains(out.String(), want) {
+			t.Errorf("output lacks %q:\n%s", want, out.String())
+		}
+	}
+}
+
 // TestLicenseStatusOfATrial: the days are rounded up, and Pro works to the
 // trial's last hour.
 func TestLicenseStatusOfATrial(t *testing.T) {

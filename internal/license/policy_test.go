@@ -10,7 +10,6 @@ import (
 	"time"
 
 	fnd "github.com/MustardSeedNetworks/roots/pkg/license"
-	"github.com/MustardSeedNetworks/roots/pkg/securedir"
 
 	"github.com/MustardSeedNetworks/seed/internal/license"
 	"github.com/MustardSeedNetworks/seed/internal/license/licensetest"
@@ -70,25 +69,16 @@ func TestTheKeysOnSale(t *testing.T) {
 	}
 }
 
-func managerOf(t *testing.T, issuer licensetest.Issuer, dir string) *license.Manager {
-	t.Helper()
-	mgr, err := fnd.NewManagerWithDir(issuer.Verifier, license.Policy(), dir, securedir.Options{})
-	if err != nil {
-		t.Fatalf("license manager: %v", err)
-	}
-	return mgr
-}
-
 // TestAKeyOfAnEarlierSigningKey: neither entering such a key nor a license file
 // that holds one gives anything, and a new key puts it right.
 func TestAKeyOfAnEarlierSigningKey(t *testing.T) {
 	t.Parallel()
 	earlier, current, dir := licensetest.NewIssuer(t), licensetest.NewIssuer(t), t.TempDir()
 	old := earlier.Key(t, license.TierPro, time.Time{})
-	if res := managerOf(t, earlier, dir).Activate(old); !res.Success {
+	if res := earlier.Manager(t, dir).Activate(old); !res.Success {
 		t.Fatalf("while it was valid: %+v", res)
 	}
-	mgr := managerOf(t, current, dir)
+	mgr := current.Manager(t, dir)
 	reject, ok := errors.AsType[*fnd.RejectError](mgr.LoadError())
 	if mgr.LoadStatus().Usable() || license.EffectiveTier(mgr) != license.TierFree ||
 		!ok || !strings.HasPrefix(reject.Hint(), "Enter a new license key.") {

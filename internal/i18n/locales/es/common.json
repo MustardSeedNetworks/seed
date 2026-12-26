@@ -384,9 +384,9 @@
     "reason": {
       "misplaced": "Su licencia está en un lugar que Seed ya no lee, así que sus funciones están desactivadas.",
       "unreadable": "Seed no puede leer su archivo de licencia, así que sus funciones están desactivadas.",
-      "malformed": "Este archivo de licencia no se puede abrir en este equipo. Escriba de nuevo su clave de licencia.",
-      "unverified": "Seed no pudo verificar su licencia, así que sus funciones están desactivadas.",
-      "otherDevice": "Este archivo de licencia no se puede abrir en este equipo. Escriba de nuevo su clave de licencia.",
+      "malformed": "Este archivo de licencia no se puede abrir en este equipo. Escriba su clave de licencia actual.",
+      "unverified": "Seed no pudo verificar su licencia, así que sus funciones están desactivadas. Escriba una clave de licencia nueva.",
+      "otherDevice": "Este archivo de licencia no se puede abrir en este equipo. Escriba su clave de licencia actual.",
       "withdrawn": "Esta clave de licencia ya no es válida.",
       "expired": "Su licencia caducó el {{date}}, así que sus funciones están desactivadas. Las funciones de la edición Free siguen disponibles.",
       "expiredNoDate": "Su licencia ha caducado, así que sus funciones están desactivadas. Las funciones de la edición Free siguen disponibles.",

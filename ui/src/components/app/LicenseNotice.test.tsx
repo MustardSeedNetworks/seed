@@ -88,6 +88,16 @@ describe('LicenseNotice', () => {
     );
   });
 
+  it.each([
+    ['en', 'Enter a new license key.'],
+    ['es', 'Escriba una clave de licencia nueva.'],
+  ])('asks for a new key when the saved one does not verify (%s)', async (language, text) => {
+    await i18n.changeLanguage(language);
+    status = { ...misplaced, reason: 'unverified' };
+    render(<LicenseNotice />);
+    expect(screen.getByTestId('license-notice')).toHaveTextContent(text);
+  });
+
   it('says a run is on a lower edition than the last', () => {
     status = { ...misplaced, previousTier: 'Pro' };
     render(<LicenseNotice />);
