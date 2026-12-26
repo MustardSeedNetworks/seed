@@ -2,95 +2,95 @@
 
 package enumerate
 
-import "testing"
+import (
+	"context"
+	"net"
+	"net/netip"
+	"os"
+	"os/exec"
+	"strings"
+	"testing"
+	"time"
 
-// Captured verbatim from `Get-NetNeighbor -AddressFamily IPv6 | ConvertTo-Csv`
-// on dev-win11 (Windows 11, 10.0.26200). Real output rather than an invented
-// shape, so the parser is tested against what Windows actually emits.
-const realNetNeighborCSV = `"InterfaceAlias","IPAddress","LinkLayerAddress","State"
-"Bluetooth Network Connection","ff02::1:2","33-33-00-01-00-02","Permanent"
-"Bluetooth Network Connection","fe80::2b19:2dd6:5f8a:96e0","00-00-00-00-00-00","Unreachable"
-"Ethernet 2","ff02::1:ff8a:96e0","33-33-FF-8A-96-E0","Permanent"
-"Ethernet 2","fe80::76ac:b9ff:fe3b:af40","74-AC-B9-3B-AF-40","Stale"
-"Ethernet 2","fe80::2b19:2dd6:5f8a:96e0","BC-24-11-0B-21-B2","Stale"
-"Local Area Connection* 10","fe80::2b19:2dd6:5f8a:96e0","00-00-00-00-00-00","Unreachable"
-`
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+)
 
-func TestParseNetNeighbors_ReadsTheTableNotTheHost(t *testing.T) {
-	got := parseNetNeighbors(realNetNeighborCSV, "Ethernet 2", nil)
+// TestTheStatesMatchGetNetNeighbor compares the reader with Windows' own tool, and sweeps.
+// The other computer is a second adapter on a virtual switch: Windows does not answer
+// itself for the address of another adapter. It changes this computer's network, so it
+// runs in CI only.
+func TestTheStatesMatchGetNetNeighbor(t *testing.T) {
+	if os.Getenv("CI") == "" {
+		t.Skip("it adds network adapters")
+	}
+	const here, other, byHand = "vEthernet (seedtest)", "vEthernet (seedother)", "fe80::5eed:1"
+	powershell := func(command string) string {
+		t.Helper()
+		out, err := exec.CommandContext(context.WithoutCancel(t.Context()), "powershell", "-NoProfile", "-Command",
+			"$ErrorActionPreference = 'Stop'; "+command).CombinedOutput()
+		require.NoError(t, err, "%s: %s", command, out)
+		return string(out)
+	}
+	defer powershell("Get-VMSwitch | Where-Object Name -eq seedtest | Remove-VMSwitch -Force")
+	powershell("New-VMSwitch -Name seedtest -SwitchType Internal | Out-Null; " +
+		"Add-VMNetworkAdapter -ManagementOS -SwitchName seedtest -Name seedother")
+	var there string
+	require.Eventually(t, func() bool {
+		own := interfacePrefixes(other)
+		if len(own) == 0 || len(interfacePrefixes(here)) == 0 {
+			return false
+		}
+		there = own[0].Addr().String()
+		return true
+	}, time.Minute, time.Second)
+	card, err := net.InterfaceByName(other)
+	require.NoError(t, err)
+	mac := normalizeMac(card.HardwareAddr.String())
+	powershell("netsh interface ipv6 set interface '" + here + "' basereachabletime=5000 | Out-Null; " +
+		"New-NetNeighbor -InterfaceAlias '" + here + "' -IPAddress " + byHand +
+		" -LinkLayerAddress 020000005e01 -State Permanent -PolicyStore ActiveStore | Out-Null")
 
-	// Two unicast neighbours on that interface; the ff02:: entry is a multicast
-	// group membership, not a host.
-	if len(got) != 2 {
-		t.Fatalf("neighbours = %d, want 2: %+v", len(got), got)
+	names := map[string]string{
+		"Reachable": neighReachable, "Stale": neighStale, "Delay": neighDelay, "Probe": neighProbe,
+		"Permanent": neighPermanent, "Unreachable": neighFailed,
 	}
-
-	byIP := map[string]NDPNeighbor{}
-	for _, n := range got {
-		byIP[n.IPv6] = n
-	}
-
-	// The defect this replaces reported the host's own addresses with the local
-	// MAC. This address belongs to another host and carries its own MAC.
-	peer, ok := byIP["fe80::76ac:b9ff:fe3b:af40"]
-	if !ok {
-		t.Fatalf("real neighbour missing: %+v", got)
-	}
-	if peer.MAC != "74:ac:b9:3b:af:40" {
-		t.Errorf("MAC = %q, want the neighbour's own address 74:ac:b9:3b:af:40", peer.MAC)
-	}
-	if peer.State != "STALE" {
-		t.Errorf("State = %q, want STALE (the NUD vocabulary Linux reports)", peer.State)
-	}
-	if peer.IsRouter {
-		t.Error("IsRouter = true with no default route supplied")
-	}
-}
-
-func TestParseNetNeighbors_FiltersOtherInterfaces(t *testing.T) {
-	// The same link-local address appears on three interfaces. Asking for one
-	// must not return the others' entries.
-	got := parseNetNeighbors(realNetNeighborCSV, "Local Area Connection* 10", nil)
-
-	if len(got) != 1 {
-		t.Fatalf("neighbours = %d, want 1: %+v", len(got), got)
-	}
-	// Windows reports all-zero for an unresolved entry; Linux yields empty for
-	// the same state, and a caller should not have to know which platform spoke.
-	if got[0].MAC != "" {
-		t.Errorf("MAC = %q, want empty for an unresolved neighbour", got[0].MAC)
-	}
-	if got[0].State != "FAILED" {
-		t.Errorf("State = %q, want FAILED for Windows 'Unreachable'", got[0].State)
-	}
-}
-
-func TestParseNetNeighbors_MarksDefaultRouteNextHopsAsRouters(t *testing.T) {
-	routers := map[string]bool{"fe80::76ac:b9ff:fe3b:af40": true}
-	got := parseNetNeighbors(realNetNeighborCSV, "Ethernet 2", routers)
-
-	var seen bool
-	for _, n := range got {
-		if n.IPv6 == "fe80::76ac:b9ff:fe3b:af40" {
-			seen = true
-			if !n.IsRouter {
-				t.Error("a default-route next hop must be flagged as a router")
+	// both waits until the reader and Windows' tool say that the other computer has a state.
+	both := func(state string) {
+		t.Helper()
+		want := map[string]string{there: state, byHand: neighPermanent}
+		require.EventuallyWithT(t, func(c *assert.CollectT) {
+			seed, windows := map[string]string{}, map[string]string{}
+			table, readErr := readNDPTable(here)
+			require.NoError(c, readErr)
+			for _, n := range table {
+				if want[n.IPv6] != "" {
+					seed[n.IPv6] = n.State
+				}
 			}
-		}
+			for line := range strings.Lines(powershell("Get-NetNeighbor -AddressFamily IPv6 -InterfaceAlias '" + here +
+				"' | ForEach-Object { \"$($_.IPAddress) $($_.State)\" }")) {
+				if address, name, _ := strings.Cut(strings.TrimSpace(line), " "); want[address] != "" {
+					windows[address] = names[name]
+				}
+			}
+			require.Equal(c, want, windows)
+			require.Equal(c, want, seed)
+		}, time.Minute, 100*time.Millisecond)
 	}
-	if !seen {
-		t.Fatal("router candidate not returned at all")
-	}
-}
 
-func TestWindowsNeighborState_MapsOntoTheNUDVocabulary(t *testing.T) {
-	for in, want := range map[string]string{
-		"Reachable": "REACHABLE", "Stale": "STALE", "Permanent": "PERMANENT",
-		"Unreachable": "FAILED", "Incomplete": "INCOMPLETE", "Probe": "PROBE",
-		"Delay": "DELAY", "something-new": "UNKNOWN",
-	} {
-		if got := windowsNeighborState(in); got != want {
-			t.Errorf("windowsNeighborState(%q) = %q, want %q", in, got, want)
-		}
-	}
+	require.NoError(t, sendEmpty(here, netip.MustParseAddr(there), discardPort))
+	both(neighStale)
+	s := NewNDPScanner().sweep(t.Context(), here)
+	require.NoError(t, s.err)
+	require.ElementsMatch(t, []string{there, byHand}, heardAddresses(s))
+	require.Empty(t, s.notAsked)
+
+	both(neighStale)
+	powershell("Disable-NetAdapter '" + other + "' -Confirm:$false")
+	s = NewNDPScanner().sweep(t.Context(), here)
+	require.NoError(t, s.err)
+	require.Equal(t, []string{byHand}, heardAddresses(s), "the other computer has gone")
+	require.NotContains(t, s.notAsked, mac, "so its silence counts")
+	both(neighFailed)
 }

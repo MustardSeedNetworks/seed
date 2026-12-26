@@ -2,6 +2,7 @@ package enumerate
 
 import (
 	"cmp"
+	"maps"
 	"net/netip"
 )
 
@@ -40,3 +41,11 @@ func (t *turns) took(addr netip.Addr) {
 
 // longestAgo orders addresses: those never asked come first.
 func (t *turns) longestAgo(a, b netip.Addr) int { return cmp.Compare(t.last[a], t.last[b]) }
+
+// forget drops the turns of the addresses that are not in keep.
+func (t *turns) forget(keep map[netip.Addr]string) {
+	maps.DeleteFunc(t.last, func(addr netip.Addr, _ int) bool {
+		_, kept := keep[addr]
+		return !kept
+	})
+}

@@ -279,7 +279,7 @@
       "terms": {
         "networkScan": {
           "term": "Escaneo de red",
-          "description": "Descubre dispositivos activos en su subred de red usando barridos de ping ARP/ICMP."
+          "description": "Descubre dispositivos activos en su subred de red usando barridos de ping ARP/ICMP. A cada vecino IPv6 que el sistema ya conoce se le envía un paquete vacío."
         },
         "macAddress": {
           "term": "Dirección MAC",

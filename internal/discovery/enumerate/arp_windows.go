@@ -17,33 +17,15 @@ import (
 // has the state of each neighbour. GetIpNetTable calls one that has gone "dynamic"
 // until Windows has given up asking for it, and one nobody asks for always.
 func readARPTablePlatform() ([]*ARPEntry, error) {
-	// NewLazySystemDLL/NewProc only resolve on first Call, and the OS loader
-	// itself caches an already-loaded DLL by name, so building these locally
-	// rather than caching them in a package-level var costs a lookup, not a
-	// reload -- cheap next to the scan interval this runs on, and it keeps
-	// the syscall handle out of package state between calls.
-	procGetIPNetTable2 := windows.NewLazySystemDLL("iphlpapi.dll").NewProc("GetIpNetTable2")
-
-	var table *byte
-	ret, _, _ := procGetIPNetTable2.Call(windows.AF_INET, uintptr(unsafe.Pointer(&table)))
-	if ret == uintptr(windows.ERROR_NOT_FOUND) {
-		return []*ARPEntry{}, nil // no entries
-	}
-	if ret != 0 {
-		return nil, fmt.Errorf("GetIpNetTable2 failed: %w", windows.Errno(ret))
-	}
-	defer windows.FreeMibTable(unsafe.Pointer(table))
-
-	count := *(*uint32)(unsafe.Pointer(table))
-	rows, err := netRows(unsafe.Slice(table, netTableHeaderLen+uintptr(count)*netRowLen))
+	rows, err := readNeighbourRows(windows.AF_INET)
 	if err != nil {
 		return nil, err
 	}
 	ifaceMap := buildInterfaceMap()
 	entries := make([]*ARPEntry, 0, len(rows))
 	for _, row := range rows {
-		mac := formatMAC(row.mac)
-		if mac == "00:00:00:00:00:00" {
+		mac := row.address()
+		if mac == "" {
 			continue
 		}
 		entries = append(entries, &ARPEntry{
@@ -54,6 +36,37 @@ func readARPTablePlatform() ([]*ARPEntry, error) {
 		})
 	}
 	return entries, nil
+}
+
+// readNeighbourRows reads the table of one address family.
+func readNeighbourRows(family uint16) ([]netRow, error) {
+	// NewLazySystemDLL/NewProc only resolve on first Call, and the OS loader
+	// itself caches an already-loaded DLL by name, so building these locally
+	// rather than caching them in a package-level var costs a lookup, not a
+	// reload -- cheap next to the scan interval this runs on, and it keeps
+	// the syscall handle out of package state between calls.
+	procGetIPNetTable2 := windows.NewLazySystemDLL("iphlpapi.dll").NewProc("GetIpNetTable2")
+
+	var table *byte
+	ret, _, _ := procGetIPNetTable2.Call(uintptr(family), uintptr(unsafe.Pointer(&table)))
+	if ret == uintptr(windows.ERROR_NOT_FOUND) || ret == uintptr(windows.ERROR_NOT_SUPPORTED) {
+		return nil, nil // no entries, or this computer does not have the protocol at all
+	}
+	if ret != 0 {
+		return nil, fmt.Errorf("GetIpNetTable2 failed: %w", windows.Errno(ret))
+	}
+	defer windows.FreeMibTable(unsafe.Pointer(table))
+
+	count := *(*uint32)(unsafe.Pointer(table))
+	return netRows(unsafe.Slice(table, netTableHeaderLen+uintptr(count)*netRowLen), family)
+}
+
+// address is the MAC address of the entry, "" if it has none.
+func (r netRow) address() string {
+	if mac := formatMAC(r.mac); mac != "00:00:00:00:00:00" {
+		return mac
+	}
+	return ""
 }
 
 // formatMAC formats a byte slice as a MAC address string.

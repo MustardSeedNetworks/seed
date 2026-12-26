@@ -20,7 +20,7 @@ type DeviceSweep struct {
 	Devices []SweptDevice
 	// Covered are the networks that were swept whole, and whose silence counts.
 	Covered []discovery.DeviceNetwork
-	// NotAsked are addresses that the sweep did not ask in every way it can.
+	// NotAsked are IP and MAC addresses that the sweep did not ask in every way it can.
 	NotAsked []string
 	// NoSNMP is set if nobody could be asked by SNMP: the silence of a device that
 	// answers nothing else says nothing.
@@ -70,6 +70,10 @@ func (r *DeviceRepository) RecordSweep(ctx context.Context, sweep DeviceSweep) e
 
 func (r *DeviceRepository) recordSwept(ctx context.Context, tx *sql.Tx, swept *SweptDevice) error {
 	if err := r.upsertByMAC(ctx, tx, &swept.Device); err != nil || !swept.Heard {
+		return err
+	}
+	if swept.Hearing.IPv6Only {
+		_, err := tx.ExecContext(ctx, `UPDATE devices SET missed_days = 0, snmp_only = 0 WHERE id = ?`, swept.Device.ID)
 		return err
 	}
 	network, err := networkID(ctx, tx, swept.Hearing.Network)
@@ -128,6 +132,7 @@ func countMissedDeviceDay(ctx context.Context, tx *sql.Tx, sweep DeviceSweep, he
 			UPDATE devices SET missed_days = missed_days + 1, missed_on = ?1
 			WHERE network_id = ?2 AND id NOT IN (SELECT value FROM json_each(?3))
 			  AND COALESCE(ip_address, '') NOT IN (SELECT value FROM json_each(?4))
+			  AND COALESCE(mac_address, '') NOT IN (SELECT value FROM json_each(?4))
 			  AND NOT (snmp_only AND ?5)
 			  AND date(last_seen) IS NOT ?1
 			  AND (?6 OR COALESCE(missed_on, '') < ?1

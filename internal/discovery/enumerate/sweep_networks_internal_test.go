@@ -113,7 +113,7 @@ func TestASweepSaysWhichDevicesItHeard(t *testing.T) {
 	gone := &DiscoveredDevice{MAC: "02:00:00:00:00:06", IP: "192.0.2.6", LastSeen: time.Now().Add(-time.Hour)}
 	d.devices[gone.MAC] = gone
 
-	d.aggregateResults()
+	d.aggregateResults(ndpSweep{})
 
 	require.Len(t, stored.sweeps, 1)
 	sweep := stored.sweeps[0]
@@ -142,7 +142,7 @@ func TestASweepSaysWhoAnsweredSNMPOnlyAndWhetherItCouldAsk(t *testing.T) {
 			t.Context(), []PingResult{{IP: quiet}}, []*net.IPNet{target}, nil) {
 			s.entries[entry.IP] = entry
 		}
-		d.aggregateResults()
+		d.aggregateResults(ndpSweep{})
 		return stored.sweeps[len(stored.sweeps)-1]
 	}
 	require.True(t, sweep().NoSNMP, "no source of credentials")

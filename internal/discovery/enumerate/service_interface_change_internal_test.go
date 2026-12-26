@@ -128,11 +128,12 @@ func TestDevicesOfTwoNetworksAtOneAddress(t *testing.T) {
 	defer profiler.Stop()
 	d := NewDeviceDiscovery("before0")
 	svc := &Service{cfg: &config.Config{}, deviceDiscovery: d, profiler: profiler}
+	var overIPv6 []NDPNeighbor
 	heard := func(mac string) {
 		d.arpScanner.mu.Lock()
 		d.arpScanner.entries = map[string]*ARPEntry{ip: {IP: ip, MAC: mac, LastSeen: time.Now()}}
 		d.arpScanner.mu.Unlock()
-		d.aggregateResults()
+		d.aggregateResults(ndpSweep{neighbors: overIPv6})
 	}
 	asked := func(iface, name string) {
 		d.storeNames(iface, map[string]string{ip: name},
@@ -155,6 +156,8 @@ func TestDevicesOfTwoNetworksAtOneAddress(t *testing.T) {
 
 	iface := realInterface(t)
 	require.NoError(t, svc.SetInterface(iface))
+	// The first device is on this network, too, but answers over IPv6 only.
+	overIPv6 = []NDPNeighbor{{IPv6: "fe80::1", MAC: first, State: neighReachable, LastSeen: time.Now()}}
 	heard(second)
 	d.mu.Lock()
 	d.mergeNDPNeighborIntoDevice(d.devices[first], NDPNeighbor{IPv6: "fe80::1", MAC: first, LastSeen: time.Now()})

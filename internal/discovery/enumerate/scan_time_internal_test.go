@@ -95,7 +95,7 @@ func TestAScanThatRunsOutOfTimeKeepsWhatItFound(t *testing.T) {
 	d.arpScanner = s
 	d.SetDBWriter(stored)
 	d.SetGatewayLookup(func(string) (string, error) { return "192.0.2.1", nil })
-	d.aggregateResults()
+	d.aggregateResults(ndpSweep{})
 
 	require.Len(t, stored.sweeps, 1)
 	var saved, covered []string

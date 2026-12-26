@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"net"
 	"net/netip"
+	"slices"
 	"time"
 )
 
@@ -84,6 +85,10 @@ const (
 	netRowOffMAC      = 40
 	netRowOffMACLen   = 72
 	netRowOffState    = 76
+	netRowOffFlags    = 80
+	netRowOffIPv6     = 8
+	netRowIsRouter    = 1
+	windowsIPv6       = 23
 )
 
 // netRow is one entry of the Windows neighbour table.
@@ -92,11 +97,14 @@ type netRow struct {
 	index uint32
 	mac   []byte
 	state string
+	// isRouter is known for IPv6 only.
+	isRouter bool
 }
 
-// netRows reads the resolved IPv4 entries of a MIB_IPNET_TABLE2. An entry that is
-// unreachable or incomplete is left out, as FAILED and INCOMPLETE are on Linux.
-func netRows(table []byte) ([]netRow, error) {
+// netRows reads the resolved entries of one address family from a MIB_IPNET_TABLE2. An
+// incomplete entry is left out, as on Linux, and for IPv4 an unreachable one too. The rows
+// share no memory with the table, which Windows wants back.
+func netRows(table []byte, family uint16) ([]netRow, error) {
 	order := binary.LittleEndian
 	if len(table) < netTableHeaderLen {
 		return nil, fmt.Errorf("neighbour table of %d bytes", len(table))
@@ -106,18 +114,26 @@ func netRows(table []byte) ([]netRow, error) {
 		return nil, fmt.Errorf("neighbour table of %d bytes for %d rows", len(table), count)
 	}
 	states := map[uint32]string{2: neighProbe, 3: neighDelay, 4: neighStale, 5: neighReachable, 6: neighPermanent}
+	if family == windowsIPv6 {
+		states[0] = neighFailed // the sweep has to know on whom Windows gave up
+	}
 	rows := make([]netRow, 0, count)
 	for i := range count {
 		row := table[netTableHeaderLen+i*netRowLen:][:netRowLen]
 		state, resolved := states[order.Uint32(row[netRowOffState:])]
-		if !resolved || order.Uint16(row) != familyIPv4 || order.Uint32(row[netRowOffMACLen:]) != macLen {
+		if !resolved || order.Uint16(row) != family || order.Uint32(row[netRowOffMACLen:]) != macLen {
 			continue
 		}
+		ip := net.IP(row[netRowOffIP:][:net.IPv4len])
+		if family == windowsIPv6 {
+			ip = net.IP(row[netRowOffIPv6:][:net.IPv6len])
+		}
 		rows = append(rows, netRow{
-			ip:    net.IP(row[netRowOffIP:][:net.IPv4len]),
-			index: order.Uint32(row[netRowOffIndex:]),
-			mac:   row[netRowOffMAC:][:macLen],
-			state: state,
+			ip:       slices.Clone(ip),
+			index:    order.Uint32(row[netRowOffIndex:]),
+			mac:      slices.Clone(row[netRowOffMAC:][:macLen]),
+			state:    state,
+			isRouter: row[netRowOffFlags]&netRowIsRouter != 0,
 		})
 	}
 	return rows, nil
