@@ -49,7 +49,7 @@ export const AppSwitcherOpen: Story = {
   },
 };
 
-/** All five actions in the 224px rail: Sign out stays inside its padding. */
+/** All five actions in the 224px rail, each at least 40px wide, with the same space on both sides. */
 export const FiveActions: Story = {
   args: {
     apps: {
@@ -64,7 +64,13 @@ export const FiveActions: Story = {
     const canvas = within(canvasElement);
     await canvas.findByTestId('rail-apps');
     const footer = canvas.getByTestId('rail-footer').getBoundingClientRect();
-    const last = canvas.getByTestId('rail-sign-out').getBoundingClientRect();
-    await expect(last.right).toBeLessThanOrEqual(footer.right - 12 + 0.5);
+    const buttons = ['rail-apps', 'rail-help', 'rail-settings', 'rail-theme', 'rail-sign-out'].map(
+      (id) => canvas.getByTestId(id).getBoundingClientRect(),
+    );
+    const before = (buttons[0]?.left ?? 0) - footer.left;
+    const after = footer.right - (buttons[4]?.right ?? 0);
+    await expect(before).toBeGreaterThan(0);
+    await expect(Math.abs(before - after)).toBeLessThanOrEqual(1);
+    for (const button of buttons) await expect(button.width).toBeGreaterThanOrEqual(40);
   },
 };
