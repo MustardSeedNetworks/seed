@@ -86,4 +86,12 @@ if command -v systemctl >/dev/null 2>&1; then
     fi
 fi
 
+# The helper's own folder goes too. A .back note there is of an interface that is not as
+# it was before: then all of it stays, and Seed installed again before a restart finishes
+# that.
+helper=/run/seed-interface
+if [ -d "$helper" ] && [ ! -L "$helper" ] && [ -z "$(find "$helper" -name '*.back')" ]; then
+    rm -f "$helper"/lock "$helper"/*.system && rmdir "$helper" || true
+fi
+
 exit 0
