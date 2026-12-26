@@ -47,7 +47,8 @@ printf 'Name:\tsh\nPPid:\t%s\n' "$parent" >"$proc/$1/status"
 EOF
 
 # systemd as far as the scripts use it. enabled/UNIT holds which unit file its links are
-# from, active/UNIT its state, and masked/UNIT says that it is masked.
+# from, active/UNIT its state, and masked/UNIT says that it is masked. ran/UNIT says that it
+# was active since the boot.
 cat >"$TEST_ROOT/bin/systemctl" <<'EOF'
 #!/usr/bin/env bash
 set -euo pipefail
@@ -60,6 +61,9 @@ for word in "$@"; do
   case "$word" in
     --now) now=yes ;;
     --quiet) quiet=yes ;;
+    -p) property=yes ;;
+    ActiveEnterTimestampMonotonic) [ -n "${property:-}" ] ;;
+    --value) ;;
     -*) echo "the stand-in for systemctl does not know $word" >&2; exit 64 ;;
     *) units+=("$word") ;;
   esac
@@ -72,6 +76,7 @@ start() {
   # It checks once and ends.
   [ "$1" != seed-interface-check.service ] || return 0
   echo active >"$state/active/$1"
+  touch "$state/ran/$1"
 }
 [ "$verb" != daemon-reload ] || exit 0
 for unit in "${units[@]}"; do
@@ -80,6 +85,7 @@ for unit in "${units[@]}"; do
       if [ -e "$state/masked/$unit" ]; then say masked; exit 1; fi
       if [ -e "$state/enabled/$unit" ]; then say enabled; else say disabled; exit 1; fi
       ;;
+    show) if [ -e "$state/ran/$unit" ]; then echo 4692554589; else echo 0; fi ;;
     is-active)
       if [ ! -e "$state/active/$unit" ]; then say inactive; exit 3; fi
       say "$(cat "$state/active/$unit")"
@@ -98,6 +104,10 @@ for unit in "${units[@]}"; do
       ;;
     start) start "$unit" ;;
     stop) rm -f "${state:?}/active/${unit:?}" ;;
+    restart)
+      rm -f "${state:?}/active/${unit:?}"
+      start "$unit"
+      ;;
     *) echo "the stand-in for systemctl does not know $verb" >&2; exit 64 ;;
   esac
 done
@@ -163,7 +173,7 @@ rpm_from_an_old_release() {
 
 empty() {
   rm -rf "${TEST_ROOT:?}"/{etc,output,proc,run,systemd,usr,var}
-  mkdir -p "$TEST_ROOT/run/systemd/system" "$TEST_ROOT/systemd/"{active,enabled,masked}
+  mkdir -p "$TEST_ROOT/run/systemd/system" "$TEST_ROOT/systemd/"{active,enabled,masked,ran}
   started_by bash sudo dpkg
 }
 # An install that runs, from a release with other units.
@@ -174,6 +184,7 @@ installed() {
   for unit in "${UNITS[@]}"; do
     echo old >"$TEST_ROOT/systemd/enabled/$unit"
     echo active >"$TEST_ROOT/systemd/active/$unit"
+    touch "$TEST_ROOT/systemd/ran/$unit"
   done
   state "$CHECK" inactive
 }
@@ -212,7 +223,7 @@ for way in deb rpm; do
   expect "$SERVICE" new active
   expect "$TIMER" new active
   expect "$TRIGGER" new inactive
-  expect "$BOOT" new inactive
+  expect "$BOOT" new active
   expect "$ADDRESS" new active
   expect "$CHECK" new inactive
   expect_starts 1 "$CHECK"
@@ -240,6 +251,45 @@ for way in deb rpm; do
   state "$ADDRESS" inactive
   do_it "${way}_upgrade"
   expect "$ADDRESS" old inactive
+
+  name="$way: the job that finishes an update goes by its new file"
+  installed
+  do_it "${way}_upgrade"
+  expect "$BOOT" old active
+  expect_starts 1 "$BOOT"
+
+  name="$way: so it does while the service is stopped"
+  installed
+  state "$SERVICE" inactive
+  do_it "${way}_upgrade"
+  expect_starts 1 "$BOOT"
+
+  name="$way: a timer that was only stopped stays stopped"
+  installed
+  state "$BOOT" inactive
+  do_it "${way}_upgrade"
+  expect "$BOOT" old inactive
+
+  name="$way: a timer that was never started since the boot is started"
+  installed
+  state "$BOOT" inactive
+  rm "$TEST_ROOT/systemd/ran/$BOOT"
+  do_it "${way}_upgrade"
+  expect "$BOOT" old active
+
+  name="$way: an image that is being built has nothing started"
+  empty
+  rm -r "$TEST_ROOT/run/systemd"
+  do_it "${way}_first"
+  expect "$BOOT" new inactive
+
+  name="$way: a first install leaves a timer that is masked alone, without a word"
+  empty
+  touch "$TEST_ROOT/systemd/masked/$BOOT"
+  do_it "${way}_first"
+  expect "$BOOT" disabled inactive
+  expect_starts 0 "$BOOT"
+  ! grep -F "$BOOT" "$TEST_ROOT/output" >/dev/null || fail "the install speaks of the timer"
 
   name="$way: a stopped service stays stopped"
   installed
@@ -329,7 +379,7 @@ for way in deb rpm; do
   do_it "${way}_upgrade"
   expect "$TIMER" new active
   expect "$TRIGGER" new inactive
-  expect "$BOOT" new inactive
+  expect "$BOOT" new active
 
   name="$way: an upgrade from a release without the address helper starts it"
   installed

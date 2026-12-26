@@ -94,11 +94,12 @@ verifies. The trigger depends on the platform:
 | launchd | `com.seed.update`, with `WatchPaths` on the request file plus `StartCalendarInterval` 03:00. |
 | Windows | Scheduled task `Seed Update`, run as SYSTEM daily at 03:00. It has no file trigger, so an Install waits for the next run (#4173). |
 
-A second job finishes an update or rollback that a power failure cut off. It runs
+A second job finishes an update or rollback that was cut off. It runs
 `seed update --settle` after a boot: `seed-update-boot.timer` two minutes after
-the start, `com.seed.update-boot` at load, and a startup task on Windows. It
-needs no network and runs whatever the mode is. Package scripts enable it but
-never start it, because it would then run in the middle of the installation.
+the start, `com.seed.update-boot` at load, and a startup task on Windows. The
+timer and the macOS job run it again every five minutes. It needs no network and
+runs whatever the mode is. Package scripts start it last. They restart a timer
+that has run, because it does not go by its new file otherwise.
 
 Until it is finished, `setup`, `restore`, `reset-database` and `compact-database`
 refuse, because finishing may put another copy of the data in place and undo

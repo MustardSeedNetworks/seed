@@ -14,3 +14,7 @@ ExecStart=/usr/bin/seed update --settle
 Environment=DEBIAN_FRONTEND=noninteractive
 # No time limit, for the reason that seed-update.service gives.
 TimeoutStartSec=infinity
+# It comes every five minutes. systemd's own lines about a run that did nothing stay out
+# of the journal, and SyslogLevel keeps what the program writes in it.
+LogLevelMax=notice
+SyslogLevel=notice

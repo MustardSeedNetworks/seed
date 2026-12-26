@@ -378,12 +378,15 @@ func (l layout) queryDaemon(ctx context.Context) (daemonStatus, error) {
 }
 
 // puttingBack says that an update or a rollback is putting an earlier release back,
-// which keeps the service down. It is empty otherwise, and when this account may not
-// read the outcome.
+// or waits for another program to end, which keeps the service down. It is empty
+// otherwise, and when this account may not read the outcome.
 func (l layout) puttingBack() string {
 	last, _, err := update.LoadStatus(filepath.Dir(l.DBPath))
 	if err != nil {
 		return ""
+	}
+	if why, waits := last.Waiting(); waits {
+		return why
 	}
 	version, back := last.PuttingBack()
 	if !back {

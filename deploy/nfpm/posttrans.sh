@@ -28,13 +28,13 @@ if command -v systemctl >/dev/null 2>&1; then
     fi
     # See postinstall.sh: the service recreates its setup-code directory.
     [ "$state" = masked ] || /usr/bin/seed setup reset >/dev/null || true
+    [ "$state" != start ] || systemctl start seed.service || true
+    restart_timer seed-update-boot.timer
+    rm -f "$NOTE"
     if [ "$state" != start ]; then
         say_state "$state"
-        rm -f "$NOTE"
         exit 0
     fi
-    rm -f "$NOTE"
-    systemctl start seed.service || true
 
     # `systemctl start` returns before the service can refuse to run, so watch it for a
     # moment before saying that it is there.

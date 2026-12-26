@@ -73,8 +73,8 @@ if [ "$start_service" = yes ] && command -v systemctl >/dev/null 2>&1; then
     # The service starts this one. enable only adds links; reenable makes them match
     # the [Install] section of the unit installed now.
     keep_unit seed-update.path reenable || true
-    # Enabled, not started: its time since the boot has passed, so it would run
-    # at once, in the middle of this installation.
+    # Finishes an update that was cut off. It runs at once when it is started, so
+    # that comes last.
     keep_unit seed-update-boot.timer enable || true
     # The root helper that records interface approvals for the seed account
     # (ADR 0036): socket-activated, so nothing runs until one is asked for.
@@ -94,6 +94,7 @@ if [ "$start_service" = yes ] && command -v systemctl >/dev/null 2>&1; then
     # with the wrong owner.
     [ "$state" = masked ] || "$BINARY" setup reset >/dev/null || true
     [ "$state" != start ] || systemctl start seed.service || true
+    restart_timer seed-update-boot.timer
 
     # `systemctl start` returns before the service can refuse to run, so watch it for a
     # moment before saying that it is there.
