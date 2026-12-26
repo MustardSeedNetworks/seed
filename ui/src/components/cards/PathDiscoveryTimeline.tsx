@@ -229,7 +229,7 @@ function L3HopLine({ hop, maxRtt, t }: L3HopProps): React.ReactElement {
       {/* The address is what a trace is for: it is never cut, and the rest
           wraps below it. A flex row, because `truncate` is inert on an inline
           element (UI-SEED-20). */}
-      <div className="flex min-w-0 flex-1 flex-wrap items-baseline gap-x-compact">
+      <div className="flex min-w-0 flex-1 flex-wrap items-baseline gap-x-2">
         {isTimeout ? (
           <span className="caption text-text-muted">* * *</span>
         ) : (
