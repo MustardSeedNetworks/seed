@@ -179,7 +179,7 @@ func TestConnectResult(t *testing.T) {
 		says    string
 	}{
 		"joined":               {success: true, says: "Connected to corp"},
-		"refused":              {err: errors.Join(&wlanapi.ReasonError{Code: 0x48005}, nil), says: "Windows did not connect"},
+		"refused":              {err: fmt.Errorf("connect: %w", &wlanapi.ReasonError{Code: 0x48005}), says: "Windows did not connect"},
 		"nothing saved":        {err: wlanapi.ErrNoProfile, says: "has not saved"},
 		"no word from Windows": {err: fmt.Errorf("connect: %w", context.DeadlineExceeded), says: "did not say in time"},
 	} {
