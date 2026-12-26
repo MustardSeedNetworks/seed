@@ -61,8 +61,21 @@ ok "$c, again" "$(update 99.0.1)" "0 99.0.1"; ok "$c, after the next" "$(now)" "
 
 c="update by the product, stopped, from the version before"; fresh "$c"; stop
 ok "$c, updates" "$(update 99.0.0)" "0 99.0.0"; ok "$c, starts once" "$(now)" "99.0.0 loaded enabled"
-c="update by the product, stopped, from the new version"; echo "== $c"; stop
-ok "$c, updates" "$(update 99.0.1)" "0 99.0.1"; ok "$c, after" "$(now 8) $("$dir/$p" version 2>/dev/null | grep -o '99\.0\.[01]' | head -1)" "none gone enabled 99.0.1"
+# The new updater: a scheduled run leaves a stopped service alone, a disabled one is
+# refused, and an update that somebody asks for starts a stopped one.
+has() { "$dir/$p" version 2>/dev/null | grep -o '99\.0\.[01]' | head -1; }
+c="scheduled update, stopped, from the new version"; echo "== $c"; stop
+(cd "$dir" && HOME=$dir "./$p" setup --generate-password >/dev/null 2>/tmp/last) || { echo "setup failed"; grep -vi password /tmp/last | tail -3; }
+"$dir/$p" update --mode automatic --source "$rel" ${wd[@]+"${wd[@]}"} >/tmp/last 2>&1 || tail -3 /tmp/last
+cp -R "$later/v99.0.1" "$rel/"
+(cd "$dir" && "./$p" update --scheduled ${wd[@]+"${wd[@]}"}) >/tmp/last 2>&1; code=$?
+ok "$c, leaves it" "$code $(grep -o 'reason=service_stopped' /tmp/last | head -1)" "0 reason=service_stopped"; ok "$c, after" "$(now 8) $(has)" "none gone enabled 99.0.0"
+c="update on request, disabled, from the new version"; echo "== $c"; launchctl disable "system/$s"
+"$dir/$p" update --source "$rel" ${wd[@]+"${wd[@]}"} >/tmp/last 2>&1; code=$?; grep -i 'disabled' /tmp/last | tail -1
+ok "$c, is refused" "$([ "$code" = 0 ] || echo refused) $(grep -o 'the service is disabled' /tmp/last | head -1)" "refused the service is disabled"; ok "$c, after" "$(now 8) $(has)" "none gone disabled 99.0.0"
+launchctl enable "system/$s"
+c="update on request, stopped, from the new version"; echo "== $c"
+ok "$c, updates" "$(update 99.0.1)" "0 99.0.1"; ok "$c, starts it" "$(now)" "99.0.1 loaded enabled"
 c="update by the product, disabled and stopped, from the version before"; fresh "$c"; launchctl disable "system/$s"; stop
 echo "exit $(update 99.0.0), then $(now 20)"; tail -5 /tmp/last
 echo "DONE: $ran ran, $bad failed"; [ "$bad" = 0 ]
