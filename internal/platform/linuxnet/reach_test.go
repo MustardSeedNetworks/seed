@@ -14,7 +14,8 @@ import (
 // The polkit rule of the package covers every interface where NetworkManager
 // runs them, and the root helper is not bound by one, so what asks a network
 // manager stays in the places that work on the interface a request named and an
-// administrator approved.
+// administrator approved. The Wi-Fi radio only reads whether one manages its
+// card, and changes nothing through it.
 // This finds a new place that names a manager. It does not show that the places
 // listed ask for the approval first: the tests of their routes in internal/api
 // do. It does not see scripts, or a program whose name is put together.
@@ -27,6 +28,7 @@ func TestWhatAsksANetworkManager(t *testing.T) {
 		"internal/netif/current_linux.go",
 		"internal/netif/settings_linux.go",
 		"internal/platform/linuxnet/linuxnet_linux.go",
+		"internal/wifi/radio/host_linux.go",
 		"internal/wifi/wifi_linux.go",
 	}
 	found := slices.Concat(asking(t, root, "internal"), asking(t, root, "cmd"))

@@ -78,6 +78,11 @@ Group={{.Group}}
 WorkingDirectory={{.DataDir}}
 ExecStartPre=/sbin/setcap cap_net_raw,cap_net_admin,cap_net_bind_service=+ep {{.BinaryPath}}
 ExecStart={{.BinaryPath}} serve
+# However Seed ended, a kill included, a Wi-Fi card its capture held goes back on
+# its network. "-": a failure here must not keep the service from starting again.
+ExecStopPost=-{{.BinaryPath}} interface restore-wifi --abandoned
+# Longer than that takes at most, whatever the distribution's default is.
+TimeoutStopSec=90
 ExecReload=/bin/kill -HUP $MAINPID
 Restart=on-failure
 RestartSec=5

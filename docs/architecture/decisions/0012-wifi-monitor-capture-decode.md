@@ -2,7 +2,7 @@
 
 **Status:** Accepted — 2026-06-05 · capture port + CGO-free 802.11 decode
 (`internal/wifi/{capture,dot11,visibility}`) + SSID→AP→BSSID airspace hierarchy implemented; opt-in and unreleased
-(monitor capture activates only when `SEED_WIFI_MONITOR_IFACE` is set, empty airspace otherwise). Full
+(monitor capture runs only after an operator starts it on the Wi-Fi page, empty airspace otherwise). Full
 client-tracking + W1–W6 feature surface still pending.
 
 ## Context
@@ -40,6 +40,17 @@ concerns so the OS-specific surface stays tiny:
   best-effort. A **"bring-your-own monitor interface"** escape hatch lets a user pre-set the
   adapter to monitor mode and we capture it by name — so the full feature works wherever a
   radiotap interface exists, even where auto-enable doesn't.
+  **Amended 2026-12-23 (D-SEED-307):** on Linux Seed no longer converts the managed interface.
+  It adds a monitor interface of its own (`seedmon0`) through nl80211, with the managed link
+  down and the radio's P2P device paused, because an Intel 8260 otherwise hears one channel or
+  none. What to give back is written in that interface's alias, so `seed interface
+  restore-wifi`, which the service runs whenever it ends, undoes it after a kill too. The Seed
+  that took the card remembers it as well, in case the interface or its alias goes. A
+  `seedmon0` without that alias is never deleted: Start then names the command that removes it,
+  since nothing tells another program's from one a kill left unmarked. A card is taken only if
+  its link is up, no bond or bridge holds it, NetworkManager or systemd-networkd manages it
+  (they put its addresses and routes back), and it is not the host's only way out in IPv4 or
+  IPv6.
 - **Channel hopper** — async loop, ~110ms dwell across the regulatory-permitted 2.4/5/6 GHz
   channels, aggregating decoded frames per channel; feeds the model continuously.
 - **Domain model** — beacons/probe-responses build the SSID→AP→BSSID tree (capabilities/IEs,

@@ -51,10 +51,12 @@ type fakeOpener struct {
 	handle capture.Handle
 	err    error
 	calls  int
+	iface  string
 }
 
-func (o *fakeOpener) OpenLive(string, int32, bool, time.Duration) (capture.Handle, error) {
+func (o *fakeOpener) OpenLive(iface string, _ int32, _ bool, _ time.Duration) (capture.Handle, error) {
 	o.calls++
+	o.iface = iface
 	return o.handle, o.err
 }
 
@@ -257,22 +259,26 @@ type fakeEnabler struct {
 	enableCalls int
 	restoreHits int
 	err         error
-	restoreErr  error // returned by the restore closure (default nil)
+	restoreErr  error // returned by GiveBack (default nil)
 }
 
-func (e *fakeEnabler) Enable(context.Context, string) (func() error, error) {
+func (e *fakeEnabler) Enable(context.Context, string) (wificapture.Monitor, error) {
 	e.mu.Lock()
 	defer e.mu.Unlock()
 	e.enableCalls++
 	if e.err != nil {
 		return nil, e.err
 	}
-	return func() error {
-		e.mu.Lock()
-		defer e.mu.Unlock()
-		e.restoreHits++
-		return e.restoreErr
-	}, nil
+	return e, nil
+}
+
+func (*fakeEnabler) Name() string { return "mon-wlan1" }
+
+func (e *fakeEnabler) GiveBack() error {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	e.restoreHits++
+	return e.restoreErr
 }
 
 func (e *fakeEnabler) counts() (int, int) {
@@ -284,28 +290,28 @@ func (e *fakeEnabler) counts() (int, int) {
 func TestCaptureEnablesMonitorAndRestores(t *testing.T) {
 	h := &fakeHandle{frames: [][]byte{beaconBytes("corp")}, linkType: layers.LinkTypeIEEE80211Radio}
 	en := &fakeEnabler{}
-	c := wificapture.New(&fakeOpener{handle: h}, &fakeSink{}, "wlan1", wificapture.WithEnabler(en))
+	opener := &fakeOpener{handle: h}
+	c := wificapture.New(opener, &fakeSink{}, "wlan1", wificapture.WithEnabler(en))
 
 	stop := runCapture(t, c)
 	waitFor(t, func() bool { enabled, _ := en.counts(); return enabled == 1 })
 	stop()
+	if opener.iface != "mon-wlan1" {
+		t.Errorf("capture opened %q, want the monitor interface", opener.iface)
+	}
 	if _, restored := en.counts(); restored != 1 {
 		t.Errorf("restore calls = %d, want 1 (on stop)", restored)
 	}
 }
 
-func TestCaptureContinuesWhenEnableFails(t *testing.T) {
-	h := &fakeHandle{frames: [][]byte{beaconBytes("corp")}, linkType: layers.LinkTypeIEEE80211Radio}
-	en := &fakeEnabler{err: io.ErrClosedPipe}
-	sink := &fakeSink{}
-	c := wificapture.New(&fakeOpener{handle: h}, sink, "wlan1", wificapture.WithEnabler(en))
-
-	stop := runCapture(t, c)
-	// Enable failed, but the interface may already be monitor — capture proceeds.
-	waitFor(t, func() bool { return sink.frameCount() == 1 })
-	stop()
-	if _, restored := en.counts(); restored != 0 {
-		t.Errorf("a failed Enable must not register a restore, got %d", restored)
+func TestCaptureStopsWhenTheRadioCannotBeTaken(t *testing.T) {
+	opener := &fakeOpener{handle: &fakeHandle{linkType: layers.LinkTypeIEEE80211Radio}}
+	c := wificapture.New(opener, &fakeSink{}, "wlan1", wificapture.WithEnabler(&fakeEnabler{err: io.ErrClosedPipe}))
+	if err := c.Run(t.Context()); err != nil {
+		t.Fatalf("Run: %v", err)
+	}
+	if opener.calls != 0 {
+		t.Error("capture opened an interface after the radio could not be taken")
 	}
 }
 

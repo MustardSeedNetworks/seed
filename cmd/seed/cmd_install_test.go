@@ -1,6 +1,7 @@
 package main
 
 import (
+	"strings"
 	"testing"
 
 	"github.com/MustardSeedNetworks/seed/internal/paths"
@@ -139,6 +140,23 @@ func TestSystemdServiceTemplateContainsRequiredFields(t *testing.T) {
 	for _, field := range requiredFields {
 		if !containsSubstring(systemdServiceTemplate, field) {
 			t.Errorf("systemdServiceTemplate should contain %q", field)
+		}
+	}
+}
+
+// TestServicesGiveTheWiFiCardBack: both Linux units undo a capture however the
+// daemon ended, and the "-" keeps a failed attempt from holding the service up.
+func TestServicesGiveTheWiFiCardBack(t *testing.T) {
+	packaged := readRepositoryFile(t, "deploy", "deb", "seed.service")
+	for name, unit := range map[string]string{
+		"/usr/bin/seed":   packaged,
+		"{{.BinaryPath}}": systemdServiceTemplate,
+	} {
+		if want := "\nExecStopPost=-" + name + " interface restore-wifi --abandoned\n"; !strings.Contains(unit, want) {
+			t.Errorf("the unit for %s lacks %q", name, want)
+		}
+		if !strings.Contains(unit, "\nTimeoutStopSec=90\n") {
+			t.Errorf("the unit for %s leaves the give-back to the distribution's stop limit", name)
 		}
 	}
 }

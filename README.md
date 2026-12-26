@@ -279,6 +279,7 @@ steps stay on the command line, each for a reason:
 | `sudo seed install-ca` and `--uninstall`         | Adds or removes trust in the host's own store for curl and other command-line clients. Browsers use the download in the UI.                                                  |
 | `sudo seed install-ca --new-certificate`         | It cuts off every computer that trusted the old certificate, so it runs on the host, on purpose.                                                                             |
 | `sudo seed interface approve NAME`               | Only where the approval helper is off (`sudo systemctl enable --now seed-interface-approve.socket` turns it on); otherwise an administrator approves an interface in the UI. |
+| `sudo seed interface restore-wifi`               | Puts a Wi-Fi card back on its network after a capture that was killed. The Linux service runs it itself; by hand only when the log says so.                                  |
 | `seed setup --generate-password`                 | For headless installs with no browser: creates the admin, as the wizard does, and prints a random password once.                                                             |
 | `make test-e2e-niac-*`                           | Developer test targets.                                                                                                                                                      |
 
