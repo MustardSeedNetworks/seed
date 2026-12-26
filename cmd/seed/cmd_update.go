@@ -54,6 +54,7 @@ or device change is running: an update that is due then waits for it to end.
 
 A power failure can cut an update off. Two minutes after the next boot Seed
 finishes or undoes it by itself, in any mode; "seed update" does the same first.
+Neither needs a valid config, but a new release is installed only with one.
 
 Sources:
   github                  the GitHub releases of Seed (default)
@@ -129,25 +130,76 @@ func runUpdateCommand(cmd *cobra.Command, state *cliState) error {
 	// Without privilege the layout cannot be read. Run refuses on the flags or
 	// the privilege before it uses either.
 	var (
-		l       layout
+		in      foundInstall
 		blocked error
 	)
 	if update.Privileged() {
 		blocked = readServiceSettings(state)
-		if l, err = resolveLayout(state, cmd); err != nil {
-			err = errors.Join(blocked, err)
-			if args.Unfinished { // without the config it is not known where to look
-				err = fmt.Errorf("%w: %w; repair that file or restore it from a backup, then try again",
-					update.ErrCannotTell, err)
+		if in, err = findUpdated(state, cmd, blocked); err != nil {
+			if args.Unfinished {
+				err = fmt.Errorf("%w: %w", update.ErrCannotTell, err)
 			}
 			return updateStatus(err)
 		}
 	}
-	cli := updateCLI(l, cmd.OutOrStdout(), cmd.ErrOrStderr())
+	cli := updateCLI(in.layout, cmd.OutOrStdout(), cmd.ErrOrStderr())
 	cli.Blocked = blocked
-	cli.Extend = (&updateAccess{layout: l, log: cli.Log}).extend
+	// Blocked, the config found may not be the service's, and Run says so.
+	if in.problem != nil && blocked == nil {
+		unfinished := update.Unfinished(cli.Product, cli.DataDir, cli.DataDirTrust)
+		if err = in.updateAnyway(args, unfinished); err != nil {
+			if args.Settle { // Seed says itself why it does not start
+				cli.Log.Error("no update was finished after the start of this machine",
+					"event", "update.settle_skipped", "error", err)
+				return nil
+			}
+			return updateStatus(err)
+		}
+		cli.Log.Warn("this version of Seed does not start with these settings",
+			"event", "update.settings_unusable", "error", in.problem)
+		if !args.Unfinished { // finish what was cut off, and install nothing new
+			args = update.Args{Settle: true}
+		}
+	}
+	cli.Extend = (&updateAccess{layout: in.layout, log: cli.Log}).extend
 	err = cli.Run(cmd.Context(), args)
 	return updateStatus(err)
+}
+
+// findUpdated is [findInstall] for the update verb, which may be blocked.
+func findUpdated(state *cliState, cmd *cobra.Command, blocked error) (foundInstall, error) {
+	in, err := findInstall(state, cmd)
+	if err != nil {
+		return in, errors.Join(blocked, err)
+	}
+	return in, in.unsaved(blocked)
+}
+
+// unsaved is the answer of a verb that is blocked while the config does not say
+// where the data is. Run would save its outcome in a directory that is a guess.
+func (in foundInstall) unsaved(blocked error) error {
+	if blocked == nil || in.databaseNamed {
+		return nil
+	}
+	return errors.Join(blocked, in.problem)
+}
+
+// updateAnyway is nil when the update verb runs although the config has a
+// problem. Finishing or undoing an update that was cut off needs only the data
+// directory. A new one is refused: Seed would not start after it. Where the
+// config does not say where the data is, finding nothing in the default place
+// means nothing.
+func (in foundInstall) updateAnyway(args update.Args, unfinished bool) error {
+	switch {
+	case unfinished && !args.ModeSet, args.Unfinished && in.databaseNamed:
+		return nil
+	case in.databaseNamed || args.ModeSet:
+		return in.problem
+	default:
+		return fmt.Errorf(
+			"%w: %w; the data may not be in %s, so repair that file or restore it from a backup, then try again",
+			update.ErrCannotTell, in.problem, filepath.Dir(in.DBPath))
+	}
 }
 
 // updateStatus gives the errors scripts tell apart their exit status. The

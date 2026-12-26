@@ -81,6 +81,70 @@ func TestUpdateCLIUsesTheInstallLayout(t *testing.T) {
 	}
 }
 
+// A power failure during an update must not need a valid config to recover
+// from, and a new release must not be installed where Seed could not start.
+func TestUpdateWithAConfigThatCannotBeUsed(t *testing.T) {
+	t.Parallel()
+
+	problem := errors.New("load config: unknown field")
+	for _, tc := range []struct {
+		name          string
+		args          update.Args
+		unfinished    bool
+		databaseNamed bool
+		want          error
+	}{
+		{name: "finish after a boot", args: update.Args{Settle: true}, unfinished: true},
+		{name: "finish from the timer", args: update.Args{Scheduled: true}, unfinished: true},
+		{name: "finish by hand", unfinished: true},
+		{name: "a new release", databaseNamed: true, want: problem},
+		{name: "nothing to finish", args: update.Args{Settle: true}, databaseNamed: true, want: problem},
+		{name: "by hand, the place is a guess", want: update.ErrCannotTell},
+		{name: "from the timer, the place is a guess", args: update.Args{Scheduled: true}, want: update.ErrCannotTell},
+		{name: "after a boot, the place is a guess", args: update.Args{Settle: true}, want: update.ErrCannotTell},
+		{name: "a new mode", args: update.Args{ModeSet: true}, unfinished: true, want: problem},
+		{name: "asked, something is unfinished", args: update.Args{Unfinished: true}, unfinished: true},
+		{name: "asked, the place is known", args: update.Args{Unfinished: true}, databaseNamed: true},
+		{name: "asked, the place is a guess", args: update.Args{Unfinished: true}, want: update.ErrCannotTell},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+
+			in := foundInstall{problem: problem, databaseNamed: tc.databaseNamed}
+			if err := in.updateAnyway(tc.args, tc.unfinished); !errors.Is(err, tc.want) {
+				t.Fatalf("updateAnyway = %v, want %v", err, tc.want)
+			}
+		})
+	}
+}
+
+// The outcome of a blocked update is saved only where the data is known to be.
+func TestBlockedUpdateSavesNothingInAGuessedPlace(t *testing.T) {
+	t.Parallel()
+
+	blocked, problem := errors.New("the service's settings cannot be read"), errors.New("load config: unknown field")
+	for _, tc := range []struct {
+		name    string
+		in      foundInstall
+		blocked error
+		answers bool
+	}{
+		{name: "not blocked", in: foundInstall{problem: problem}},
+		{name: "a usable config", in: foundInstall{databaseNamed: true}, blocked: blocked},
+		{name: "the place is known", in: foundInstall{problem: problem, databaseNamed: true}, blocked: blocked},
+		{name: "the place is a guess", in: foundInstall{problem: problem}, blocked: blocked, answers: true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+
+			err := tc.in.unsaved(tc.blocked)
+			if errors.Is(err, blocked) != tc.answers || errors.Is(err, problem) != tc.answers {
+				t.Fatalf("unsaved = %v, want an answer: %v", err, tc.answers)
+			}
+		})
+	}
+}
+
 // A bad flag is refused before the privilege is checked or the install read.
 func TestUpdateRefusesBadFlagsFirst(t *testing.T) {
 	t.Parallel()
