@@ -1,0 +1,70 @@
+#!/usr/bin/env bash
+# A virtual machine with a second network card, Seed's package in it, and the way of a
+# fixed address: tried, given back, kept, over a restart, taken back, uninstalled.
+# usage: proof/host.sh deb|rpm PACKAGE        (disks and boot as in roots' test-update-kill.sh)
+set -euo pipefail
+kind=$1 package=$2 engine=${ENGINE:-podman}
+cd "$(dirname "$0")/.."
+hosts=ghcr.io/mustardseednetworks/ci-linux
+case $kind in
+deb) disk=$hosts:update-host-ubuntu-disk-10f30fba71def2dc614d498314e2373cf5a24608@sha256:a69b49801307df3ced21585150623f0e56e9183d2078ac48fdfd973db04f4ea7 ;;
+rpm) disk=$hosts:update-host-fedora-disk-10f30fba71def2dc614d498314e2373cf5a24608@sha256:01982e7a4561586d1597489b34294d995fb4c77eb80b0b2d7342298005d8ea9a ;;
+*) exit 2 ;;
+esac
+work=$(mktemp -d)
+stop() { [ ! -s "$work/qemu.pid" ] || kill -KILL "$(cat "$work/qemu.pid")" 2>/dev/null || true; }
+trap 'stop; rm -rf "$work"' EXIT
+from=$($engine create "$disk" none)
+$engine cp "$from:/disk.qcow2" - | tar -C "$work" -xf -
+$engine rm "$from" >/dev/null
+ssh-keygen -q -t ed25519 -N '' -f "$work/key"
+printf '#cloud-config\ndisable_root: false\nssh_pwauth: false\nusers:\n  - name: root\n    ssh_authorized_keys: ["%s"]\n' "$(cat "$work/key.pub")" >"$work/user-data"
+printf 'instance-id: seed\nlocal-hostname: seed-accept\n' >"$work/meta-data"
+cloud-localds "$work/seed.img" "$work/user-data" "$work/meta-data"
+qemu-img resize -q "$work/disk.qcow2" 8G
+# The second card has a DHCP server that always gives 10.77.0.100, and no way out.
+qemu-system-x86_64 -enable-kvm -cpu host -smp 2 -m 3072 -display none -daemonize -pidfile "$work/qemu.pid" \
+  -drive "file=$work/disk.qcow2,if=virtio" -drive "file=$work/seed.img,if=virtio,format=raw" \
+  -nic user,model=virtio,hostfwd=tcp:127.0.0.1:2222-:22 \
+  -nic user,model=virtio,mac=52:54:00:77:00:01,net=10.77.0.0/24,dhcpstart=10.77.0.100,restrict=on
+opts=(-q -i "$work/key" -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -o ConnectTimeout=3 -o ServerAliveInterval=5 -o ServerAliveCountMax=3)
+run() { ssh "${opts[@]}" -p 2222 root@127.0.0.1 "$@"; }
+wait_up() {
+  for _ in $(seq 180); do
+    state=$(run systemctl is-system-running 2>/dev/null || true)
+    [[ $state == running || $state == degraded ]] && return 0
+    sleep 1
+  done
+  echo "the machine did not come up"; return 1
+}
+restart() {
+  before=$(run cat /proc/sys/kernel/random/boot_id)
+  run systemctl reboot || true
+  for _ in $(seq 120); do
+    now=$(run cat /proc/sys/kernel/random/boot_id 2>/dev/null || true)
+    [ -z "$now" ] || [ "$now" = "$before" ] || break
+    sleep 1
+  done
+  [ -n "$now" ] && [ "$now" != "$before" ] || { echo "the machine did not restart"; return 1; }
+  wait_up
+}
+wait_up
+scp "${opts[@]}" -P 2222 "$package" proof/guest.py root@127.0.0.1:/root/
+guest() {
+  echo "== $1"
+  run python3 /root/guest.py "$1" && return 0
+  run journalctl -b --no-pager -o short-monotonic -u 'seed*' -u systemd-networkd -u NetworkManager | tail -150 || true
+  exit 1
+}
+guest install
+guest trial
+guest keep
+restart
+guest after-restart
+guest back
+guest keep-again
+guest uninstall
+restart
+guest after-uninstall
+if [ "$kind" = deb ]; then guest purge; fi
+echo "every case ok ($kind)"

@@ -1,0 +1,50 @@
+name: Proof, a fixed address with the release packages
+on:
+  push:
+    branches: [proof/address-acceptance]
+permissions:
+  contents: read
+  actions: read
+env:
+  # The dry run of release.yml that built the packages, and the commit it was asked for.
+  PACKAGES_RUN: "0"
+  PACKAGES_COMMIT: "0"
+jobs:
+  address:
+    name: Address (${{ matrix.kind }})
+    strategy:
+      fail-fast: false
+      matrix:
+        kind: [deb, rpm]
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install QEMU
+        timeout-minutes: 22
+        uses: MustardSeedNetworks/.github/.github/actions/apt-install@6f5bdc6946a16439c7b0636255857c6c3efc0880 # v1.42.0
+        with:
+          packages: qemu-system-x86 qemu-utils cloud-image-utils
+          no-install-recommends: 'true'
+      - run: sudo chmod 666 /dev/kvm
+      - name: Fetch the packages
+        env:
+          GH_TOKEN: ${{ github.token }}
+          KIND: ${{ matrix.kind }}
+        run: |
+          set -euo pipefail
+          built=$(gh run view "$PACKAGES_RUN" -R "$GITHUB_REPOSITORY" --json headSha,conclusion,workflowName -q '.headSha+" "+.conclusion+" "+.workflowName')
+          [ "$built" = "$PACKAGES_COMMIT success Release" ] || { echo "::error::not the packages asked for: $built"; exit 1; }
+          gh run download "$PACKAGES_RUN" -R "$GITHUB_REPOSITORY" -n "goreleaser-dryrun-$PACKAGES_RUN" -D dist
+          mkdir packages
+          find dist -maxdepth 1 \( -name "seed*amd64.$KIND" -o -name "seed*x86_64.$KIND" \) -exec cp {} packages/ \;
+          found=(packages/*)
+          [ "${#found[@]}" = 1 ] && [ -f "${found[0]}" ] || { echo "::error::expected one package: ${found[*]}"; exit 1; }
+          sha256sum packages/*
+      - name: Run
+        env:
+          ENGINE: sudo podman
+          KIND: ${{ matrix.kind }}
+        run: ./proof/host.sh "$KIND" packages/*
