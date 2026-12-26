@@ -219,12 +219,7 @@ func (s *Server) initSSEAndLogging() {
 		)
 	}
 
-	// Monitor-mode capture starts with the background components, so one on an
-	// interface no administrator approved is dropped here, with a WARN.
-	if s.background != nil && s.background.WiFiCapture != nil &&
-		!s.backgroundInterfaceApproved("wifi-capture", s.background.WiFiCapture.Interface(), actionWiFi) {
-		s.background.WiFiCapture = nil
-	}
+	s.initWiFiCapture()
 
 	// The cmd layer built the report scheduler before the server owned the
 	// licence manager and the device groups; give it the check the schedule

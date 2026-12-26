@@ -26,6 +26,9 @@ type Monitor interface {
 	NextChannel(ctx context.Context) error
 	// TakeAgain switches the card off again.
 	TakeAgain(ctx context.Context) error
+	// Removed reports whether someone else took the radio back by removing the
+	// interface that Name returns.
+	Removed(ctx context.Context) bool
 	// GiveBack ends the loan and puts the card back on its network.
 	GiveBack() error
 }

@@ -263,6 +263,43 @@ func (m *monitor) TakeAgain(ctx context.Context) error {
 	return nil
 }
 
+// removedPoll is how often Removed looks again at an interface that is down.
+const removedPoll = 100 * time.Millisecond
+
+// Removed reports whether someone else removed the monitor interface while the
+// card is still there. Restore by hand switches the interface off a moment
+// before it removes it, so one that is down is watched for as long as a step
+// may take.
+func (m *monitor) Removed(ctx context.Context) bool {
+	was := m.radio.owed.get()
+	if was == nil {
+		return false
+	}
+	gone := false
+	err := m.radio.step(ctx, func(ctx context.Context, h host) error {
+		for {
+			all, err := h.Interfaces(ctx)
+			if err != nil {
+				return err
+			}
+			i := slices.IndexFunc(all, func(ifi nl80211.Interface) bool { return ifi.Index == m.iface.Index })
+			if _, there := was.cardIn(all); !there || i < 0 {
+				gone = there
+				return nil
+			}
+			if off, linkErr := down(h, all[i]); linkErr == nil && !off {
+				return nil
+			}
+			select {
+			case <-ctx.Done():
+				return ctx.Err()
+			case <-time.After(removedPoll):
+			}
+		}
+	})
+	return err == nil && gone
+}
+
 // record keeps what is owed, in this process and for the next.
 func (r Radio) record(h host, was loan) error {
 	r.owed.set(was)
@@ -274,6 +311,26 @@ func (r Radio) record(h host, was loan) error {
 func (m *monitor) GiveBack() error {
 	_ = m.host.Close()
 	return m.radio.giveBack(context.Background(), false)
+}
+
+// Cards lists this host's Wi-Fi interfaces that join networks.
+func (r Radio) Cards(ctx context.Context) ([]string, error) {
+	h, err := r.open()
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = h.Close() }()
+	all, err := h.Interfaces(ctx)
+	if err != nil {
+		return nil, err
+	}
+	var cards []string
+	for _, ifi := range all {
+		if ifi.Name != "" && ifi.Station() {
+			cards = append(cards, ifi.Name)
+		}
+	}
+	return cards, nil
 }
 
 func (r Radio) take(ctx context.Context, h host, managed string) (*monitor, error) {

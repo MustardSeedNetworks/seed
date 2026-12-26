@@ -102,6 +102,25 @@ func leavesWithout(all []defaultRoute, card string) bool {
 	})
 }
 
+// WaysOut reports in which versions of IP the host has a default route that does
+// not use card.
+func WaysOut(card string) (wificapture.WaysOut, error) { return waysOut(hostRoutes{}, card) }
+
+func waysOut(host defaults, card string) (wificapture.WaysOut, error) {
+	all, err := host.Defaults()
+	if err != nil {
+		return wificapture.WaysOut{}, err
+	}
+	return wificapture.WaysOut{
+		IPv4: leavesWithout(version(all, false), card), IPv6: leavesWithout(version(all, true), card),
+	}, nil
+}
+
+// version is the routes of one version of IP.
+func version(all []defaultRoute, ipv6 bool) []defaultRoute {
+	return slices.DeleteFunc(slices.Clone(all), func(r defaultRoute) bool { return r.ipv6 != ipv6 })
+}
+
 // onlyWayOut reports whether the host has a default route over card and none
 // without it, in IPv4 or in IPv6: a way out in one does not serve the other.
 func onlyWayOut(host defaults, card string) (bool, error) {
@@ -110,7 +129,7 @@ func onlyWayOut(host defaults, card string) (bool, error) {
 		return false, err
 	}
 	for _, ipv6 := range []bool{false, true} {
-		same := slices.DeleteFunc(slices.Clone(all), func(r defaultRoute) bool { return r.ipv6 != ipv6 })
+		same := version(all, ipv6)
 		over := slices.ContainsFunc(same, func(r defaultRoute) bool { return r.iface.name == card })
 		if over && !leavesWithout(same, card) {
 			return true, nil

@@ -78,6 +78,18 @@ func TestUplink(t *testing.T) {
 	}
 }
 
+func TestWaysOutAreToldApart(t *testing.T) {
+	host := fakeRoutes{defaults: []defaultRoute{
+		{iface: card("wlan0")}, {iface: tunnel("wg0")}, {iface: card("eth0"), ipv6: true},
+	}}
+	if got, err := waysOut(host, "wlan0"); err != nil || got != (wificapture.WaysOut{IPv6: true}) {
+		t.Errorf("ways out %+v, %v", got, err)
+	}
+	if _, err := waysOut(fakeRoutes{err: errors.New("unread")}, "wlan0"); err == nil {
+		t.Error("routes that cannot be read are no answer")
+	}
+}
+
 func TestRequestPath(t *testing.T) {
 	const onCable, onWiFi, client = "192.0.2.10", "198.51.100.10", "203.0.113.5"
 	for _, tt := range []struct {
