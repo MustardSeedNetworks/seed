@@ -15,7 +15,7 @@ import (
 	"time"
 
 	"github.com/MustardSeedNetworks/roots/pkg/apierr"
-	"github.com/MustardSeedNetworks/roots/pkg/wlanapi"
+	"github.com/MustardSeedNetworks/seed/internal/wlanapi"
 )
 
 func accessPoint(last byte) net.HardwareAddr { return net.HardwareAddr{0, 0, 0x5e, 0, 0x53, last} }

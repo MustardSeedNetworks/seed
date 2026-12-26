@@ -20,15 +20,6 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
       - uses: MustardSeedNetworks/.github/.github/actions/setup-go@c9e753a35c3b23facbd437c4254d2376d61ab961
-      - name: The new package, which has no release yet
-        run: |
-          $from = go list -m -f '{{.Dir}}' github.com/MustardSeedNetworks/roots
-          Copy-Item $from ..\roots -Recurse
-          Get-ChildItem ..\roots -Recurse -File | ForEach-Object { $_.IsReadOnly = $false }
-          git clone -q --depth 1 --branch proof/wlanapi https://github.com/MustardSeedNetworks/roots ..\new
-          Copy-Item ..\new\pkg\wlanapi ..\roots\pkg\wlanapi -Recurse
-          Set-Content ..\go.work "go 1.27.5`nuse ./seed`nuse ./roots"
-          "GOWORK=$((Resolve-Path ..\go.work).Path)" >> $env:GITHUB_ENV
       - run: Get-NetAdapter | Format-List Name,InterfaceDescription,InterfaceType,HardwareInterface,Status
       - name: Without the service
         run: go test -count=1 -v -run 'ThisComputer|PowerShell|Observation|Scan|Connect|Profile|Saved|Network' ./internal/wifi ./internal/platform/winnet

@@ -11,7 +11,7 @@ import (
 	"time"
 
 	"github.com/MustardSeedNetworks/roots/pkg/apierr"
-	"github.com/MustardSeedNetworks/roots/pkg/wlanapi"
+	"github.com/MustardSeedNetworks/seed/internal/wlanapi"
 	"golang.org/x/sys/windows"
 
 	"github.com/MustardSeedNetworks/seed/internal/platform/winnet"
