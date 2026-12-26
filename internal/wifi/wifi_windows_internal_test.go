@@ -88,7 +88,7 @@ func TestObservationOf(t *testing.T) {
 		"service off": {err: explained(wlanapi.ErrServiceOff), want: Observation{
 			Status: StatusUnknown, Cause: CauseServiceOff, Reason: "The Windows service WLAN AutoConfig is not running.",
 			Remediation: "Start it in the Services app (services.msc), then try again. " +
-				"Windows Server needs the feature Wireless LAN Service first.",
+				"On Windows Server 2022 and earlier, install the feature Wireless LAN Service first.",
 		}},
 	} {
 		if got := observationOf(tt.link, tt.err); !reflect.DeepEqual(got, tt.want) {
