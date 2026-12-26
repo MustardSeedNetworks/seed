@@ -52,6 +52,7 @@ func UpdateProduct() update.Product {
 		LaunchdLabel:   "com.seed",
 		DarwinBinary:   "/usr/local/seed/seed",
 		WindowsService: paths.WindowsServiceName,
+		WindowsTask:    WindowsUpdateTask,
 		// upgrade-code and install-dir-name in release.yml.
 		WindowsPackage: update.WindowsPackage{
 			UpgradeCode: "30FD0766-C044-453A-8E22-0E96F336FEDE",
@@ -199,7 +200,7 @@ type updater struct {
 	runs    *runLock
 	// startTask starts the Windows scheduled task that takes a request; other
 	// platforms watch the request file.
-	startTask func(ctx context.Context, task string) error
+	startTask func(ctx context.Context) error
 	// mu orders the read-modify-write of the settings file.
 	mu sync.Mutex
 	// requestMu orders writes of the request file: raising a request again must
@@ -228,7 +229,7 @@ func (s *Server) initUpdate(cfg *config.Config) error {
 	checker.Log = logging.GetLogger()
 	s.updates = &updater{
 		dir: dir, running: version.GetVersion(), checker: checker, runs: newRunLock(dir),
-		startTask: update.StartWindowsTask,
+		startTask: update.NewStarter(UpdateProduct(), logging.GetLogger()).Start,
 	}
 	s.updates.runs.claim()
 	s.updates.runs.onIdle(s.updates.reraiseRequest)
@@ -397,7 +398,7 @@ func (s *Server) saveUpdateRequest(w http.ResponseWriter, r *http.Request, req u
 	}
 	logging.FromContext(r.Context()).InfoContext(r.Context(), "update requested", "event", "update.requested",
 		"action", string(req.Action), "version", req.Version, "user", logsafe.String(req.By))
-	if err := s.updates.startTask(r.Context(), WindowsUpdateTask); err != nil {
+	if err := s.updates.startTask(r.Context()); err != nil {
 		logging.FromContext(r.Context()).WarnContext(r.Context(),
 			"the update task did not start; its daily run takes the request",
 			"event", "update.trigger_failed", "error", err)
@@ -446,7 +447,7 @@ func (u *updater) reraiseRequest() {
 	}
 	log.Info("the run ended; the waiting update request runs now",
 		"event", "update.requested", "action", string(waiting.Action), "user", reraisedBy)
-	if err = u.startTask(context.Background(), WindowsUpdateTask); err != nil {
+	if err = u.startTask(context.Background()); err != nil {
 		log.Warn("the update task did not start; its daily run takes the request",
 			"event", "update.trigger_failed", "error", err)
 	}

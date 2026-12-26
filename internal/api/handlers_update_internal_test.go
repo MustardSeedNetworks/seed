@@ -12,7 +12,6 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
-	"slices"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -76,7 +75,7 @@ func newUpdateTestServer(t *testing.T, mirror *releaseMirror, settings update.Se
 		running:   "0.300.0",
 		checker:   newMirrorChecker(t, mirror, dir, func() (bool, error) { return true, nil }),
 		runs:      newRunLock(dir),
-		startTask: func(context.Context, string) error { return nil },
+		startTask: func(context.Context) error { return nil },
 	}
 	s.routes = s.newRegistrar()
 	s.routes.RegisterAll(s.updateRoutes())
@@ -385,20 +384,20 @@ func TestUpdateInstallStartsTheWindowsTask(t *testing.T) {
 	t.Parallel()
 
 	s := newUpdateTestServer(t, newReleaseMirror(t, "v0.301.0", false), update.Settings{Mode: update.ModeCheck})
-	var started []string
-	s.updates.startTask = func(_ context.Context, task string) error {
+	started := 0
+	s.updates.startTask = func(context.Context) error {
 		if _, pending, err := update.PendingRequest(s.updates.dir); err != nil || !pending {
 			t.Errorf("the task started before the request was saved (%v)", err)
 		}
-		started = append(started, task)
+		started++
 		return errors.New("schtasks: access denied")
 	}
 	if rec, _ := updateCall(t, s, http.MethodPost, "/check", "admin", ""); rec.Code != http.StatusOK {
 		t.Fatalf("check: %d", rec.Code)
 	}
 	rec, resp := updateCall(t, s, http.MethodPost, "/install", "admin", "")
-	if rec.Code != http.StatusAccepted || !resp.RequestPending || !slices.Equal(started, []string{WindowsUpdateTask}) {
-		t.Fatalf("install: %d, pending %v, started %q", rec.Code, resp.RequestPending, started)
+	if rec.Code != http.StatusAccepted || !resp.RequestPending || started != 1 {
+		t.Fatalf("install: %d, pending %v, started %d times", rec.Code, resp.RequestPending, started)
 	}
 }
 
@@ -418,7 +417,7 @@ func newRaiseFixture(t *testing.T) *raiseFixture {
 		Action: update.ActionInstall, Trigger: update.TriggerRequest,
 		RequestedAt: time.Date(2026, time.December, 1, 3, 0, 0, 0, time.UTC), By: "admin",
 	}}
-	f.updater = &updater{dir: t.TempDir(), startTask: func(context.Context, string) error {
+	f.updater = &updater{dir: t.TempDir(), startTask: func(context.Context) error {
 		f.started++
 		return nil
 	}}
@@ -533,7 +532,7 @@ func TestInstallerMatchesTheUpdatePolicy(t *testing.T) {
 		for _, want := range []string{
 			"upgrade-code: " + pkg.UpgradeCode + "\n",
 			"install-dir-name: " + pkg.InstallDir + "\n",
-			"update-task-name: " + WindowsUpdateTask + "\n",
+			"update-task-name: " + UpdateProduct().WindowsTask + "\n",
 			"service-name: " + UpdateProduct().WindowsService + "\n",
 		} {
 			if !strings.Contains(string(raw), want) {
