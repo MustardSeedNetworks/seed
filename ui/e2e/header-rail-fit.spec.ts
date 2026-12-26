@@ -76,6 +76,11 @@ for (const lang of ['en', 'es'] as const) {
       );
       await page.setViewportSize({ width: 1280, height: 844 });
       await openPage(page, 'security');
+      // The rail draws what an earlier page load heard, so that no button moves.
+      await expect
+        .poll(() => page.evaluate(() => localStorage.getItem('msn-fleet-siblings')))
+        .toContain('stem');
+      await page.reload();
       const rail = page.getByTestId('sidebar-desktop');
       const ids = ['rail-apps', 'rail-help', 'rail-settings', 'rail-theme', 'rail-sign-out'];
       await expect(rail.getByTestId('rail-apps')).toBeVisible();
