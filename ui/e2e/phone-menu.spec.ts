@@ -43,8 +43,8 @@ test.describe('the phone menu at 390px', () => {
 
   test('closes on Escape from a page link and gives the focus back', async ({ page }) => {
     await openMenu(page);
-    await page.keyboard.press('Tab');
-    await expect(menu(page).getByRole('link').first()).toBeFocused();
+    // Not reached with Tab: Safari skips links unless a setting is changed.
+    await menu(page).getByRole('link').first().focus();
     await page.keyboard.press('Escape');
     await expect(menu(page)).toBeHidden();
     await expect(page.getByTestId('mobile-menu-toggle')).toBeFocused();
