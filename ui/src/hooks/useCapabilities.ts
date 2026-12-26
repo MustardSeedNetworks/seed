@@ -165,7 +165,7 @@ export function getMissingCapabilities(
       description:
         'Raw ICMP sockets are not available. Gateway ping, traceroute, and other ICMP-based features will not work.',
       remediation:
-        'Run Seed with elevated privileges (sudo) or grant CAP_NET_RAW capability: sudo setcap cap_net_raw,cap_net_admin=+ep /path/to/seed',
+        'Run Seed with elevated privileges (sudo, or as administrator on Windows). On Linux, granting the CAP_NET_RAW capability is enough: sudo setcap cap_net_raw,cap_net_admin=+ep /path/to/seed',
     });
   }
 

@@ -178,11 +178,12 @@ The shape is shared with NIAC:
 
 | Route | Access | Behavior |
 | --- | --- | --- |
-| `GET /api/v1/update` | Any authenticated user | Returns settings, availability (only while checking is on), the last attempt from `update-status.json`, `requestPending` and `runActive`. |
+| `GET /api/v1/update` | Any authenticated user | Returns settings, availability (only while checking is on), the last attempt from `update-status.json`, `requestPending` and `runActive`. While updates are not off, `undone` names a newer release whose update was undone, why, and whether automatic runs leave it alone. |
 | `PUT /api/v1/update/settings` | Admin, CSRF | |
 | `POST /api/v1/update/check` | Admin, CSRF, endpoint rate limit | 409 when checking is off. |
 | `POST /api/v1/update/install` | Admin, CSRF, endpoint rate limit | 409 unless a newer release was found. 202 once the request is written. |
 | `GET /api/v1/update/changelog` | Any authenticated user, endpoint rate limit | The notes up to the newer release. 409, with no request, while the mode is off or nothing newer was found. |
+| `GET /api/v1/update/undone/log` | Admin | The last lines the undone release logged, never on Windows. No redaction is certain, so no other role, backup or support bundle gets them. |
 | `POST /api/v1/update/rollback` | Admin, step-up, CSRF, endpoint rate limit | 409 when no replaced release is kept (never on Windows). |
 
 The daemon logs `update.settings_changed`, `update.requested` and

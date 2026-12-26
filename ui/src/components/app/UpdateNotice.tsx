@@ -90,7 +90,11 @@ export function UpdateNotice(): JSX.Element | null {
           {t('update.runActive')}
         </p>
       ) : null}
-      <UpdateLastAttempt attempt={state.lastAttempt} data-testid="update-notice-last-attempt" />
+      <UpdateLastAttempt
+        attempt={state.lastAttempt}
+        undone={state.undone}
+        data-testid="update-notice-last-attempt"
+      />
       <ApiActionError error={action.error} data-testid="update-install-error" />
     </div>
   );

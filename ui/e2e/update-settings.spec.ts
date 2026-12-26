@@ -26,6 +26,7 @@ const AVAILABLE = {
     notesUrl: 'https://github.com/MustardSeedNetworks/seed/releases/tag/v0.301.0',
   },
   lastAttempt: null,
+  undone: null,
   requestPending: false,
   runActive: false,
   rollback: null,
@@ -186,5 +187,92 @@ test.describe('In-place update', () => {
     await expect(page.getByTestId('update-notice-version')).toContainText('0.301.0');
     await expect(page.getByTestId('update-notes-link')).toBeVisible();
     await expect(page.getByTestId('update-install')).toHaveCount(0);
+  });
+
+  const UNDONE = { version: '0.301.0', at: '2026-12-14T03:10:00Z' };
+  for (const { cause, over, says, next } of [
+    {
+      cause: 'start_limit',
+      over: { held: true },
+      says: 'Install it by hand',
+      next: 'until a newer release is out',
+    },
+    {
+      cause: 'start_silent',
+      over: { held: true },
+      says: 'stopped getting on',
+      next: 'until a newer release is out',
+    },
+    { cause: 'cut_short', over: { held: false }, says: 'was cut off', next: 'tries 0.301.0 again' },
+    {
+      cause: 'failed',
+      over: { held: true, until: '2026-12-21T03:10:00Z' },
+      says: 'did not start as it should',
+      next: '2026',
+    },
+  ]) {
+    test(`an admin reads why an update was undone: ${cause}`, async ({ page }) => {
+      const state = {
+        ...AVAILABLE,
+        settings: { mode: 'automatic', source: '' },
+        undone: { ...UNDONE, cause, ...over },
+      };
+      await page.route('**/api/v1/update', (route) => route.fulfill({ json: state }));
+      await page.route('**/api/v1/update/undone/log', (route) =>
+        route.fulfill({ json: { lines: ['opening the database', '<b>out of memory</b>'] } }),
+      );
+      await openUpdates(page);
+
+      await expect(page.getByTestId('undone-update-cause')).toContainText(says);
+      await expect(page.getByTestId('undone-update-next')).toContainText(next);
+      await expect(page.getByTestId('undone-update-log')).toContainText('<b>out of memory</b>');
+      await expect(page.getByTestId('undone-update-log').locator('b')).toHaveCount(0);
+    });
+  }
+
+  test('Install ends the hold on an undone release', async ({ page }) => {
+    const held = {
+      ...AVAILABLE,
+      settings: { mode: 'automatic', source: '' },
+      undone: { ...UNDONE, cause: 'start_limit', held: true },
+    };
+    let installed = false;
+    await page.route('**/api/v1/update', (route) =>
+      route.fulfill({ json: installed ? { ...held, requestPending: false, undone: null } : held }),
+    );
+    await page.route('**/api/v1/update/undone/log', (route) =>
+      route.fulfill({ json: { lines: [] } }),
+    );
+    await page.route('**/api/v1/update/install', (route) => {
+      installed = true;
+      return route.fulfill({ status: 202, json: { ...held, requestPending: true } });
+    });
+    await openUpdates(page);
+    await expect(page.getByTestId('undone-update-log')).toHaveCount(0);
+
+    await page.getByTestId('undone-update-install').click();
+    await expect(page.getByTestId('undone-update-install')).toBeDisabled();
+    await openUpdates(page);
+    await expect(page.getByTestId('update-mode-automatic')).toBeChecked();
+    await expect(page.getByTestId('undone-update')).toHaveCount(0);
+  });
+
+  test('a viewer reads why, without the log or Install', async ({ page }) => {
+    let logReads = 0;
+    await page.route('**/api/v1/users/me', (route) =>
+      route.fulfill({ json: { username: 'reader', role: 'viewer', isActive: true } }),
+    );
+    await page.route('**/api/v1/update', (route) =>
+      route.fulfill({ json: { ...AVAILABLE, undone: { ...UNDONE, cause: 'failed', held: true } } }),
+    );
+    await page.route('**/api/v1/update/undone/log', (route) => {
+      logReads += 1;
+      return route.fulfill({ status: 403, json: {} });
+    });
+    await openUpdates(page);
+
+    await expect(page.getByTestId('undone-update-next')).toContainText('by itself');
+    await expect(page.getByTestId('undone-update-install')).toHaveCount(0);
+    expect(logReads).toBe(0);
   });
 });

@@ -282,6 +282,12 @@ new version that is still changing its database is waited for, up to 30 minutes,
 as long as it writes rows; one that writes none for a minute is undone. The
 outcome of the last attempt shows on the notice.
 
+Automatic updates leave a release that was undone alone for seven days, or, if
+it did not get done with its start, until a newer release is out. Install still
+tries it at once. `update-undone-log.json` beside the database holds up to five
+of the last lines that release logged (not on Windows). Backups and support
+bundles leave it out; do not send it to anyone who may not install updates.
+
 A very large database on a slow disk can need more than those 30 minutes. The
 update is then undone although nothing was wrong, and the old version runs on
 its old data. Install that release by hand instead, where nothing limits the

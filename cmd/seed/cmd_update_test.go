@@ -68,9 +68,16 @@ func TestUpdateCLIUsesTheInstallLayout(t *testing.T) {
 
 	var out bytes.Buffer
 	dir := t.TempDir()
-	cli := updateCLI(layout{DBPath: filepath.Join(dir, "seed.db")}, &out, io.Discard)
+	logFile := filepath.Join(dir, "logs", "seed.log")
+	cli := updateCLI(layout{DBPath: filepath.Join(dir, "seed.db"), LogFile: logFile}, &out, io.Discard)
 	if cli.DataDir != dir {
 		t.Errorf("DataDir = %q, want the database's directory %q", cli.DataDir, dir)
+	}
+	if cli.Product.ServiceLog != logFile {
+		t.Errorf("ServiceLog = %q, want the file Seed logs to %q", cli.Product.ServiceLog, logFile)
+	}
+	if got := cli.Redact.String("client_id=abc"); strings.Contains(got, "abc") {
+		t.Errorf("the updater keeps what Seed's own log leaves out: %q", got)
 	}
 	if want := ifapproval.ReplaceUpdateSettings(); cli.Messages.ReplaceSettings != want {
 		t.Errorf("ReplaceSettings = %q, want %q", cli.Messages.ReplaceSettings, want)

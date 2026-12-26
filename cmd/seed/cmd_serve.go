@@ -414,6 +414,10 @@ func checkICMPCapabilities() bool {
 			os.Stderr,
 			"Warning: Running without ICMP privileges - ping features will be unavailable",
 		)
+		if runtime.GOOS == "windows" {
+			fmt.Fprintln(os.Stderr, "For full functionality, run Seed as administrator")
+			return false
+		}
 		fmt.Fprintln(os.Stderr, "For full functionality, run with: sudo ./seed")
 		fmt.Fprintln(
 			os.Stderr,

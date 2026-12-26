@@ -151,7 +151,7 @@ func cutAndChange(t *testing.T, rollback bool) {
 				refused++
 				code, _, stderr := in.run("reset-database", "--force")
 				assert.NotZero(t, code)
-				assert.Contains(t, stderr, "sudo seed update")
+				assert.Contains(t, stderr, "seed update")
 				return
 			}
 			let++

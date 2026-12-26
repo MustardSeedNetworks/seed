@@ -273,6 +273,7 @@ func Targets() []Target {
 		{&api.UpdateSettingsRequest{}, "update-settings-request.schema.json"},
 		{&api.UpdateRollbackRequest{}, "update-rollback-request.schema.json"},
 		{&api.UpdateChangelogResponse{}, "update-changelog-response.schema.json"},
+		{&api.UpdateUndoneLogResponse{}, "update-undone-log-response.schema.json"},
 
 		// Profile envelope DTOs. The backend treats the per-profile Config as an
 		// opaque JSON blob (json.RawMessage) — it only ever inspects the

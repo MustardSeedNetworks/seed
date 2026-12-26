@@ -21,6 +21,7 @@ import (
 	"testing"
 
 	"github.com/MustardSeedNetworks/roots/pkg/instance"
+	"github.com/MustardSeedNetworks/roots/pkg/update"
 
 	"github.com/MustardSeedNetworks/seed/internal/api"
 	"github.com/MustardSeedNetworks/seed/internal/config"
@@ -108,6 +109,18 @@ func (in *opsInstall) writeFile(path, content string) {
 	}
 	if err := os.WriteFile(path, []byte(content), 0o600); err != nil {
 		in.t.Fatal(err)
+	}
+}
+
+// plantUndoneLog leaves the files that roots says must not leave the host.
+func (in *opsInstall) plantUndoneLog() {
+	in.t.Helper()
+	names := update.NeverExported()
+	if len(names) == 0 {
+		in.t.Fatal("roots names no file to leave out")
+	}
+	for _, name := range names {
+		in.writeFile(filepath.Join(filepath.Dir(in.dbPath), name), secretUndoneLog)
 	}
 }
 
