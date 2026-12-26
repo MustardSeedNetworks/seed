@@ -40,6 +40,7 @@ cloud-localds "$work/seed.img" "$work/user-data" "$work/meta-data"
 qemu-img resize -q "$work/disk.qcow2" 8G
 # The second card has a DHCP server that always gives 10.77.0.100, and no way out.
 qemu-system-x86_64 -enable-kvm -cpu host -smp 2 -m 3072 -display none -daemonize -pidfile "$work/qemu.pid" \
+  -monitor "unix:$work/monitor,server=on,wait=off" \
   -drive "file=$work/disk.qcow2,if=virtio" -drive "file=$work/seed.img,if=virtio,format=raw" \
   -nic user,model=virtio,hostfwd=tcp:127.0.0.1:2222-:22,hostfwd=tcp:127.0.0.1:8443-:8443 \
   -nic user,model=virtio,mac=52:54:00:77:00:01,net=10.77.0.0/24,dhcpstart=10.77.0.100,restrict=on
@@ -67,6 +68,23 @@ restart() {
   wait_up
 }
 wait_up
+if [ "$case" = sleep ]; then
+  clocks='import time; print(round(time.clock_gettime(time.CLOCK_BOOTTIME)-time.monotonic(),1))'
+  run 'cat /sys/power/state /sys/power/mem_sleep; ls -l /dev/rtc*'
+  for mode in mem freeze; do
+    for wake in rtc host; do
+      say "== $mode, woken by $wake: asleep so far $(run python3 -c "'$clocks'") s"
+      seconds=10; [ $wake = rtc ] || seconds=600
+      run "systemd-run --collect rtcwake -m $mode -s $seconds" || true
+      sleep 14
+      [ $wake = rtc ] || python3 -c 'import socket,sys,time; s=socket.socket(socket.AF_UNIX); s.connect(sys.argv[1]); s.sendall(b"info status\nsystem_wakeup\n"); time.sleep(1); print(s.recv(4096))' "$work/monitor"
+      sleep 5
+      say "afterwards: $(run python3 -c "'$clocks'" || echo unreachable) s"
+      run true || { echo 'info status' ; python3 -c 'import socket,sys,time; s=socket.socket(socket.AF_UNIX); s.connect(sys.argv[1]); s.sendall(b"info status\nsystem_wakeup\nsendkey ret\n"); time.sleep(1); print(s.recv(4096))' "$work/monitor"; sleep 5; run uptime || exit 1; }
+    done
+  done
+  exit 0
+fi
 password=$(openssl rand -hex 16)
 [ -z "${GITHUB_ACTIONS:-}" ] || echo "::add-mask::$password"
 run 'umask 077; cat >/root/password' <<<"$password"
