@@ -190,14 +190,15 @@ func (d *DeviceDiscovery) aggregateResults() {
 
 	// Copy devices for persistence (must be done under lock)
 	sweep := discovery.DeviceSweep{
-		At: time.Now(), Heard: make(map[*DiscoveredDevice]discovery.DeviceNetwork, len(heard)),
+		At: time.Now(), Heard: make(map[*DiscoveredDevice]discovery.Hearing, len(heard)),
 		Covered: networks.covered, NotAsked: d.arpScanner.addressesNotAsked(),
+		NoSNMP: d.arpScanner.noSNMP(),
 	}
 	dbWriter := d.dbWriter
 	if dbWriter != nil {
 		sweep.Devices = slices.Collect(maps.Values(d.devices))
-		for device := range heard {
-			sweep.Heard[device] = networks.of(device.IP)
+		for device, snmpOnly := range heard {
+			sweep.Heard[device] = discovery.Hearing{Network: networks.of(device.IP), SNMPOnly: snmpOnly}
 		}
 	}
 	d.mu.Unlock()
@@ -235,7 +236,7 @@ func (d *DeviceDiscovery) expireStaleDevices() {
 }
 
 // mergeARPResults merges ARP scan entries into devices, and returns the devices that
-// the sweep heard. Must be called with mu held.
+// the sweep heard, each with whether it answered SNMP only. Must be called with mu held.
 func (d *DeviceDiscovery) mergeARPResults() map[*DiscoveredDevice]bool {
 	heard := make(map[*DiscoveredDevice]bool)
 	for _, arp := range d.arpScanner.GetEntries() {
@@ -280,7 +281,7 @@ func (d *DeviceDiscovery) mergeARPResults() map[*DiscoveredDevice]bool {
 		if !containsMethod(device.DiscoveryMethod, method) {
 			device.DiscoveryMethod = append(device.DiscoveryMethod, method)
 		}
-		heard[device] = true
+		heard[device] = arp.State == stateSNMPOnly
 	}
 	return heard
 }

@@ -374,32 +374,50 @@ func (s *ARPScanner) echoAll(ctx context.Context, ips []net.IP) ([]PingResult, e
 	return pinger.PingSweep(ctx, ips, pingSweepWorkers), nil
 }
 
+// parseStored is the set of the addresses that list gives. Without them the probe knows
+// no order between the silent addresses, and still asks each in its turn.
+func parseStored(ctx context.Context, list func(context.Context) ([]string, error)) map[netip.Addr]bool {
+	stored := map[netip.Addr]bool{}
+	addresses, err := list(context.WithoutCancel(ctx))
+	if err != nil {
+		logging.GetLogger().
+			WarnContext(ctx, "Cannot read the stored devices, so none is asked for SNMP first", "error", err)
+	}
+	for _, address := range addresses {
+		if addr, parseErr := netip.ParseAddr(address); parseErr == nil {
+			stored[addr] = true
+		}
+	}
+	return stored
+}
+
 // probeSilentTargets asks the swept target-network addresses that answered no
 // echo for SNMP, recording what the probe did (seed#2449).
 func (s *ARPScanner) probeSilentTargets(
 	ctx context.Context, swept []PingResult, targets []*net.IPNet, known map[string]bool,
 ) []*ARPEntry {
 	s.mu.RLock()
-	prober := s.snmpProber
+	prober, storedAddresses := s.snmpProber, s.storedAddresses
 	s.mu.RUnlock()
 
 	silent := silentTargets(swept, targets, known)
-	var found []*ARPEntry
+	var (
+		found    []*ARPEntry
+		notAsked []netip.Addr
+	)
 	report := SNMPProbeReport{Silent: len(silent), Skipped: "no SNMP credential source"}
 	if prober != nil {
-		found, report = prober.probe(ctx, silent)
+		stored := map[netip.Addr]bool{}
+		if storedAddresses != nil && len(silent) > snmpProbeMaxHosts {
+			stored = parseStored(ctx, storedAddresses)
+		}
+		found, notAsked, report = prober.probe(ctx, silent, stored)
 	}
 
 	s.mu.Lock()
 	s.snmpProbe, s.notAsked = report, nil
-	if prober != nil && report.Skipped != nobodyToAskWith {
-		asked := report.Tried
-		if ctx.Err() != nil {
-			asked = 0 // the end of the scan cut some of the queries short
-		}
-		for _, addr := range silent[asked:] {
-			s.notAsked = append(s.notAsked, addr.String())
-		}
+	for _, addr := range notAsked {
+		s.notAsked = append(s.notAsked, addr.String())
 	}
 	s.mu.Unlock()
 	return found

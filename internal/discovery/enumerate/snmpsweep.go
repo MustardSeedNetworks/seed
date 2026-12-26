@@ -15,6 +15,7 @@ import (
 	"context"
 	"net"
 	"net/netip"
+	"slices"
 	"sync"
 	"time"
 
@@ -27,6 +28,8 @@ const (
 	// snmpProbeMaxHosts caps the silent addresses one sweep asks: one /24's
 	// worth, the same budget the ping sweep spends per target network.
 	snmpProbeMaxHosts = DefaultMaxHostsPerSubnet
+	// snmpProbeOtherHosts of them are kept for addresses that no stored device has.
+	snmpProbeOtherHosts = 64
 	// snmpProbeInterval spaces probe starts, holding the sweep to 50
 	// requests a second per credential however many addresses are silent.
 	snmpProbeInterval = 20 * time.Millisecond
@@ -70,42 +73,59 @@ type snmpProber struct {
 	creds    discovery.SNMPCredentialProvider
 	query    systemQuery
 	interval time.Duration
+	turns    turns
 }
 
-// probe asks each address, at most snmpProbeMaxHosts of them, and returns an
-// entry for every one that answered.
-func (p *snmpProber) probe(ctx context.Context, silent []netip.Addr) ([]*ARPEntry, SNMPProbeReport) {
+// probe asks each address, at most snmpProbeMaxHosts of them. It returns an entry for
+// every one that answered, and those whose silence says nothing, as they were not asked
+// with every credential. With no credential there is nobody to ask, now or next time, so
+// none is returned as not asked.
+func (p *snmpProber) probe(
+	ctx context.Context, silent []netip.Addr, stored map[netip.Addr]bool,
+) ([]*ARPEntry, []netip.Addr, SNMPProbeReport) {
 	report := SNMPProbeReport{Silent: len(silent)}
 	if len(silent) == 0 {
-		return nil, report
+		return nil, nil, report
 	}
 	// Whether there is anybody to ask with has to be known even when the time is up.
 	session, err := p.creds.SNMPSession(context.WithoutCancel(ctx))
 	if err != nil {
 		report.Skipped = "credentials unresolved: " + err.Error()
-		return nil, report
+		return nil, silent, report
 	}
 	if len(session.Communities) == 0 && len(session.V3Credentials) == 0 {
 		report.Skipped = nobodyToAskWith
-		return nil, report
+		return nil, nil, report
 	}
 	session.Timeout = snmpProbeTimeout
 	session.Retries = 0
 
-	if len(silent) > snmpProbeMaxHosts {
-		silent = silent[:snmpProbeMaxHosts]
+	found, finished := p.ask(ctx, p.next(silent, stored), session, &report)
+	logging.GetLogger().InfoContext(ctx, "Probed silent target-network addresses over SNMP",
+		"silent", report.Silent, "tried", report.Tried, "answered", report.Answered)
+	if session.Incomplete {
+		return found, silent, report
 	}
+	notAsked := slices.DeleteFunc(slices.Clone(silent), func(addr netip.Addr) bool { return finished[addr] })
+	return found, notAsked, report
+}
 
+// ask asks addrs one after the other until ctx ends. It returns an entry for every one
+// that answered, and those whose question was finished.
+func (p *snmpProber) ask(
+	ctx context.Context, addrs []netip.Addr, session *snmp.Session, report *SNMPProbeReport,
+) ([]*ARPEntry, map[netip.Addr]bool) {
 	var (
 		mu    sync.Mutex
 		found []*ARPEntry
 		wg    sync.WaitGroup
 	)
+	finished := map[netip.Addr]bool{}
 	slots := make(chan struct{}, snmpProbeWorkers)
 	pace := time.NewTicker(p.interval)
 	defer pace.Stop()
 
-	for i, addr := range silent {
+	for i, addr := range addrs {
 		if i > 0 {
 			select {
 			case <-ctx.Done():
@@ -120,14 +140,19 @@ func (p *snmpProber) probe(ctx context.Context, silent []netip.Addr) ([]*ARPEntr
 			break
 		}
 		report.Tried++
+		p.turns.took(addr)
 		wg.Go(func() {
 			defer func() { <-slots }()
 			info, _, queryErr := p.query(ctx, addr.String(), session)
+			mu.Lock()
+			defer mu.Unlock()
+			// The end of the scan may have cut a question short.
+			if queryErr == nil || ctx.Err() == nil {
+				finished[addr] = true
+			}
 			if queryErr != nil {
 				return
 			}
-			mu.Lock()
-			defer mu.Unlock()
 			found = append(found, &ARPEntry{
 				IP:       addr.String(),
 				Hostname: info.SysName,
@@ -137,11 +162,32 @@ func (p *snmpProber) probe(ctx context.Context, silent []netip.Addr) ([]*ARPEntr
 		})
 	}
 	wg.Wait()
-
+	p.turns.ended(addrs[:report.Tried], finished)
 	report.Answered = len(found)
-	logging.GetLogger().InfoContext(ctx, "Probed silent target-network addresses over SNMP",
-		"silent", report.Silent, "tried", report.Tried, "answered", report.Answered)
-	return found, report
+	return found, finished
+}
+
+// next is whom to ask now: the addresses of stored devices first, as the clean-up counts
+// their silence, but snmpProbeOtherHosts places are for the others, or a new device in a
+// large network would never be found. What one group leaves the other gets. In each,
+// those asked longest ago come first, so that everybody has a turn; so they do in the
+// result, for a scan whose time runs out.
+func (p *snmpProber) next(silent []netip.Addr, stored map[netip.Addr]bool) []netip.Addr {
+	var known, others []netip.Addr
+	for _, addr := range silent {
+		if stored[addr] {
+			known = append(known, addr)
+		} else {
+			others = append(others, addr)
+		}
+	}
+	slices.SortStableFunc(known, p.turns.longestAgo)
+	slices.SortStableFunc(others, p.turns.longestAgo)
+	known = known[:min(len(known), snmpProbeMaxHosts-min(len(others), snmpProbeOtherHosts))]
+	others = others[:min(len(others), snmpProbeMaxHosts-len(known))]
+	next := slices.Concat(known, others)
+	slices.SortStableFunc(next, p.turns.longestAgo)
+	return next
 }
 
 // silentTargets returns the swept target-network addresses that answered no

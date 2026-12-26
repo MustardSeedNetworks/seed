@@ -139,6 +139,7 @@ func (v *VaultSNMPCredentials) SNMPSession(ctx context.Context) (*snmp.Session, 
 		return nil, err
 	}
 	logging.FromContext(ctx).WarnContext(ctx, "Discovery is not using every SNMP credential", "error", err)
+	out.Incomplete = true
 	return out, nil
 }
 

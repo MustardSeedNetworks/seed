@@ -29,6 +29,10 @@ type Session struct {
 	// V3Credentials are the v3 credentials to try, in order. They are tried
 	// before Communities.
 	V3Credentials []V3Credential
+
+	// Incomplete is set if the vault holds a credential that could not be read, so a
+	// device may stay silent only because it was not asked with that one.
+	Incomplete bool
 }
 
 // SNMP version names, in the spelling the polling target and the credential

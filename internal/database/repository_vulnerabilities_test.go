@@ -44,7 +44,7 @@ func siteB() discovery.DeviceNetwork {
 func (s *moveTest) hear(mac string, network discovery.DeviceNetwork, at time.Time) {
 	s.Helper()
 	rec := database.DeviceSweep{At: at, Devices: []database.SweptDevice{{
-		Heard: true, Network: network,
+		Heard: true, Hearing: discovery.Hearing{Network: network},
 		Device: database.Device{ID: mac, MACAddress: mac, IPAddress: movedIP, LastSeen: at},
 	}}}
 	require.NoError(s, s.db.Devices().RecordSweep(s.Context(), rec))

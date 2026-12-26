@@ -188,6 +188,7 @@ func (d *DeviceDiscovery) SetDBWriter(w DBDeviceWriter) {
 	d.mu.Lock()
 	defer d.mu.Unlock()
 	d.dbWriter = w
+	d.arpScanner.setStoredAddresses(w.StoredAddresses)
 }
 
 // SetGatewayLookup sets how the default gateway of an interface is found. Its MAC
