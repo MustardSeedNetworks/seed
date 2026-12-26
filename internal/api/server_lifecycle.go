@@ -100,7 +100,15 @@ func (s *Server) Start() error {
 // All of them save things, so it runs only once the server serves. Until then an
 // updater may take the data for data that nobody has worked with, and put the older
 // data back without a copy.
+//
+// A Shutdown that came first has nothing left to stop, so nothing starts any more.
 func (s *Server) startWork() {
+	s.working.Lock()
+	defer s.working.Unlock()
+	if s.stopping {
+		return
+	}
+
 	// Start link state monitor
 	if err := s.linkMonitor().Start(); err != nil {
 		logging.GetLogger().Warn("Link monitor failed to start", "error", err)

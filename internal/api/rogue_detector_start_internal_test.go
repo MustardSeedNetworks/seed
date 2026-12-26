@@ -3,6 +3,7 @@ package api
 import (
 	"context"
 	"path/filepath"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -47,9 +48,15 @@ func TestServerStartStartsTheRogueDetector(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			s := rogueServer(t, tt.enabled, tt.approved...)
+			working := &startedEngine{started: make(chan struct{})}
+			require.NoError(t, s.engines.Register(working))
 			served := make(chan error, 1)
 			go func() { served <- s.Start() }()
-			require.Eventually(t, func() bool { return s.listener.Load() != nil }, 30*time.Second, 10*time.Millisecond)
+			select {
+			case <-working.started: // the engines come after the detector
+			case <-time.After(30 * time.Second):
+				t.Fatal("the server did not start its work")
+			}
 			require.Equal(t, tt.want, s.rogueDetector().IsRunning())
 
 			ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
@@ -59,6 +66,64 @@ func TestServerStartStartsTheRogueDetector(t *testing.T) {
 			require.False(t, s.rogueDetector().IsRunning())
 		})
 	}
+}
+
+// startedEngine says when it is started, and then waits for proceed if there is one.
+type startedEngine struct {
+	started chan struct{}
+	proceed chan struct{}
+	stopped atomic.Bool
+}
+
+func (e *startedEngine) Name() string { return "started" }
+
+func (e *startedEngine) Start(context.Context) error {
+	close(e.started)
+	if e.proceed != nil {
+		<-e.proceed
+	}
+	return nil
+}
+
+func (e *startedEngine) Stop(context.Context) error {
+	e.stopped.Store(true)
+	return nil
+}
+
+// An updater may stop a new release right after it has begun to serve.
+func TestNoWorkStartsAfterShutdown(t *testing.T) {
+	s := rogueServer(t, true, "rogue0")
+	working := &startedEngine{started: make(chan struct{})}
+	require.NoError(t, s.engines.Register(working))
+
+	require.NoError(t, s.Shutdown(t.Context()))
+	s.startWork()
+
+	require.False(t, s.rogueDetector().IsRunning())
+	select {
+	case <-working.started:
+		t.Error("the engines were started after the shutdown")
+	default:
+	}
+}
+
+func TestShutdownStopsWorkThatWasStillStarting(t *testing.T) {
+	s := rogueServer(t, true, "rogue0")
+	working := &startedEngine{started: make(chan struct{}), proceed: make(chan struct{})}
+	require.NoError(t, s.engines.Register(working))
+
+	begun := make(chan struct{})
+	go func() {
+		defer close(begun)
+		s.startWork()
+	}()
+	<-working.started
+	time.AfterFunc(200*time.Millisecond, func() { close(working.proceed) })
+
+	require.NoError(t, s.Shutdown(t.Context()))
+	<-begun
+	require.True(t, working.stopped.Load(), "the engines were started after the shutdown had passed them")
+	require.False(t, s.rogueDetector().IsRunning())
 }
 
 // Choosing an approved interface moves the detector there and starts it;
