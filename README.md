@@ -159,7 +159,7 @@ removing the package removes the entry.
 1. The installers hand you the first-run link, which carries the one-time
    setup code the daemon wrote at startup: the `.msi` and the `.pkg` open it
    in your browser, and the `.deb`/`.rpm` print it. `seed setup link`, as root
-   or from an elevated prompt, prints it again for a fresh code.
+   or in a terminal opened as administrator, prints it again for a fresh code.
 2. Otherwise open `https://<device-ip>:8443` (accept the self-signed cert)
    and, on the seed host, copy the setup code:
    `sudo cat /var/lib/seed/setup/setup-code` for the Linux service,

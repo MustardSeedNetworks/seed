@@ -30,7 +30,7 @@ listener on 5985 is refused: Windows will not accept unencrypted WS-Management
 traffic, and the only other way to protect it is message sealing, which Seed
 does not do.
 
-On the host, in an elevated PowerShell:
+On the host, in PowerShell opened as administrator:
 
 ```powershell
 Set-Service WinRM -StartupType Automatic

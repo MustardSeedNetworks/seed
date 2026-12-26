@@ -66,8 +66,8 @@ func openExit(err error) error {
 // installCAHint is how an operator trusts the installed service's certificate
 // on goos.
 func installCAHint(goos string) string {
-	if goos == "windows" {
-		return "`seed install-ca` in an elevated prompt"
+	if goos == windowsOS {
+		return "`seed install-ca` in a terminal opened as administrator"
 	}
 	return "`sudo seed install-ca`"
 }

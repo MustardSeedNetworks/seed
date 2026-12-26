@@ -56,7 +56,7 @@ interface names and device names are still in it.`,
   seed support-bundle
 
   # Choose the output file
-  seed support-bundle -o /tmp/seed-support.tar.gz`,
+  seed support-bundle -o seed-support.tar.gz`,
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			cmd.SilenceUsage = true

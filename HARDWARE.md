@@ -306,7 +306,7 @@ Security > Bluetooth. The helper asks the first time it starts after
 installation. Without the grant, a Bluetooth scan fails and names the missing
 permission.
 
-**Windows:** Bluetooth scanning requires elevated privileges and compatible Bluetooth adapter.
+**Windows:** Bluetooth scanning needs an administrator and a compatible Bluetooth adapter.
 
 ---
 

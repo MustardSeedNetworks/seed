@@ -28,8 +28,8 @@ visiting the seed UI over HTTPS.
 
 For a browser, the web UI is simpler: "Trust Seed's certificate" under the
 sign-in form, or Settings > General > Trust this certificate, downloads the
-certificate for the computer you browse from, with no sudo, and works for a
-remote browser. install-ca is for this host's own system store, which curl
+certificate for the computer you browse from. It needs no administrator and
+works for a remote browser. install-ca is for this host's own system store, which curl
 and other command-line clients on it read.
 
 On first start seed generates two certificates: the one it serves, and the
@@ -50,10 +50,10 @@ directory you run it from:
 It never trusts a certificate from the working directory. Pass --cert to
 trust a different file.
 
-Supported platforms:
-  macOS    System Keychain (requires sudo)
+Supported platforms (each needs an administrator):
+  macOS    System Keychain
   Linux    System CA bundle via update-ca-certificates / update-ca-trust
-  Windows  LocalMachine\Root (requires elevated shell)
+  Windows  LocalMachine\Root
 
 Verification:
   seed install-ca --print-fingerprint
@@ -69,7 +69,7 @@ The two values must match.`,
   sudo seed install-ca --uninstall
 
   # Install a non-default certificate file
-  sudo seed install-ca --cert /etc/seed/certs/server.crt`,
+  sudo seed install-ca --cert server.crt`,
 		Run: func(cmd *cobra.Command, _ []string) {
 			runInstallCA(cmd.Context(), flags)
 		},
@@ -113,7 +113,7 @@ func serviceStartHint(goos string) string {
 	switch goos {
 	case "darwin":
 		return "the service (`sudo launchctl kickstart system/com.seed`)"
-	case "windows":
+	case windowsOS:
 		return "the service (`Start-Service SeedNetworkDiagnostics`)"
 	default:
 		return "the service (`sudo systemctl start seed`)"

@@ -323,9 +323,10 @@ point an existing registration at this binary.`,
 	}
 	for _, action := range actions {
 		serviceCmd.AddCommand(&cobra.Command{
-			Use:   action.use,
-			Short: action.short,
-			Long:  action.long,
+			Use:     action.use,
+			Short:   action.short,
+			Long:    action.long,
+			Example: "  sudo seed service " + action.use,
 			Run: func(_ *cobra.Command, _ []string) {
 				if err := action.run(); err != nil {
 					fmt.Fprintf(os.Stderr, "%v\n", err)

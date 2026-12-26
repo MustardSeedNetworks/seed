@@ -7,6 +7,8 @@ import (
 	"github.com/spf13/cobra"
 )
 
+const windowsOS = "windows"
+
 // initPlatformCmd adds the platform command to the CLI.
 func initPlatformCmd(state *cliState) {
 	platformCmd := &cobra.Command{
@@ -37,7 +39,7 @@ func runPlatform(w io.Writer) {
 		printLinuxCapabilities(w)
 	case "darwin":
 		printDarwinCapabilities(w)
-	case "windows":
+	case windowsOS:
 		printWindowsCapabilities(w)
 	default:
 		writeStr(w, "Platform "+runtime.GOOS+" is not fully supported.\n")
@@ -113,7 +115,7 @@ func printDarwinCapabilities(w io.Writer) {
 	writeStr(w, "  • Direct ethtool-equivalent access\n\n")
 	writeStr(w, "NOTES:\n")
 	writeStr(w, "  • macOS security model restricts low-level network access\n")
-	writeStr(w, "  • Some features require Full Disk Access or elevated privileges\n")
+	writeStr(w, "  • Some features require Full Disk Access or an administrator\n")
 	writeStr(w, "  • Bluetooth scanning may require app permissions\n\n")
 	writeStr(w, "See HARDWARE.md for detailed compatibility information.\n")
 }

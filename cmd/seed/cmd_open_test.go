@@ -41,7 +41,7 @@ func TestOpenHints(t *testing.T) {
 	for goos, want := range map[string][2]string{
 		"linux":   {"`sudo systemctl start seed`", "`sudo seed install-ca`"},
 		"darwin":  {"`sudo launchctl kickstart system/com.seed`", "`sudo seed install-ca`"},
-		"windows": {"`Start-Service SeedNetworkDiagnostics`", "`seed install-ca` in an elevated prompt"},
+		"windows": {"`Start-Service SeedNetworkDiagnostics`", "`seed install-ca` in a terminal opened as administrator"},
 	} {
 		hints := openHints(goos)
 		if !strings.Contains(hints.Start, want[0]) || !strings.Contains(hints.InstallCA, want[1]) {

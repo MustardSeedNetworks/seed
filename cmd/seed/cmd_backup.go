@@ -58,7 +58,7 @@ copied under a writing daemon is not a valid backup.`,
   seed backup
 
   # Choose the output file
-  seed backup -o /var/backups/seed.tar.gz`,
+  seed backup -o seed.tar.gz`,
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			cmd.SilenceUsage = true
@@ -177,13 +177,13 @@ somewhere else, restore changes nothing until --paths says which to use:
 "backup", or "machine" to keep this machine's locations in the restored config.
 
 Files are written owner-only (the certificate world-readable) and take the
-owner of the directory they land in, so a restore run with sudo on a system
+owner of the directory they land in, so an administrator's restore on a system
 install leaves files the daemon can read. A file or directory there that
 belongs to another account is refused.
 
 The TLS certificate and key come from the archive too, so a rebuilt host keeps
-the certificate browsers already trust. On Windows, run restore from an
-administrator's console; the restored key opens for the service alone.`,
+the certificate browsers already trust. On Windows, run restore in a
+terminal opened as administrator; the restored key opens for the service alone.`,
 		Example: `  # Restore, with the daemon stopped
   seed restore seed-backup-20261121T120000Z.tar.gz
 

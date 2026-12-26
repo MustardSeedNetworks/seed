@@ -37,7 +37,7 @@ func TestElevationErrorNamesThePathAndTheFix(t *testing.T) {
 	if _, ok := errors.AsType[*elevationRequiredError](err); !ok {
 		t.Fatalf("got %T, want *elevationRequiredError", err)
 	}
-	for _, want := range []string{"/system/config/seed.json", "elevated"} {
+	for _, want := range []string{"/system/config/seed.json", "opened as administrator"} {
 		if !strings.Contains(err.Error(), want) {
 			t.Errorf("error %q lacks %q", err, want)
 		}

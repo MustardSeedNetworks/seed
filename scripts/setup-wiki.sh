@@ -155,7 +155,7 @@ See the main [README](https://github.com/MustardSeedNetworks/seed/blob/main/READ
 
 ## Network Permissions
 
-The Seed requires elevated privileges for packet capture.
+Packet capture needs an administrator.
 
 **Run with sudo:**
 ```bash
@@ -525,7 +525,7 @@ Commercial terms for volume licensing are available through Mustard Seed Network
 
 ### Do I need admin/root privileges?
 
-Yes, packet capture requires elevated privileges.
+Yes, packet capture needs an administrator.
 
 **macOS:** Run with `sudo seed`
 

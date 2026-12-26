@@ -39,7 +39,7 @@ This command will:
 5. Install and enable the systemd service
 6. Create a default configuration file if needed
 
-Linux only. On macOS, run 'sudo ./install.sh' from the release archive,
+Linux only. On macOS, run './install.sh' from the release archive as root,
 which installs Seed as a launchd daemon. On Windows, run the release's
 seed-<version>-windows-amd64.msi as an administrator, which installs the
 Seed service.`,
@@ -280,9 +280,9 @@ func unsupportedServiceMessage(command, goos string) string {
 		msg += "; on macOS run 'sudo ./install.sh' from the release archive"
 	case goos == "darwin":
 		msg += "; on macOS run 'sudo /usr/local/seed/uninstall.sh'"
-	case goos == "windows" && command == "install":
+	case goos == windowsOS && command == "install":
 		msg += "; on Windows run seed-<version>-windows-amd64.msi from the release as an administrator"
-	case goos == "windows":
+	case goos == windowsOS:
 		msg += "; on Windows remove Seed from Settings > Apps"
 	}
 	return msg + "\n"
