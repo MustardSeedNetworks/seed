@@ -179,8 +179,8 @@ if (typeof document !== 'undefined') {
 // Every tab shares the cookie. A tab that kept the old language would show it
 // around the daemon's texts in the new one.
 window.addEventListener('focus', () => {
-  const kept = document.cookie.match(new RegExp(`(?:^|; )${languageCookie}=([a-z]+)`))?.[1];
-  if (kept && kept !== i18n.language) {
+  const kept = document.cookie.match(new RegExp(`(?:^|; )${languageCookie}=([^;]*)`))?.[1];
+  if (kept !== i18n.language && languages.some(({ code }) => code === kept)) {
     void i18n.changeLanguage(kept);
   }
 });

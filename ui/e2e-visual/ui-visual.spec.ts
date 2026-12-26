@@ -46,6 +46,8 @@ const VARIANTS = [
 const NOW = new Date('2026-09-07T10:05:00Z');
 
 async function openStory(page: Page, id: string, lang: string): Promise<void> {
+  // A story that chooses a language leaves it to the next one.
+  await setLanguage(page, lang);
   await page.goto(`/iframe.html?id=${id}&viewMode=story`);
   // A page story's play function waits for its reads to settle. Until it is
   // done the story may still be a skeleton.
@@ -74,7 +76,6 @@ for (const { lang, name, width, height, scale } of VARIANTS) {
       // A story that never settles should fail by name, not time the test out.
       page.setDefaultTimeout(30_000);
       await page.clock.install({ time: NOW });
-      await setLanguage(page, lang);
     });
 
     test('every story keeps its controls and titles on the shared scale', async ({
