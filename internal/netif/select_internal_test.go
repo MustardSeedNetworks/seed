@@ -44,3 +44,28 @@ func TestSoftwareComesAfterHardware(t *testing.T) {
 		})
 	}
 }
+
+// TestOffered: with the network card's address on a Hyper-V switch and Wi-Fi joined, the
+// wired side can still be chosen on Windows. An adapter that carries nothing stays out.
+func TestOffered(t *testing.T) {
+	t.Parallel()
+	address := []string{"192.0.2.7/24"}
+	for name, tt := range map[string]struct {
+		info               InterfaceInfo
+		windows, elsewhere bool
+	}{
+		"Wi-Fi":              {InterfaceInfo{Type: InterfaceTypeWiFi, Up: true, Addresses: address}, true, true},
+		"network card":       {InterfaceInfo{Type: InterfaceTypeEthernet, Up: true}, true, true},
+		"vEthernet (LAN)":    {InterfaceInfo{Type: InterfaceTypeOther, Up: true, Addresses: address}, true, false},
+		"VPN that is off":    {InterfaceInfo{Type: InterfaceTypeOther, Addresses: address}, false, false},
+		"without an address": {InterfaceInfo{Type: InterfaceTypeOther, Up: true}, false, false},
+		"loopback":           {InterfaceInfo{Type: InterfaceTypeLoopback, Up: true, Addresses: address}, false, false},
+	} {
+		if got := offered(&tt.info, true); got != tt.windows {
+			t.Errorf("%s on Windows = %v", name, got)
+		}
+		if got := offered(&tt.info, false); got != tt.elsewhere {
+			t.Errorf("%s elsewhere = %v", name, got)
+		}
+	}
+}

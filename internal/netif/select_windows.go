@@ -5,9 +5,13 @@ import (
 	"github.com/MustardSeedNetworks/seed/internal/platform/winnet"
 )
 
+// otherOffered: Windows names wired and Wi-Fi hardware. What is left is mostly made by
+// Hyper-V, WSL, a virtual machine or a VPN, and a cellular modem is among it too. An
+// operator may need such a one.
+const otherOffered = true
+
 // defaultRouteInterfaces are those with a default route, the one Windows prefers first.
-// Windows names the type of all hardware, so an interface of another kind is made by
-// Hyper-V, WSL, a virtual machine or a VPN, and there are often several with an address.
+// Several of another kind often have an address.
 func defaultRouteInterfaces() []string {
 	routes, err := winnet.Routes()
 	if err != nil {
