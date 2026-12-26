@@ -274,7 +274,7 @@ its template.
 
 ## Amendment 2026-10-04: sFlow on the flow collector (P-C2, seed#3090)
 
-The flow collector also takes sFlow v5. It shares the NetFlow socket rather
+The flow collector also takes sFlow(R) version 5. It shares the NetFlow socket rather
 than adding a second listener: a NetFlow or IPFIX datagram opens with a
 two-byte version of 5, 9 or 10, and an sFlow datagram with a four-byte version,
 so its first two bytes are zero. The decoder dispatches on them. An operator
@@ -304,6 +304,8 @@ convention.
 `flow_records.version` became `format` (migration `00021`): `netflow5`,
 `netflow9`, `ipfix` or `sflow5`. sFlow v5 and NetFlow v5 share version 5, so
 the number alone could not say which protocol a row came from.
+
+sFlow is a registered trademark of InMon Corp.
 
 ## Amendment 2026-10-05: the microburst listener (P-A6, seed#3029)
 

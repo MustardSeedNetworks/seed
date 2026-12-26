@@ -2,6 +2,7 @@ package flow_test
 
 import (
 	"errors"
+	"math"
 	"net/netip"
 	"testing"
 	"time"
@@ -61,6 +62,15 @@ func ipv6Record(length uint32, proto uint8, src, dst string, sport, dport uint16
 	return sample(4, pkt{}.u32(length).u32(uint32(proto)).addr(src).addr(dst).
 		u32(uint32(sport)).u32(uint32(dport)).u32(0).u32(0))
 }
+
+// counterSample carries the 88 octets of an interface's counters. source is
+// its source ID, one word or two.
+func counterSample(format uint32, source pkt) pkt {
+	return sample(format, pkt{}.u32(1).cat(source).u32(1).cat(sample(1, make(pkt, 88))))
+}
+
+// extendedSwitch is the record of a packet's VLANs and priorities.
+func extendedSwitch() pkt { return sample(1001, pkt{}.u32(20).u32(0).u32(30).u32(0)) }
 
 func ether(etherType uint16, payload pkt) pkt {
 	return pkt{}.cat(make(pkt, 12)).u16(etherType).cat(payload)
@@ -204,8 +214,8 @@ func TestDecodeSFlow(t *testing.T) {
 		},
 		{
 			// Format 1 is a discarded packet, format 2 several output
-			// interfaces, and the all-ones index an unknown one; none is
-			// an ifIndex.
+			// interfaces, and the all-ones index the device itself; none
+			// is an ifIndex.
 			name: "interfaces that are not an ifIndex",
 			datagram: sflow("192.0.2.9", 3,
 				flowSample(400, 0x3FFFFFFF, 1<<30|3, headerRecord(11, tcp)),
@@ -224,6 +234,22 @@ func TestDecodeSFlow(t *testing.T) {
 			name:     "no agent address falls back to the sender",
 			datagram: sflow("", 3, flowSample(400, 12, 14, headerRecord(11, tcp))),
 			want:     []flow.Record{with(func(r *flow.Record) { r.Exporter = exporterA() })},
+		},
+		{
+			name: "an ipv6 agent",
+			datagram: pkt{}.u32(5).u32(2).addr("2001:db8::9").u32(3).u32(1).u32(9).u32(1).
+				cat(flowSample(400, 12, 14, headerRecord(11, tcp))),
+			want: []flow.Record{with(func(r *flow.Record) { r.Exporter = netip.MustParseAddr("2001:db8::9") })},
+		},
+		{
+			// A switch sends both kinds in one datagram.
+			name: "counter samples between flow samples",
+			datagram: sflow("192.0.2.9", 3,
+				counterSample(2, pkt{}.u32(12)),
+				flowSample(400, 12, 14, headerRecord(11, tcp), extendedSwitch()),
+				counterSample(4, pkt{}.u32(0).u32(12)),
+				expandedSample(400, 0, 12, 0, 14, extendedSwitch(), headerRecord(11, tcp))),
+			want: []flow.Record{base, base},
 		},
 		{
 			// ARP is not an IP flow; counter samples and another
@@ -291,6 +317,38 @@ func TestDecodeSFlowMalformed(t *testing.T) {
 			datagram: sflow("192.0.2.9", 1, flowSample(1, 1, 2, sample(3, pkt{}.u32(60).u32(300).
 				addr("10.0.0.1").addr("10.0.0.2").u32(1).u32(2).u32(0).u32(0)))),
 			wantErr: flow.ErrMalformed,
+		},
+		{
+			name: "sampled_ipv4 port past two bytes",
+			datagram: sflow("192.0.2.9", 1, flowSample(1, 1, 2, sample(3, pkt{}.u32(60).u32(6).
+				addr("10.0.0.1").addr("10.0.0.2").u32(65536).u32(2).u32(0).u32(0)))),
+			wantErr: flow.ErrMalformed,
+		},
+		{
+			name:     "expanded sample cut before its interfaces",
+			datagram: sflow("192.0.2.9", 1, good, sample(3, make(pkt, 32))),
+			wantErr:  flow.ErrTruncated, wantRecords: 1,
+		},
+		{
+			name:     "record length past its sample",
+			datagram: sflow("192.0.2.9", 1, good, flowSample(1, 1, 2, pkt{}.u32(1).u32(400))),
+			wantErr:  flow.ErrTruncated, wantRecords: 1,
+		},
+		{
+			name: "header length past its record",
+			datagram: sflow("192.0.2.9", 1, good,
+				flowSample(1, 1, 2, sample(1, pkt{}.u32(11).u32(60).u32(4).u32(400)))),
+			wantErr: flow.ErrMalformed, wantRecords: 1,
+		},
+		{
+			name:     "counter sample length past the datagram",
+			datagram: sflow("192.0.2.9", 1, good, pkt{}.u32(2).u32(math.MaxUint32)),
+			wantErr:  flow.ErrTruncated, wantRecords: 1,
+		},
+		{
+			name:     "more samples counted than any datagram holds",
+			datagram: append(sflow("192.0.2.9", 1)[:24], 0xFF, 0xFF, 0xFF, 0xFF),
+			wantErr:  flow.ErrTruncated,
 		},
 		{
 			name:     "sampled_ipv4 record too short",
