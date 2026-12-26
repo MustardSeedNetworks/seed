@@ -1,6 +1,7 @@
 package api
 
 import (
+	"context"
 	"crypto/rand"
 	"encoding/json"
 	"errors"
@@ -75,8 +76,8 @@ func newUpdateTestServer(t *testing.T, mirror *releaseMirror, settings update.Se
 		running: "0.300.0",
 		checker: newMirrorChecker(t, mirror, dir, func() (bool, error) { return true, nil }),
 		runs:    newRunLock(dir),
-		starter: &fakeStarter{},
 	}
+	s.updates.useStarter(&fakeStarter{})
 	s.routes = s.newRegistrar()
 	s.routes.RegisterAll(s.updateRoutes())
 	return s
@@ -394,9 +395,10 @@ func newRaiseFixture(t *testing.T) *raiseFixture {
 		Action: update.ActionInstall, Trigger: update.TriggerRequest,
 		RequestedAt: time.Date(2026, time.December, 1, 3, 0, 0, 0, time.UTC), By: "admin",
 	}}
-	f.updater = &updater{dir: t.TempDir(), starter: f.starter}
+	f.updater = &updater{dir: t.TempDir()}
+	f.useStarter(f.starter)
 	f.runs = newRunLock(f.dir)
-	f.runs.onIdle(f.reraiseRequest)
+	f.runs.onIdle(func() { f.requests.Raise(context.Background()) })
 	for _, kind := range []string{speedtestJobKind, iperfJobKind} {
 		end, err := f.runs.hold(kind)
 		if err != nil {

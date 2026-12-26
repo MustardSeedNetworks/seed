@@ -22,7 +22,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"log/slog"
 	"net/http"
 	"path/filepath"
 	"sync"
@@ -213,30 +212,16 @@ type UpdateReleaseNotes struct {
 	Truncated   bool      `json:"truncated,omitempty"`
 }
 
-// updateStarter has the host's updater take the request in the data directory. Both
-// methods fail with a [*update.StarterError] if it would not, or did not.
-// *[update.Starter] is the daemon's.
-type updateStarter interface {
-	Check(ctx context.Context) error
-	Start(ctx context.Context) error
-}
-
 // updater is the daemon's half of the in-place update.
 type updater struct {
 	dir     string
 	running string
 	checker *update.Checker
 	runs    *runLock
-	starter updateStarter
+	// requests leaves requests for the updater.
+	requests *update.Requests
 	// mu orders the read-modify-write of the settings file.
 	mu sync.Mutex
-	// requestMu orders writes of the request file: raising a request again must
-	// not replace one an administrator makes meanwhile.
-	requestMu sync.Mutex
-	// startFailure is why the updater did not start on the last request, and
-	// startFailed when. requestMu guards both.
-	startFailure *update.StarterError
-	startFailed  time.Time
 
 	// changelog caches the notes up to one target: the GitHub API allows an
 	// address 60 unauthenticated requests an hour, and the notes of a
@@ -260,10 +245,11 @@ func (s *Server) initUpdate(cfg *config.Config) error {
 	checker.Log = logging.GetLogger()
 	s.updates = &updater{
 		dir: dir, running: version.GetVersion(), checker: checker, runs: newRunLock(dir),
-		starter: update.NewStarter(UpdateProduct(), logging.GetLogger()),
+		requests: update.NewRequests(dir, version.GetVersion(),
+			update.NewStarter(UpdateProduct(), logging.GetLogger()), logging.GetLogger()),
 	}
 	s.updates.runs.claim()
-	s.updates.runs.onIdle(s.updates.reraiseRequest)
+	s.updates.runs.onIdle(func() { s.updates.requests.Raise(context.Background()) })
 	if s.background != nil {
 		s.background.UpdateChecker = checker
 	}
@@ -425,8 +411,8 @@ func (s *Server) handleUpdateRollback(w http.ResponseWriter, r *http.Request) {
 // saveUpdateRequest leaves req for the updater and starts it.
 func (s *Server) saveUpdateRequest(w http.ResponseWriter, r *http.Request, req update.Request) {
 	req.By = usernameFromContext(r)
-	if err := s.updates.request(r.Context(), req); err != nil {
-		writeErr(w, r, err)
+	if err := s.updates.requests.Ask(r.Context(), req); err != nil {
+		writeErr(w, r, updateRequestRefusal(err))
 		return
 	}
 	logging.FromContext(r.Context()).InfoContext(r.Context(), "update requested", "event", "update.requested",
@@ -434,64 +420,23 @@ func (s *Server) saveUpdateRequest(w http.ResponseWriter, r *http.Request, req u
 	s.writeUpdateState(w, r, http.StatusAccepted)
 }
 
-// request leaves req for the updater, unless one waits already (it would be lost)
-// or nothing would take it, and starts the updater on it. If that fails it
-// withdraws the request: the updater's daily run would take one left behind, and a
-// rollback then discards everything saved since.
-func (u *updater) request(ctx context.Context, req update.Request) error {
-	u.requestMu.Lock()
-	defer u.requestMu.Unlock()
-	switch _, waiting, err := update.PendingRequest(u.dir); {
-	case err != nil:
-		return updateFileError(err, "read")
-	case waiting:
+// updateRequestRefusal words why an update request was not taken. The page has its
+// own texts for UpdateResponse.Updater; these are for who calls the API.
+func updateRequestRefusal(err error) error {
+	switch {
+	case errors.Is(err, update.ErrRequestWaiting):
 		return apierr.New(apierr.Conflict,
 			"An update or roll back is already waiting.",
 			"Settings shows how it went once it has run. Then ask again.")
-	}
-	// A browser that goes away must not stop the start halfway.
-	ctx = context.WithoutCancel(ctx)
-	log := logging.FromContext(ctx).With("user", logsafe.String(req.By), "action", string(req.Action))
-	u.startFailure = nil
-	if err := u.starter.Check(ctx); err != nil {
-		return updaterDown(ctx, log, err)
-	}
-	req.Trigger, req.RequestedAt = update.TriggerRequest, time.Now().UTC()
-	if err := update.SaveRequest(u.dir, req); err != nil {
-		return updateFileError(err, "save")
-	}
-	err := u.starter.Start(ctx)
-	if err == nil {
-		return nil
-	}
-	failed := time.Now()
-	_, withdrawn, takeErr := update.TakeRequest(u.dir)
-	switch {
-	case takeErr != nil:
-		err = errors.Join(err, fmt.Errorf("withdraw the update request: %w", takeErr))
-		log.ErrorContext(ctx, "the updater did not start", "event", "update.trigger_failed", "error", err)
+	case errors.Is(err, update.ErrRequestKept):
 		return apierr.Wrap(err, apierr.Internal,
 			"The updater could not be started, and the request could not be withdrawn.",
 			"The updater's daily run may still take it. The service log says why it could not be withdrawn.")
-	case !withdrawn:
-		log.WarnContext(ctx, "the start of the updater failed, but it has the request",
-			"event", "update.start_unclear", "error", err)
-		return nil
 	}
-	if down, ok := errors.AsType[*update.StarterError](err); ok {
-		u.startFailure, u.startFailed = down, failed
-	}
-	return updaterDown(ctx, log, err)
-}
-
-// updaterDown words why the updater does not take a request. The page has its own
-// texts for UpdateResponse.Updater; these are for who calls the API.
-func updaterDown(ctx context.Context, log *slog.Logger, err error) error {
-	log.ErrorContext(ctx, "the updater does not start", "event", "update.trigger_failed", "error", err)
 	down, ok := errors.AsType[*update.StarterError](err)
 	if !ok {
-		return apierr.Wrap(err, apierr.Internal,
-			"The updater could not be started. Nothing was changed.", "The service log says why.")
+		return apierr.Wrap(err, apierr.Internal, "The update request could not be saved.",
+			"Check that the service account can write its data directory; the service log names the file.")
 	}
 	var message, hint string
 	switch down.State {
@@ -508,104 +453,14 @@ func updaterDown(ctx context.Context, log *slog.Logger, err error) error {
 	return apierr.Wrap(err, apierr.Conflict, fmt.Sprintf(message, down.Name), hint)
 }
 
-// state is why the updater would not take a request now, or did not start on the
-// last one and has made no attempt since. The host can be slow to answer, so it is
-// asked without requestMu.
-func (u *updater) state(ctx context.Context, last update.Status) *UpdaterDown {
-	down, ok := errors.AsType[*update.StarterError](u.starter.Check(ctx))
-	if !ok {
-		down = u.failedStart(last)
-	}
+// down is what the page shows while the updater would not take a request.
+func (u *updater) down(ctx context.Context, last update.Status) *UpdaterDown {
+	down := u.requests.Down(ctx, last)
 	if down == nil {
 		return nil
 	}
 	return &UpdaterDown{
 		State: string(down.State), Name: down.Name, Fix: down.Fix, Log: down.Log, Shell: string(down.Shell),
-	}
-}
-
-func (u *updater) failedStart(last update.Status) *update.StarterError {
-	u.requestMu.Lock()
-	defer u.requestMu.Unlock()
-	if last.At.After(u.startFailed) {
-		return nil
-	}
-	return u.startFailure
-}
-
-// dropExpiredRollback ends a rollback that nothing on the host took. Only the
-// daemon can say so then, and the page would call it requested for good.
-func (u *updater) dropExpiredRollback() error {
-	u.requestMu.Lock()
-	defer u.requestMu.Unlock()
-	err := update.DropExpiredRollback(u.dir, version.GetVersion())
-	if errors.Is(err, update.ErrRollbackRefused) {
-		logging.GetLogger().Warn("a roll back was not started in time, and does not wait",
-			"event", "update.rollback_refused", "reason", err)
-		return nil
-	}
-	return err
-}
-
-// reraisedBy names the daemon in the log of a request it raises again once the
-// run that held the update back has ended.
-const reraisedBy = "seed (after the run ended)"
-
-// reraiseRequest raises an install that waited for a run once more, so the
-// trigger that watches the file takes it now rather than at its daily run. A
-// rollback that a run overtook is dropped, and Settings says so.
-func (u *updater) reraiseRequest() {
-	log := logging.GetLogger()
-	u.requestMu.Lock()
-	defer u.requestMu.Unlock()
-	waiting, raised, err := update.RaiseRequest(u.dir, u.running)
-	switch {
-	case errors.Is(err, update.ErrRollbackRefused):
-		log.Warn("a roll back was refused and does not wait", "event", "update.rollback_refused", "reason", err)
-		return
-	case err != nil:
-		log.Warn("raise the waiting update request again", "event", "update.reraise_failed", "error", err)
-		return
-	case !raised:
-		return
-	}
-	log.Info("the run ended; the waiting update request runs now",
-		"event", "update.requested", "action", string(waiting.Action), "user", reraisedBy)
-	ctx := context.Background()
-	if err = u.starter.Check(ctx); err == nil {
-		err = u.starter.Start(ctx)
-	}
-	if err != nil {
-		u.withdrawWaiting(err)
-	}
-}
-
-// withdrawWaiting takes back an install whose updater does not start: it would run
-// by surprise once the updater is back. Nobody waits for an answer here, so
-// Settings shows it as the last attempt. Callers hold requestMu.
-func (u *updater) withdrawWaiting(cause error) {
-	log := logging.GetLogger()
-	_, withdrawn, err := update.TakeRequest(u.dir)
-	if err == nil && !withdrawn {
-		log.Warn("the start of the updater failed, but it has the request",
-			"event", "update.start_unclear", "error", cause)
-		return
-	}
-	// The cause can hold what the system printed, which is for the log.
-	reason := "The updater does not start. The service log says why."
-	if down, ok := errors.AsType[*update.StarterError](cause); ok {
-		reason = fmt.Sprintf("The updater does not start: %s is %s.", down.Name, down.State)
-	}
-	message := "the updater did not start; the request is withdrawn"
-	if err != nil {
-		message = "the updater did not start, and the request could not be withdrawn"
-		reason += " The request could not be withdrawn, so the updater's daily run may still take it."
-	}
-	log.Error(message, "event", "update.trigger_failed", "error", errors.Join(cause, err))
-	if err = update.SaveStatus(u.dir, update.Status{
-		At: time.Now().UTC(), Outcome: update.OutcomeFailed, From: version.GetVersion(), Error: reason,
-	}); err != nil {
-		log.Warn("save the failed update attempt", "event", "update.status_not_saved", "error", err)
 	}
 }
 
@@ -734,7 +589,8 @@ func (resp UpdateResponse) withoutDetails() UpdateResponse {
 
 func (s *Server) updateState(ctx context.Context) (UpdateResponse, error) {
 	u := s.updates
-	if err := u.dropExpiredRollback(); err != nil {
+	// Only the daemon can say that nothing on the host took a rollback.
+	if err := u.requests.DropExpiredRollback(ctx); err != nil {
 		return UpdateResponse{}, updateFileError(err, "read")
 	}
 	settings, err := update.LoadSettings(u.dir)
@@ -762,7 +618,7 @@ func (s *Server) updateState(ctx context.Context) (UpdateResponse, error) {
 	if err != nil {
 		return UpdateResponse{}, updateFileError(err, "read")
 	}
-	resp.Updater = u.state(ctx, st)
+	resp.Updater = u.down(ctx, st)
 	if found {
 		resp.LastAttempt = &UpdateAttempt{
 			At: st.At, Outcome: string(st.Outcome), From: st.From, To: st.To, Error: st.Error,
