@@ -33,7 +33,7 @@ func addressCommands() []*cobra.Command {
 				if err := ifapproval.CheckLinuxName(args[0]); err != nil {
 					return err
 				}
-				if err := addresshelper.New().Back(cmd.Context(), args[0]); err != nil {
+				if went, err := addresshelper.New().Back(cmd.Context(), args[0]); err != nil || !went {
 					return err
 				}
 				logger.InfoContext(cmd.Context(), "The time to keep an address is over",

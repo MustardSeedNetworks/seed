@@ -119,7 +119,7 @@ func (n networkd) render(ctx context.Context, r ifaddress.Request, marks map[str
 	marks[markSource] = n.base
 	var b strings.Builder
 	fmt.Fprintf(&b, "# Written by Seed. To go back: sudo seed interface reset %s\n", n.iface)
-	for _, key := range []string{markInterface, markSource, markHardware, markAddress} {
+	for _, key := range []string{markInterface, markSource, markHardware, markAddress, markEnds} {
 		fmt.Fprintf(&b, "# %s%s=%s\n", markPrefix, key, marks[key])
 	}
 	dhcp := "no"

@@ -291,15 +291,18 @@ helper `internal/ifaddress/addresshelper`.
 | systemd-networkd | a drop-in, `90-seed.conf`, for the system's file | `/run/systemd/network` | `/etc/systemd/network` |
 | NetworkManager | a copy of the active profile, or of the one that it would start, `seed-NAME.nmconnection`, with another IPv4 part | `/run/NetworkManager/system-connections` | `/etc/NetworkManager/system-connections` |
 
-- **A change is on trial for five minutes.** A systemd timer starts before the
-  change and goes back without Seed and without the network. A restart of the
-  computer goes back too. A trial cannot be extended.
+- **A change is on trial for five minutes.** A systemd service starts before the
+  change, waits for the end and goes back without Seed and without the network. The
+  end is a mark in the trial's file, counted since the computer started, sleep
+  included: neither the clock nor a `systemctl daemon-reload` moves it, and a service
+  that was ended starts again with the same end. A restart of the computer goes back
+  too. A trial cannot be extended.
 - **Going back without a DHCP server** ends without an address, as before the
   change. The helper waits for a lease, says that there is none and does not report
   success.
 - **`keep` makes the trial permanent.** It writes what the trial file holds. The
   request names the address only to be compared.
-- **`end`** ends the trial at once, as the timer would: an address that was kept before
+- **`end`** ends the trial at once, as the service would: an address that was kept before
   applies again, otherwise the system's own settings. When nothing is on trial any more
   it changes nothing and says so.
 - **`reset`** takes away what Seed set, on trial and kept, and so does

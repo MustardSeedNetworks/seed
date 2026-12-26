@@ -36,12 +36,12 @@ func TestATrialGoesBack(t *testing.T) {
 			find(c.ran, "networkctl reload"),
 			find(c.ran, "nmcli --wait"),
 		); i > j {
-			t.Errorf("the timer started after the change: %q", c.ran)
+			t.Errorf("the service started after the change: %q", c.ran)
 		}
 		must(t, h, set("10.0.0.6/24"), ifaddress.ErrTrialRunning)
 		must(t, h, ask(ifaddress.DHCP), ifaddress.ErrTrialRunning)
 
-		if err := h.Back(t.Context(), "eth0"); err != nil {
+		if err := c.over(h); err != nil {
 			t.Fatal(err)
 		}
 		if state = must(t, h, ask(ifaddress.Status), done); state.OnTrial || c.address != "10.0.0.100" {
@@ -73,8 +73,8 @@ func TestAKeptAddressStays(t *testing.T) {
 			strings.Contains(ran, "device connect") {
 			t.Errorf("keep interrupts the connection:\n%s", ran)
 		}
-		if err := h.Back(t.Context(), "eth0"); err != nil || c.address != "10.0.0.5" {
-			t.Fatalf("a late timer: %v, address %s", err, c.address)
+		if err := c.over(h); err != nil || c.address != "10.0.0.5" {
+			t.Fatalf("a late end: %v, address %s", err, c.address)
 		}
 		c.restart()
 		if removed, _, err := h.Check(t.Context()); err != nil || len(removed) > 0 {
@@ -100,14 +100,14 @@ func TestEndingATrial(t *testing.T) {
 		if state := must(t, h, ask(ifaddress.Status), done); c.address != "10.0.0.100" || state.OnTrial || state.Kept {
 			t.Errorf("nothing kept before: %s, %+v; want the system's own", c.address, state)
 		}
-		if !c.hasRun("stop " + revertTimer("eth0")) {
-			t.Errorf("the timer still runs: %q", c.ran)
+		if went, err := h.Back(t.Context(), "eth0"); went || err != nil {
+			t.Errorf("the service does not end with the trial: %v, %v", went, err)
 		}
 
 		must(t, h, set("10.0.0.5/24"), done)
 		must(t, h, keep("10.0.0.5/24"), done)
 		must(t, h, set("10.0.0.6/24"), done)
-		if err := h.Back(t.Context(), "eth0"); err != nil {
+		if err := c.over(h); err != nil {
 			t.Fatal(err)
 		}
 		must(t, h, ask(ifaddress.End), ifaddress.ErrNoTrial)
@@ -144,8 +144,8 @@ func TestKeepingAndEndingAtOnce(t *testing.T) {
 func TestATrialOverAKeptAddress(t *testing.T) {
 	t.Parallel()
 	for name, end := range map[string]func(t *testing.T, c *computer, h Helper){
-		"nobody keeps it": func(t *testing.T, _ *computer, h Helper) {
-			if err := h.Back(t.Context(), "eth0"); err != nil {
+		"nobody keeps it": func(t *testing.T, c *computer, h Helper) {
+			if err := c.over(h); err != nil {
 				t.Fatal(err)
 			}
 		},
@@ -217,11 +217,11 @@ func TestCutOffWithAKeptAddress(t *testing.T) {
 	}
 }
 
-// endOfTrial is a restart of the computer, or the timer.
+// endOfTrial is a restart of the computer, or the time that is over.
 func endOfTrial(t *testing.T, c *computer, h Helper, restart bool) error {
 	t.Helper()
 	if !restart {
-		return h.Back(t.Context(), "eth0")
+		return c.over(h)
 	}
 	c.restart()
 	_, _, err := h.Check(t.Context())
@@ -255,7 +255,11 @@ func TestTheAutomaticProfile(t *testing.T) {
 		"the end of a trial": func(ctx context.Context, h Helper) error {
 			at := nm{h: h, iface: "eth0"}.places()
 			own, err := h.read(at.kept)
-			return errors.Join(err, h.write(at.trial, own.text, at.mode), h.remove(at.kept), h.Back(ctx, "eth0"))
+			if err = errors.Join(err, h.write(at.trial, own.text, at.mode), h.remove(at.kept)); err != nil {
+				return err
+			}
+			_, err = h.Back(ctx, "eth0")
+			return err
 		},
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -313,11 +317,11 @@ func TestNoLeaseAfterwards(t *testing.T) {
 	must(t, h, set("10.0.0.5/24"), done)
 	c.noDHCP, c.other = true, "192.0.2.10"
 	synctest.Test(t, func(t *testing.T) {
-		if err := h.Back(t.Context(), "eth0"); !errors.Is(err, ifaddress.ErrNoAddress) {
+		if err := c.over(h); !errors.Is(err, ifaddress.ErrNoAddress) {
 			t.Errorf("going back: %v", err)
 		}
 	})
-	if err := h.Back(t.Context(), "eth0"); err != nil {
+	if err := c.over(h); err != nil {
 		t.Errorf("it is tried for ever: %v", err)
 	}
 
@@ -356,7 +360,7 @@ func TestNoAddressAfterwards(t *testing.T) {
 				t.Errorf("answered %+v", answer)
 			}
 		})
-		if err := h.Back(t.Context(), "eth0"); err != nil {
+		if err := c.over(h); err != nil {
 			t.Errorf("it is tried for ever: %v", err)
 		}
 	}
@@ -486,18 +490,18 @@ func TestGoingBackIsTriedAgain(t *testing.T) {
 	t.Parallel()
 	managers(t, func(t *testing.T, c *computer, h Helper) {
 		must(t, h, set("10.0.0.5/24"), done)
-		c.broken, c.started = "nmcli connection reload", 0
+		c.broken = "nmcli connection reload"
 		if c.networkd() {
 			c.broken = "networkctl reload"
 		}
-		if err := h.Back(t.Context(), "eth0"); err == nil {
+		if err := c.over(h); err == nil {
 			t.Fatal("going back worked without the manager")
 		}
 		if state := must(t, h, ask(ifaddress.Status), done); !state.OnTrial || state.SecondsLeft != 0 {
 			t.Errorf("not back yet, but shown as %+v", state)
 		}
 		c.broken = ""
-		if err := h.Back(t.Context(), "eth0"); err != nil || c.address != "10.0.0.100" {
+		if err := c.over(h); err != nil || c.address != "10.0.0.100" {
 			t.Fatalf("second time: %v, address %s", err, c.address)
 		}
 		if state := must(t, h, ask(ifaddress.Status), done); state.OnTrial {
@@ -737,7 +741,7 @@ func TestWithoutHardwareAddressOrApproval(t *testing.T) {
 
 		c.approved = false
 		must(t, h, ask(ifaddress.Reset), ifaddress.ErrNotApproved)
-		if err := h.Back(t.Context(), "eth0"); err != nil || c.address != "10.0.0.100" {
+		if err := c.over(h); err != nil || c.address != "10.0.0.100" {
 			t.Errorf("a trial without its approval: %v, address %s", err, c.address)
 		}
 	})

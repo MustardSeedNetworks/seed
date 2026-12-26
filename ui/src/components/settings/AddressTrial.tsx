@@ -35,9 +35,13 @@ export function AddressTrial({ interfaceName, seeds, onReload }: AddressTrialPro
     if (!overdue) {
       return;
     }
+    // Only the server knows whether the time is up.
+    if (seeds.secondsLeft > 0) {
+      onReload();
+    }
     const timer = setInterval(onReload, RELOAD_MS);
     return (): void => clearInterval(timer);
-  }, [overdue, onReload]);
+  }, [overdue, onReload, seeds.secondsLeft]);
 
   const run = async (verb: 'keep' | 'end-trial' | 'reset'): Promise<void> => {
     setBusy(true);
@@ -64,7 +68,7 @@ export function AddressTrial({ interfaceName, seeds, onReload }: AddressTrialPro
   const time = `${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')}`;
 
   let remaining = t('network.trial.goingBack');
-  if (!overdue) {
+  if (seeds.secondsLeft > 0) {
     remaining = t(seeds.canKeep ? 'network.trial.left' : 'network.trial.leftCannotKeep', { time });
   }
 
@@ -112,19 +116,24 @@ export function AddressTrial({ interfaceName, seeds, onReload }: AddressTrialPro
   );
 }
 
-/** Counts down from what the server said, by this computer's clock. */
+/**
+ * Counts down from what the server said. A page's own clock can stand still while
+ * its computer sleeps, and the time of day can be set, so the later of the two counts:
+ * at zero the server is asked anyway.
+ */
 function useSecondsLeft(seeds: IPSettingsSeeds): number {
   const [passed, setPassed] = useState(0);
   useEffect(() => {
     const start = performance.now();
+    const date = Date.now();
     setPassed(0);
     if (!seeds.onTrial) {
       return;
     }
-    const timer = setInterval(
-      () => setPassed(Math.floor((performance.now() - start) / 1000)),
-      1000,
-    );
+    const timer = setInterval(() => {
+      const ms = Math.max(performance.now() - start, Date.now() - date);
+      setPassed(Math.floor(ms / 1000));
+    }, 1000);
     return (): void => clearInterval(timer);
   }, [seeds]);
   return Math.max(0, seeds.secondsLeft - passed);

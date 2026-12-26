@@ -30,12 +30,14 @@ const (
 
 	settleTimeout = 15 * time.Second
 	settlePoll    = 200 * time.Millisecond
+	// endPoll is short: a timer of the program stops while the computer sleeps.
+	endPoll = time.Second
 
 	checkTimer = "seed-interface-check.timer"
 	checkPath  = "seed-interface-check.path"
 )
 
-func revertTimer(iface string) string { return "seed-interface-revert@" + iface + ".timer" }
+func revertService(iface string) string { return "seed-interface-revert@" + iface + ".service" }
 
 // Helper changes addresses. [New] has everything from the computer; tests give
 // it a directory and answers of their own.
@@ -61,7 +63,8 @@ type Helper struct {
 	Approved func(iface string) (bool, error)
 	// Wait is the time until the second look at the system's configuration.
 	Wait func(ctx context.Context)
-	// Uptime is the kernel's monotonic clock, which the timer runs by.
+	// Uptime is the time since the computer started, sleep included. A trial ends by
+	// it: no reload of systemd moves it, and nobody can set it.
 	Uptime func() (time.Duration, error)
 
 	prefix string // before every path, for tests
@@ -184,7 +187,7 @@ func (h Helper) Do(ctx context.Context, r ifaddress.Request) (ifaddress.Reply, e
 	default:
 		err = h.do(ctx, r)
 	}
-	state, stateErr := h.state(ctx, r.Interface)
+	state, stateErr := h.state(r.Interface)
 	if r.Op == ifaddress.Status && !state.OnTrial {
 		state.NoStatic = h.refusal(ctx, r.Interface, ifaddress.Set)
 		state.NoDHCP = h.refusal(ctx, r.Interface, ifaddress.DHCP)
@@ -303,8 +306,8 @@ func (h Helper) trial(iface string) (*file, error) {
 	return nil, err
 }
 
-// change puts the request on trial. The timer that goes back starts first, so
-// that nothing stays if the helper is cut off.
+// change puts the request on trial. The service that goes back starts first and
+// waits for the lock, so that nothing stays if the helper is cut off.
 func (h Helper) change(ctx context.Context, r ifaddress.Request) error {
 	if err := h.free(ctx, r.Interface); err != nil {
 		return err
@@ -325,6 +328,11 @@ func (h Helper) change(ctx context.Context, r ifaddress.Request) error {
 	if r.Op == ifaddress.Set {
 		marks[markAddress] = r.Address.String()
 	}
+	now, err := h.Uptime()
+	if err != nil {
+		return err
+	}
+	marks[markEnds] = (now + ifaddress.Trial).String()
 	text, err := m.render(ctx, r, marks)
 	if err != nil {
 		return err
@@ -332,7 +340,7 @@ func (h Helper) change(ctx context.Context, r ifaddress.Request) error {
 	if err = h.removeNote(r.Interface, noteSystem); err != nil {
 		return err
 	}
-	if _, err = h.Run(ctx, "systemctl", "restart", revertTimer(r.Interface)); err != nil {
+	if _, err = h.Run(ctx, "systemctl", "restart", revertService(r.Interface)); err != nil {
 		return err
 	}
 	if err = h.apply(ctx, m, r, text); err != nil {
@@ -386,8 +394,7 @@ func waitFor(ctx context.Context, otherwise string, there func() bool) error {
 func (h Helper) undone(ctx context.Context, iface string, cause error) error {
 	err := h.back(ctx, iface)
 	if err != nil && !errors.Is(err, ifaddress.ErrNoAddress) {
-		h.again(ctx, iface)
-		return fmt.Errorf("%w: %w; going back: %w", ifaddress.ErrFailed, cause, err)
+		return errors.Join(fmt.Errorf("%w: %w; going back: %w", ifaddress.ErrFailed, cause, err), h.again(ctx, iface))
 	}
 	return errors.Join(ifaddress.ErrUndone, cause, err)
 }
@@ -405,7 +412,7 @@ func (h Helper) keep(ctx context.Context, r ifaddress.Request) error {
 	}
 	m := h.writerOf(*trial)
 	at := m.places()
-	if err := h.write(at.kept, trial.text, at.mode); err != nil {
+	if err := h.write(at.kept, withoutEnd(trial.text), at.mode); err != nil {
 		return err
 	}
 	if at.aside != "" {
@@ -418,19 +425,43 @@ func (h Helper) keep(ctx context.Context, r ifaddress.Request) error {
 	}
 	m.kept(ctx)
 	h.watch(ctx, true)
-	_, err := h.Run(ctx, "systemctl", "stop", revertTimer(r.Interface))
-	return err
+	return nil
 }
 
-// Back ends a trial that nobody kept. seed-interface-revert@.service calls it
-// again until it returns nil.
-func (h Helper) Back(ctx context.Context, iface string) error {
+// Back waits for the end of a trial and goes back, unless it was kept or ended
+// before; then it reports false. seed-interface-revert@.service calls it again
+// until there is no error.
+func (h Helper) Back(ctx context.Context, iface string) (bool, error) {
+	for {
+		left, went, err := h.backWhenOver(ctx, iface)
+		if left == 0 {
+			return went, err
+		}
+		select {
+		case <-ctx.Done():
+			return false, ctx.Err()
+		case <-time.After(min(left, endPoll)):
+		}
+	}
+}
+
+// backWhenOver answers how long the trial still runs, or goes back. One that is on
+// its way back already does not wait.
+func (h Helper) backWhenOver(ctx context.Context, iface string) (time.Duration, bool, error) {
 	unlock, err := h.lock()
 	if err != nil {
-		return err
+		return 0, false, err
 	}
 	defer unlock()
-	return h.back(ctx, iface)
+	trial, _ := h.trial(iface)
+	_, notedErr := h.readNote(iface, noteBack)
+	noted := !errors.Is(notedErr, fs.ErrNotExist)
+	if trial != nil && !noted {
+		if left := h.left(*trial); left > 0 {
+			return left, false, nil
+		}
+	}
+	return 0, trial != nil || noted, h.back(ctx, iface)
 }
 
 // back takes the trial away and applies what was there before. A note says what
@@ -446,7 +477,7 @@ func (h Helper) back(ctx context.Context, iface string) error {
 	return h.takeAway(ctx, *trial, []file{*trial}, trial.marks)
 }
 
-// end is back for someone who does not wait for the timer. With nothing on trial any
+// end is back for someone who does not wait for the end. With nothing on trial any
 // more it refuses, so a kept address stays. Only a reset that was cut off it finishes.
 func (h Helper) end(ctx context.Context, iface string) error {
 	trial, unread := h.trial(iface)
@@ -457,11 +488,9 @@ func (h Helper) end(ctx context.Context, iface string) error {
 	}
 	err := h.back(ctx, iface)
 	if err != nil && !errors.Is(err, ifaddress.ErrNoAddress) {
-		h.again(ctx, iface)
-		return err
+		return errors.Join(err, h.again(ctx, iface))
 	}
-	_, stopErr := h.Run(ctx, "systemctl", "--no-block", "stop", revertTimer(iface))
-	return errors.Join(err, stopErr)
+	return err
 }
 
 // takeAway removes files of the helper and applies the rest. was is the one
@@ -554,32 +583,30 @@ func (h Helper) reset(ctx context.Context, iface string) error {
 	if len(found) == 0 {
 		return errors.Join(h.finish(ctx, iface), unread)
 	}
-	// Should the helper be stopped on the way, the timer finishes this. At the
-	// start of the computer systemd starts it later, so nothing here waits for it.
-	_, err := h.Run(ctx, "systemctl", "--no-block", "restart", revertTimer(iface))
-	if err != nil {
+	// Should the helper be stopped on the way, the service finishes this.
+	if err := h.again(ctx, iface); err != nil {
 		return err
 	}
 	// The kept file, if there is one, sorts before the trial's. It goes first, so
-	// that the timer can finish without a note, and the note is about it: then none
+	// that the service can finish without a note, and the note is about it: then none
 	// is left for the manager to go back to. The address is the one that goes.
 	slices.SortFunc(found, func(a, b file) int { return strings.Compare(a.path, b.path) })
 	last := found[0]
 	last.marks[markAddress] = found[len(found)-1].marks[markAddress]
 	note := maps.Clone(last.marks)
 	note[markReset] = "yes"
-	err = h.takeAway(ctx, last, found, note)
+	err := h.takeAway(ctx, last, found, note)
 	if err != nil && !errors.Is(err, ifaddress.ErrNoAddress) {
-		h.again(ctx, iface)
-		return err
+		return errors.Join(err, h.again(ctx, iface))
 	}
-	_, stopErr := h.Run(ctx, "systemctl", "--no-block", "stop", revertTimer(iface))
-	return errors.Join(err, h.removeNote(iface, noteSystem), stopErr, unread)
+	return errors.Join(err, h.removeNote(iface, noteSystem), unread)
 }
 
-// again has systemd go back until it works.
-func (h Helper) again(ctx context.Context, iface string) {
-	_, _ = h.Run(ctx, "systemctl", "--no-block", "start", "seed-interface-revert@"+iface+".service")
+// again has systemd go back until it works. At the start of the computer systemd
+// does that later, so nothing here waits for it.
+func (h Helper) again(ctx context.Context, iface string) error {
+	_, err := h.Run(ctx, "systemctl", "--no-block", "restart", revertService(iface))
+	return err
 }
 
 // Interfaces are those with an address from Seed, or on their way back from one.
@@ -660,8 +687,8 @@ func (h Helper) look(ctx context.Context, names []string) ([]string, error) {
 	return ruledOut, failed
 }
 
-// tidy finishes what a helper that was stopped left behind, and starts the way
-// back from a trial whose timer is gone.
+// tidy finishes what a helper that was stopped left behind, and sees to it that
+// the service waits for the end of a trial.
 func (h Helper) tidy(ctx context.Context, iface string) error {
 	if err := h.finish(ctx, iface); err != nil {
 		return err
@@ -671,11 +698,7 @@ func (h Helper) tidy(ctx context.Context, iface string) error {
 		return nil
 	}
 	if slices.ContainsFunc(found, file.onTrial) {
-		left, err := h.secondsLeft(ctx, iface)
-		if err == nil && left == 0 {
-			h.again(ctx, iface)
-		}
-		return err
+		return h.again(ctx, iface)
 	}
 	m := h.writerOf(found[0])
 	moved, err := h.unaside(m.places())
@@ -757,7 +780,7 @@ func (h Helper) watch(ctx context.Context, on bool) {
 	_, _ = h.Run(ctx, "systemctl", "--no-block", verb, checkTimer, checkPath)
 }
 
-func (h Helper) state(ctx context.Context, iface string) (ifaddress.State, error) {
+func (h Helper) state(iface string) (ifaddress.State, error) {
 	var state ifaddress.State
 	// What cannot be read is reported by the check and by reset.
 	found, _ := h.ours(iface)
@@ -771,9 +794,8 @@ func (h Helper) state(ctx context.Context, iface string) (ifaddress.State, error
 	for _, own := range found {
 		if own.onTrial() {
 			state.OnTrial, state.Kept, state.Address = true, false, addressOf(own)
-			left, err := h.secondsLeft(ctx, iface)
-			state.SecondsLeft = left
-			return state, err
+			state.SecondsLeft = int(h.left(own) / time.Second)
+			return state, nil
 		}
 		state.Kept, state.Address = true, addressOf(own)
 	}

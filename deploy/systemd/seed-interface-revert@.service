@@ -1,16 +1,18 @@
-# Goes back to the earlier settings of an interface, again until it works. It needs
-# neither Seed's service nor the network.
+# Waits for the end of a trial that nobody keeps and goes back to the earlier settings
+# of the interface, again until it works. The helper starts it before each change. It
+# needs neither Seed's service nor the network. A timer would not do: systemd starts
+# its time again at each daemon-reload.
 [Unit]
 Description=Seed - earlier network settings of %i
 Documentation=https://github.com/MustardSeedNetworks/seed/blob/main/docs/architecture/decisions/0036-password-step-up-for-host-actions.md
 StartLimitIntervalSec=0
 
 [Service]
-Type=oneshot
+Type=exec
 ExecStart=/usr/bin/seed interface revert-address %i
 Restart=on-failure
 RestartSec=10
-TimeoutStartSec=240
+RuntimeMaxSec=9min
 UMask=0077
 RuntimeDirectory=seed-interface
 RuntimeDirectoryPreserve=yes

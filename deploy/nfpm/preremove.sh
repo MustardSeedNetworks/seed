@@ -77,7 +77,7 @@ if command -v systemctl >/dev/null 2>&1; then
     systemctl disable --now seed-update.path seed-update.timer seed-update-boot.timer >/dev/null 2>&1 || true
     systemctl disable --now seed-interface-approve.socket >/dev/null 2>&1 || true
     systemctl disable --now seed-interface-address.socket seed-interface-check.service >/dev/null 2>&1 || true
-    systemctl stop seed-interface-check.path seed-interface-check.timer 'seed-interface-revert@*.timer' >/dev/null 2>&1 || true
+    systemctl stop seed-interface-check.path seed-interface-check.timer 'seed-interface-revert@*.service' >/dev/null 2>&1 || true
     if systemctl is-active --quiet seed.service 2>/dev/null; then
         systemctl stop seed.service || true
     fi

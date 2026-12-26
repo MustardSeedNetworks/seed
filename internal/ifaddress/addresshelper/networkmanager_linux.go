@@ -145,7 +145,7 @@ func (n nm) render(_ context.Context, r ifaddress.Request, marks map[string]stri
 		entry{"interface-name", n.iface}, entry{"autoconnect-priority", "999"})
 	profile = profile.with("ipv4", replaced(r), addresses...)
 	var notes []entry
-	for _, key := range []string{markInterface, markSource, markSettings, markHardware, markAddress} {
+	for _, key := range []string{markInterface, markSource, markSettings, markHardware, markAddress, markEnds} {
 		notes = append(notes, entry{markPrefix + key, marks[key]})
 	}
 	return profile.with("user", func(string) bool { return false }, notes...).String(), nil

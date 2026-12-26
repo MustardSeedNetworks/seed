@@ -21,7 +21,7 @@ const (
 	// SocketPath is where seed-interface-address.socket listens.
 	SocketPath = "/run/seed-interface-address.sock"
 	// Trial is how long an address stays that nobody keeps. The unit
-	// seed-interface-revert@.timer has the same time.
+	// seed-interface-revert@.service gives its program four minutes more.
 	Trial = 5 * time.Minute
 
 	// MaxRequestBytes bounds the line of a request.

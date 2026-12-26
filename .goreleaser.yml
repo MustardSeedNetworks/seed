@@ -262,10 +262,6 @@ nfpms:
         dst: /usr/lib/systemd/system/seed-interface-address@.service
         file_info:
           mode: 0o644
-      - src: ./deploy/systemd/seed-interface-revert@.timer
-        dst: /usr/lib/systemd/system/seed-interface-revert@.timer
-        file_info:
-          mode: 0o644
       - src: ./deploy/systemd/seed-interface-revert@.service
         dst: /usr/lib/systemd/system/seed-interface-revert@.service
         file_info:
