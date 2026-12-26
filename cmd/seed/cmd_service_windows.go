@@ -287,9 +287,10 @@ func initializeBackgroundComponentsForService(cfg *config.Config, persist *app.P
 
 func initServiceCmd(state *cliState) {
 	serviceCmd := &cobra.Command{
-		Use:   "service",
-		Short: "Windows service management commands",
-		Long:  `Manage the Seed Windows service (install, uninstall, start, stop, run).`,
+		Use:     "service",
+		Short:   "Windows service management commands",
+		Long:    `Manage the Seed Windows service (install, uninstall, start, stop, run).`,
+		Example: `  sudo seed service status`,
 	}
 	actions := []struct {
 		use, short, long string

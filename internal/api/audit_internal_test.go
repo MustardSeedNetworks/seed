@@ -160,6 +160,7 @@ func TestSettingsChangesAreAudited(t *testing.T) {
 			s, db := ssoGateServerWithDB(t)
 			s.updates.dir = t.TempDir()
 			ApproveInterfacesForTest(t, s, "eth0")
+			s.choice.names = adapterNames{}
 			sendAuditCase(t, s, tc)
 			checkAuditRows(t, db, tc)
 		})
