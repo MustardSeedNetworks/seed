@@ -202,6 +202,26 @@ func (c *changing) finish(ctx context.Context) error {
 	return c.close()
 }
 
+// finishWritten is finish for a change that must not leave what it replaced in a
+// log that was there already: the log is written back and emptied if the disk has
+// room for that, which it reports.
+func (c *changing) finishWritten(ctx context.Context) (bool, error) {
+	if c.reader != nil {
+		err := roomForLog(ctx, c, c.path, freeSpace)
+		if errors.Is(err, errNoRoomToWriteBack) {
+			return false, c.close()
+		}
+		if err != nil {
+			return false, err
+		}
+		if err = c.reader.Close(); err != nil {
+			return false, err
+		}
+		c.reader = nil
+	}
+	return true, c.finish(ctx)
+}
+
 func (c *changing) close() error {
 	err := c.Close()
 	if c.reader == nil {
@@ -243,17 +263,53 @@ func (r *readable) close() {
 	r.cleanup()
 }
 
-// NoRoomError is a disk without room for the working copy of a database.
+// NoRoomError is a disk without room for the working copy of a database, or for
+// one that is restored.
 type NoRoomError struct {
 	Dir        string
 	need, free uint64
+	restored   bool
 }
 
 func (e *NoRoomError) Error() string {
-	return fmt.Sprintf(
-		"a copy of the database to read needs %d MB free in %s, and %d MB is free: free at least %d MB more",
-		megabytesNeeded(e.need), e.Dir, e.free/megabyte, megabytesNeeded(e.need)-e.free/megabyte,
+	what := "a copy of the database to read"
+	if e.restored {
+		what = "the restored database"
+	}
+	return fmt.Sprintf("%s needs %d MB free in %s, and %d MB is free: free at least %d MB more",
+		what, megabytesNeeded(e.need), e.Dir, e.free/megabyte, megabytesNeeded(e.need)-e.free/megabyte,
 	)
+}
+
+// RequireRoomToRestore refuses, with a [NoRoomError], to put the database at path,
+// with its log, into dir where that would fill the disk. The database there stays
+// until the new one is complete. dir need not exist yet.
+func RequireRoomToRestore(path, dir string) error { return requireRoomToRestore(path, dir, freeSpace) }
+
+func requireRoomToRestore(path, dir string, free func(dir string) (uint64, error)) error {
+	size, err := fileSize(path)
+	if err != nil {
+		return err
+	}
+	logged, err := fileSize(path + walSuffix)
+	if err != nil {
+		return err
+	}
+	disk := dir
+	for {
+		if _, err = os.Stat(disk); !errors.Is(err, fs.ErrNotExist) || filepath.Dir(disk) == disk {
+			break
+		}
+		disk = filepath.Dir(disk)
+	}
+	available, err := free(disk)
+	if err != nil {
+		return err
+	}
+	if need := uint64(max(size+logged, 0)) + largeLog; available < need {
+		return &NoRoomError{Dir: dir, need: need, free: available, restored: true}
+	}
+	return nil
 }
 
 // readableDatabase opens the database at path, which no process may have open,

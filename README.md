@@ -369,6 +369,20 @@ has no room for the copy and for the change itself, Seed does not start or chang
 the database, and says how much space to free. While it copies and changes the
 database, `seed status` says `starting:` and the step.
 
+An update started from Settings, automatically or with `seed update` also has to
+leave room to undo it. If the new version finds that there would not be enough, it
+changes nothing and the previous version goes back on. Settings > About says how
+much space to free, and automatic updates wait for it.
+
+While it runs, the updater keeps that room reserved, so a new version that fills the
+disk cannot prevent the way back. ZFS, and Btrfs or NTFS with compression, may not
+guarantee a reservation. The update then goes on without one and logs
+`update.room_not_held`.
+
+After a new version has filled the disk, there may be no room to read the current
+accounts. Seed then signs everyone out and revokes every API token, and Settings >
+About says so. Sign in again and create new tokens.
+
 If the change fails part of the way and the previous version runs again before
 the next try, Seed makes a second copy with what was written in between. It keeps
 both until the change succeeds, and the error says which is which.

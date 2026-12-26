@@ -143,6 +143,14 @@ type Config struct {
 
 	// Progress is told how a migration gets on. It may be nil.
 	Progress Progress
+	// UndoRoom refuses, with an [update.NoRoomError], a migration that lets the
+	// data grow by that many bytes when the update could not be undone after it. It
+	// is asked more than once, with a better figure each time. It may be nil.
+	UndoRoom func(grows uint64) error
+
+	// KeepSchema refuses a database that this Seed's migrations would change,
+	// instead of changing it.
+	KeepSchema bool
 }
 
 // DefaultConfig returns sensible defaults for database configuration.
@@ -161,6 +169,14 @@ func DefaultConfig(path string) Config {
 // failure to open an existing database is an [OpenError].
 func Open(path string) (*DB, error) {
 	return OpenWithConfig(DefaultConfig(path))
+}
+
+// OpenAsIs is [Open] for a command that works beside the service: only the service
+// changes the schema. A database from an earlier Seed is refused.
+func OpenAsIs(path string) (*DB, error) {
+	cfg := DefaultConfig(path)
+	cfg.KeepSchema = true
+	return OpenWithConfig(cfg)
 }
 
 // dbFileMode is the owner-only permission enforced on the database file and its
@@ -261,6 +277,11 @@ func open(cfg Config) (*DB, error) {
 	if err = refuseUnusable(cfg.Path, uriPath); err != nil {
 		return nil, err
 	}
+	if cfg.KeepSchema {
+		if err = refuseOlder(uriPath); err != nil {
+			return nil, err
+		}
+	}
 
 	// Every pragma rides the DSN, not an ExecContext after Open. Pragmas are
 	// connection-scoped, so a pragma executed once lands on whichever connection
@@ -328,10 +349,9 @@ func open(cfg Config) (*DB, error) {
 		unsaved:    make(map[string]unsavedFailures),
 	}
 
-	// Run migrations
-	if migrateErr := migrate(migrateDSN(base), newUpgradeCopier(cfg.Path), cfg.Progress); migrateErr != nil {
+	if migrateErr := bringUpToDate(cfg, base); migrateErr != nil {
 		_ = db.closeHandles()
-		return nil, fmt.Errorf("failed to run migrations: %w", migrateErr)
+		return nil, migrateErr
 	}
 
 	if logErr := db.writeBackLog(base, writeBackRetry); logErr != nil {
@@ -346,6 +366,19 @@ func open(cfg Config) (*DB, error) {
 	}
 
 	return db, nil
+}
+
+// bringUpToDate runs the migrations that are still to come, unless the schema stays.
+func bringUpToDate(cfg Config, base string) error {
+	if cfg.KeepSchema {
+		return nil
+	}
+	copier := newUpgradeCopier(cfg.Path)
+	copier.undoRoom = cfg.UndoRoom
+	if err := migrate(migrateDSN(base), copier, cfg.Progress); err != nil {
+		return fmt.Errorf("failed to run migrations: %w", err)
+	}
+	return nil
 }
 
 // Close empties the write-ahead log and closes the database, unless the log is

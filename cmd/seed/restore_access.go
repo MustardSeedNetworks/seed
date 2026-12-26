@@ -134,6 +134,9 @@ func (p *restorePlan) prepare(ctx context.Context, file io.ReadSeeker, choice re
 	if err != nil {
 		return fmt.Errorf("the backup's database cannot be used: %w; nothing was changed", err)
 	}
+	if err = database.RequireRoomToRestore(dbPath, filepath.Dir(p.to.DBPath)); err != nil {
+		return fmt.Errorf("%w; nothing was changed", err)
+	}
 	return p.installPrepared(dbPath)
 }
 

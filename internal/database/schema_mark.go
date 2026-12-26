@@ -9,6 +9,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"time"
 
 	"github.com/pressly/goose/v3"
 )
@@ -65,6 +66,41 @@ func refuseNewer(ctx context.Context, q rowQuerier) error {
 		return nil
 	}
 	return &NewerSchemaError{schema: schema, known: known}
+}
+
+// errOlderSchema is a database whose migrations the service has yet to run.
+var errOlderSchema = errors.New("this version of Seed has not brought it up to date yet")
+
+// refuseOlder returns errOlderSchema if this Seed's migrations would change the
+// database.
+func refuseOlder(uriPath string) error {
+	known, err := newestSchema()
+	if err != nil {
+		return err
+	}
+	conn, err := openFile("file:" + uriPath + "?mode=ro")
+	if err != nil {
+		return fmt.Errorf("check database: %w", err)
+	}
+	defer func() { _ = conn.Close() }()
+	ctx, cancel := context.WithTimeout(context.Background(), dbConnTimeoutSeconds*time.Second)
+	defer cancel()
+	versioned, err := exists(ctx, conn, `SELECT 1 FROM sqlite_schema WHERE name = 'goose_db_version'`)
+	if err != nil {
+		return fmt.Errorf("read the schema: %w", err)
+	}
+	if !versioned {
+		return errOlderSchema
+	}
+	var schema int64
+	err = conn.QueryRowContext(ctx, `SELECT COALESCE(MAX(version_id), 0) FROM goose_db_version`).Scan(&schema)
+	if err != nil {
+		return fmt.Errorf("read the schema version: %w", err)
+	}
+	if schema < known {
+		return errOlderSchema
+	}
+	return nil
 }
 
 // RefuseNewer returns an [OpenError] if a later version changed the database at

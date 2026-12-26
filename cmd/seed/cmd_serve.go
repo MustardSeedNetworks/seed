@@ -20,6 +20,7 @@ import (
 	"github.com/MustardSeedNetworks/roots/pkg/instance"
 	"github.com/MustardSeedNetworks/roots/pkg/ratelimit"
 	"github.com/MustardSeedNetworks/roots/pkg/reexec"
+	"github.com/MustardSeedNetworks/roots/pkg/update"
 	"github.com/MustardSeedNetworks/roots/pkg/winservice"
 
 	api "github.com/MustardSeedNetworks/seed/internal/api"
@@ -306,8 +307,13 @@ func initializeDatabase(cfg *config.Config, progress database.Progress) (*app.Pe
 	dbPath := databasePath(cfg)
 	dbConfig := database.DefaultConfig(dbPath)
 	dbConfig.Progress = progress
+	dataDir := filepath.Dir(dbPath)
+	dbConfig.UndoRoom = func(grows uint64) error {
+		return api.UpdateProduct().CheckUndoRoom(dataDir, version.GetVersion(), grows)
+	}
 	db, err := database.OpenWithConfig(dbConfig)
 	if err != nil {
+		tellUpdaterNoRoom(dataDir, err)
 		logging.GetLogger().Error("Refusing to start: the database could not be opened",
 			"event", "database.open_failed", "path", dbPath, "error", err)
 		return nil, databaseStartError(err)
@@ -332,6 +338,19 @@ func initializeDatabase(cfg *config.Config, progress database.Progress) (*app.Pe
 
 	logging.GetLogger().Info("Database initialized", "path", dbPath)
 	return persist, nil
+}
+
+// tellUpdaterNoRoom has the updater put the previous version back at once, and wait
+// for room, when that is why the database was not opened.
+func tellUpdaterNoRoom(dataDir string, err error) {
+	refused, ok := errors.AsType[*update.NoRoomError](err)
+	if !ok {
+		return
+	}
+	if tellErr := update.RefuseForRoom(dataDir, version.GetVersion(), refused); tellErr != nil {
+		logging.GetLogger().Warn("The updater could not be told that the update needs more room",
+			"event", "update.refusal_not_told", "error", tellErr)
+	}
 }
 
 // retireStoredLegacyDefaults makes sure no user keeps the old default password

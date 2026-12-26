@@ -114,15 +114,20 @@ func (in *opsInstall) crash(statements string) {
 
 // TestRestoreWithALogBeside: SQLite would apply a log to whatever database has
 // its name, so the replaced one's never stays beside the restored database, and
-// the backup's own comes with it.
+// what is in the backup's own is restored: written back into the database when
+// the audit log is carried over to it, or as the log it was.
 func TestRestoreWithALogBeside(t *testing.T) {
 	const later = `INSERT INTO users (username, password_hash, role, is_active, created_at, updated_at)
 		VALUES ('eve', 'hash-eve', 'viewer', 1, 't1', 't1');`
-	for name, inBackup := range map[string]bool{"only the replaced database": false, "the backup too": true} {
+	for name, tc := range map[string]struct{ inBackup, damaged bool }{
+		"only the replaced database":     {},
+		"the backup too":                 {inBackup: true},
+		"the backup, over a damaged one": {inBackup: true, damaged: true},
+	} {
 		t.Run(name, func(t *testing.T) {
 			in, archive := backedUp(t, nil)
 			want := "ann:hash-ann:true bob:hash-bob:false"
-			if inBackup {
+			if tc.inBackup {
 				in.crash(`INSERT INTO users (username, password_hash, role, created_at, updated_at)
 					VALUES ('cat', 'hash-cat', 'viewer', 't0', 't0')`)
 				archive = filepath.Join(t.TempDir(), "with-log.tar.gz")
@@ -132,11 +137,15 @@ func TestRestoreWithALogBeside(t *testing.T) {
 				want += " cat:hash-cat:true"
 			}
 			in.crash(later + `UPDATE users SET is_active = 0 WHERE username = 'bob'`)
+			if tc.damaged {
+				in.writeFile(in.dbPath, strings.Repeat("damaged ", 1000))
+				want = "ann:hash-ann:true bob:hash-bob:true cat:hash-cat:true"
+			}
 
 			code, _, stderr := in.run("restore", "--yes", archive)
 			require.Zero(t, code, stderr)
 			_, logged := in.read(in.dbPath + "-wal")
-			assert.Equal(t, inBackup, logged)
+			assert.Equal(t, tc.damaged, logged)
 			_, indexed := in.read(in.dbPath + "-shm")
 			assert.False(t, indexed)
 			assert.Equal(t, want, in.accounts())

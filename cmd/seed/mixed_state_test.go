@@ -149,9 +149,11 @@ func cutAndChange(t *testing.T, rollback bool) {
 
 			if err := (layout{ConfigPath: in.configPath, DBPath: in.dbPath}).checkSettled(); err != nil {
 				refused++
-				code, _, stderr := in.run("reset-database", "--force")
-				assert.NotZero(t, code)
-				assert.Contains(t, stderr, "seed update")
+				for _, command := range append(tokenCommands(), []string{"reset-database", "--force"}) {
+					code, _, stderr := in.run(command...)
+					assert.NotZero(t, code, command)
+					assert.Contains(t, stderr, "seed update", command)
+				}
 				return
 			}
 			let++

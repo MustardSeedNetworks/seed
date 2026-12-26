@@ -82,6 +82,28 @@ func (in *opsInstall) createToken(licensed bool, args ...string) (string, error)
 	return out.String(), err
 }
 
+func tokenCommands() [][]string {
+	return [][]string{{"token", "list"}, {"token", "create", "--name", "monitoring"}, {"token", "revoke", "id"}}
+}
+
+// TestTokenCommandsLeaveTheSchemaAlone: with an update installed and Seed not
+// started since, only the service may change the database.
+func TestTokenCommandsLeaveTheSchemaAlone(t *testing.T) {
+	in := tokenInstall(t)
+	in.exec(`DELETE FROM goose_db_version WHERE version_id = (SELECT MAX(version_id) FROM goose_db_version)`)
+	before, _ := in.read(in.dbPath)
+	for _, command := range tokenCommands() {
+		code, _, stderr := in.run(command...)
+		if code == 0 || !strings.Contains(stderr, "has not brought it up to date yet") ||
+			!strings.Contains(stderr, "Start Seed, which does that") {
+			t.Errorf("%v: exit %d, stderr %q, want a refusal", command, code, stderr)
+		}
+	}
+	if after, _ := in.read(in.dbPath); after != before {
+		t.Error("the database was changed")
+	}
+}
+
 // TestTokenCreateListRevoke: a token made on the host is one the daemon
 // accepts, only its hash is stored, revoking ends it, and the audit log has
 // both changes (seed#4148).
