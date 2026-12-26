@@ -26,8 +26,11 @@ type WiFiDiscoveryScanResponse struct {
 	Networks    []WiFiNetwork        `json:"networks"`
 	APs         []WiFiAccessPoint    `json:"accessPoints"`
 	Utilization []ChannelUtilization `json:"channelUtilization"`
-	ScanTime    string               `json:"scanTime"`
+	ScanTime    string               `json:"scanTime,omitempty"`
 	Interface   string               `json:"interface"`
+	// Old as in [WiFiScanResponse]. ScanTime is then that of the last real scan,
+	// and absent if there was none.
+	Old bool `json:"old,omitempty"`
 }
 
 // WiFiDiscoveryNetworksResponse contains discovered WiFi networks.
@@ -58,8 +61,8 @@ type WiFiNetwork struct {
 	IsHidden            bool           `json:"isHidden"`
 	SecurityType        string         `json:"securityType"`
 	AuthorizationStatus string         `json:"authorizationStatus"`
-	FirstSeen           time.Time      `json:"firstSeen"`
-	LastSeen            time.Time      `json:"lastSeen"`
+	FirstSeen           time.Time      `json:"firstSeen,omitzero"`
+	LastSeen            time.Time      `json:"lastSeen,omitzero"`
 	APCount             int            `json:"apCount,omitempty"`
 	BestSignal          int            `json:"bestSignal,omitempty"`
 	Metadata            map[string]any `json:"metadata,omitempty"`
@@ -84,8 +87,8 @@ type WiFiAccessPoint struct {
 	ClientCount  int            `json:"clientCount"`
 	MaxClients   int            `json:"maxClients,omitempty"`
 	IsAuthorized bool           `json:"isAuthorized"`
-	FirstSeen    time.Time      `json:"firstSeen"`
-	LastSeen     time.Time      `json:"lastSeen"`
+	FirstSeen    time.Time      `json:"firstSeen,omitzero"`
+	LastSeen     time.Time      `json:"lastSeen,omitzero"`
 	Metadata     map[string]any `json:"metadata,omitempty"`
 }
 
@@ -114,7 +117,7 @@ type WiFiDiscoveryStats struct {
 	ChannelsByBand    map[string]int `json:"channelsByBand"`
 	SecurityBreakdown map[string]int `json:"securityBreakdown"`
 	VendorBreakdown   map[string]int `json:"vendorBreakdown"`
-	LastScanTime      time.Time      `json:"lastScanTime"`
+	LastScanTime      time.Time      `json:"lastScanTime,omitzero"`
 }
 
 // toWiFiNetworks maps discovered Wi-Fi networks onto their flat transport view,
@@ -248,12 +251,17 @@ func (s *Server) respondWiFiDiscoveryUnavailable(w http.ResponseWriter, r *http.
 // Shared by the scan handler and the wifi-discovery-scan job kind so both paths
 // produce an identical response.
 func toWiFiDiscoveryScanResponse(result *discovery.WiFiScanResult) WiFiDiscoveryScanResponse {
+	scanTime := ""
+	if !result.ScanTime.IsZero() {
+		scanTime = result.ScanTime.Format(time.RFC3339)
+	}
 	return WiFiDiscoveryScanResponse{
 		Networks:    toWiFiNetworks(result.Networks),
 		APs:         toWiFiAccessPoints(result.APs),
 		Utilization: toChannelUtilizations(result.Utilization),
-		ScanTime:    result.ScanTime.Format("2006-01-02T15:04:05Z07:00"),
+		ScanTime:    scanTime,
 		Interface:   result.Interface,
+		Old:         result.Old,
 	}
 }
 

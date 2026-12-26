@@ -8,13 +8,13 @@ import (
 type Info struct {
 	SSID      string `json:"ssid"`
 	BSSID     string `json:"bssid"`
-	Signal    int    `json:"signal"` // dBm
 	Channel   int    `json:"channel"`
 	Frequency int    `json:"frequency"` // MHz
 	Security  string `json:"security"`
 
 	// Readings of the associated link. Each is nil where the platform does
 	// not report it, which a grader must not read as a zero reading.
+	SignalDBm       *int     `json:"signal,omitempty"`
 	NoiseDBm        *int     `json:"noiseDbm,omitempty"`
 	ChannelWidthMHz *int     `json:"channelWidthMhz,omitempty"`
 	TxRateMbps      *float64 `json:"txRateMbps,omitempty"`
@@ -28,12 +28,12 @@ type Info struct {
 }
 
 // SNR returns the link's signal-to-noise ratio in dB, and false when the
-// platform reported no noise floor.
+// platform reported no signal or no noise floor.
 func (i *Info) SNR() (int, bool) {
-	if i.NoiseDBm == nil {
+	if i.SignalDBm == nil || i.NoiseDBm == nil {
 		return 0, false
 	}
-	return i.Signal - *i.NoiseDBm, true
+	return *i.SignalDBm - *i.NoiseDBm, true
 }
 
 // Band names the link's band (Band24GHz, Band5GHz or Band6GHz), or returns

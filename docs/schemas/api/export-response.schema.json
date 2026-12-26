@@ -635,7 +635,6 @@
       "required": [
         "ssid",
         "bssid",
-        "signal",
         "channel",
         "frequency",
         "security"

@@ -200,6 +200,7 @@ func (b *WiFiBridge) Scan(ctx context.Context) (*WiFiScanResult, error) {
 		Utilization: utilization,
 		ScanTime:    scanned,
 		Interface:   interfaceName,
+		Old:         err != nil,
 	}
 
 	// Update cached state

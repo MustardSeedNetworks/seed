@@ -409,12 +409,23 @@ export function WifiChannelGraph({
             />
           ) : null}
 
+          {data.old ? (
+            <p
+              className={cn('body-small text-text-muted', spacing.margin.bottom.inline)}
+              data-testid="wifi-graph-old"
+            >
+              {tCards(firstBand ? 'wifi.channelGraph.old' : 'wifi.channelGraph.oldAndEmpty')}
+            </p>
+          ) : null}
+
           {/* Channel graph */}
-          <ChannelGraph
-            networks={networks}
-            band={selectedBand}
-            connectedBssid={data.data?.connectedBssid}
-          />
+          {data.old && !firstBand ? null : (
+            <ChannelGraph
+              networks={networks}
+              band={selectedBand}
+              connectedBssid={data.data?.connectedBssid}
+            />
+          )}
 
           {/* Legend */}
           <div className={cn(layout.inline.default, spacing.margin.top.inline)}>

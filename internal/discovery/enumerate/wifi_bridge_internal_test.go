@@ -130,6 +130,9 @@ func TestABridgeKeepsNetworksWithoutANewScan(t *testing.T) {
 		len(again.APs) != 1 || !again.APs[0].LastSeen.Equal(seen) {
 		t.Errorf("got %+v and %+v, want the network as last seen at %v", again.Networks, again.APs, seen)
 	}
+	if first.Old || !again.Old {
+		t.Errorf("old = %v, then %v; want only the second", first.Old, again.Old)
+	}
 	if !again.ScanTime.Equal(first.ScanTime) || !b.GetStats().LastScanTime.Equal(first.ScanTime) {
 		t.Errorf("scanned at %v, want the time of the last real scan, %v", again.ScanTime, first.ScanTime)
 	}

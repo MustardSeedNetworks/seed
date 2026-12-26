@@ -101,6 +101,9 @@
         },
         "data": {
           "$ref": "#/$defs/ChannelGraphData"
+        },
+        "old": {
+          "type": "boolean"
         }
       },
       "additionalProperties": false,

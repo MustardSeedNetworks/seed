@@ -20,3 +20,21 @@ describe('WifiChannelGraph failure', () => {
     expect(error).toHaveTextContent('Grant it in System Settings.');
   });
 });
+
+describe('WifiChannelGraph without a new scan', () => {
+  const empty = { networks24Ghz: [], networks5Ghz: [], networks6Ghz: [], scanTime: '' };
+
+  it('does not claim that there are no networks', () => {
+    render(
+      <WifiChannelGraph data={{ interface: 'wlan0', available: true, old: true, data: empty }} />,
+    );
+    expect(screen.getByTestId('wifi-graph-old')).toHaveTextContent(/No new scan could be made/);
+    expect(screen.queryByText(/No networks detected/)).not.toBeInTheDocument();
+  });
+
+  it('says so after a scan that heard none', () => {
+    render(<WifiChannelGraph data={{ interface: 'wlan0', available: true, data: empty }} />);
+    expect(screen.getByText(/No networks detected/)).toBeInTheDocument();
+    expect(screen.queryByTestId('wifi-graph-old')).not.toBeInTheDocument();
+  });
+});

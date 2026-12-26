@@ -33,9 +33,11 @@ vi.mock('../../../api', () => ({
 }));
 
 let oldScan = false;
+let noneLeft = false;
 
 beforeEach(async () => {
   oldScan = false;
+  noneLeft = false;
   mockGet.mockImplementation((path: string) => {
     if (path.includes('/users/me')) {
       return Promise.resolve({ username: 'u', role: 'operator', isActive: true });
@@ -46,16 +48,18 @@ beforeEach(async () => {
     if (path.includes('/wifi/scan')) {
       return Promise.resolve({
         old: oldScan,
-        networks: [
-          {
-            ssid: 'lab-ap',
-            bssid: '74:ac:b9:3b:af:40',
-            signal: -52,
-            channel: 36,
-            frequency: 5180,
-            security: 'WPA2',
-          },
-        ],
+        networks: noneLeft
+          ? []
+          : [
+              {
+                ssid: 'lab-ap',
+                bssid: '74:ac:b9:3b:af:40',
+                signal: -52,
+                channel: 36,
+                frequency: 5180,
+                security: 'WPA2',
+              },
+            ],
       });
     }
 
@@ -94,12 +98,20 @@ it('says when the list is from an earlier scan, and only then', async () => {
   expect(screen.getByText('lab-ap')).toBeInTheDocument();
 });
 
+it('does not say that there are no networks when it could not look', async () => {
+  oldScan = true;
+  noneLeft = true;
+  await openSettings();
+  expect(await screen.findByText(/no hay resultados recientes/)).toBeInTheDocument();
+  expect(screen.queryByText('No se encontraron redes')).not.toBeInTheDocument();
+});
+
 describe('WiFiSettings — Spanish, with no English left behind', () => {
   it('labels the scan list, the connect dialog and the saved networks', async () => {
     await openSettings();
 
     expect(await screen.findByText('Can. 36')).toBeInTheDocument();
-    expect(screen.queryByTestId('wifi-old-networks')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('wifi-scan-note')).not.toBeInTheDocument();
     expect(screen.getByText(/Redes disponibles/)).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Olvidar' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Desconectar' })).toBeInTheDocument();

@@ -46,6 +46,7 @@ export interface StageReport {
     | 'wired'
     | 'notAssociated'
     | 'withheld'
+    | 'signalUnknown'
     | 'weakSignal'
     | 'lowSnr'
     | 'slowerBand'

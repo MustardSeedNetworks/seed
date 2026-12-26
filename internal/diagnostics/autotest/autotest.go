@@ -83,6 +83,7 @@ const (
 	ReasonWired           Reason = "wired"
 	ReasonNotAssociated   Reason = "notAssociated"
 	ReasonWithheld        Reason = "withheld"
+	ReasonSignalUnknown   Reason = "signalUnknown"
 	ReasonWeakSignal      Reason = "weakSignal"
 	ReasonLowSNR          Reason = "lowSnr"
 	ReasonSlowerBand      Reason = "slowerBand"
@@ -137,7 +138,7 @@ type Reading struct {
 type StageReport struct {
 	Stage   StageName `json:"stage"   jsonschema:"enum=link,enum=wifi,enum=cable,enum=dhcp,enum=dns,enum=gateway,enum=vlan,enum=internet"`
 	Outcome Outcome   `json:"outcome" jsonschema:"enum=pass,enum=warn,enum=fail,enum=unknown,enum=skipped"`
-	Reason  Reason    `json:"reason"  jsonschema:"enum=ok,enum=noCarrier,enum=halfDuplex,enum=linkUp,enum=unsupported,enum=cableFault,enum=incompleteLease,enum=noAddress,enum=leaseExpired,enum=noLeaseFound,enum=slow,enum=noResolvers,enum=noAnswer,enum=lossy,enum=noGateway,enum=unreachable,enum=notAdvertised,enum=vlanMismatch,enum=partial,enum=noTargets,enum=cancelled,enum=timeout,enum=error,enum=wired,enum=notAssociated,enum=withheld,enum=weakSignal,enum=lowSnr,enum=slowerBand,enum=strongerBss"`
+	Reason  Reason    `json:"reason"  jsonschema:"enum=ok,enum=noCarrier,enum=halfDuplex,enum=linkUp,enum=unsupported,enum=cableFault,enum=incompleteLease,enum=noAddress,enum=leaseExpired,enum=noLeaseFound,enum=slow,enum=noResolvers,enum=noAnswer,enum=lossy,enum=noGateway,enum=unreachable,enum=notAdvertised,enum=vlanMismatch,enum=partial,enum=noTargets,enum=cancelled,enum=timeout,enum=error,enum=wired,enum=notAssociated,enum=withheld,enum=signalUnknown,enum=weakSignal,enum=lowSnr,enum=slowerBand,enum=strongerBss"`
 	// Message is the underlying check's own error text, when it gave one.
 	Message    string    `json:"message,omitempty"`
 	Readings   []Reading `json:"readings,omitempty"`

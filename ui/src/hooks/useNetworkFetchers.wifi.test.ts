@@ -37,6 +37,10 @@ it.each<{ response: WiFiResponse; expected: WiFiData }>([
     expected: { status: 'notAssociated' },
   },
   {
+    response: { interface: 'en0', wireless: true, status: 'unknown', reason: 'service off' },
+    expected: { status: 'unknown' },
+  },
+  {
     response: {
       interface: 'en0',
       wireless: true,

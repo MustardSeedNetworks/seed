@@ -23,6 +23,14 @@ type heard struct {
 	seen       time.Time
 }
 
+// measured treats 0 dBm as what it is on a real link: a value that nobody filled in.
+func measured(dbm int) *int {
+	if dbm == 0 {
+		return nil
+	}
+	return &dbm
+}
+
 // networkFrom decodes what the access point says about itself.
 func networkFrom(h heard) *ScannedNetwork {
 	bss := dot11.ParseBSS(h.elements, h.capability, h.freqMHz)

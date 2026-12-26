@@ -10342,6 +10342,7 @@ components:
                         - wired
                         - notAssociated
                         - withheld
+                        - signalUnknown
                         - weakSignal
                         - lowSnr
                         - slowerBand
@@ -12695,8 +12696,6 @@ components:
                 - signalDbm
                 - clientCount
                 - isAuthorized
-                - firstSeen
-                - lastSeen
             type: object
         WiFiAirspaceResponse:
             additionalProperties: false
@@ -12805,7 +12804,6 @@ components:
             required:
                 - ssid
                 - bssid
-                - signal
                 - channel
                 - frequency
                 - security
@@ -12821,6 +12819,8 @@ components:
                     type: string
                 interface:
                     type: string
+                old:
+                    type: boolean
                 remediation:
                     type: string
             required:
@@ -12891,13 +12891,14 @@ components:
                     items:
                         $ref: '#/components/schemas/WiFiNetwork'
                     type: array
+                old:
+                    type: boolean
                 scanTime:
                     type: string
             required:
                 - networks
                 - accessPoints
                 - channelUtilization
-                - scanTime
                 - interface
             type: object
         WiFiDiscoveryStats:
@@ -12940,7 +12941,6 @@ components:
                 - channelsByBand
                 - securityBreakdown
                 - vendorBreakdown
-                - lastScanTime
             type: object
         WiFiDiscoveryStatsResponse:
             additionalProperties: false
@@ -12981,8 +12981,6 @@ components:
                 - isHidden
                 - securityType
                 - authorizationStatus
-                - firstSeen
-                - lastSeen
             type: object
         WiFiPresence:
             additionalProperties: false
@@ -13103,6 +13101,7 @@ components:
                         - associated
                         - detailsWithheld
                         - notAssociated
+                        - unknown
                     type: string
                 txRateMbps:
                     type: number

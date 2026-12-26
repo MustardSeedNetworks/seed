@@ -234,7 +234,7 @@ func (a serverExportSources) wifiCard(iface string) *export.WiFiCard {
 		return nil
 	}
 	return &export.WiFiCard{
-		SSID: wifiInfo.SSID, BSSID: wifiInfo.BSSID, Signal: wifiInfo.Signal,
+		SSID: wifiInfo.SSID, BSSID: wifiInfo.BSSID, Signal: wifiInfo.SignalDBm,
 		Channel: wifiInfo.Channel, Frequency: wifiInfo.Frequency, Security: wifiInfo.Security,
 	}
 }

@@ -88,6 +88,21 @@ it('renders an authorized association with channel and signal', () => {
   expect(screen.getByTestId('wifi-associated')).toHaveTextContent('44');
 });
 
+it('shows no signal strength where the system gives none', () => {
+  render(
+    <WiFiCard
+      data={{ status: 'associated', ssid: 'lab', bssid: 'aa:bb:cc:dd:ee:ff', security: 'WPA2' }}
+    />,
+  );
+  expect(screen.getByTestId('wifi-associated')).toHaveTextContent('Signal —');
+  expect(screen.getByTestId('wifi-associated')).not.toHaveTextContent(/dBm|%|MHz/);
+});
+
+it('does not call a connection nobody could read disconnected', () => {
+  render(<WiFiCard data={{ status: 'unknown' }} />);
+  expect(screen.getByTestId('wifi-unknown')).toHaveTextContent('Unavailable');
+});
+
 it('draws each network from the signal and channel width the daemon sends', () => {
   const { container } = render(
     <WifiChannelGraph
