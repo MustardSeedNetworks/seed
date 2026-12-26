@@ -1,8 +1,10 @@
 package database
 
 import (
+	"fmt"
 	"path/filepath"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/require"
 
@@ -47,6 +49,19 @@ func TestTargetsFromBeforeNetworksAreKept(t *testing.T) {
 		require.NoError(t, setErr)
 		require.Equal(t, want, took, "one for each network")
 	}
+	require.Equal(t, 1, targetsOn(t, db, here), "one took it")
+	newRouter := polling.Network{Prefix: here.Prefix, GatewayMAC: "02:00:00:00:00:B1"}
+	for _, device := range []struct {
+		mac  string
+		took bool
+	}{{"02:00:00:00:00:C2", false}, {"02:00:00:00:00:C1", true}} {
+		took, setErr := db.PollingTargets().SetNetwork(
+			t.Context(), DefaultClientID, "192.0.2.9", device.mac, newRouter)
+		require.NoError(t, setErr)
+		require.Equal(t, device.took, took, device.mac)
+	}
+	require.Equal(t, 0, targetsOn(t, db, here), "it follows its device")
+	here = newRouter
 	again := &polling.Target{
 		ClientID: DefaultClientID, Name: "again", IPAddress: "192.0.2.9", Found: true, Network: here,
 	}
@@ -58,4 +73,43 @@ func TestTargetsFromBeforeNetworksAreKept(t *testing.T) {
 	)
 	again.Found, again.Network = false, polling.Network{}
 	require.NoError(t, db.PollingTargets().Create(t.Context(), again))
+}
+
+// SQLite has to read the times as the code writes them, or no target would ever settle.
+func TestATargetSettlesWithTheTimesThatAreStored(t *testing.T) {
+	t.Parallel()
+	db, err := Open(filepath.Join(t.TempDir(), "seed.db"))
+	require.NoError(t, err)
+	t.Cleanup(func() { _ = db.Close() })
+	const mac = "02:00:00:00:00:C1"
+	elsewhere := time.FixedZone("", 5*60*60)
+	for i, heard := range []time.Time{{}, time.Now(), time.Now().In(elsewhere)} {
+		address := fmt.Sprintf("192.0.2.%d", i+1)
+		require.NoError(t, db.Devices().Create(t.Context(),
+			&Device{IPAddress: address, MACAddress: mac, FirstSeen: heard}))
+		require.NoError(t, db.PollingTargets().Create(t.Context(),
+			&polling.Target{ClientID: DefaultClientID, Name: address, IPAddress: address, Found: true}))
+		took, setErr := db.PollingTargets().SetNetwork(t.Context(), DefaultClientID, address, mac,
+			polling.Network{Prefix: "192.0.2.0/24", GatewayMAC: "02:00:00:00:00:A1"})
+		require.NoError(t, setErr)
+		require.True(t, took, "%v", heard)
+	}
+	var unread int
+	require.NoError(t, db.QueryRow(t.Context(), `
+		SELECT (SELECT count(*) FROM devices WHERE unixepoch(first_seen) IS NULL)
+		     + (SELECT count(*) FROM polling_targets WHERE unixepoch(created_at) IS NULL)`).Scan(&unread))
+	require.Zero(t, unread)
+}
+
+func targetsOn(t *testing.T, db *DB, network polling.Network) int {
+	t.Helper()
+	targets, err := db.PollingTargets().ListAll(t.Context(), DefaultClientID)
+	require.NoError(t, err)
+	n := 0
+	for _, target := range targets {
+		if target.Network == network {
+			n++
+		}
+	}
+	return n
 }

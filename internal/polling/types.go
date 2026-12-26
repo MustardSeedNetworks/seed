@@ -47,6 +47,7 @@ type Target struct {
 	CollectorChain  []string `json:"collectorChain"`
 	Found           bool     `json:"found"`      // a scan added it, so it is polled on Network only
 	Network         Network  `json:"network"`    // the zero value until a scan has heard its device
+	DeviceMAC       string   `json:"deviceMac"`  // of the device it was found for, "" if not known
 	Superseded      bool     `json:"superseded"` // found, but a person added one for the address as well
 	// Unmatchable is a found target without a network whose device has no MAC address that
 	// Seed knows, so that no scan can tell whether it is the one.

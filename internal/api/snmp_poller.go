@@ -59,7 +59,7 @@ func (s *Server) initSNMPPoller(stores snmporchestrator.Config, history snmpanom
 	s.snmpBrowser = snmppoller.NewBrowser(factory, resolver)
 
 	cfg := stores
-	cfg.Targets = s.pollerTargets(stores.Targets)
+	cfg.Targets = licensedPollerTargets{PollerStorage: stores.Targets, limit: s.pollingTargetLimit}
 	cfg.Scheduler = sched
 	cfg.ClientFactory = factory
 	cfg.Logger = logger
@@ -75,6 +75,8 @@ func (s *Server) initSNMPPoller(stores snmporchestrator.Config, history snmpanom
 		logger.Warn("snmp poller registry registration failed", "error", regErr)
 		return
 	}
+	poller.SetRests(s.targetRests)
+	logWaiting(context.Background(), logger, stores.Targets)
 	s.snmpPoller = poller
 }
 

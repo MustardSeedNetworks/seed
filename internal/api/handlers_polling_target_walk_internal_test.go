@@ -228,3 +228,15 @@ func TestWalkValue(t *testing.T) {
 		})
 	}
 }
+
+func TestHandlePollingTargetWalk_RefusesAFoundTargetThatRests(t *testing.T) {
+	s, db, _ := newWalkTestServer(t)
+	resting := &polling.Target{ClientID: testClientID, Name: "found", IPAddress: "192.0.2.9", Found: true}
+	if err := db.PollingTargets().Create(t.Context(), resting); err != nil {
+		t.Fatal(err)
+	}
+	rec := postWalk(t, s, resting.ID, `{"oid":"ifTable"}`)
+	if rec.Code != http.StatusConflict || !strings.Contains(rec.Body.String(), "This target rests") {
+		t.Errorf("got %d %s, want 409", rec.Code, rec.Body.String())
+	}
+}

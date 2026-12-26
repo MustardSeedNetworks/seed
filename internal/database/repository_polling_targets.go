@@ -24,7 +24,7 @@ type PollingTargetRepository struct {
 const selectPollingTarget = `
 	SELECT id, client_id, name, ip_address, snmp_version,
 		credentials_id, poll_interval_seconds, enabled, collector_chain,
-		found, network_prefix, network_gateway_mac,
+		found, network_prefix, network_gateway_mac, device_mac,
 		found AND EXISTS (SELECT 1 FROM polling_targets own
 			WHERE own.client_id = t.client_id AND own.ip_address = t.ip_address AND NOT own.found),
 		found AND network_prefix = '' AND NOT EXISTS (SELECT 1 FROM devices d
@@ -136,13 +136,13 @@ func (r *PollingTargetRepository) Create(ctx context.Context, t *polling.Target)
 		INSERT INTO polling_targets
 		  (id, client_id, name, ip_address, snmp_version, credentials_id,
 		   poll_interval_seconds, enabled, collector_chain,
-		   found, network_prefix, network_gateway_mac, created_at, updated_at)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+		   found, network_prefix, network_gateway_mac, device_mac, created_at, updated_at)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 	`,
 		t.ID, t.ClientID, t.Name, t.IPAddress, t.SNMPVersion,
 		toNullString(t.CredentialsID),
 		t.PollIntervalSec, t.Enabled, string(chainJSON),
-		t.Found, t.Network.Prefix, t.Network.GatewayMAC, now, now,
+		t.Found, t.Network.Prefix, t.Network.GatewayMAC, t.DeviceMAC, now, now,
 	)
 	if err != nil {
 		return fmt.Errorf("create polling_target: %w", err)
@@ -171,17 +171,18 @@ func (r *PollingTargetRepository) Update(
 		UPDATE polling_targets SET
 			name = ?, ip_address = ?, snmp_version = ?,
 			credentials_id = ?, poll_interval_seconds = ?, enabled = ?,
-			collector_chain = ?, updated_at = ?,
+			collector_chain = ?, updated_at = ?, edited = 1,
 			found = iif(ip_address = ?, found, 0),
 			network_prefix = iif(ip_address = ?, network_prefix, ''),
-			network_gateway_mac = iif(ip_address = ?, network_gateway_mac, '')
+			network_gateway_mac = iif(ip_address = ?, network_gateway_mac, ''),
+			device_mac = iif(ip_address = ?, device_mac, '')
 		WHERE id = ? AND client_id = ?
 	`,
 		t.Name, t.IPAddress, t.SNMPVersion,
 		toNullString(t.CredentialsID),
 		t.PollIntervalSec, t.Enabled, string(chainJSON),
 		time.Now().UTC().Format(time.RFC3339Nano),
-		t.IPAddress, t.IPAddress, t.IPAddress,
+		t.IPAddress, t.IPAddress, t.IPAddress, t.IPAddress,
 		t.ID, clientID,
 	)
 	if err != nil {
@@ -195,26 +196,27 @@ func (r *PollingTargetRepository) Update(
 }
 
 // SetNetwork notes that a scan on network has heard the device with this MAC address at
-// address. The target that a scan added for the device takes network if it has none, and
-// there is none for network already. Of two, it is the enabled one that answered last,
-// else the oldest. It reports whether there was one.
+// address. The target that a scan added for the device takes network, unless there is one
+// for network already. That is a target that was found for this device in the same range,
+// as the router may be a new one; else one without a network, of two the enabled one that
+// answered last, or the oldest. It reports whether there was one.
 func (r *PollingTargetRepository) SetNetwork(
 	ctx context.Context, clientID, address, mac string, network polling.Network,
 ) (bool, error) {
-	// A target is younger than the device it was added for. One that is older belongs to
-	// another device, which had the address at another site.
+	// Without a network, a target does not name its device. It is younger than the device it
+	// was added for: one that is older belongs to another, at the same address elsewhere.
 	res, err := r.db.Exec(ctx, `
-		UPDATE polling_targets SET network_prefix = ?1, network_gateway_mac = ?2
+		UPDATE polling_targets SET network_prefix = ?1, network_gateway_mac = ?2, device_mac = ?5
 		WHERE id = (
 			SELECT t.id FROM polling_targets t
-			WHERE t.client_id = ?3 AND t.ip_address = ?4 AND t.found AND t.network_prefix = ''
-			  AND EXISTS (
+			WHERE t.client_id = ?3 AND t.ip_address = ?4 AND t.found
+			  AND (t.network_prefix = ?1 AND t.device_mac = ?5 OR t.network_prefix = '' AND EXISTS (
 				SELECT 1 FROM devices d WHERE d.ip_address = t.ip_address AND d.mac_address = ?5
-				  AND unixepoch(d.first_seen) <= unixepoch(t.created_at))
+				  AND unixepoch(d.first_seen) <= unixepoch(t.created_at)))
 			  AND NOT EXISTS (
 				SELECT 1 FROM polling_targets o WHERE o.client_id = t.client_id AND o.ip_address = t.ip_address
 				  AND o.network_prefix = ?1 AND o.network_gateway_mac = ?2)
-			ORDER BY t.enabled DESC, unixepoch(t.last_success_at) DESC, t.created_at, t.id
+			ORDER BY t.network_prefix DESC, t.enabled DESC, unixepoch(t.last_success_at) DESC, t.created_at, t.id
 			LIMIT 1)
 	`, network.Prefix, network.GatewayMAC, clientID, address, mac)
 	if err != nil {
@@ -305,7 +307,7 @@ func scanPollingTarget(scan func(...any) error) (*polling.Target, error) {
 	err := scan(
 		&t.ID, &t.ClientID, &t.Name, &t.IPAddress, &t.SNMPVersion,
 		&credentialsID, &t.PollIntervalSec, &t.Enabled, &chainJSON,
-		&t.Found, &t.Network.Prefix, &t.Network.GatewayMAC, &t.Superseded, &t.Unmatchable,
+		&t.Found, &t.Network.Prefix, &t.Network.GatewayMAC, &t.DeviceMAC, &t.Superseded, &t.Unmatchable,
 		&lastPolledAt, &lastSuccessAt, &lastStatus, &lastError, &createdAtStr, &updatedAtStr,
 	)
 	if errors.Is(err, sql.ErrNoRows) {

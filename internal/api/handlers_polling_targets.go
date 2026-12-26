@@ -274,12 +274,18 @@ func (s *Server) handlePollingTargetPoll(w http.ResponseWriter, r *http.Request)
 		writeErr(w, r, pollerNotRunningErr(nil))
 		return
 	}
+	if s.refuseResting(w, r, target) {
+		return
+	}
 	ctx, cancel := context.WithTimeout(r.Context(), pollNowTimeout)
 	defer cancel()
 	if pollErr := s.snmpPoller.PollNow(ctx, target); pollErr != nil {
 		if errors.Is(pollErr, snmppoller.ErrNotRunning) {
 			writeErr(w, r, pollerNotRunningErr(pollErr))
 			return
+		}
+		if errors.Is(pollErr, snmppoller.ErrResting) && s.refuseResting(w, r, target) {
+			return // the network was left just now
 		}
 		writeErr(w, r, apierr.Wrap(
 			pollErr,

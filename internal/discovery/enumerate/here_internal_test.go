@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"net"
+	"slices"
 	"sync"
 	"sync/atomic"
 	"testing"
@@ -65,24 +66,24 @@ func TestTheNetworkIsKnownWithoutASweep(t *testing.T) {
 		answers bool
 		gate    error
 		want    discovery.DeviceNetwork
-		asked   []int // from and to, in five minutes
+		asked   int32 // in five minutes
 	}{
 		"the system has just heard the gateway": {
-			listed: ARPEntry{MAC: oldGateway, State: neighReachable}, want: atOld(), asked: []int{0, 0},
+			listed: ARPEntry{MAC: oldGateway, State: neighReachable}, want: atOld(), asked: 0,
 		},
 		"an old entry, and the gateway answers": {
-			listed: ARPEntry{MAC: oldGateway, State: "STALE"}, answers: true, want: atOld(), asked: []int{1, 1},
+			listed: ARPEntry{MAC: oldGateway, State: "STALE"}, answers: true, want: atOld(), asked: 1,
 		},
 		"an old entry, and nobody answers": {
-			listed: ARPEntry{MAC: oldGateway, State: "STALE"}, want: onlyRange, asked: []int{14, 15},
+			listed: ARPEntry{MAC: oldGateway, State: "STALE"}, want: onlyRange, asked: 5,
 		},
-		"nobody is listed": {want: onlyRange, asked: []int{14, 15}},
+		"nobody is listed": {want: onlyRange, asked: 5},
 		"a shared router address": {
-			listed: ARPEntry{MAC: sharedMAC, State: neighReachable}, want: shared, asked: []int{0, 0},
+			listed: ARPEntry{MAC: sharedMAC, State: neighReachable}, want: shared, asked: 0,
 		},
 		"Seed may not send on the interface": {
 			listed: ARPEntry{MAC: oldGateway, State: "STALE"}, answers: true,
-			gate: errors.New("not approved"), want: onlyRange, asked: []int{0, 0},
+			gate: errors.New("not approved"), want: onlyRange, asked: 0,
 		},
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -96,9 +97,8 @@ func TestTheNetworkIsKnownWithoutASweep(t *testing.T) {
 				require.Empty(t, m.Here())
 				time.Sleep(5*time.Minute - time.Millisecond)
 				require.Equal(t, tc.want, m.Here())
-				require.EqualValues(t, 1, told.Load())
-				require.GreaterOrEqual(t, int(asked.Load()), tc.asked[0])
-				require.LessOrEqual(t, int(asked.Load()), tc.asked[1])
+				require.Contains(t, []int32{1, 2}, told.Load(), "the range, then the gateway")
+				require.Equal(t, tc.asked, asked.Load())
 				require.Empty(t, m.SweptHere(), "no sweep has ended")
 			})
 		})
@@ -191,7 +191,94 @@ func TestTheNetworkIsFollowed(t *testing.T) {
 		require.Equal(t, atNew(), m.Here())
 		mu.Lock()
 		defer mu.Unlock()
-		require.Equal(t, []discovery.DeviceNetwork{atOld(), {}, atNew()}, seen)
+		require.Equal(t, []discovery.DeviceNetwork{atOld(), {}, atNew()}, slices.Compact(seen))
+	})
+}
+
+// Nobody sweeps here, and the link stays.
+func TestAChangeWithoutTheLinkIsFound(t *testing.T) {
+	inRange := func(prefix, mac string) discovery.DeviceNetwork {
+		return discovery.DeviceNetwork{Prefix: prefix, GatewayMAC: mac}
+	}
+	for name, tc := range map[string]struct {
+		change  func(m *movingComputer, setGateway func(ARPEntry))
+		want    discovery.DeviceNetwork
+		asked   int32
+		answers bool
+	}{
+		"another VLAN at the switch port": {
+			change: func(_ *movingComputer, setGateway func(ARPEntry)) {
+				setGateway(ARPEntry{MAC: newGateway, State: neighReachable})
+			},
+			want: atNew(),
+		},
+		"another range, and the router is silent": {
+			change: func(m *movingComputer, setGateway func(ARPEntry)) {
+				setGateway(ARPEntry{MAC: oldGateway, State: "STALE"})
+				m.mu.Lock()
+				defer m.mu.Unlock()
+				m.bits = 25
+			},
+			want: inRange("192.0.2.0/25", ""), asked: 2,
+		},
+		"another range, and the router answers": {
+			change: func(m *movingComputer, setGateway func(ARPEntry)) {
+				setGateway(ARPEntry{MAC: newGateway, State: "STALE"})
+				m.mu.Lock()
+				defer m.mu.Unlock()
+				m.bits = 25
+			},
+			want: inRange("192.0.2.0/25", newGateway), asked: 1, answers: true,
+		},
+		"another router address": {
+			change: func(m *movingComputer, _ func(ARPEntry)) {
+				m.mu.Lock()
+				defer m.mu.Unlock()
+				m.gateway = "192.0.2.254"
+			},
+			want: inRange("192.0.2.0/24", ""), asked: 2,
+		},
+		"the router has only not been heard for a while": {
+			change: func(_ *movingComputer, setGateway func(ARPEntry)) {
+				setGateway(ARPEntry{MAC: oldGateway, State: "STALE"})
+			},
+			want: atOld(),
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				m := newMovingComputer(t)
+				var asked atomic.Int32
+				m.arpScanner.echo = func(_ context.Context, ips []net.IP) ([]PingResult, error) {
+					asked.Add(1)
+					return []PingResult{{IP: ips[0].String(), Reachable: tc.answers}}, nil
+				}
+				setGateway := m.listGateway(ARPEntry{MAC: oldGateway, State: neighReachable})
+				m.follow(t, func() {})
+				time.Sleep(3 * time.Minute)
+				require.Equal(t, atOld(), m.Here())
+				require.Zero(t, asked.Load(), "it is only looked for")
+
+				tc.change(m, setGateway)
+				time.Sleep(2 * time.Minute)
+				require.Equal(t, tc.want, m.Here())
+				require.Equal(t, tc.asked, asked.Load())
+			})
+		})
+	}
+}
+
+// What a sweep heard belongs to the network on which it ended.
+func TestASweepIsNotTakenForOneOfTheNextNetwork(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		m := newMovingComputer(t)
+		m.follow(t, func() {})
+		require.NoError(t, m.Scan(t.Context()))
+		require.Equal(t, atOld(), m.SweptHere())
+		m.moveTo(newGateway, newDevice)
+		time.Sleep(time.Minute)
+		require.Equal(t, atNew(), m.Here())
+		require.Empty(t, m.SweptHere())
 	})
 }
 

@@ -1070,7 +1070,7 @@ CREATE TABLE "polling_targets" (
 				created_at TEXT NOT NULL,
 				updated_at TEXT NOT NULL,
 				client_id TEXT NOT NULL DEFAULT 'default' REFERENCES clients(id),
-				collector_chain TEXT NOT NULL DEFAULT '["sys_info","if_table","lldp","arp","fdb"]', last_success_at TEXT, found INTEGER NOT NULL DEFAULT 0 CHECK (found IN (0,1)), network_prefix TEXT NOT NULL DEFAULT '', network_gateway_mac TEXT NOT NULL DEFAULT '',
+				collector_chain TEXT NOT NULL DEFAULT '["sys_info","if_table","lldp","arp","fdb"]', last_success_at TEXT, found INTEGER NOT NULL DEFAULT 0 CHECK (found IN (0,1)), network_prefix TEXT NOT NULL DEFAULT '', network_gateway_mac TEXT NOT NULL DEFAULT '', device_mac TEXT NOT NULL DEFAULT '', edited INTEGER NOT NULL DEFAULT 0 CHECK (edited IN (0,1)),
 				FOREIGN KEY (client_id, credentials_id)
 					REFERENCES device_credentials(client_id, id) ON DELETE RESTRICT
 			) STRICT;

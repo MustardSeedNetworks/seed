@@ -104,6 +104,9 @@ func (s *Server) handlePollingTargetWalk(w http.ResponseWriter, r *http.Request)
 		writePollingError(w, r, err, "Failed to load target")
 		return
 	}
+	if s.refuseResting(w, r, target) {
+		return
+	}
 
 	ctx, cancel := context.WithTimeout(r.Context(), walkTimeout)
 	defer cancel()

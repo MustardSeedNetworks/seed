@@ -280,6 +280,7 @@ func (d *DeviceDiscovery) judgeNetwork(networks sweepNetworks, gateway string, b
 	d.place = d.place.With(now)
 	d.undecided = false
 	d.setHere(d.here.With(here))
+	d.sweptHere = d.here
 }
 
 // notePresent tells the profiler where somebody is. Must be called with mu held.

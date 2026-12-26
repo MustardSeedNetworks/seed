@@ -2,10 +2,12 @@ package api
 
 import (
 	"context"
-	"net"
+	"errors"
+	"log/slog"
 	"net/http"
 	"net/http/httptest"
 	"slices"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -14,7 +16,6 @@ import (
 
 	"github.com/MustardSeedNetworks/seed/internal/database"
 	"github.com/MustardSeedNetworks/seed/internal/discovery"
-	"github.com/MustardSeedNetworks/seed/internal/discovery/enumerate"
 	"github.com/MustardSeedNetworks/seed/internal/polling"
 	snmppoller "github.com/MustardSeedNetworks/seed/internal/polling/snmp"
 	"github.com/MustardSeedNetworks/seed/internal/protocols/snmp"
@@ -63,25 +64,38 @@ func (p *place) moveTo(here discovery.DeviceNetwork, swept bool) {
 	p.here, p.swept = here, swept
 }
 
-// recordingScheduler has the ids of the targets that are polled.
+// recordingScheduler has the jobs of the targets that are enabled.
 type recordingScheduler struct {
 	noopScheduler
 
-	mu  sync.Mutex
-	ids map[string]bool
+	jobs map[string]scheduler.Job
 }
 
-func (r *recordingScheduler) Register(job scheduler.Job) {
-	r.mu.Lock()
-	defer r.mu.Unlock()
-	r.ids[job.ID()] = true
-}
+func (r *recordingScheduler) Register(job scheduler.Job) { r.jobs[job.ID()] = job }
 
 func (r *recordingScheduler) Unregister(id string) bool {
-	r.mu.Lock()
-	defer r.mu.Unlock()
-	delete(r.ids, id)
+	delete(r.jobs, id)
 	return true
+}
+
+// recordingStore notes who is polled, and can fail to be read.
+type recordingStore struct {
+	*database.PollingTargetRepository
+
+	down   bool
+	polled map[string]bool
+}
+
+func (r *recordingStore) ListEnabled(ctx context.Context) ([]*polling.Target, error) {
+	if r.down {
+		return nil, errors.New("the database is locked")
+	}
+	return r.PollingTargetRepository.ListEnabled(ctx)
+}
+
+func (r *recordingStore) UpdateLastPoll(_ context.Context, _, id, _, _ string) error {
+	r.polled[id] = true
+	return nil
 }
 
 type polledTargets struct {
@@ -90,13 +104,19 @@ type polledTargets struct {
 	db    *database.DB
 	where *place
 	sched *recordingScheduler
+	store *recordingStore
 }
 
 func newPolledTargets(t *testing.T) *polledTargets {
 	t.Helper()
 	s, db := newPromotionTestServer(t)
 	seedCredential(t, db, "cred-v2c", polling.CredentialKindV2c)
-	p := &polledTargets{Server: s, db: db, where: at(siteA()), sched: &recordingScheduler{ids: map[string]bool{}}}
+	p := &polledTargets{
+		Server: s,
+		db:     db,
+		where:  at(siteA()),
+		store:  &recordingStore{polled: map[string]bool{}, PollingTargetRepository: db.PollingTargets()},
+	}
 	s.where = p.where
 	p.start(t)
 	return p
@@ -105,7 +125,9 @@ func newPolledTargets(t *testing.T) *polledTargets {
 // start is a start of Seed.
 func (p *polledTargets) start(t *testing.T) {
 	t.Helper()
-	p.snmpPoller = snmppoller.NewPoller(p.pollerTargets(p.db.PollingTargets()), p.sched, nil)
+	p.sched = &recordingScheduler{jobs: map[string]scheduler.Job{}}
+	p.snmpPoller = snmppoller.NewPoller(p.store, p.sched, nil)
+	p.snmpPoller.SetRests(p.targetRests)
 	require.NoError(t, p.snmpPoller.Start(t.Context()))
 	t.Cleanup(func() { _ = p.snmpPoller.Stop(context.Background()) })
 }
@@ -113,7 +135,6 @@ func (p *polledTargets) start(t *testing.T) {
 func (p *polledTargets) moveTo(t *testing.T, here discovery.DeviceNetwork) {
 	t.Helper()
 	p.where.moveTo(here, false)
-	p.reloadSNMPPoller(t.Context()) // as FollowNetwork's callback
 }
 
 func (p *polledTargets) sweep(t *testing.T, devices ...*discovery.DiscoveredDevice) {
@@ -122,13 +143,23 @@ func (p *polledTargets) sweep(t *testing.T, devices ...*discovery.DiscoveredDevi
 	p.promoteDiscoveredDevices(t.Context(), devices)
 }
 
+// polls has the ids of the targets that are polled when they are due.
+func (p *polledTargets) polls(t *testing.T) map[string]bool {
+	t.Helper()
+	p.store.polled = map[string]bool{}
+	for _, job := range p.sched.jobs {
+		require.NoError(t, job.Run(t.Context()))
+	}
+	return p.store.polled
+}
+
 // rests is why each target rests, by its name; and checks that the poller agrees.
 func (p *polledTargets) rests(t *testing.T) map[string]polling.Rest {
 	t.Helper()
-	rests := map[string]polling.Rest{}
+	rests, polled := map[string]polling.Rest{}, p.polls(t)
 	for _, target := range listTargets(t, p.Server) {
 		rests[target.Name] = p.targetRest(target)
-		require.Equal(t, rests[target.Name] == polling.RestNone, p.sched.ids["snmp:"+target.ID], target.Name)
+		require.Equal(t, rests[target.Name] == polling.RestNone, polled[target.ID], target.Name)
 	}
 	return rests
 }
@@ -198,37 +229,126 @@ func TestAFoundTargetWaitsForTheNetworkAtTheStart(t *testing.T) {
 	require.Equal(t, map[string]polling.Rest{"mine": "", "switch": ""}, p.rests(t))
 }
 
-func interfaceWithAnAddress(t *testing.T) string {
-	t.Helper()
-	interfaces, err := net.Interfaces()
-	require.NoError(t, err)
-	for _, candidate := range interfaces {
-		addrs, addrErr := candidate.Addrs()
-		if addrErr == nil && slices.ContainsFunc(addrs, func(addr net.Addr) bool {
-			ipNet, ok := addr.(*net.IPNet)
-			return ok && ipNet.IP.To4() != nil && !ipNet.IP.IsLoopback() && !ipNet.IP.IsLinkLocalUnicast()
-		}) {
-			return candidate.Name
-		}
-	}
-	t.Skip("this computer has no IPv4 address")
-	return ""
-}
-
-func TestThePollerFollowsTheNetwork(t *testing.T) {
+func TestLeavingANetworkEndsThePollsWithoutTheDatabase(t *testing.T) {
 	p := newPolledTargets(t)
 	p.sweep(t, sw("192.0.2.9", "switch"))
-	polled := func() int {
-		p.sched.mu.Lock()
-		defer p.sched.mu.Unlock()
-		return len(p.sched.ids)
+	require.Len(t, p.polls(t), 1)
+	p.store.down = true
+	p.moveTo(t, siteB())
+	require.Empty(t, p.polls(t))
+	p.moveTo(t, siteA())
+	require.Len(t, p.polls(t), 1)
+}
+
+// The router may be replaced. The devices stay the same.
+func TestATargetFollowsItsDeviceToANewRouter(t *testing.T) {
+	const mac = "02:00:00:00:00:C1"
+	switchWith := func(mac string) *discovery.DiscoveredDevice {
+		device := sw("192.0.2.9", "switch")
+		device.MAC = mac
+		return device
 	}
-	require.Equal(t, 1, polled())
-	p.where.moveTo(siteB(), false)
-	p.deviceDisc = enumerate.NewDeviceDiscovery(interfaceWithAnAddress(t)) // nobody looks up its gateway, or asks it
-	t.Cleanup(p.deviceDisc.Stop)
-	p.followNetwork()
-	require.Eventually(t, func() bool { return polled() == 0 }, 10*time.Second, time.Millisecond)
+	p := newPolledTargets(t)
+	p.sweep(t, switchWith(mac), sw("198.51.100.9", "routed"))
+	p.moveTo(t, siteB())
+	require.Equal(t, map[string]polling.Rest{
+		"switch": polling.RestElsewhere, "routed": polling.RestElsewhere,
+	}, p.rests(t), "until a scan has heard it")
+	id := listTargets(t, p.Server)[1].ID
+	p.sweep(t, switchWith(mac))
+	require.Equal(t, map[string]polling.Rest{"switch": "", "routed": polling.RestElsewhere}, p.rests(t))
+	require.Equal(t, id, listTargets(t, p.Server)[1].ID, "the same target")
+
+	p.moveTo(t, siteA())
+	p.sweep(t, switchWith("02:00:00:00:00:C2"))
+	require.Len(t, listTargets(t, p.Server), 3, "another device at the address has a target of its own")
+	p.moveTo(t, discovery.DeviceNetwork{Prefix: "192.0.2.0/25", GatewayMAC: siteA().GatewayMAC})
+	p.sweep(t, switchWith(mac))
+	require.Len(t, listTargets(t, p.Server), 4, "nor does a target follow into another range")
+}
+
+func TestARestingTargetIsNotAskedByHand(t *testing.T) {
+	p := newPolledTargets(t)
+	p.sweep(t, sw("192.0.2.9", "switch"))
+	found := listTargets(t, p.Server)[0]
+	require.Equal(t, http.StatusOK, postPoll(t, p.Server, found.ID).Code)
+	p.moveTo(t, siteB())
+	p.store.polled = map[string]bool{}
+	rec := postPoll(t, p.Server, found.ID)
+	require.Equal(t, http.StatusConflict, rec.Code)
+	require.Contains(t, rec.Body.String(), "found on another network")
+	require.Empty(t, p.store.polled)
+	require.ErrorIs(t, p.snmpPoller.PollNow(t.Context(), found), snmppoller.ErrResting)
+
+	mine := p.byHand(t, "192.0.2.9")
+	require.Equal(t, http.StatusOK, postPoll(t, p.Server, mine.ID).Code)
+	rec = postPoll(t, p.Server, found.ID)
+	require.Contains(t, rec.Body.String(), "added a target for this address yourself")
+}
+
+func TestNoReasonLetsARestingTargetBeAskedByHand(t *testing.T) {
+	nowhere, noRouter := discovery.DeviceNetwork{}, discovery.DeviceNetwork{Prefix: siteA().Prefix}
+	for rest, tc := range map[polling.Rest]struct {
+		network   discovery.DeviceNetwork // of the target
+		here      discovery.DeviceNetwork
+		mac       string // of the device that Seed knows at the address
+		ownAsWell bool
+	}{
+		polling.RestSuperseded: {network: siteA(), here: siteA(), ownAsWell: true},
+		polling.RestUnheard:    {here: siteA(), mac: "02:00:00:00:00:C1"},
+		polling.RestUnmatched:  {here: siteA()},
+		polling.RestUndecided:  {network: siteA(), here: nowhere},
+		polling.RestRouter:     {network: siteA(), here: noRouter},
+		polling.RestElsewhere:  {network: siteA(), here: siteB()},
+	} {
+		t.Run(string(rest), func(t *testing.T) {
+			p := newPolledTargets(t)
+			require.NoError(
+				t,
+				p.db.Devices().Create(t.Context(), &database.Device{IPAddress: "192.0.2.9", MACAddress: tc.mac}),
+			)
+			target := &polling.Target{
+				ClientID: database.DefaultClientID, Name: "found", IPAddress: "192.0.2.9", Enabled: true,
+				Found: true, Network: polling.Network(tc.network),
+			}
+			require.NoError(t, p.db.PollingTargets().Create(t.Context(), target))
+			require.NoError(t, p.db.PollingTargets().UpdateLastPoll(t.Context(), target.ClientID, target.ID, "ok", ""))
+			if tc.ownAsWell {
+				p.byHand(t, "192.0.2.9")
+			}
+			p.where.moveTo(tc.here, false)
+
+			rec := postPoll(t, p.Server, target.ID)
+			require.Equal(t, http.StatusConflict, rec.Code)
+			require.Contains(t, rec.Body.String(), restReason(rest))
+			after, err := p.pollingTargets.Get(t.Context(), target.ClientID, target.ID)
+			require.NoError(t, err)
+			require.Equal(t, rest, p.targetRest(after))
+			require.ErrorIs(t, p.snmpPoller.PollNow(t.Context(), after), snmppoller.ErrResting)
+			require.Empty(t, p.store.polled, "last_status stays as it was")
+			require.Equal(t, "ok", after.LastStatus)
+		})
+	}
+}
+
+func TestTheLogTellsHowManyTargetsWait(t *testing.T) {
+	p := newPolledTargets(t)
+	p.sweep(t, sw("192.0.2.1", "has a network"))
+	p.byHand(t, "192.0.2.2")
+	var log strings.Builder
+	logger := slog.New(slog.NewTextHandler(&log, nil))
+	logWaiting(t.Context(), logger, p.store)
+	require.Empty(t, log.String())
+
+	require.NoError(t, p.db.Devices().Create(t.Context(),
+		&database.Device{IPAddress: "192.0.2.3", MACAddress: "02:00:00:00:00:C1"}))
+	for _, address := range []string{"192.0.2.3", "198.51.100.4"} {
+		require.NoError(t, p.db.PollingTargets().Create(t.Context(), &polling.Target{
+			ClientID: database.DefaultClientID, Name: address, IPAddress: address, Found: true, Enabled: true,
+		}))
+	}
+	logWaiting(t.Context(), logger, p.store)
+	require.Contains(t, log.String(), "targets=2 without_mac=1")
 }
 
 func TestAPersonsTargetReplacesTheFoundOnes(t *testing.T) {

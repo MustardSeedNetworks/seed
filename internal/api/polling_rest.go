@@ -2,6 +2,10 @@ package api
 
 import (
 	"context"
+	"log/slog"
+	"net/http"
+
+	"github.com/MustardSeedNetworks/roots/pkg/apierr"
 
 	"github.com/MustardSeedNetworks/seed/internal/discovery"
 	"github.com/MustardSeedNetworks/seed/internal/polling"
@@ -48,31 +52,76 @@ func (s *Server) targetRest(target *polling.Target) polling.Rest {
 	}
 }
 
-// pollerTargets is store as the poller reads it: what the licence covers and does not rest.
-func (s *Server) pollerTargets(store snmp.PollerStorage) snmp.PollerStorage {
-	return targetsHere{
-		PollerStorage: licensedPollerTargets{PollerStorage: store, limit: s.pollingTargetLimit},
-		rest:          s.targetRest,
+// restReason tells a person why a target is not asked.
+func restReason(rest polling.Rest) string {
+	switch rest {
+	case polling.RestSuperseded:
+		return "You added a target for this address yourself, which is polled instead."
+	case polling.RestUnheard:
+		return "Seed has not heard this device on this network yet."
+	case polling.RestUnmatched:
+		return "It was added before targets had a network, and Seed can't tell if this is the same device."
+	case polling.RestUndecided:
+		return "Seed doesn't know yet which network this is."
+	case polling.RestRouter:
+		return "Seed is waiting for the router's address, which tells this network from others."
+	case polling.RestElsewhere:
+		return "It was found on another network."
+	case polling.RestNone:
+	}
+	return ""
+}
+
+// refuseResting answers a request to ask target now if it rests, and reports whether it did.
+func (s *Server) refuseResting(w http.ResponseWriter, r *http.Request, target *polling.Target) bool {
+	rest := s.targetRest(target)
+	if rest == polling.RestNone {
+		return false
+	}
+	writeErr(w, r, apierr.New(apierr.Conflict, "This target rests. "+restReason(rest),
+		"To ask the device at this address on every network, add a target for it yourself."))
+	return true
+}
+
+// logWaiting tells after an update that the targets added before targets had a network are
+// not polled yet.
+func logWaiting(ctx context.Context, logger *slog.Logger, store snmp.PollerStorage) {
+	enabled, err := store.ListEnabled(ctx)
+	if err != nil {
+		return // the poller reports it when it starts
+	}
+	waiting, unmatched := 0, 0
+	for _, target := range enabled {
+		if !target.Found || target.Superseded || target.Network != (polling.Network{}) {
+			continue
+		}
+		waiting++
+		if target.Unmatchable {
+			unmatched++
+		}
+	}
+	if waiting > 0 {
+		logger.InfoContext(ctx, "Polling targets rest until a scan hears their device, which "+
+			"cannot tell one without a known MAC address; the target list names the reason",
+			"targets", waiting, "without_mac", unmatched)
 	}
 }
 
-// followNetwork polls the targets of the network that the computer is on, whenever it changes.
+// followNetwork ends the polls of the targets that rest whenever the network changes. The
+// poller asks for the others by itself.
 func (s *Server) followNetwork() {
-	s.deviceDiscovery().FollowNetwork(func() { s.reloadSNMPPoller(context.Background()) })
+	s.deviceDiscovery().FollowNetwork(func() {
+		if s.snmpPoller != nil {
+			s.snmpPoller.EndResting()
+		}
+	})
 }
 
-// targetsHere leaves out the targets that rest.
-type targetsHere struct {
-	snmp.PollerStorage
-
-	rest func(*polling.Target) polling.Rest
+func (s *Server) targetRests(target *polling.Target) bool {
+	return s.targetRest(target) != polling.RestNone
 }
 
-func (h targetsHere) ListEnabled(ctx context.Context) ([]*polling.Target, error) {
-	enabled, err := h.PollerStorage.ListEnabled(ctx)
-	return awake(enabled, h.rest), err
-}
-
+// awake leaves out the targets that rest.
 func awake(targets []*polling.Target, rest func(*polling.Target) polling.Rest) []*polling.Target {
 	out := make([]*polling.Target, 0, len(targets))
 	for _, target := range targets {

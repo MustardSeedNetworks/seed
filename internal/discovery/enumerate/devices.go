@@ -45,6 +45,9 @@ type DeviceDiscovery struct {
 	addressesSince  time.Time
 	place           discovery.DeviceNetwork // Of the last sweep that could tell
 	here            discovery.DeviceNetwork // See Here
+	sweptHere       discovery.DeviceNetwork // here when the last sweep ended
+	gatewaySeen     net.IP                  // The gateway when locate last looked
+	gatewayAsked    time.Time               // When locate last asked it
 	onHere          func()                  // Runs whenever here may have changed; may be nil
 	locating        context.CancelFunc      // Ends the search for here that is running
 	holders         map[string]holder       // Who has an address, by the address

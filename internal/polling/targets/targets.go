@@ -185,7 +185,7 @@ func (s *Service) Update(
 type Heard struct{ Address, MAC string }
 
 // Promoted is what a scan changed: the targets it added, and how many from before targets
-// had a network got one.
+// had a network or whose router is a new one got this one.
 type Promoted struct {
 	Created []*polling.Target
 	Settled int
@@ -194,7 +194,8 @@ type Promoted struct {
 // CreateMissing persists each candidate that a scan of network found and that has no
 // target there yet, and returns what it changed. Candidates past the licence limit
 // are not created, and the returned error carries the LimitError. A target from before
-// targets had a network takes this one if its device is among heard.
+// targets had a network, or from before the network got another router, takes this one if
+// its device is among heard.
 //
 // It exists because discovery promotes the devices a sweep found answering
 // SNMP (seed#2692), and a sweep runs again every minute: the operation the
@@ -226,7 +227,10 @@ func (s *Service) CreateMissing(
 		if limitErr := s.checkLimit(len(existing)); limitErr != nil {
 			return promoted, errors.Join(failed, limitErr)
 		}
-		candidate.Found, candidate.Network = true, network
+		candidate.Found, candidate.Network, candidate.DeviceMAC = true, network, ""
+		if i := slices.IndexFunc(heard, func(h Heard) bool { return h.Address == candidate.IPAddress }); i >= 0 {
+			candidate.DeviceMAC = heard[i].MAC
+		}
 		if createErr := s.create(ctx, candidate); createErr != nil {
 			// One unusable candidate must not cost the rest their
 			// targets; the caller reports what could not be written.
@@ -239,7 +243,7 @@ func (s *Service) CreateMissing(
 	return promoted, failed
 }
 
-// settle gives the targets of the devices heard this network if they lack one, and returns
+// settle gives the targets of the devices heard this network where they lack it, and returns
 // all targets of the client and how many it was.
 func (s *Service) settle(
 	ctx context.Context, clientID string, network polling.Network, heard []Heard,
@@ -251,7 +255,8 @@ func (s *Service) settle(
 	settled := 0
 	for _, device := range heard {
 		if !slices.ContainsFunc(existing, func(t *polling.Target) bool {
-			return t.IPAddress == device.Address && t.Found && t.Network == (polling.Network{})
+			return t.IPAddress == device.Address && t.Found && (t.Network == (polling.Network{}) ||
+				t.DeviceMAC == device.MAC && t.Network.Prefix == network.Prefix && t.Network != network)
 		}) {
 			continue
 		}
