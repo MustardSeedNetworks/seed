@@ -7,6 +7,7 @@ import (
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -214,7 +215,7 @@ func TestJobsRefuseAnUnapprovedInterface(t *testing.T) {
 // Browsing mDNS sends queries out of the interface, so it needs approval.
 func TestBonjourBrowseRefusesAnUnapprovedInterface(t *testing.T) {
 	s := approvalServer(t)
-	path := APIVersionPrefix + "/discovery/bonjour?window=1&interface=" + loopbackName(t)
+	path := APIVersionPrefix + "/discovery/bonjour?window=1&interface=" + url.QueryEscape(loopbackName(t))
 
 	w := approve(t, s, authedRequest(t, s, http.MethodGet, path, "admin", ""))
 	require.Equal(t, http.StatusForbidden, w.Code, w.Body.String())

@@ -2,6 +2,7 @@ package api
 
 import (
 	"context"
+	"net"
 	"net/http"
 	"net/netip"
 	"os"
@@ -611,11 +612,23 @@ func IssueSetupToken(t *testing.T, s *Server) string {
 	return strings.TrimSpace(string(raw))
 }
 
+// NameInterfacesForTest lets s have interfaces with these names beside the real ones.
+func NameInterfacesForTest(s *Server, names ...string) {
+	s.listInterfaces = func() ([]net.Interface, error) {
+		interfaces, err := net.Interfaces()
+		for _, name := range names {
+			interfaces = append(interfaces, net.Interface{Name: name})
+		}
+		return interfaces, err
+	}
+}
+
 // ApproveInterfacesForTest gives s an approvals file of the test's own that
-// approves names, as an administrator would.
+// approves names, as an administrator would. The computer has them, too.
 func ApproveInterfacesForTest(t testing.TB, s *Server, names ...string) {
 	t.Helper()
-	s.interfaces = ifapproval.Own(filepath.Join(t.TempDir(), ifapproval.FileName))
+	s.interfaces = ifapproval.OwnNames(filepath.Join(t.TempDir(), ifapproval.FileName))
+	NameInterfacesForTest(s, names...)
 	for _, name := range names {
 		if _, err := s.interfaces.Approve(context.Background(), name); err != nil {
 			t.Fatalf("approve %s: %v", name, err)

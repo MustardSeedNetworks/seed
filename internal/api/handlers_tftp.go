@@ -32,7 +32,6 @@ import (
 	"github.com/MustardSeedNetworks/seed/internal/identity/roles"
 	"github.com/MustardSeedNetworks/seed/internal/logging"
 	"github.com/MustardSeedNetworks/seed/internal/tftp"
-	"github.com/MustardSeedNetworks/seed/internal/validation"
 )
 
 const (
@@ -117,7 +116,7 @@ func (s *Server) startTFTP(w http.ResponseWriter, r *http.Request) {
 	if !decodeJSONStrict(w, r, &in, MaxBodySizeJSON) {
 		return
 	}
-	if err := validation.ValidateInterface(in.Interface); err != nil {
+	if err := s.validateInterface(in.Interface); err != nil {
 		writeErr(w, r, interfaceNameErr(r, err, "interface"))
 		return
 	}

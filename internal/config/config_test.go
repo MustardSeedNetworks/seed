@@ -6,6 +6,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"runtime"
 	"slices"
 	"testing"
 	"testing/quick"
@@ -294,6 +295,9 @@ func TestCredentialsPersistence(t *testing.T) {
 // ========== File Permission Tests ==========
 
 func TestConfigSavePermissions(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("a file has no owner-only mode on Windows; its directory's access list protects it")
+	}
 	tmpDir := t.TempDir()
 	configPath := filepath.Join(tmpDir, "perms-test.json")
 

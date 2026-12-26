@@ -234,7 +234,7 @@ func TestHandleConfigRestore_MissingBackupName(t *testing.T) {
 	s := &api.Server{}
 	s.InitServices()
 	s.SetConfig(testutil.NewConfigBuilder().Build())
-	s.SetConfigPath("/tmp/config.json")
+	s.SetConfigPath(filepath.Join(t.TempDir(), "config.json"))
 
 	body, _ := json.Marshal(api.RestoreRequest{BackupName: ""})
 	req := httptest.NewRequest(http.MethodPost, "/api/v1/config/restore", bytes.NewReader(body))

@@ -1,12 +1,14 @@
 package api
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
 	"net/http"
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/MustardSeedNetworks/seed/internal/config"
 	"github.com/MustardSeedNetworks/seed/internal/diagnostics/dns"
@@ -89,7 +91,10 @@ func TestDNSTesterHonoursServerLimit(t *testing.T) {
 			}
 			s.initNetworkServices(cfg)
 
-			offered := s.dnsTester().Test(t.Context()).Servers
+			// Only which servers are asked matters, not what they answer.
+			ctx, cancel := context.WithTimeout(t.Context(), 100*time.Millisecond)
+			defer cancel()
+			offered := s.dnsTester().Test(ctx).Servers
 			got := 0
 			for _, c := range configured {
 				if slices.Contains(offered, c.Address) {

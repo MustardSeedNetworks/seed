@@ -126,6 +126,40 @@ func noApprovalsForTest() ifapproval.Store {
 	return ifapproval.Own(filepath.Join(os.TempDir(), "seed-test-server-approves-nothing", ifapproval.FileName))
 }
 
+// adapterNames are a computer's adapters by GUID, as on Windows; without any,
+// names are what stays.
+type adapterNames map[string]string
+
+func (a adapterNames) Identify(name string) (string, error) {
+	if len(a) == 0 {
+		return "", nil
+	}
+	guid := ""
+	for g, n := range a {
+		if n != name {
+			continue
+		}
+		if guid != "" {
+			return "", ifapproval.ErrSameName
+		}
+		guid = g
+	}
+	if guid == "" {
+		return "", ifapproval.ErrNoAdapter
+	}
+	return guid, nil
+}
+
+func (a adapterNames) NameNow(name, guid string) (string, error) {
+	if guid == "" {
+		return name, nil
+	}
+	if now, ok := a[guid]; ok {
+		return now, nil
+	}
+	return "", ifapproval.ErrNoAdapter
+}
+
 // NewTestServerWithConfig creates a test server with a specific config.
 // This allows tests to customize the server configuration.
 // Uses a mock network manager to avoid slow hardware detection while still
@@ -138,8 +172,8 @@ func NewTestServerWithConfig(cfg *config.Config) *Server {
 	// Create server with the lightweight subset of services tests need (D1).
 	s := &Server{
 		config:        cfg,
-		configPath:    "/tmp/test-config.yaml",
-		logPath:       "/tmp/test.log",
+		configPath:    filepath.Join(os.TempDir(), "test-config.yaml"),
+		logPath:       filepath.Join(os.TempDir(), "test.log"),
 		certDir:       selfSignedCertDir,
 		icmpAvailable: true,
 		engines:       engine.NewRegistry(nil),
@@ -150,7 +184,7 @@ func NewTestServerWithConfig(cfg *config.Config) *Server {
 	}
 
 	s.interfaces = noApprovalsForTest()
-	s.choice.names = s.interfaces
+	s.choice.names = adapterNames{}
 
 	// Initialize services
 	s.netMgr = netMgr

@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"runtime"
 	"testing"
 
 	api "github.com/MustardSeedNetworks/seed/internal/api"
@@ -19,6 +20,10 @@ func TestHandleTraceroute(t *testing.T) {
 		t.Skip("skipping network test in short mode")
 	}
 
+	tcpUDP := http.StatusOK
+	if runtime.GOOS == "windows" {
+		tcpUDP = http.StatusUnprocessableEntity // see capabilities.TracerouteTCPUDP
+	}
 	tests := []struct {
 		name           string
 		request        api.TracerouteRequest
@@ -43,7 +48,7 @@ func TestHandleTraceroute(t *testing.T) {
 				MaxHops:  5,
 				Timeout:  1000,
 			},
-			expectedStatus: http.StatusOK,
+			expectedStatus: tcpUDP,
 		},
 		{
 			name: "valid TCP traceroute",
@@ -54,7 +59,7 @@ func TestHandleTraceroute(t *testing.T) {
 				MaxHops:  5,
 				Timeout:  1000,
 			},
-			expectedStatus: http.StatusOK,
+			expectedStatus: tcpUDP,
 		},
 		{
 			name: "default protocol",
@@ -131,9 +136,13 @@ func TestHandleTracerouteResponseShape(t *testing.T) {
 	server.UseProLicenseForTest(t)
 	defer server.Close()
 
+	protocol, port := "tcp", 80 // needs no privilege
+	if runtime.GOOS == "windows" {
+		protocol, port = "icmp", 0
+	}
 	body, _ := json.Marshal(api.TracerouteRequest{
 		Target:   "127.0.0.1",
-		Protocol: "tcp",
+		Protocol: protocol,
 		Port:     80,
 		MaxHops:  2,
 		Timeout:  500,
@@ -153,7 +162,7 @@ func TestHandleTracerouteResponseShape(t *testing.T) {
 	if err := dec.Decode(&got); err != nil {
 		t.Fatalf("decode: %v", err)
 	}
-	if got.Target != "127.0.0.1" || got.TargetIP != "127.0.0.1" || got.Protocol != "tcp" || got.Port != 80 {
+	if got.Target != "127.0.0.1" || got.TargetIP != "127.0.0.1" || got.Protocol != protocol || got.Port != port {
 		t.Errorf("unexpected result header: %+v", got)
 	}
 }

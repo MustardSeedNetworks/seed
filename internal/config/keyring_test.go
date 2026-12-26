@@ -7,6 +7,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 
@@ -81,6 +82,9 @@ func TestCredentialKeyringPersistsAcrossReload(t *testing.T) {
 
 // TestCredentialKeyFilePerms verifies the key file is created 0600.
 func TestCredentialKeyFilePerms(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("a file has no owner-only mode on Windows; its directory's access list protects it")
+	}
 	dir := t.TempDir()
 	_ = newKeyedConfig(t, dir)
 

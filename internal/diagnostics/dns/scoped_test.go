@@ -72,6 +72,15 @@ func TestResolversForInterface(t *testing.T) {
 	}
 }
 
+// soon ends the lookups of a test that looks only at which servers are asked. Windows
+// waits out the time for one where no server runs.
+func soon(t *testing.T) context.Context {
+	t.Helper()
+	ctx, cancel := context.WithTimeout(t.Context(), 100*time.Millisecond)
+	t.Cleanup(cancel)
+	return ctx
+}
+
 func TestTestReportsTheInterfaceScope(t *testing.T) {
 	tester := dns.NewTesterForInterface("", "localhost", dns.DefaultThresholds(), "feth0")
 	dns.ExportSetResolverSource(tester, dns.ExportResolverSource(
@@ -79,7 +88,7 @@ func TestTestReportsTheInterfaceScope(t *testing.T) {
 		func(string) ([]string, bool) { return []string{"127.0.0.1"}, true },
 	))
 
-	result := tester.Test(context.Background())
+	result := tester.Test(soon(t))
 	if !slices.Equal(result.Servers, []string{"127.0.0.1"}) {
 		t.Errorf("servers = %v, want the interface's own [127.0.0.1]", result.Servers)
 	}
@@ -155,7 +164,7 @@ func TestConfiguredServersJoinTheInterfaceList(t *testing.T) {
 	))
 	tester.SetConfiguredServers([]dns.ConfiguredServer{{Address: "127.0.0.2", Enabled: true}})
 
-	result := tester.Test(context.Background())
+	result := tester.Test(soon(t))
 	if !slices.Equal(result.Servers, []string{"127.0.0.1", "127.0.0.2"}) {
 		t.Errorf("servers = %v, want [127.0.0.1 127.0.0.2]", result.Servers)
 	}
@@ -193,7 +202,7 @@ func TestConfiguredServerLimit(t *testing.T) {
 			tester.SetConfiguredServers(configured)
 			tester.SetConfiguredServerLimit(tc.limit)
 
-			if got := tester.Test(context.Background()).Servers; !slices.Equal(got, tc.want) {
+			if got := tester.Test(soon(t)).Servers; !slices.Equal(got, tc.want) {
 				t.Errorf("servers = %v, want %v", got, tc.want)
 			}
 		})

@@ -5,7 +5,6 @@ import (
 	"net"
 	"os/exec"
 	"regexp"
-	"slices"
 	"strconv"
 	"testing"
 	"time"
@@ -116,16 +115,11 @@ func TestTheRoundTripIsOnlyTheRoundTrip(t *testing.T) {
 	p, err := enumerate.NewICMPv6Pinger(time.Second)
 	require.NoError(t, err)
 	defer func() { _ = p.Close() }()
-	median := func(target string) time.Duration {
-		var times []time.Duration
-		for range 30 {
-			res := p.Ping(t.Context(), target)
-			require.NoError(t, res.Error, target)
-			require.True(t, res.Reachable, target)
-			times = append(times, res.RTT)
-		}
-		slices.Sort(times)
-		return times[len(times)/2]
+	ping := func(target string) time.Duration {
+		res := p.Ping(t.Context(), target)
+		require.NoError(t, res.Error, target)
+		require.True(t, res.Reachable, target)
+		return res.RTT
 	}
 
 	compared := 0
@@ -143,7 +137,12 @@ func TestTheRoundTripIsOnlyTheRoundTrip(t *testing.T) {
 			_, err = net.InterfaceByName(iface.Name)
 			require.NoError(t, err)
 			lookup := time.Since(started)
-			number, name := median(n.IP.String()+"%"+strconv.Itoa(iface.Index)), median(n.IP.String()+"%"+iface.Name)
+			// The fastest of each, taken in turns: other tests keep the computer busy.
+			number, name := time.Hour, time.Hour
+			for range 30 {
+				number = min(number, ping(n.IP.String()+"%"+strconv.Itoa(iface.Index)))
+				name = min(name, ping(n.IP.String()+"%"+iface.Name))
+			}
 			t.Logf("%s: %v by number, %v by name; finding the name takes about %v", iface.Name, number, name, lookup)
 			require.Less(t, name, 3*number+200*time.Microsecond)
 			compared++

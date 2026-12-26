@@ -13,6 +13,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"net"
 	"net/http"
 	"net/netip"
 	"sync"
@@ -187,6 +188,8 @@ type Server struct {
 	// interfaces holds the host interfaces an administrator approved Seed to
 	// send or capture on (D-SEED-128); read on every check.
 	interfaces ifapproval.Store
+	// listInterfaces lists the interfaces of this computer; nil is [net.Interfaces].
+	listInterfaces func() ([]net.Interface, error)
 
 	// startedAt is when this run of the daemon began; /__version reports it so
 	// a client can tell the restarted daemon from the one it asked.

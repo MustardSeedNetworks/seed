@@ -129,7 +129,7 @@ func TestAutotestKindRefusesAnUnapprovedInterface(t *testing.T) {
 	}
 	j := waitForState(t, runner, id, jobs.StateFailed)
 	if j.ErrCode != string(apierr.InterfaceNotApproved) ||
-		!strings.Contains(j.ErrHint, "seed interface approve "+iface) {
+		!strings.Contains(j.ErrHint, ifapproval.Command("approve", iface)) {
 		t.Fatalf("job failed with %q / %q, want interface_not_approved naming the command", j.ErrCode, j.ErrHint)
 	}
 	if ran {
@@ -279,7 +279,7 @@ func TestAutotestJobThroughNewServerKeepsItsRecord(t *testing.T) {
 	const iface = "seedtest0"
 	link := *netif.DefaultMockConfig().Interfaces["eth0"]
 	link.Name = iface
-	approvals := ifapproval.Own(filepath.Join(t.TempDir(), ifapproval.FileName))
+	approvals := ifapproval.OwnNames(filepath.Join(t.TempDir(), ifapproval.FileName))
 	if _, err := approvals.Approve(t.Context(), iface); err != nil {
 		t.Fatalf("approve %s: %v", iface, err)
 	}

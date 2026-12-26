@@ -8,6 +8,7 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -178,6 +179,14 @@ func (r *memRepo) LatestConfig(
 		}
 	}
 	return deviceconfig.Backup{}, deviceconfig.ErrNotFound
+}
+
+// tickingClock moves on by a second at each reading. Runs against a fake device
+// follow each other within one tick of Windows' own clock.
+func tickingClock() func() time.Time {
+	var readings atomic.Int64
+	start := time.Now()
+	return func() time.Time { return start.Add(time.Duration(readings.Add(1)) * time.Second) }
 }
 
 // memAlerts records the alerts raised, or refuses them all with err.
@@ -490,6 +499,7 @@ func TestUnchangedConfigurationIsNotStoredAgain(t *testing.T) {
 	}}
 	svc, err := deviceconfig.NewService(repo, sshCreds(), prefixCipher{}, fetch, &memAlerts{})
 	require.NoError(t, err)
+	svc.SetClock(tickingClock())
 	run := func() deviceconfig.DeviceResult {
 		res, runErr := svc.Run(context.Background(), client, nil, func(float64) {})
 		require.NoError(t, runErr)
@@ -596,6 +606,7 @@ func TestChangedConfigurationIsAlertedAndDiffed(t *testing.T) {
 	raised := &memAlerts{}
 	svc, err := deviceconfig.NewService(repo, sshCreds(), prefixCipher{}, switchFetcher(&config), raised)
 	require.NoError(t, err)
+	svc.SetClock(tickingClock())
 	ctx := context.Background()
 	run := func() deviceconfig.DeviceResult {
 		res, runErr := svc.Run(ctx, client, nil, func(float64) {})
@@ -643,6 +654,7 @@ func TestChangeIsComparedWithTheLastStoredConfiguration(t *testing.T) {
 	raised := &memAlerts{}
 	svc, err := deviceconfig.NewService(repo, sshCreds(), prefixCipher{}, switchFetcher(&config), raised)
 	require.NoError(t, err)
+	svc.SetClock(tickingClock())
 	ctx := context.Background()
 	run := func() deviceconfig.DeviceResult {
 		res, runErr := svc.Run(ctx, client, nil, func(float64) {})
@@ -683,6 +695,7 @@ func TestUnrecordedChangeAlertFailsTheRun(t *testing.T) {
 	raised := &memAlerts{err: errors.New("database is locked")}
 	svc, err := deviceconfig.NewService(repo, sshCreds(), prefixCipher{}, switchFetcher(&config), raised)
 	require.NoError(t, err)
+	svc.SetClock(tickingClock())
 
 	_, err = svc.Run(context.Background(), client, nil, func(float64) {})
 	require.NoError(t, err)

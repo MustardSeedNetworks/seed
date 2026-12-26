@@ -229,7 +229,7 @@ func TestHandleDevicesSettingsPUT(t *testing.T) {
 	skipInShortMode(t)
 	server := api.NewTestServer()
 	defer server.Close()
-	server.SetConfigPath("/tmp/test-config.json")
+	server.SetConfigPath(filepath.Join(t.TempDir(), "test-config.json"))
 
 	reqBody := api.NetworkDiscoverySettingsResponse{
 		Enabled:       true,

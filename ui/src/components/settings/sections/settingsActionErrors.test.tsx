@@ -155,14 +155,13 @@ describe('VlanControl', () => {
 });
 
 describe('WiFiSettings', () => {
-  const wifi = {
-    interface: 'wlan0',
-    savedInterface: 'wlan0',
-    availableWifi: ['wlan0'],
-    isWireless: true,
-  } as never;
-
-  function renderWifi(): void {
+  function renderWifi(name = 'wlan0'): void {
+    const wifi = {
+      interface: name,
+      savedInterface: name,
+      availableWifi: [name],
+      isWireless: true,
+    };
     render(
       <RoleProvider isAuthenticated={true}>
         <WiFiSettings wifiSettings={wifi} setWifiSettings={() => undefined} wifiStatus="idle" />
@@ -194,6 +193,18 @@ describe('WiFiSettings', () => {
 
     rerender(section('wlan1'));
     await waitFor(() => expect(screen.getByRole('button', { name: 'Disconnect' })).toBeEnabled());
+  });
+
+  it('escapes an adapter name in the scan request', async () => {
+    mockGet.mockResolvedValue({ networks: [] });
+    renderWifi('Wi-Fi #2 & lab');
+    await userEvent.click(await screen.findByRole('button', { name: /^Wi-Fi/ }));
+
+    await waitFor(() =>
+      expect(mockGet).toHaveBeenCalledWith(
+        '/api/v1/wifi/wifi/scan?interface=Wi-Fi%20%232%20%26%20lab',
+      ),
+    );
   });
 
   it('shows the scan failure with its next step', async () => {

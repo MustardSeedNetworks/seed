@@ -246,8 +246,8 @@ jobs:
   # drift and policy scripts, tests, the coverage floor, the deterministic
   # and CGO-free builds, and go mod tidy. macOS builds and vets the tree and
   # race-tests internal/system and internal/wifi. Windows builds with
-  # CGO_ENABLED=0 and runs the program-name, network-command, same-second,
-  # iperf3, neighbour and support tests. Both native jobs stay off pull_request
+  # CGO_ENABLED=0 and tests every package, so a test that cannot work there
+  # says so itself. Both native jobs stay off pull_request
   # (skip-native-on-pull-request defaults true): macOS runners are 10x the
   # minutes, and the merge queue still runs them because changes forces every
   # filter true there.
@@ -285,10 +285,7 @@ jobs:
         go test -race ./internal/netif/ ./internal/system/ ./internal/wifi/...
         SEED_NEIGHBOURS_VISIBLE=1 go test ./internal/discovery/enumerate/ -run 'StatesMatch|ReadARPTablePlatform' -v
         ./scripts/test-macos-untrust.sh
-      windows-test-command: |
-        go test ./internal/system/ ./internal/wifi/ ./cmd/seed/ -run 'SameSecond|ChooseName|NamedByItsFile|Netsh' -v
-        go test -v ./internal/diagnostics/iperf ./internal/discovery/enumerate ./internal/netif ./internal/support
-        go test -v ./internal/diagnostics/multicast ./internal/discovery/resolve -run 'Listen|Joined|MDNSListener'
+      windows-test-command: SKIP_NETWORK_TESTS=1 go test ./...
       extra-command: |
         node --test scripts/check-ui-file-reachability.test.ts
         node scripts/check-ui-file-reachability.ts
@@ -389,18 +386,6 @@ jobs:
         with:
           name: frontend-dist
           path: internal/api/ui/
-
-      - name: Test the service path and network interface logic
-        shell: bash
-        env:
-          CGO_ENABLED: "0"
-        run: |
-          go test -count=1 -v ./internal/paths
-          go test -count=1 ./internal/license ./internal/netif/... ./internal/validation ./internal/platform/winnet
-          go test -count=1 -v ./internal/platform/neterr ./internal/platform/tcpprobe
-          go test -count=1 -run "TestCommand|TestEveryAdapterHasALine" ./internal/ifapproval
-          go test -count=1 -v -run 'TestTrace|TestNoRoute|TestTCPAndUDPTraces' ./internal/discovery ./internal/api
-          go test -count=1 -v -run 'TestAnchorServicePaths|TestPrepareServiceDirs|TestVerifyDataDir|TestSavePrivateConfig|TestCheckElevation|TestCheckSystemTree|TestSetupInstallerVerbsExitCodes|TestSetupComplete|TestRestoreBringsTheCertificateBack|TestUpdateVerifiesWhatTheServiceDoes|TestAnUpdateOfTheService|TestLogs|TestFollowLog' ./cmd/seed
 
       # Docker's network is the second adapter.
       - name: Approvals follow a renamed adapter

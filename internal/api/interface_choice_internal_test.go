@@ -18,43 +18,8 @@ import (
 	"github.com/MustardSeedNetworks/seed/internal/dhcp"
 	"github.com/MustardSeedNetworks/seed/internal/discovery/enumerate"
 	"github.com/MustardSeedNetworks/seed/internal/identity/roles"
-	"github.com/MustardSeedNetworks/seed/internal/ifapproval"
 	"github.com/MustardSeedNetworks/seed/internal/netif"
 )
-
-// adapterNames are a computer's adapters by GUID, as on Windows; without any,
-// names are what stays.
-type adapterNames map[string]string
-
-func (a adapterNames) Identify(name string) (string, error) {
-	if len(a) == 0 {
-		return "", nil
-	}
-	guid := ""
-	for g, n := range a {
-		if n != name {
-			continue
-		}
-		if guid != "" {
-			return "", ifapproval.ErrSameName
-		}
-		guid = g
-	}
-	if guid == "" {
-		return "", ifapproval.ErrNoAdapter
-	}
-	return guid, nil
-}
-
-func (a adapterNames) NameNow(name, guid string) (string, error) {
-	if guid == "" {
-		return name, nil
-	}
-	if now, ok := a[guid]; ok {
-		return now, nil
-	}
-	return "", ifapproval.ErrNoAdapter
-}
 
 // choiceServer is a server at its next start, over the settings file at path, on a
 // computer with those interfaces.
@@ -178,8 +143,9 @@ func TestASelectionThatCannotBeKeptIsRefused(t *testing.T) {
 	}
 
 	s := choiceServer(t, path, nil, "eth0", "eth1")
-	s.configPath = filepath.Join(path, "not-a-directory", "seed.json")
-	require.GreaterOrEqual(t, putInterface(t, s, `{"interface":"eth1"}`).Code, http.StatusInternalServerError)
+	s.configPath = filepath.Join(t.TempDir(), "gone", "seed.json")
+	w := putInterface(t, s, `{"interface":"eth1"}`)
+	require.Contains(t, w.Body.String(), `"os_not_found"`)
 	require.Equal(t, "eth0", s.currentInterface())
 	require.True(t, s.chosenInterface().Automatic())
 }

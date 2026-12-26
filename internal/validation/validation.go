@@ -113,7 +113,12 @@ func IsValidInterface(iface string) bool {
 // is free text, such as "Conexión de red 2", so there it must be the name of an
 // interface that exists; a missing one is ErrInterfaceNotFound.
 func ValidateInterface(iface string) error {
-	return validateInterfaceOn(runtime.GOOS, iface, net.Interfaces)
+	return ValidateInterfaceIn(iface, net.Interfaces)
+}
+
+// ValidateInterfaceIn is ValidateInterface with another list of interfaces.
+func ValidateInterfaceIn(iface string, list func() ([]net.Interface, error)) error {
+	return validateInterfaceOn(runtime.GOOS, iface, list)
 }
 
 func validateInterfaceOn(goos, iface string, list func() ([]net.Interface, error)) error {

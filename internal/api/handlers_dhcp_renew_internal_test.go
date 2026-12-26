@@ -129,9 +129,8 @@ func TestHandleRenewDHCPLease_RejectsNamesThatCouldForgeALogEntry(t *testing.T) 
 		"newline":         `en0\nlevel=INFO msg="DHCP lease renewed" interface=forged`,
 		"carriage return": `en0\rlevel=ERROR msg=forged`,
 		"tab":             `en0\tforged`,
-		"space":           `en0 forged`,
-		"shell metachar":  `en0; reboot`,
-		"too long":        `aaaaaaaaaaaaaaaaaaaaaaaa`,
+		"quotation mark":  `en0\" msg=forged`,
+		"too long":        strings.Repeat("a", 257),
 	}
 
 	for name, iface := range cases {

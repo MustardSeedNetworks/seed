@@ -25,7 +25,7 @@ func interfaceTestServer(current string, mutate func(map[string]*netif.Interface
 	s := &Server{
 		config: config.DefaultConfig(), netMgr: netif.NewMockManager(cfg), interfaces: noApprovalsForTest(),
 	}
-	s.choice.names = s.interfaces
+	s.choice.names = adapterNames{}
 	return s
 }
 

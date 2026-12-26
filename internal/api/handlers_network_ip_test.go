@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"path/filepath"
 	"testing"
 
 	api "github.com/MustardSeedNetworks/seed/internal/api"
@@ -124,7 +125,7 @@ func TestHandleIPSettingsPUT(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			server := api.NewTestServer()
 			defer server.Close()
-			server.SetConfigPath("/tmp/test-config.json")
+			server.SetConfigPath(filepath.Join(t.TempDir(), "test-config.json"))
 			api.ApproveInterfacesForTest(t, server, "eth0")
 
 			body, _ := json.Marshal(tt.request)
