@@ -354,7 +354,7 @@ func (l layout) queryDaemon(ctx context.Context) (daemonStatus, error) {
 		return daemonStatus{}, err
 	}
 	if !held {
-		return daemonStatus{}, nil
+		return daemonStatus{Error: l.puttingBack()}, nil
 	}
 	status := daemonStatus{Running: true, PID: info.PID, Port: info.Port}
 	if info.Port == 0 && info.Starting.Step != "" {
@@ -366,6 +366,22 @@ func (l layout) queryDaemon(ctx context.Context) (daemonStatus, error) {
 	}
 	l.askDaemon(ctx, &status)
 	return status, nil
+}
+
+// puttingBack says that an update or a rollback is putting an earlier release back,
+// which keeps the service down. It is empty otherwise, and when this account may not
+// read the outcome.
+func (l layout) puttingBack() string {
+	last, _, err := update.LoadStatus(filepath.Dir(l.DBPath))
+	if err != nil {
+		return ""
+	}
+	version, back := last.PuttingBack()
+	if !back {
+		return ""
+	}
+	return fmt.Sprintf("Seed %s is being put back. The service is down meanwhile, for minutes if there is much data. "+
+		"If that was cut short, `sudo seed update` finishes it.", version)
 }
 
 // askDaemon fills status from the daemon's /__version, or records why it

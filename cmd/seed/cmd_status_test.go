@@ -6,8 +6,10 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/MustardSeedNetworks/roots/pkg/instance"
+	"github.com/MustardSeedNetworks/roots/pkg/update"
 )
 
 func TestStatusExitCodes(t *testing.T) {
@@ -23,6 +25,23 @@ func TestStatusExitCodes(t *testing.T) {
 			name:       "not running is 1",
 			wantCode:   1,
 			wantStdout: []string{"Status: NOT RUNNING"},
+		},
+		{
+			name:     "down while an earlier release is put back is 1, and says so",
+			setup:    puttingBack,
+			wantCode: 1,
+			wantStdout: []string{
+				"Status: NOT RUNNING",
+				"Seed 0.308.0 is being put back.",
+				"`sudo seed update` finishes it",
+			},
+		},
+		{
+			name:       "down while an earlier release is put back is 1 as JSON too",
+			args:       []string{"--json"},
+			setup:      puttingBack,
+			wantCode:   1,
+			wantStdout: []string{`"running": false`, `"error": "Seed 0.308.0 is being put back.`},
 		},
 		{
 			name: "running and answering is 0",
@@ -99,6 +118,20 @@ func TestStatusExitCodes(t *testing.T) {
 				t.Errorf("a failed status printed the usage text:\n%s", stderr)
 			}
 		})
+	}
+}
+
+// puttingBack leaves the outcome that an update has while the release from before it
+// is put back.
+func puttingBack(t *testing.T, in *opsInstall) {
+	dataDir := filepath.Dir(in.dbPath)
+	if err := os.MkdirAll(dataDir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := update.SaveStatus(dataDir, update.Status{
+		At: time.Now(), Outcome: update.OutcomeUnsettled, From: "0.309.0", To: "0.308.0",
+	}); err != nil {
+		t.Fatal(err)
 	}
 }
 
