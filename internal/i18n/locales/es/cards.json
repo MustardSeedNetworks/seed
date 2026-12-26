@@ -1,5 +1,6 @@
 {
   "link": {
+    "interfaceMissing": "Esta interfaz no está",
     "title": "Estado del enlace",
     "carrier": "Portadora",
     "speed": "Velocidad",

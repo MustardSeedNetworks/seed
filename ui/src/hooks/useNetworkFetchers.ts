@@ -31,6 +31,7 @@ import type { NetworkDiscoveryData } from '../components/cards/NetworkDiscoveryC
 import type { SwitchData, VlanData } from '../components/cards/SwitchCard';
 import type { WiFiData } from '../components/cards/WiFiCard';
 import { LogComponents, logger } from '../lib/logger';
+import { MISSING_LINK } from '../lib/missingLink';
 import { useTestRunStore } from '../stores/testRunStore';
 import type {
   CategorizedInterfacesResponse,
@@ -140,6 +141,9 @@ export function useNetworkFetchers({
             autoNeg: data.autoNeg,
           },
         }));
+      } else if (response.status === 404) {
+        prevLinkUpRef.current = false;
+        setCards((prev) => ({ ...prev, link: MISSING_LINK }));
       }
     } catch (err) {
       logger.error(LogComponents.NETWORK, 'Failed to fetch link data', err);

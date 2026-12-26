@@ -24,6 +24,7 @@ import { StatusRollup } from '../ui/StatusRollup';
 export function LinkPage() {
   const { t } = useTranslation('pages');
   const { cards, loading, isWifi, displayOptions } = useAppContext();
+  const missing = cards.link?.missing === true;
   const rollup = describeLink({ link: cards.link, loading, isWifi, t });
 
   return (
@@ -55,7 +56,7 @@ export function LinkPage() {
 
         {/* Cable diagnostics run when the link is down. Their absence on a
             healthy link is not a missing measurement, so it is quiet. */}
-        <CardSlot present={!isWifi && cards.link?.linkUp === false} absence="quiet">
+        <CardSlot present={!isWifi && !missing && cards.link?.linkUp === false} absence="quiet">
           <CableCard data={cards.cable} loading={loading} unitSystem={displayOptions.unitSystem} />
         </CardSlot>
 
@@ -63,7 +64,9 @@ export function LinkPage() {
             wireless, so this sits at grid level rather than in either slot. It
             gates itself: on a platform without ethtool the card explains why
             instead of showing an empty table. */}
-        <DriverStatsCard />
+        <CardSlot present={!missing} absence="quiet">
+          <DriverStatsCard />
+        </CardSlot>
       </CardGrid>
     </>
   );
@@ -91,6 +94,14 @@ interface LinkRollup {
  * exists to prevent.
  */
 function describeLink({ link, loading, isWifi, t }: LinkRollupInput): LinkRollup {
+  if (link?.missing) {
+    return {
+      state: 'crit',
+      headline: t('link.rollupMissing'),
+      body: t('link.rollupMissingBody'),
+      figures: [],
+    };
+  }
   if (isWifi) {
     return {
       state: 'unknown',

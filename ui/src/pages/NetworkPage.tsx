@@ -32,7 +32,12 @@ export function NetworkPage() {
      states rather than a nested ternary, and so the rule the band gets wrong
      when it drifts — a card is present, therefore all is well — is pinned by
      unit tests rather than by an E2E that would have to break the link. */
-  const rollup = networkRollup({ gateway: cards.gateway, dns: cards.dns, loading });
+  const rollup = networkRollup({
+    gateway: cards.gateway,
+    dns: cards.dns,
+    loading,
+    interfaceMissing: cards.link?.missing === true,
+  });
 
   return (
     <>

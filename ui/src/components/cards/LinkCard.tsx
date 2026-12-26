@@ -92,6 +92,7 @@ export interface LinkData
     LinkResponse,
     'linkUp' | 'carrier' | 'hasIP' | 'speed' | 'duplex' | 'advertisedSpeeds'
   > {
+  missing?: boolean; // The computer does not have this interface now
   mtu?: number; // Maximum transmission unit
   autoNeg?: boolean; // Auto-negotiation enabled
   flapCount24h?: number; // Number of link state changes in last 24h
@@ -162,11 +163,11 @@ export function LinkCard({ data, loading }: LinkCardProps): JSX.Element {
     <BaseCard
       title={t('link.title')}
       icon={<Cable className={iconTokens.size.md} />}
-      data={data}
+      data={data?.missing ? null : data}
       loading={loading}
       getStatus={getStatus}
       loadingContent={<LinkLoadingSkeleton />}
-      emptyMessage={tc('status.noData')}
+      emptyMessage={data?.missing ? t('link.interfaceMissing') : tc('status.noData')}
     >
       {/* biome-ignore lint/complexity/noExcessiveCognitiveComplexity: Complex link card with multiple status displays */}
       {(linkData: LinkData): JSX.Element => {

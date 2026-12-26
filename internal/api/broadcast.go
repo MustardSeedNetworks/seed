@@ -175,6 +175,7 @@ func (s *Server) broadcastAllCards() {
 //
 // Returns:
 //   - map[string]interface{} containing link status data, or
+//   - "missing": true and no measurement while the interface is not there, or
 //   - nil if network manager is unavailable or interface refresh fails
 //
 // Performance: This function refreshes the interface list on each call. Flags and
@@ -191,9 +192,19 @@ func (s *Server) collectLinkData() map[string]any {
 	}
 	currentIface := s.netManager().GetCurrentInterface()
 
+	if currentIface == "" {
+		return nil
+	}
 	ifaceInfo, err := s.netManager().GetInterface(currentIface)
 	if err != nil {
-		return nil
+		// Without this the page keeps the last link it was told about.
+		return map[string]any{
+			"interface": currentIface,
+			"linkUp":    false,
+			"carrier":   false,
+			"hasIP":     false,
+			"missing":   true,
+		}
 	}
 
 	linkStatus, err := s.netManager().GetLinkStatus(currentIface)

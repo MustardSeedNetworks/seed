@@ -46,11 +46,18 @@ function dnsCard(over: Partial<DnsData> = {}): DnsData {
 
 describe('networkRollup', () => {
   it('is unknown while the probes are still running', () => {
-    expect(networkRollup({ gateway: null, dns: null, loading: true }).state).toBe('unknown');
+    expect(
+      networkRollup({ gateway: null, dns: null, loading: true, interfaceMissing: false }).state,
+    ).toBe('unknown');
   });
 
   it('is critical when no gateway card has arrived', () => {
-    const rollup = networkRollup({ gateway: null, dns: dnsCard(), loading: false });
+    const rollup = networkRollup({
+      gateway: null,
+      dns: dnsCard(),
+      loading: false,
+      interfaceMissing: false,
+    });
     expect(rollup.state).toBe('crit');
     expect(rollup.headlineKey).toBe('network.rollupNoGateway');
   });
@@ -60,6 +67,7 @@ describe('networkRollup', () => {
       gateway: gatewayCard({ gateway: '', sent: 0, received: 0, reachable: false }),
       dns: dnsCard(),
       loading: false,
+      interfaceMissing: false,
     });
     expect(rollup.state).toBe('crit');
     expect(rollup.headlineKey).toBe('network.rollupNoGateway');
@@ -70,6 +78,7 @@ describe('networkRollup', () => {
       gateway: gatewayCard({ reachable: false, received: 0, lossPercent: 100, status: 'error' }),
       dns: dnsCard(),
       loading: false,
+      interfaceMissing: false,
     });
     expect(rollup.state).toBe('crit');
     expect(rollup.headlineKey).toBe('network.rollupGatewayUnreachable');
@@ -81,6 +90,7 @@ describe('networkRollup', () => {
       gateway: gatewayCard({ reachable: false, sent: 0, received: 0, status: 'unknown' }),
       dns: dnsCard(),
       loading: false,
+      interfaceMissing: false,
     });
     expect(rollup.state).toBe('unknown');
     expect(rollup.headlineKey).toBe('network.rollupGatewayUnmeasured');
@@ -92,13 +102,19 @@ describe('networkRollup', () => {
       gateway: gatewayCard({ received: 2, lossPercent: 33.3, status: 'warning' }),
       dns: dnsCard(),
       loading: false,
+      interfaceMissing: false,
     });
     expect(rollup.state).toBe('warn');
     expect(rollup.headlineKey).toBe('network.rollupGatewayLossy');
   });
 
   it('warns when the gateway answers but no resolver did', () => {
-    const rollup = networkRollup({ gateway: gatewayCard(), dns: null, loading: false });
+    const rollup = networkRollup({
+      gateway: gatewayCard(),
+      dns: null,
+      loading: false,
+      interfaceMissing: false,
+    });
     expect(rollup.state).toBe('warn');
     expect(rollup.headlineKey).toBe('network.rollupNoDns');
     expect(rollup.dnsFigureKey).toBe('network.figureNone');
@@ -111,6 +127,7 @@ describe('networkRollup', () => {
         forward: { outcome: 'failed', time: 0, timeMs: 0, status: 'error', error: 'timeout' },
       } as Partial<DnsData>),
       loading: false,
+      interfaceMissing: false,
     });
     expect(rollup.state).toBe('warn');
     expect(rollup.headlineKey).toBe('network.rollupNoDns');
@@ -126,6 +143,7 @@ describe('networkRollup', () => {
       gateway: gatewayCard(),
       dns: dnsCard({ serverScope: 'interface', servers: [], forward: null }),
       loading: false,
+      interfaceMissing: false,
     });
     expect(rollup.state).toBe('warn');
     expect(rollup.headlineKey).toBe('network.rollupNoDnsForInterface');
@@ -137,16 +155,34 @@ describe('networkRollup', () => {
       gateway: gatewayCard(),
       dns: dnsCard({ serverScope: 'system', servers: [] }),
       loading: false,
+      interfaceMissing: false,
     });
     expect(rollup.state).toBe('ok');
     expect(rollup.headlineKey).toBe('network.rollupHealthy');
   });
 
   it('is healthy only when both were measured and both answered', () => {
-    const rollup = networkRollup({ gateway: gatewayCard(), dns: dnsCard(), loading: false });
+    const rollup = networkRollup({
+      gateway: gatewayCard(),
+      dns: dnsCard(),
+      loading: false,
+      interfaceMissing: false,
+    });
     expect(rollup.state).toBe('ok');
     expect(rollup.headlineKey).toBe('network.rollupHealthy');
     expect(rollup.gatewayFigureKey).toBe('network.figureUp');
     expect(rollup.dnsFigureKey).toBe('network.figureUp');
+  });
+
+  it('says that the interface is not there instead of blaming its gateway', () => {
+    const rollup = networkRollup({
+      gateway: null,
+      dns: null,
+      loading: false,
+      interfaceMissing: true,
+    });
+
+    expect(rollup.state).toBe('crit');
+    expect(rollup.headlineKey).toBe('network.rollupMissing');
   });
 });
