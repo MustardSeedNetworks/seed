@@ -155,3 +155,19 @@ func TestDeviceWriterFlushSurvivesOneFailure(t *testing.T) {
 	require.NoError(t, getErr)
 	require.Equal(t, "02:00:00:00:00:09", got.MACAddress)
 }
+
+func TestStoredAddresses(t *testing.T) {
+	t.Parallel()
+	db := dbtest.Open(t)
+	w := app.NewDeviceWriter(app.NewPersistence(db))
+	none, err := w.StoredAddresses(t.Context())
+	require.NoError(t, err)
+	require.Empty(t, none)
+	require.NoError(t, persistDevices(t.Context(), w, []*discovery.DiscoveredDevice{
+		{IP: "192.0.2.1", MAC: "02:00:00:00:00:01", LastSeen: time.Now()},
+		{IP: "192.0.2.2", LastSeen: time.Now()},
+	}))
+	got, err := w.StoredAddresses(t.Context())
+	require.NoError(t, err)
+	require.ElementsMatch(t, []string{"192.0.2.1", "192.0.2.2"}, got)
+}

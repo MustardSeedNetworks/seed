@@ -49,15 +49,19 @@ type deviceWriter struct {
 // new address is updated in place. One failing device does not drop the rest
 // of the flush; every failure is returned together.
 func (w deviceWriter) PersistSweep(ctx context.Context, sweep discovery.DeviceSweep) error {
-	rec := database.DeviceSweep{At: sweep.At, Covered: sweep.Covered, NotAsked: sweep.NotAsked}
+	rec := database.DeviceSweep{At: sweep.At, Covered: sweep.Covered, NotAsked: sweep.NotAsked, NoSNMP: sweep.NoSNMP}
 	for _, d := range sweep.Devices {
-		network, heard := sweep.Heard[d]
+		hearing, heard := sweep.Heard[d]
 		rec.Devices = append(
 			rec.Devices,
-			database.SweptDevice{Device: *deviceRecord(d), Heard: heard, Network: network},
+			database.SweptDevice{Device: *deviceRecord(d), Heard: heard, Hearing: hearing},
 		)
 	}
 	return w.db.Devices().RecordSweep(ctx, rec)
+}
+
+func (w deviceWriter) StoredAddresses(ctx context.Context) ([]string, error) {
+	return w.db.Devices().Addresses(ctx)
 }
 
 // deviceRecord is d as it is stored.

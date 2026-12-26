@@ -165,6 +165,8 @@ type NDPDeviceInfo struct {
 type DBDeviceWriter interface {
 	// PersistSweep stores what one sweep found out.
 	PersistSweep(ctx context.Context, sweep DeviceSweep) error
+	// StoredAddresses are the IP addresses of the devices stored.
+	StoredAddresses(ctx context.Context) ([]string, error)
 }
 
 // DeviceNetwork is a network that Seed can tell from others, also at another site
@@ -174,18 +176,26 @@ type DeviceNetwork struct {
 	GatewayMAC string
 }
 
+// Hearing says where a sweep heard a device, the zero network where Seed cannot tell
+// it, and whether it answered SNMP only.
+type Hearing struct {
+	Network  DeviceNetwork
+	SNMPOnly bool
+}
+
 // DeviceSweep is what one sweep found out.
 type DeviceSweep struct {
 	At      time.Time
 	Devices []*DiscoveredDevice // all that discovery knows, heard now or not
-	// Heard has the devices of this sweep and where they were heard; the zero
-	// network where Seed cannot tell it.
-	Heard map[*DiscoveredDevice]DeviceNetwork
+	// Heard has the devices of this sweep.
+	Heard map[*DiscoveredDevice]Hearing
 	// Covered are the networks whose silence counts: swept whole, with a neighbour
 	// table that can be read, and at least one other device than the gateway heard.
 	Covered []DeviceNetwork
 	// NotAsked are silent addresses that the SNMP probe did not get to.
 	NotAsked []string
+	// NoSNMP is set if there was no credential to ask any address with.
+	NoSNMP bool
 }
 
 // Status represents the current discovery status.

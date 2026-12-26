@@ -9,7 +9,10 @@ import (
 	"slices"
 	"sync"
 	"testing"
+	"testing/synctest"
 	"time"
+
+	"github.com/stretchr/testify/require"
 
 	"github.com/MustardSeedNetworks/seed/internal/config"
 	"github.com/MustardSeedNetworks/seed/internal/protocols/snmp"
@@ -88,7 +91,7 @@ func TestSNMPProbeFindsTheHostThatAnswersSNMPButNotPing(t *testing.T) {
 	p := &snmpProber{creds: stubSNMPCreds{session: communitySession()}, query: q.query, interval: time.Millisecond}
 	silent := addrs(t, "10.51.0.6", "10.51.0.7", "10.51.0.8")
 
-	found, report := p.probe(context.Background(), silent)
+	found, _, report := p.probe(context.Background(), silent, nil)
 
 	if len(found) != 1 || found[0].IP != "10.51.0.7" || found[0].Hostname != "core-sw-07" ||
 		found[0].State != stateSNMPOnly || found[0].MAC != "" || found[0].IsLocal {
@@ -117,7 +120,7 @@ func TestSNMPProbeAsksAtMostTheCap(t *testing.T) {
 		silent = append(silent, netip.MustParseAddr(fmt.Sprintf("10.60.%d.%d", i/250, i%250+1)))
 	}
 
-	_, report := p.probe(context.Background(), silent)
+	_, _, report := p.probe(context.Background(), silent, nil)
 
 	if report.Silent != snmpProbeMaxHosts+40 || report.Tried != snmpProbeMaxHosts {
 		t.Errorf("report = %+v, want %d silent and %d tried", report, snmpProbeMaxHosts+40, snmpProbeMaxHosts)
@@ -134,7 +137,7 @@ func TestSNMPProbeHoldsItsRate(t *testing.T) {
 	silent := addrs(t, "10.51.0.1", "10.51.0.2", "10.51.0.3", "10.51.0.4", "10.51.0.5", "10.51.0.6")
 
 	start := time.Now()
-	p.probe(context.Background(), silent)
+	p.probe(context.Background(), silent, nil)
 
 	if elapsed, floor := time.Since(start), time.Duration(len(silent)-1)*interval; elapsed < floor {
 		t.Errorf("%d probes took %v, want at least %v at one per %v", len(silent), elapsed, floor, interval)
@@ -160,7 +163,7 @@ func TestSNMPProbeAsksNothingWithoutCredentials(t *testing.T) {
 			q := &recordingQuery{}
 			p := &snmpProber{creds: tt.creds, query: q.query, interval: time.Millisecond}
 
-			found, report := p.probe(context.Background(), addrs(t, "10.51.0.2"))
+			found, _, report := p.probe(context.Background(), addrs(t, "10.51.0.2"), nil)
 
 			if len(found) != 0 || len(q.asked) != 0 {
 				t.Errorf("found %v after asking %v, want nothing asked", found, q.asked)
@@ -178,7 +181,7 @@ func TestSNMPProbeStopsWhenTheSweepIsCancelled(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	time.AfterFunc(20*time.Millisecond, cancel)
 
-	_, report := p.probe(ctx, addrs(t, "10.51.0.1", "10.51.0.2", "10.51.0.3"))
+	_, _, report := p.probe(ctx, addrs(t, "10.51.0.1", "10.51.0.2", "10.51.0.3"), nil)
 
 	if report.Tried != 1 {
 		t.Errorf("tried %d, want only the first address before the cancel", report.Tried)
@@ -203,5 +206,153 @@ func TestMergeARPResultsRecordsSNMPOnlyHostsAsFoundBySNMP(t *testing.T) {
 	if pingHost := d.devices["ip:10.51.0.9"]; pingHost == nil ||
 		!slices.Equal(pingHost.DiscoveryMethod, []Method{MethodPING}) {
 		t.Errorf("ping-only host merged as %+v, want found by ping", pingHost)
+	}
+}
+
+// scanStopping runs a probe whose time is up after stopAt questions, 0 for never. It
+// returns whom it asked, and whose silence counts.
+func scanStopping(
+	t *testing.T, p *snmpProber, silent []netip.Addr, stored map[netip.Addr]bool, stopAt int,
+) ([]string, []netip.Addr) {
+	t.Helper()
+	ctx, stop := context.WithCancel(t.Context())
+	defer stop()
+	q := &recordingQuery{}
+	p.query = func(_ context.Context, ip string, s *snmp.Session) (*snmp.SystemInfo, snmp.CredentialRef, error) {
+		info, ref, err := q.query(ctx, ip, s)
+		q.mu.Lock()
+		defer q.mu.Unlock()
+		if len(q.asked) == stopAt {
+			stop()
+		}
+		return info, ref, err
+	}
+	_, notAsked, report := p.probe(ctx, silent, stored)
+	require.LessOrEqual(t, report.Tried, snmpProbeMaxHosts)
+	counts := slices.DeleteFunc(slices.Clone(silent), func(addr netip.Addr) bool {
+		return slices.Contains(notAsked, addr)
+	})
+	return q.asked, counts
+}
+
+// Everybody has a turn, also with more silent addresses than one scan may ask, and with
+// scans whose time runs out each time.
+func TestEverySilentAddressHasItsTurn(t *testing.T) {
+	const each = 400
+	stored := map[netip.Addr]bool{}
+	var silent []netip.Addr
+	for i := range 2 * each {
+		addr := netip.AddrFrom4([4]byte{10, 60, byte(i / 250), byte(i%250 + 1)})
+		silent = append(silent, addr)
+		stored[addr] = i >= each // so that the order of the sweep does not help
+	}
+	for name, tc := range map[string]struct {
+		stored map[netip.Addr]bool
+		stopAt int // questions into a scan
+		scans  int // until everybody was asked
+	}{
+		"both kinds":        {stored, 0, 7},
+		"none is stored":    {nil, 0, 4},
+		"the time is short": {stored, 100, 16},
+	} {
+		t.Run(name, func(t *testing.T) {
+			p := &snmpProber{creds: stubSNMPCreds{session: communitySession()}, interval: time.Microsecond}
+			turns := map[netip.Addr]bool{}
+			for range tc.scans {
+				asked, counts := scanStopping(t, p, silent, tc.stored, tc.stopAt)
+				for _, addr := range counts {
+					require.Contains(t, asked, addr.String())
+					turns[addr] = true
+				}
+			}
+			require.Len(t, turns, len(silent))
+		})
+	}
+}
+
+// The end of each scan can meet the same address again and again.
+func TestAQuestionCutShortIsAskedAgainFirst(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		var silent []netip.Addr
+		for i := range 40 {
+			silent = append(silent, netip.AddrFrom4([4]byte{10, 60, 0, byte(i + 1)}))
+		}
+		p := &snmpProber{
+			creds: stubSNMPCreds{session: communitySession()}, interval: 100 * time.Millisecond,
+			query: func(ctx context.Context, _ string, _ *snmp.Session) (*snmp.SystemInfo, snmp.CredentialRef, error) {
+				select {
+				case <-ctx.Done():
+				case <-time.After(time.Second):
+				}
+				return nil, snmp.CredentialRef{}, errors.New("request timeout")
+			},
+		}
+		counts := map[netip.Addr]int{}
+		for range 12 { // each asks 20, and has time for 10 answers
+			ctx, stop := context.WithTimeout(t.Context(), 1950*time.Millisecond)
+			_, notAsked, _ := p.probe(ctx, silent, nil)
+			stop()
+			for _, addr := range silent {
+				if !slices.Contains(notAsked, addr) {
+					counts[addr]++
+				}
+			}
+		}
+		require.Len(t, counts, len(silent))
+	})
+}
+
+// With several credentials a question can take longer than the scan has left.
+func TestEverybodyIsAskedEvenIfNoQuestionIsFinished(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		var silent []netip.Addr
+		for i := range 200 {
+			silent = append(silent, netip.AddrFrom4([4]byte{10, 60, 0, byte(i + 1)}))
+		}
+		var mu sync.Mutex
+		asked := map[string]bool{}
+		p := &snmpProber{
+			creds: stubSNMPCreds{session: communitySession()}, interval: snmpProbeInterval,
+			query: func(ctx context.Context, ip string, _ *snmp.Session) (*snmp.SystemInfo, snmp.CredentialRef, error) {
+				mu.Lock()
+				asked[ip] = true
+				mu.Unlock()
+				select {
+				case <-ctx.Done():
+				case <-time.After(4 * time.Second):
+				}
+				return nil, snmp.CredentialRef{}, errors.New("request timeout")
+			},
+		}
+		for range 2 * (200/snmpProbeWorkers + 1) { // each is asked a second time at once
+			ctx, stop := context.WithTimeout(t.Context(), 3*time.Second)
+			_, notAsked, _ := p.probe(ctx, silent, nil)
+			stop()
+			require.Len(t, notAsked, len(silent), "nobody's silence counts")
+			p.probe(ctx, silent, nil) // a scan that has no time left for questions
+		}
+		require.Len(t, asked, len(silent))
+	})
+}
+
+func TestPlacesThatOneKindDoesNotUseGoToTheOther(t *testing.T) {
+	silent := make([]netip.Addr, 300)
+	for i := range silent {
+		silent[i] = netip.AddrFrom4([4]byte{10, 60, byte(i / 250), byte(i%250 + 1)})
+	}
+	for storedOnes, want := range map[int]int{0: 0, 10: 10, 200: 190, 280: 234, 300: 254} {
+		stored := map[netip.Addr]bool{}
+		for _, addr := range silent[300-storedOnes:] {
+			stored[addr] = true
+		}
+		next := (&snmpProber{}).next(silent, stored)
+		require.Len(t, next, snmpProbeMaxHosts)
+		got := 0
+		for _, addr := range next {
+			if stored[addr] {
+				got++
+			}
+		}
+		require.Equal(t, want, got, "%d stored", storedOnes)
 	}
 }

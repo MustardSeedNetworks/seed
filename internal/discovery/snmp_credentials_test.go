@@ -111,6 +111,7 @@ func TestVaultSNMPCredentialsKeepsOperatorMaxRepetitions(t *testing.T) {
 	got, err := p.SNMPSession(context.Background())
 	require.NoError(t, err)
 	require.Equal(t, uint32(25), got.MaxRepetitions)
+	require.False(t, got.Incomplete)
 }
 
 func TestVaultSNMPCredentialsRefusesMoreThanOneClient(t *testing.T) {
@@ -171,6 +172,7 @@ func TestVaultSNMPCredentialsUsesTheReadableOnes(t *testing.T) {
 	require.NoError(t, err)
 	require.Len(t, session.Communities, 1)
 	require.Equal(t, "c2", session.Communities[0].ID)
+	require.True(t, session.Incomplete, "so silence says nothing")
 }
 
 func TestVaultSNMPCredentialsPropagatesDecryptFailure(t *testing.T) {

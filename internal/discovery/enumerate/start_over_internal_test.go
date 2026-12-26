@@ -36,6 +36,8 @@ type movingComputer struct {
 	stored  []discovery.DeviceSweep
 }
 
+func (*movingComputer) StoredAddresses(context.Context) ([]string, error) { return nil, nil }
+
 func (m *movingComputer) PersistSweep(_ context.Context, sweep discovery.DeviceSweep) error {
 	m.mu.Lock()
 	defer m.mu.Unlock()
@@ -62,8 +64,8 @@ func (m *movingComputer) macsStored(t *testing.T) map[string]string {
 	defer m.mu.Unlock()
 	require.Len(t, m.stored, 1, "only the last round is stored")
 	macs := map[string]string{}
-	for device, network := range m.stored[0].Heard {
-		macs[device.MAC] = network.GatewayMAC
+	for device, hearing := range m.stored[0].Heard {
+		macs[device.MAC] = hearing.Network.GatewayMAC
 	}
 	return macs
 }
