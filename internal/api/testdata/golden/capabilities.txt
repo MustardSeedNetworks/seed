@@ -1553,6 +1553,39 @@ body:
   },
   {
     "auth": true,
+    "csrf": false,
+    "maxBodyBytes": 262144,
+    "methods": [
+      "GET"
+    ],
+    "path": "/api/v1/wifi/capture",
+    "rateLimited": false
+  },
+  {
+    "auth": true,
+    "csrf": true,
+    "feature": "wifi_analysis",
+    "maxBodyBytes": 4096,
+    "methods": [
+      "POST"
+    ],
+    "path": "/api/v1/wifi/capture/start",
+    "rateLimited": false,
+    "scope": "operator"
+  },
+  {
+    "auth": true,
+    "csrf": true,
+    "maxBodyBytes": 262144,
+    "methods": [
+      "POST"
+    ],
+    "path": "/api/v1/wifi/capture/stop",
+    "rateLimited": false,
+    "scope": "operator"
+  },
+  {
+    "auth": true,
     "csrf": true,
     "maxBodyBytes": 262144,
     "methods": [

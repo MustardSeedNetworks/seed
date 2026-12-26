@@ -15,10 +15,11 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { AppContext, type AppContextValue } from '../contexts/AppContext';
 import { ProfileProvider } from '../contexts/profileContext';
 import i18n from '../i18n';
+import type { WiFiCaptureResponse } from '../types/generated/wifi-capture-response';
 
 const license = { features: [] as string[] };
+let capture: WiFiCaptureResponse | undefined;
 
-vi.mock('../contexts/RoleContext', () => ({ useRole: () => ({ isAdmin: true }) }));
 vi.mock('../contexts/LicenseContext', async (importOriginal) => ({
   ...(await importOriginal<Record<string, unknown>>()),
   useLicense: () => ({
@@ -27,9 +28,16 @@ vi.mock('../contexts/LicenseContext', async (importOriginal) => ({
   }),
 }));
 
+vi.mock('../contexts/RoleContext', async (importOriginal) => ({
+  ...(await importOriginal<Record<string, unknown>>()),
+  useRole: () => ({ isAdmin: true, canWrite: true }),
+}));
+
 vi.mock('../hooks/useWifiVisibility', () => ({
   useWifiAirspace: () => ({ data: undefined, isLoading: true, isError: false }),
   useWifiAnomalies: () => ({ data: undefined, isLoading: true, isError: false }),
+  useWifiCapture: () => ({ data: capture, isError: false }),
+  useSetWifiCapture: () => ({ mutateAsync: vi.fn(), isPending: false }),
 }));
 
 const wifi = {
@@ -95,6 +103,7 @@ async function renderIn(language: string, ctx: AppContextValue = context): Promi
 
 beforeEach(() => {
   license.features = [];
+  capture = undefined;
 });
 
 afterEach(async () => {
@@ -124,6 +133,22 @@ describe('WifiPage — real locale copy', () => {
         'This interface is wired. Switch to a Wi-Fi interface from the header to see signal, channels and airspace.',
       ),
     ).toBeVisible();
+  });
+
+  // The cable is what lets a capture start, so a wired host must reach it.
+  it('shows the capture and what it hears on a wired interface', async () => {
+    license.features = ['wifi_analysis'];
+    capture = {
+      supported: true,
+      state: 'on',
+      card: 'wlan0',
+      restoreCommand: '',
+      cards: [{ name: 'wlan0' }],
+    };
+    await renderIn('en', { ...context, isWifi: false } as AppContextValue);
+
+    expect(screen.getByTestId('wifi-capture-card')).toBeVisible();
+    expect(screen.getByText('Wi-Fi Airspace')).toBeVisible();
   });
 
   it('titles the licensed visibility cards in English', async () => {

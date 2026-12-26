@@ -349,6 +349,7 @@ type Server struct {
 	health             *system.Collector           // Host health sampler; owns the CPU sampler and process cache
 	wifiQueries        *troubleshooting.Queries    // Wi-Fi visibility read use-case (ADR-0020)
 	wifiManagement     *troubleshooting.Management // Wi-Fi settings/scan/status/connect use-case (ADR-0020)
+	wifiCards          wifiCards                   // this host's Wi-Fi cards, for the capture routes
 	wifiDiscovery      *troubleshooting.Discovery  // Enhanced Wi-Fi discovery use-case (ADR-0020)
 	settingsStore      *persistence.Service        // Settings-to-profile persistence use-case (ADR-0020)
 	settingsManagement *management.Service         // Main settings read/apply use-case (ADR-0020)

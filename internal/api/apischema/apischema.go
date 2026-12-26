@@ -128,6 +128,8 @@ func Targets() []Target {
 		{&api.VLANResponse{}, "vlan-response.schema.json"},
 		{&api.WiFiResponse{}, "wifi-response.schema.json"},
 		{&api.WiFiAirspaceResponse{}, "wifi-airspace-response.schema.json"},
+		{&api.WiFiCaptureResponse{}, "wifi-capture-response.schema.json"},
+		{&api.WiFiCaptureStartRequest{}, "wifi-capture-start-request.schema.json"},
 		{&api.WiFiAnomaliesResponse{}, "wifi-anomalies-response.schema.json"},
 		{&api.SpeedtestResponse{}, "speedtest-response.schema.json"},
 		{&api.RogueDHCPResponse{}, "rogue-dhcp-response.schema.json"},

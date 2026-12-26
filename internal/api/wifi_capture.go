@@ -21,6 +21,7 @@ const wifiCaptureAuditTimeout = 10 * time.Second
 // initWiFiCapture gives the background components the capture, which needs the
 // database, the license and the interface approvals.
 func (s *Server) initWiFiCapture() {
+	s.wifiCards = hostWiFiCards{radio.New()}
 	if !radio.Supported || s.persist == nil || s.background == nil || s.background.WiFiVisibility == nil {
 		return
 	}

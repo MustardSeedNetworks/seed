@@ -189,6 +189,15 @@ export const interfaceSections: HelpSection[] = [
         kind: 'terms',
         items: [
           {
+            term: 'pages:wifi.capture.title',
+            description: 'content.cardHelp.WiFiCaptureCard.description',
+          },
+        ],
+      },
+      {
+        kind: 'terms',
+        items: [
+          {
             term: 'pages:wifi.airspaceTitle',
             description: 'content.cardHelp.WiFiAirspaceCard.description',
           },

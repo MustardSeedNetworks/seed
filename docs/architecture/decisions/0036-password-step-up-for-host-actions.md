@@ -371,3 +371,19 @@ and `sudo seed interface reset NAME` undoes it.
 to go back; both need the password. When the change moves Seed itself, the page
 names the new address, and the trial can be kept there. If nobody can reach Seed
 any more, nobody keeps the change, and it ends by itself.
+
+### Amendment 2026-12-25: starting a Wi-Fi capture (D-SEED-307)
+
+`POST /api/v1/wifi/capture/start` takes a Wi-Fi card off its network, as leaving
+that network does, so it needs the card's approval and the password step-up, and
+an API token cannot start one.
+
+- The card need not be the selected interface. The request names it, and the
+  page names the network that it leaves.
+- The step-up comes after the refusals that change nothing.
+- Stopping needs no step-up: it gives the card back.
+- A capture that an operator started comes back by itself after a restart of
+  Seed, while the card is still approved, and Seed gives a card back by itself
+  when a capture ends. `sudo seed interface restore-wifi` gives it back by hand.
+  These are the exceptions to "Seed changes no interface by itself, and no
+  command of `seed` does".

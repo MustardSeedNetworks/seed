@@ -22,6 +22,7 @@ vi.mock('../contexts/LicenseContext', () => ({
 vi.mock('../hooks/useWifiVisibility', () => ({
   useWifiAirspace: () => ({ data: undefined, isLoading: true, isError: false }),
   useWifiAnomalies: () => ({ data: undefined, isLoading: true, isError: false }),
+  useWifiCapture: () => ({ data: undefined, isError: false }),
 }));
 
 const { WifiPage } = await import('./WifiPage');
