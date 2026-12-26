@@ -230,7 +230,7 @@ func (a serverExportSources) wifiCard(iface string) *export.WiFiCard {
 		return nil
 	}
 	wifiInfo := a.s.wifiManager().GetInfo()
-	if wifiInfo.SSID == "" {
+	if wifiInfo == nil || wifiInfo.SSID == "" { // not joined, or the system withholds it
 		return nil
 	}
 	return &export.WiFiCard{
