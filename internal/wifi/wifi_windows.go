@@ -62,7 +62,7 @@ func explained(err error) error {
 		return apierr.Wrap(err, apierr.Precondition,
 			"The Windows service WLAN AutoConfig is not running.",
 			"Start it in the Services app (services.msc), then try again. "+
-				"Windows Server needs the feature Wireless LAN Service first.")
+				"On Windows Server 2022 and earlier, install the feature Wireless LAN Service first.")
 	}
 	return err
 }
@@ -142,7 +142,10 @@ func unobserved(err error) Observation {
 	known, isKnown := errors.AsType[*apierr.Error](err)
 	switch {
 	case isKnown:
-		seen.Cause, seen.Reason, seen.Remediation = CauseServiceOff, known.Message, known.Hint
+		seen.Reason, seen.Remediation = known.Message, known.Hint
+		if errors.Is(err, wlanapi.ErrServiceOff) {
+			seen.Cause = CauseServiceOff
+		}
 	case errors.Is(err, wlanapi.ErrNoInterface):
 		seen.Cause, seen.Reason = CauseNoAdapter, "Windows does not have this Wi-Fi adapter now."
 	default:

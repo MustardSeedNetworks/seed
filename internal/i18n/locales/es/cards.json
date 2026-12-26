@@ -299,12 +299,12 @@
     },
     "unknown": {
       "serviceOff": {
-        "reason": "Seed no puede leer la conexión Wi-Fi porque el servicio de Windows WLAN AutoConfig no está en ejecución.",
-        "remediation": "En el equipo que ejecuta Seed, inícielo en la aplicación Servicios (services.msc). Windows Server necesita antes la característica Servicio WLAN."
+        "reason": "Seed no puede leer la conexión Wi-Fi porque el servicio de Windows «Configuración automática de WLAN» (WlanSvc) no está en ejecución.",
+        "remediation": "En el equipo que ejecuta Seed, inicie el servicio en la aplicación Servicios (services.msc). En Windows Server 2022 y versiones anteriores, instale antes la característica Servicio de LAN inalámbrica."
       },
       "noAdapter": {
-        "reason": "Windows no tiene ahora este adaptador Wi-Fi.",
-        "remediation": "Compruebe que está conectado y que no está deshabilitado en el Administrador de dispositivos, o elija otra interfaz en Configuración > Red."
+        "reason": "Windows no encuentra este adaptador Wi-Fi en este momento.",
+        "remediation": "Compruebe que está conectado y que no está deshabilitado en el Administrador de dispositivos, o elija otra interfaz en la configuración de red de Seed."
       },
       "failed": {
         "reason": "Seed no pudo leer la conexión Wi-Fi. Es posible que siga activa.",

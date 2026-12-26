@@ -1,6 +1,7 @@
 package netif_test
 
 import (
+	"runtime"
 	"slices"
 	"testing"
 
@@ -63,11 +64,14 @@ func TestUsability(t *testing.T) {
 	}
 }
 
-func TestActiveInterfacesOffersOnlyUsableEthernetAndWiFi(t *testing.T) {
+func TestActiveInterfacesOffersWhatCanBeChosen(t *testing.T) {
 	mgr := netif.CreateManagerWithInterfaces(usabilityFixture())
 
 	got := mgr.ActiveInterfaces()
 	want := []string{"en0", "en4"}
+	if runtime.GOOS == "windows" {
+		want = append(want, "utun0") // see TestOffered
+	}
 	if !slices.Equal(got, want) {
 		t.Errorf("ActiveInterfaces() = %v, want %v", got, want)
 	}

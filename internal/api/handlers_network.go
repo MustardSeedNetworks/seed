@@ -245,9 +245,9 @@ func categorizeInterfaces(
 		switch kindFor(iface, current) {
 		case kindEthernet:
 			ethernet = append(ethernet, iface)
-			// One without hardware is there to be chosen, not to be recommended.
-			offered := iface.Type != netif.InterfaceTypeOther || iface.Name == current
-			if offered && isBetterInterface(iface, bestEthernet) {
+			// One of no known type is there to be chosen, not to be recommended.
+			recommendable := iface.Type != netif.InterfaceTypeOther || iface.Name == current
+			if recommendable && isBetterInterface(iface, bestEthernet) {
 				bestEthernet = iface
 			}
 		case kindWiFi:
