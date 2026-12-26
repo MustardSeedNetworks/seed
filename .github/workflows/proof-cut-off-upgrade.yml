@@ -1,0 +1,136 @@
+name: Proof cut-off upgrade
+
+on:
+  push:
+    branches: [proof/cut-off-upgrade]
+
+permissions:
+  actions: read
+  contents: read
+
+concurrency:
+  group: proof-cut-off-upgrade
+  cancel-in-progress: true
+
+jobs:
+  # The program of the packages that failed, packed by the installer of 2.1.0.
+  pack:
+    name: Pack with 2.1.0
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: windows-packages
+          path: failed
+          run-id: 52006916116
+          github-token: ${{ github.token }}
+      - name: Take the program out of the package
+        shell: pwsh
+        run: |
+          $to = "$env:RUNNER_TEMP\unpacked"
+          $p = Start-Process msiexec.exe -Wait -PassThru -ArgumentList '/a', "`"$PWD\failed\seed-windows-amd64.msi`"", '/qn', "TARGETDIR=`"$to`"", '/l*v', "`"$env:RUNNER_TEMP\unpack.log`""
+          if ($p.ExitCode -ne 0) { Get-Content "$env:RUNNER_TEMP\unpack.log" -Tail 40; throw "msiexec /a ended with $($p.ExitCode)" }
+          $exe = @(Get-ChildItem $to -Recurse -Filter seed.exe)
+          if ($exe.Count -ne 1) { throw "found $($exe.Count) programs" }
+          $null = New-Item -ItemType Directory -Force dist
+          Copy-Item $exe[0].FullName dist\seed.exe
+          Get-FileHash dist\seed.exe | Format-List
+      - name: Build the older MSI
+        uses: MustardSeedNetworks/.github/.github/actions/windows-msi@0efa0735131f943d7f855c5061087bf524f663f0
+        with:
+          product-name: Seed
+          version: '0.0.0'
+          upgrade-code: 30FD0766-C044-453A-8E22-0E96F336FEDE
+          binary: dist/seed.exe
+          binary-name: seed.exe
+          install-dir-name: Seed
+          data-dir-name: Seed
+          service-name: SeedNetworkDiagnostics
+          service-display-name: Seed Network Diagnostic Service
+          service-description: Network diagnostics and monitoring service by Mustard Seed Networks
+          port: '8443'
+          npcap: 'true'
+          update-task-name: Seed Update
+          update-task-args: update --scheduled
+          boot-task-name: Seed Update after start
+          boot-task-args: update --settle
+          shortcut-args: open
+          icon: deploy/windows/seed.ico
+          output: dist/seed-windows-amd64.msi
+      - name: Build the newer MSI
+        uses: MustardSeedNetworks/.github/.github/actions/windows-msi@0efa0735131f943d7f855c5061087bf524f663f0
+        with:
+          product-name: Seed
+          version: '255.0.0'
+          upgrade-code: 30FD0766-C044-453A-8E22-0E96F336FEDE
+          binary: dist/seed.exe
+          binary-name: seed.exe
+          install-dir-name: Seed
+          data-dir-name: Seed
+          service-name: SeedNetworkDiagnostics
+          service-display-name: Seed Network Diagnostic Service
+          service-description: Network diagnostics and monitoring service by Mustard Seed Networks
+          port: '8443'
+          npcap: 'true'
+          update-task-name: Seed Update
+          update-task-args: update --scheduled
+          boot-task-name: Seed Update after start
+          boot-task-args: update --settle
+          shortcut-args: open
+          icon: deploy/windows/seed.ico
+          output: dist/seed-newer.msi
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: packages-2.1.0
+          path: dist/*.msi
+          if-no-files-found: error
+          retention-days: 7
+
+  cut:
+    name: Cut (${{ matrix.name }})
+    needs: pack
+    runs-on: windows-latest
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      max-parallel: 2
+      matrix:
+        include:
+          - { name: failed-2.0.0, run: 52006916116, test: 20, spread: 20, aimed: 10 }
+          - { name: failed-2.1.0, run: '', test: 20, spread: 20, aimed: 10 }
+          - { name: main-2.0.0, run: 52003780540, test: 20, spread: 0, aimed: 0 }
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - if: matrix.run != ''
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: windows-packages
+          path: dist
+          run-id: ${{ matrix.run }}
+          github-token: ${{ github.token }}
+      - if: matrix.run == ''
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: packages-2.1.0
+          path: dist
+      - name: Cut off upgrades
+        shell: pwsh
+        timeout-minutes: 80
+        env:
+          TEST: ${{ matrix.test }}
+          SPREAD: ${{ matrix.spread }}
+          AIMED: ${{ matrix.aimed }}
+        run: ./proof/cut.ps1 -Older dist\seed-windows-amd64.msi -Newer dist\seed-newer.msi -AsTheTest $env:TEST -Spread $env:SPREAD -Aimed $env:AIMED
+      - name: Upload the logs
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: cut-logs-${{ matrix.name }}
+          path: ${{ runner.temp }}/cut-logs
+          retention-days: 7
