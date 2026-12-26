@@ -11,6 +11,8 @@ import (
 	"strings"
 	"time"
 
+	"github.com/MustardSeedNetworks/roots/pkg/stopwatch"
+
 	"github.com/MustardSeedNetworks/seed/internal/probe"
 )
 
@@ -73,7 +75,7 @@ func (c *RTSPChecker) Run(ctx context.Context, p probe.Probe) probe.Result {
 		}
 	}
 
-	start := time.Now()
+	start := stopwatch.Start()
 	conn, err := c.dialer.Dial(dialCtx, "tcp", addr)
 	if err != nil {
 		return probe.Result{
@@ -82,7 +84,7 @@ func (c *RTSPChecker) Run(ctx context.Context, p probe.Probe) probe.Result {
 			Kind:      p.Kind,
 			Timestamp: time.Now().UTC(),
 			Success:   false,
-			LatencyMs: float64(time.Since(start).Milliseconds()),
+			LatencyMs: milliseconds(start.Elapsed()),
 			Error:     err.Error(),
 		}
 	}
@@ -102,14 +104,14 @@ func (c *RTSPChecker) Run(ctx context.Context, p probe.Probe) probe.Result {
 		return probe.Result{
 			ProbeID: p.ID, ClientID: p.ClientID, Kind: p.Kind,
 			Timestamp: time.Now().UTC(), Success: false,
-			LatencyMs: float64(time.Since(start).Milliseconds()),
+			LatencyMs: milliseconds(start.Elapsed()),
 			Error:     "write OPTIONS: " + writeErr.Error(),
 		}
 	}
 
 	reader := bufio.NewReader(conn)
 	statusLine, readErr := reader.ReadString('\n')
-	latencyMs := float64(time.Since(start).Milliseconds())
+	latencyMs := milliseconds(start.Elapsed())
 	if readErr != nil {
 		return probe.Result{
 			ProbeID: p.ID, ClientID: p.ClientID, Kind: p.Kind,

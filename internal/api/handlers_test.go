@@ -280,7 +280,7 @@ func TestDHCPTimingInfo(t *testing.T) {
 	}
 
 	if timing.Total != 45 {
-		t.Errorf("expected total 45, got %d", timing.Total)
+		t.Errorf("expected total 45, got %v", timing.Total)
 	}
 	// Three intervals, and they are the whole transaction — the fourth term
 	// this used to add was the phantom Ack, permanently 0, which made the sum

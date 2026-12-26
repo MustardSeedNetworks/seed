@@ -5,6 +5,8 @@ import (
 	"sync"
 	"testing"
 	"time"
+
+	"github.com/MustardSeedNetworks/roots/pkg/stopwatch"
 )
 
 // Go's dialer starts one goroutine per address family when a host has both A
@@ -12,7 +14,7 @@ import (
 // under -race, this fails if the hooks write the trace without a lock.
 func TestHTTPTraceHooksTolerateParallelDials(t *testing.T) {
 	t.Parallel()
-	h := &httpTrace{}
+	h := &httpTrace{began: stopwatch.Start()}
 	trace := h.clientTrace()
 
 	var wg sync.WaitGroup
@@ -22,7 +24,7 @@ func TestHTTPTraceHooksTolerateParallelDials(t *testing.T) {
 			trace.ConnectDone(network, "addr", nil)
 		})
 	}
-	wg.Go(func() { _ = h.timings(time.Now()) })
+	wg.Go(func() { _ = h.timings() })
 	wg.Wait()
 }
 
@@ -31,7 +33,7 @@ func TestHTTPTraceHooksTolerateParallelDials(t *testing.T) {
 // failure, and a connect that never succeeded must not report a tcp time.
 func TestHTTPTraceTCPPhaseIsTheSuccessfulDial(t *testing.T) {
 	t.Parallel()
-	h := &httpTrace{}
+	h := &httpTrace{began: stopwatch.Start()}
 	trace := h.clientTrace()
 	start := time.Now()
 
@@ -43,7 +45,7 @@ func TestHTTPTraceTCPPhaseIsTheSuccessfulDial(t *testing.T) {
 	time.Sleep(50 * time.Millisecond)
 	trace.ConnectDone("tcp6", "[::1]:443", errors.New("operation was canceled"))
 
-	tcp, ok := h.timings(start)["tcp"]
+	tcp, ok := h.timings()["tcp"]
 	if !ok {
 		t.Fatal("no tcp phase recorded for a connect that succeeded")
 	}
@@ -51,11 +53,11 @@ func TestHTTPTraceTCPPhaseIsTheSuccessfulDial(t *testing.T) {
 		t.Fatalf("tcp phase %v includes the cancelled dial; the winner connected after %v", got, won)
 	}
 
-	failed := &httpTrace{}
+	failed := &httpTrace{began: stopwatch.Start()}
 	failedTrace := failed.clientTrace()
 	failedTrace.ConnectStart("tcp4", "127.0.0.1:443")
 	failedTrace.ConnectDone("tcp4", "127.0.0.1:443", errors.New("connection refused"))
-	if _, measured := failed.timings(start)["tcp"]; measured {
+	if _, measured := failed.timings()["tcp"]; measured {
 		t.Fatal("a connect that failed reported a tcp time")
 	}
 }

@@ -24,6 +24,8 @@ import (
 	"strings"
 	"time"
 
+	"github.com/MustardSeedNetworks/roots/pkg/stopwatch"
+
 	"github.com/MustardSeedNetworks/seed/internal/probe"
 )
 
@@ -118,9 +120,9 @@ func (c *SQLChecker) runSQLite(p probe.Probe, params SQLParams, _ time.Duration)
 		path = p.Target
 	}
 
-	start := time.Now()
+	start := stopwatch.Start()
 	fi, err := os.Stat(path)
-	latencyMs := float64(time.Since(start).Milliseconds())
+	latencyMs := milliseconds(start.Elapsed())
 
 	if err != nil {
 		return sqlFailure(p, latencyMs, fmt.Sprintf("sqlite: cannot stat %q: %s", path, err.Error()))
@@ -163,9 +165,9 @@ func (c *SQLChecker) runNetwork(
 	defer cancel()
 
 	addr := net.JoinHostPort(p.Target, strconv.Itoa(port))
-	start := time.Now()
+	start := stopwatch.Start()
 	conn, dialErr := c.dialer.Dial(dialCtx, "tcp", addr)
-	latencyMs := float64(time.Since(start).Milliseconds())
+	latencyMs := milliseconds(start.Elapsed())
 
 	if dialErr != nil {
 		return sqlFailure(p, latencyMs, dialErr.Error())

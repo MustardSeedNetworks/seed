@@ -13,6 +13,8 @@ import (
 	"sync"
 	"time"
 
+	"github.com/MustardSeedNetworks/roots/pkg/stopwatch"
+
 	"github.com/MustardSeedNetworks/seed/internal/probe"
 )
 
@@ -23,10 +25,12 @@ const defaultHTTPTimeout = 10 * time.Second
 // checker reads when matching body patterns. 1 MiB is generous.
 const maxResponseBodyBytes = 1 << 20
 
-// microsPerMilli converts microseconds to milliseconds as a float so the
-// per-phase timings keep sub-millisecond precision (localhost handshakes
-// round to zero at whole-millisecond resolution).
+// microsPerMilli converts microseconds to milliseconds.
 const microsPerMilli = 1000.0
+
+// milliseconds keeps the fraction: an answer from the same network often takes less
+// than one millisecond.
+func milliseconds(d time.Duration) float64 { return float64(d.Microseconds()) / microsPerMilli }
 
 // HTTPParams is the kind-specific params shape. Probe.Target is
 // the URL (host[:port]/path); Params.Method defaults to GET.
@@ -120,9 +124,9 @@ func (c *HTTPChecker) Run(ctx context.Context, p probe.Probe) probe.Result {
 		doer = buildHTTPClient(timeout, params)
 	}
 
-	start := c.clock()
+	tr.began = stopwatch.Start()
 	resp, err := doer.Do(req)
-	latencyMs := float64(c.clock().Sub(start).Milliseconds())
+	latencyMs := milliseconds(tr.began.Elapsed())
 	if err != nil {
 		return c.failResult(p, latencyMs, requestError(err))
 	}
@@ -143,7 +147,7 @@ func (c *HTTPChecker) Run(ctx context.Context, p probe.Probe) probe.Result {
 		"content_type": resp.Header.Get("Content-Type"),
 		"body_match":   params.BodyMatch != "" && bodyOK,
 	}
-	if timings := tr.timings(start); len(timings) > 0 {
+	if timings := tr.timings(); len(timings) > 0 {
 		metaMap["timings_ms"] = timings
 	}
 	if cert, ok := certInfoFromResponse(resp, req.URL.Hostname()); ok {
@@ -251,18 +255,22 @@ func buildHTTPClient(timeout time.Duration, params HTTPParams) HTTPDoer {
 // cancellation error after the winner connected (#2630). mu guards every
 // field.
 type httpTrace struct {
+	// began is when the request was sent. The others are the time since, 0 for
+	// what did not happen.
+	began stopwatch.Watch
+
 	mu                  sync.Mutex
-	dnsStart, dnsDone   time.Time
-	connStart, connDone time.Time
-	tlsStart, tlsDone   time.Time
-	firstByte           time.Time
+	dnsStart, dnsDone   time.Duration
+	connStart, connDone time.Duration
+	tlsStart, tlsDone   time.Duration
+	firstByte           time.Duration
 }
 
 // stamp sets *field to now under the lock.
-func (h *httpTrace) stamp(field *time.Time) {
+func (h *httpTrace) stamp(field *time.Duration) {
 	h.mu.Lock()
 	defer h.mu.Unlock()
-	*field = time.Now()
+	*field = h.began.Elapsed()
 }
 
 // clientTrace returns the trace whose hooks stamp the phase timestamps.
@@ -277,15 +285,15 @@ func (h *httpTrace) clientTrace() *httptrace.ClientTrace {
 		ConnectStart: func(_, _ string) {
 			h.mu.Lock()
 			defer h.mu.Unlock()
-			if h.connStart.IsZero() {
-				h.connStart = time.Now()
+			if h.connStart == 0 {
+				h.connStart = h.began.Elapsed()
 			}
 		},
 		ConnectDone: func(_, _ string, err error) {
 			h.mu.Lock()
 			defer h.mu.Unlock()
-			if err == nil && h.connDone.IsZero() {
-				h.connDone = time.Now()
+			if err == nil && h.connDone == 0 {
+				h.connDone = h.began.Elapsed()
 			}
 		},
 		TLSHandshakeStart:    func() { h.stamp(&h.tlsStart) },
@@ -294,24 +302,23 @@ func (h *httpTrace) clientTrace() *httptrace.ClientTrace {
 	}
 }
 
-// timings returns the measured per-phase durations in milliseconds. start
-// is the wall-clock instant the request was dispatched (the TTFB baseline).
+// timings returns the measured per-phase durations in milliseconds.
 // Phases that did not fire (e.g. TLS on a plain-HTTP request, or any phase
 // on a reused connection) are omitted rather than reported as zero.
-func (h *httpTrace) timings(start time.Time) map[string]float64 {
+func (h *httpTrace) timings() map[string]float64 {
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	m := map[string]float64{}
-	add := func(key string, from, to time.Time) {
-		if !from.IsZero() && !to.IsZero() && to.After(from) {
-			m[key] = float64(to.Sub(from).Microseconds()) / microsPerMilli
+	add := func(key string, from, to time.Duration) {
+		if from > 0 && to > from {
+			m[key] = milliseconds(to - from)
 		}
 	}
 	add("dns", h.dnsStart, h.dnsDone)
 	add("tcp", h.connStart, h.connDone)
 	add("tls", h.tlsStart, h.tlsDone)
-	if !h.firstByte.IsZero() && !start.IsZero() && h.firstByte.After(start) {
-		m["ttfb"] = float64(h.firstByte.Sub(start).Microseconds()) / microsPerMilli
+	if h.firstByte > 0 {
+		m["ttfb"] = milliseconds(h.firstByte)
 	}
 	return m
 }

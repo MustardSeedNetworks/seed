@@ -1852,13 +1852,13 @@ components:
             additionalProperties: false
             properties:
                 discover:
-                    type: integer
+                    type: number
                 offer:
-                    type: integer
+                    type: number
                 request:
-                    type: integer
+                    type: number
                 total:
-                    type: integer
+                    type: number
             required:
                 - discover
                 - offer
@@ -1978,7 +1978,7 @@ components:
                 status:
                     type: string
                 time:
-                    type: integer
+                    type: number
             required:
                 - result
                 - time
@@ -2003,9 +2003,9 @@ components:
                 status:
                     type: string
                 time:
-                    type: integer
+                    type: number
                 timeMs:
-                    type: integer
+                    type: number
             required:
                 - outcome
                 - time
@@ -2072,7 +2072,7 @@ components:
             additionalProperties: false
             properties:
                 avgTimeMs:
-                    type: integer
+                    type: number
                 forward:
                     $ref: '#/components/schemas/DNSLookupResult'
                 forwardIpv6:

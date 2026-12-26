@@ -10,6 +10,8 @@ import (
 	"strconv"
 	"time"
 
+	"github.com/MustardSeedNetworks/roots/pkg/stopwatch"
+
 	"github.com/MustardSeedNetworks/seed/internal/probe"
 )
 
@@ -106,13 +108,13 @@ func (c *DICOMChecker) Run(ctx context.Context, p probe.Probe) probe.Result {
 	defer cancel()
 
 	addr := net.JoinHostPort(p.Target, strconv.Itoa(port))
-	start := time.Now()
+	start := stopwatch.Start()
 	conn, err := c.dialer.Dial(dialCtx, "tcp", addr)
 	if err != nil {
 		return probe.Result{
 			ProbeID: p.ID, ClientID: p.ClientID, Kind: p.Kind,
 			Timestamp: time.Now().UTC(), Success: false,
-			LatencyMs: float64(time.Since(start).Milliseconds()),
+			LatencyMs: milliseconds(start.Elapsed()),
 			Error:     err.Error(),
 		}
 	}
@@ -129,7 +131,7 @@ func (c *DICOMChecker) Run(ctx context.Context, p probe.Probe) probe.Result {
 		return probe.Result{
 			ProbeID: p.ID, ClientID: p.ClientID, Kind: p.Kind,
 			Timestamp: time.Now().UTC(), Success: false,
-			LatencyMs: float64(time.Since(start).Milliseconds()),
+			LatencyMs: milliseconds(start.Elapsed()),
 			Error:     "build A-ASSOCIATE-RQ: " + buildErr.Error(),
 		}
 	}
@@ -137,7 +139,7 @@ func (c *DICOMChecker) Run(ctx context.Context, p probe.Probe) probe.Result {
 		return probe.Result{
 			ProbeID: p.ID, ClientID: p.ClientID, Kind: p.Kind,
 			Timestamp: time.Now().UTC(), Success: false,
-			LatencyMs: float64(time.Since(start).Milliseconds()),
+			LatencyMs: milliseconds(start.Elapsed()),
 			Error:     "write A-ASSOCIATE-RQ: " + writeErr.Error(),
 		}
 	}
@@ -147,11 +149,11 @@ func (c *DICOMChecker) Run(ctx context.Context, p probe.Probe) probe.Result {
 		return probe.Result{
 			ProbeID: p.ID, ClientID: p.ClientID, Kind: p.Kind,
 			Timestamp: time.Now().UTC(), Success: false,
-			LatencyMs: float64(time.Since(start).Milliseconds()),
+			LatencyMs: milliseconds(start.Elapsed()),
 			Error:     "read PDU header: " + readErr.Error(),
 		}
 	}
-	latencyMs := float64(time.Since(start).Milliseconds())
+	latencyMs := milliseconds(start.Elapsed())
 
 	pduType := hdr[0]
 	meta, _ := json.Marshal(map[string]any{

@@ -160,7 +160,7 @@ func TestLookupResultFields(t *testing.T) {
 		t.Errorf("expected Time 50ms, got %v", result.Time)
 	}
 	if result.TimeMs != 50 {
-		t.Errorf("expected TimeMs 50, got %d", result.TimeMs)
+		t.Errorf("expected TimeMs 50, got %v", result.TimeMs)
 	}
 	if result.Status != dns.StatusSuccess {
 		t.Errorf("expected StatusSuccess, got %v", result.Status)
@@ -371,7 +371,7 @@ func TestServerTestResultFields(t *testing.T) {
 		t.Errorf("expected StatusSuccess, got %v", result.Status)
 	}
 	if result.AvgTimeMs != 15 {
-		t.Errorf("expected AvgTimeMs 15, got %d", result.AvgTimeMs)
+		t.Errorf("expected AvgTimeMs 15, got %v", result.AvgTimeMs)
 	}
 }
 

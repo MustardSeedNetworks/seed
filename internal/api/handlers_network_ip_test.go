@@ -352,7 +352,7 @@ func TestIPConfigResponseFields(t *testing.T) {
 	if resp.Timing == nil {
 		t.Error("Expected Timing to be set")
 	} else if resp.Timing.Total != 60 {
-		t.Errorf("Expected Timing.Total 60, got %d", resp.Timing.Total)
+		t.Errorf("Expected Timing.Total 60, got %v", resp.Timing.Total)
 	}
 }
 

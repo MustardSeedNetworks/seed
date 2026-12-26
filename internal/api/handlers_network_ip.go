@@ -75,10 +75,10 @@ type IPv6Info struct {
 // could populate — applyDHCPTiming never set it — so it went out as 0 on every
 // response, describing a phase that does not exist.
 type DHCPTimingInfo struct {
-	Discover int64 `json:"discover"` // ms, Discover -> Offer
-	Offer    int64 `json:"offer"`    // Offer -> Request
-	Request  int64 `json:"request"`  // Request -> Ack
-	Total    int64 `json:"total"`
+	Discover float64 `json:"discover"` // ms, Discover -> Offer
+	Offer    float64 `json:"offer"`    // Offer -> Request
+	Request  float64 `json:"request"`  // Request -> Ack
+	Total    float64 `json:"total"`
 }
 
 // IPConfigResponse represents the full IP configuration.

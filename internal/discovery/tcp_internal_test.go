@@ -8,6 +8,8 @@ import (
 	"net"
 	"testing"
 	"time"
+
+	"github.com/MustardSeedNetworks/roots/pkg/stopwatch"
 )
 
 // A destination that refuses the connection has been reached.
@@ -26,7 +28,7 @@ func TestTCPTracerouteArrivesAtAClosedPort(t *testing.T) {
 		t.Fatal(err)
 	}
 	tracer := NewTracer(5*time.Second, 1)
-	start := time.Now()
+	start := stopwatch.Start()
 	dial := startTCPDial(t.Context(), tracer.createTCPDialer(64), address.IP, address.Port)
 	got := tracer.waitForTCPProbeResult(dial, nil, start)
 	if got.outcome != tcpProbeRefused {

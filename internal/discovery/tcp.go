@@ -12,6 +12,8 @@ import (
 	"golang.org/x/net/icmp"
 	"golang.org/x/net/ipv4"
 
+	"github.com/MustardSeedNetworks/roots/pkg/stopwatch"
+
 	"github.com/MustardSeedNetworks/seed/internal/platform/neterr"
 )
 
@@ -82,17 +84,17 @@ func startTCPDial(
 func (t *Tracer) waitForTCPProbeResult(
 	ch tcpDialChannels,
 	icmpConn *icmp.PacketConn,
-	start time.Time,
+	start stopwatch.Watch,
 ) tcpProbeResult {
 	icmpReply := make([]byte, traceICMPBufferSize)
 
 	select {
 	case conn := <-ch.connCh:
 		_ = conn.Close()
-		return tcpProbeResult{outcome: tcpProbeConnected, rtt: time.Since(start)}
+		return tcpProbeResult{outcome: tcpProbeConnected, rtt: start.Elapsed()}
 
 	case tcpErr := <-ch.errCh:
-		rtt := time.Since(start)
+		rtt := start.Elapsed()
 		if neterr.Refused(tcpErr) {
 			return tcpProbeResult{outcome: tcpProbeRefused, rtt: rtt}
 		}
@@ -160,7 +162,7 @@ func (t *Tracer) probeTCPWithRetries(
 			continue
 		}
 
-		start := time.Now()
+		start := stopwatch.Start()
 		ch := startTCPDial(ctx, dialer, targetIP, port)
 		probe := t.waitForTCPProbeResult(ch, icmpConn, start)
 

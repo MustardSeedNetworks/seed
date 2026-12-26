@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/MustardSeedNetworks/roots/pkg/apierr"
+	"github.com/MustardSeedNetworks/roots/pkg/stopwatch"
 
 	"github.com/MustardSeedNetworks/seed/internal/diagnostics/iperf"
 	"github.com/MustardSeedNetworks/seed/internal/i18n"
@@ -269,13 +270,13 @@ func (s *Server) handleIperfSuggestions(w http.ResponseWriter, r *http.Request) 
 		}
 
 		addr := net.JoinHostPort(d.IP, strconv.Itoa(port))
-		start := time.Now()
+		start := stopwatch.Start()
 		dialer := net.Dialer{Timeout: iperfSuggestionDialTimeoutMs * time.Millisecond}
 		conn, err := dialer.DialContext(r.Context(), "tcp", addr)
 		if err != nil {
 			continue
 		}
-		latency := time.Since(start).Seconds() * iperfMillisecondsPerSecond
+		latency := start.Elapsed().Seconds() * iperfMillisecondsPerSecond
 		_ = conn.Close()
 
 		var source string

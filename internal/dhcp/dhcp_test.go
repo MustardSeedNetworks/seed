@@ -124,16 +124,16 @@ func TestTimingToMs(t *testing.T) {
 
 	ms := timing.ToMs()
 	if ms.Discover != 50 {
-		t.Errorf("expected Discover 50, got %d", ms.Discover)
+		t.Errorf("expected Discover 50, got %v", ms.Discover)
 	}
 	if ms.Offer != 10 {
-		t.Errorf("expected Offer 10, got %d", ms.Offer)
+		t.Errorf("expected Offer 10, got %v", ms.Offer)
 	}
 	if ms.Request != 45 {
-		t.Errorf("expected Request 45, got %d", ms.Request)
+		t.Errorf("expected Request 45, got %v", ms.Request)
 	}
 	if ms.Total != 105 {
-		t.Errorf("expected Total 105, got %d", ms.Total)
+		t.Errorf("expected Total 105, got %v", ms.Total)
 	}
 }
 
@@ -146,16 +146,16 @@ func TestTimingMsFields(t *testing.T) {
 	}
 
 	if ms.Discover != 50 {
-		t.Errorf("expected Discover 50, got %d", ms.Discover)
+		t.Errorf("expected Discover 50, got %v", ms.Discover)
 	}
 	if ms.Offer != 20 {
-		t.Errorf("expected Offer 20, got %d", ms.Offer)
+		t.Errorf("expected Offer 20, got %v", ms.Offer)
 	}
 	if ms.Request != 15 {
-		t.Errorf("expected Request 15, got %d", ms.Request)
+		t.Errorf("expected Request 15, got %v", ms.Request)
 	}
 	if ms.Total != 90 {
-		t.Errorf("expected Total 90, got %d", ms.Total)
+		t.Errorf("expected Total 90, got %v", ms.Total)
 	}
 }
 

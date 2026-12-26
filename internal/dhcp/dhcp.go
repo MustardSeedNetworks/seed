@@ -79,6 +79,8 @@ const (
 const (
 	// transactionCleanupInterval is how often to clean up stale transactions.
 	transactionCleanupInterval = 30 * time.Second
+
+	microsPerMilli = 1000
 )
 
 // Timing contains timing information for a complete DHCP transaction.
@@ -96,19 +98,20 @@ type Timing struct {
 // populate — ToMs never assigned it, so it serialized as 0 on every response
 // and claimed to be a measurement of a phase that does not exist.
 type TimingMs struct {
-	Discover int64 `json:"discover"`
-	Offer    int64 `json:"offer"`
-	Request  int64 `json:"request"`
-	Total    int64 `json:"total"`
+	Discover float64 `json:"discover"`
+	Offer    float64 `json:"offer"`
+	Request  float64 `json:"request"`
+	Total    float64 `json:"total"`
 }
 
 // ToMs converts Timing to milliseconds.
 func (t *Timing) ToMs() TimingMs {
+	ms := func(d time.Duration) float64 { return float64(d.Microseconds()) / microsPerMilli }
 	return TimingMs{
-		Discover: t.Discover.Milliseconds(),
-		Offer:    t.Offer.Milliseconds(),
-		Request:  t.Request.Milliseconds(),
-		Total:    t.Total.Milliseconds(),
+		Discover: ms(t.Discover),
+		Offer:    ms(t.Offer),
+		Request:  ms(t.Request),
+		Total:    ms(t.Total),
 	}
 }
 

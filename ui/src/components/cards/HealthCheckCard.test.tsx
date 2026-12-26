@@ -73,6 +73,50 @@ describe('HealthCheckCard', () => {
     expect(probeRuns()).toBe(1);
   });
 
+  it('shows a time under a millisecond as one, not as none', async () => {
+    fetchMock.mockResolvedValueOnce({
+      ok: true,
+      status: 200,
+      json: () =>
+        Promise.resolve({
+          ...health,
+          pingResults: [{ name: '8.8.8.8', success: true, latency: 0.3, testStatus: 'success' }],
+        }),
+    });
+    renderCard(new QueryClient());
+
+    fireEvent.click(screen.getByTestId('health-check-run'));
+
+    expect(await screen.findByText('<1ms', notTheTooltip)).toBeVisible();
+    expect(screen.queryByText('0ms', notTheTooltip)).toBeNull();
+  });
+
+  it('names no download when the phases add up to the whole time', async () => {
+    fetchMock.mockResolvedValueOnce({
+      ok: true,
+      status: 200,
+      json: () =>
+        Promise.resolve({
+          ...health,
+          httpResults: [
+            {
+              name: 'https://phases.test',
+              success: true,
+              latency: 0.4, // 0.4 - 0.1 - 0.2 - 0.1 is not 0 in floating point
+              dnsLatency: 0.1,
+              tcpConnect: 0.2,
+              ttfbLatency: 0.1,
+            },
+          ],
+        }),
+    });
+    renderCard(new QueryClient());
+
+    fireEvent.click(screen.getByTestId('health-check-run'));
+
+    expect(await screen.findAllByTestId('http-timing-segment')).toHaveLength(3);
+  });
+
   it('says why a certificate past the licence limit is not shown', async () => {
     fetchMock.mockResolvedValueOnce({
       ok: true,

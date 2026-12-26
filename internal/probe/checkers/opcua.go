@@ -9,6 +9,8 @@ import (
 	"strconv"
 	"time"
 
+	"github.com/MustardSeedNetworks/roots/pkg/stopwatch"
+
 	"github.com/MustardSeedNetworks/seed/internal/probe"
 )
 
@@ -96,17 +98,17 @@ func (c *OPCUAChecker) Run(ctx context.Context, p probe.Probe) probe.Result {
 	defer cancel()
 
 	addr := net.JoinHostPort(host, port)
-	start := time.Now()
+	start := stopwatch.Start()
 	conn, err := c.dialer.Dial(dialCtx, "tcp", addr)
 	if err != nil {
-		return opcuaFailure(p, time.Since(start), "connection failed: "+err.Error())
+		return opcuaFailure(p, start.Elapsed(), "connection failed: "+err.Error())
 	}
 	defer func() { _ = conn.Close() }()
 
 	// Write the Hello prefix. A write error means the connection dropped
 	// immediately — treat as a failure.
 	if _, writeErr := conn.Write([]byte(opcuaHello)); writeErr != nil {
-		return opcuaFailure(p, time.Since(start), "send Hello: "+writeErr.Error())
+		return opcuaFailure(p, start.Elapsed(), "send Hello: "+writeErr.Error())
 	}
 
 	// Apply a short read deadline. A timeout or closed connection here is
@@ -117,7 +119,7 @@ func (c *OPCUAChecker) Run(ctx context.Context, p probe.Probe) probe.Result {
 	respBuf := make([]byte, opcuaResponseBufferSize)
 	n, readErr := conn.Read(respBuf)
 
-	latencyMs := float64(time.Since(start).Milliseconds())
+	latencyMs := milliseconds(start.Elapsed())
 
 	serverInfo, msgType := opcuaClassifyResponse(n, readErr, respBuf)
 
@@ -173,7 +175,7 @@ func opcuaFailure(p probe.Probe, elapsed time.Duration, msg string) probe.Result
 		Kind:      p.Kind,
 		Timestamp: time.Now().UTC(),
 		Success:   false,
-		LatencyMs: float64(elapsed.Milliseconds()),
+		LatencyMs: milliseconds(elapsed),
 		Error:     msg,
 	}
 }

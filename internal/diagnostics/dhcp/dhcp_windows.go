@@ -49,11 +49,8 @@ func readLease(interfaceName string) (*LeaseInfo, error) {
 
 // testDHCPPlatform reports the lease Windows holds.
 func testDHCPPlatform(_ context.Context, interfaceName string) *TestResult {
-	start := time.Now()
-	result := &TestResult{Interface: interfaceName, TestedAt: start, Status: StatusWarning}
+	result := &TestResult{Interface: interfaceName, TestedAt: time.Now(), Status: StatusWarning}
 	lease, err := readLease(interfaceName)
-	result.ResponseTime = time.Since(start)
-	result.ResponseMs = float64(result.ResponseTime.Milliseconds())
 	switch {
 	case err != nil:
 		result.Status = StatusError

@@ -92,7 +92,7 @@ func dnsPoints(result *dns.TestResult) []telemetry.Point {
 	if resolved {
 		points = append(
 			points,
-			telemetry.Point{Type: telemetry.DNSQueryMs, Value: float64(result.Forward.TimeMs), Unit: telemetry.UnitMs},
+			telemetry.Point{Type: telemetry.DNSQueryMs, Value: result.Forward.TimeMs, Unit: telemetry.UnitMs},
 		)
 	}
 	return points

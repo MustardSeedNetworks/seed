@@ -36,11 +36,6 @@ export function formatTime(ms: number | undefined | null, fallback: string = '-'
 }
 
 /**
- * Safely formats a latency value (alias for formatTime).
- */
-export const formatLatency: typeof formatTime = formatTime;
-
-/**
  * Safely formats a byte size value to human-readable format.
  * Returns fallback for invalid values.
  *

@@ -572,15 +572,17 @@ func TestTimingToMsComprehensive(t *testing.T) {
 			},
 		},
 		{
-			name: "microsecond precision loss",
+			name: "parts of a millisecond",
 			timing: &dhcp.Timing{
-				Discover: 50500 * time.Microsecond,  // 50.5ms
-				Total:    100500 * time.Microsecond, // 100.5ms
+				Discover: 50500 * time.Microsecond,
+				Offer:    400 * time.Microsecond,
+				Total:    50900 * time.Microsecond,
 				Complete: true,
 			},
 			expected: dhcp.TimingMs{
-				Discover: 50,  // Truncated to 50ms
-				Total:    100, // Truncated to 100ms
+				Discover: 50.5,
+				Offer:    0.4,
+				Total:    50.9,
 			},
 		},
 		{
@@ -606,16 +608,16 @@ func TestTimingToMsComprehensive(t *testing.T) {
 			result := tt.timing.ToMs()
 
 			if result.Discover != tt.expected.Discover {
-				t.Errorf("Discover = %d, want %d", result.Discover, tt.expected.Discover)
+				t.Errorf("Discover = %v, want %v", result.Discover, tt.expected.Discover)
 			}
 			if result.Offer != tt.expected.Offer {
-				t.Errorf("Offer = %d, want %d", result.Offer, tt.expected.Offer)
+				t.Errorf("Offer = %v, want %v", result.Offer, tt.expected.Offer)
 			}
 			if result.Request != tt.expected.Request {
-				t.Errorf("Request = %d, want %d", result.Request, tt.expected.Request)
+				t.Errorf("Request = %v, want %v", result.Request, tt.expected.Request)
 			}
 			if result.Total != tt.expected.Total {
-				t.Errorf("Total = %d, want %d", result.Total, tt.expected.Total)
+				t.Errorf("Total = %v, want %v", result.Total, tt.expected.Total)
 			}
 		})
 	}

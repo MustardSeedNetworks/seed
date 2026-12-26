@@ -173,10 +173,10 @@ func TestDNSLookupResultFields(t *testing.T) {
 		t.Errorf("Expected Outcome 'resolved', got %q", result.Outcome)
 	}
 	if result.Time != 50 {
-		t.Errorf("Expected Time 50, got %d", result.Time)
+		t.Errorf("Expected Time 50, got %v", result.Time)
 	}
 	if result.TimeMs != 50 {
-		t.Errorf("Expected TimeMs 50, got %d", result.TimeMs)
+		t.Errorf("Expected TimeMs 50, got %v", result.TimeMs)
 	}
 	if result.Status != "ok" {
 		t.Errorf("Expected Status 'ok', got %q", result.Status)
@@ -202,7 +202,7 @@ func TestDNSLookupResultWithError(t *testing.T) {
 		t.Errorf("Expected Status 'error', got %q", result.Status)
 	}
 	if result.TimeMs != 100 {
-		t.Errorf("Expected TimeMs 100, got %d", result.TimeMs)
+		t.Errorf("Expected TimeMs 100, got %v", result.TimeMs)
 	}
 	if result.Error != "no such host" {
 		t.Errorf("Expected Error 'no such host', got %q", result.Error)
@@ -237,7 +237,7 @@ func TestDNSServerTestResultFields(t *testing.T) {
 		t.Errorf("Expected Status 'ok', got %q", result.Status)
 	}
 	if result.AvgTimeMs != 15 {
-		t.Errorf("Expected AvgTimeMs 15, got %d", result.AvgTimeMs)
+		t.Errorf("Expected AvgTimeMs 15, got %v", result.AvgTimeMs)
 	}
 	if result.Forward == nil {
 		t.Error("Expected Forward to be set")

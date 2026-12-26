@@ -366,7 +366,7 @@ func TestDHCPStage(t *testing.T) {
 func TestDNSStage(t *testing.T) {
 	t.Parallel()
 
-	resolved := func(ms int64, status dns.Status) *dns.LookupResult {
+	resolved := func(ms float64, status dns.Status) *dns.LookupResult {
 		return &dns.LookupResult{
 			Outcome:  dns.OutcomeResolved,
 			Status:   status,
@@ -464,6 +464,25 @@ func TestGatewayStage(t *testing.T) {
 			st := autotest.GatewayStage(func(context.Context) *gateway.PingStats { return tc.stats })
 			check(t, runOne(t, st, autotest.Spec{}), tc.outcome, tc.reason)
 		})
+	}
+}
+
+// A time under a millisecond is one, and a gateway that never answered has none.
+func TestShortTimesAreReadings(t *testing.T) {
+	t.Parallel()
+	for avg, want := range map[float64]string{0: "", 0.02: "<1", 0.4: "<1", 52.25: "52.2"} {
+		stage := autotest.GatewayStage(func(context.Context) *gateway.PingStats {
+			return &gateway.PingStats{Gateway: "10.0.0.1", AvgTime: avg}
+		})
+		got := ""
+		for _, reading := range stage.Run(t.Context(), "", autotest.Spec{}).Readings {
+			if reading.Label == "avgMs" {
+				got = reading.Value
+			}
+		}
+		if got != want {
+			t.Errorf("an average of %v ms reads %q, want %q", avg, got, want)
+		}
 	}
 }
 

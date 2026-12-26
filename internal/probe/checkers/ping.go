@@ -6,6 +6,8 @@ import (
 	"net"
 	"time"
 
+	"github.com/MustardSeedNetworks/roots/pkg/stopwatch"
+
 	"github.com/MustardSeedNetworks/seed/internal/probe"
 )
 
@@ -98,18 +100,18 @@ func (c *PingChecker) Run(ctx context.Context, p probe.Probe) probe.Result {
 	}
 
 	addr := net.JoinHostPort(p.Target, primaryPort)
-	start := time.Now()
+	start := stopwatch.Start()
 	conn, err := c.dialer.Dial(dialCtx, "tcp", addr)
-	latencyMs := float64(time.Since(start).Milliseconds())
+	latencyMs := milliseconds(start.Elapsed())
 
 	fellBack := false
 	// Only attempt fallback when the operator did NOT pin a port.
 	if err != nil && params.Port == "" {
 		fellBack = true
 		addr = net.JoinHostPort(p.Target, pingFallbackPort)
-		start = time.Now()
+		start = stopwatch.Start()
 		conn, err = c.dialer.Dial(dialCtx, "tcp", addr)
-		latencyMs = float64(time.Since(start).Milliseconds())
+		latencyMs = milliseconds(start.Elapsed())
 	}
 
 	if err != nil {

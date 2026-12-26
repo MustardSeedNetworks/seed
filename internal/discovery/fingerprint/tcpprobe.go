@@ -11,6 +11,8 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/MustardSeedNetworks/roots/pkg/stopwatch"
+
 	"github.com/MustardSeedNetworks/seed/internal/logging"
 	"github.com/MustardSeedNetworks/seed/internal/platform/neterr"
 )
@@ -158,12 +160,12 @@ func (p *TCPProber) ProbeTCP(ctx context.Context, ipStr string, port int) TCPPro
 		}
 	}
 
-	start := time.Now()
 	addr := fmt.Sprintf("%s:%d", ipStr, port)
+	start := stopwatch.Start()
 	dialer := net.Dialer{Timeout: timeout}
 
 	conn, err := dialer.DialContext(ctx, "tcp", addr)
-	result.RTT = time.Since(start)
+	result.RTT = start.Elapsed()
 
 	if err != nil {
 		analyzeDialError(err, &result)
