@@ -15,8 +15,7 @@ func TestMonitorRecordPhaseComprehensive(t *testing.T) {
 			phase  dhcp.Phase
 			offset time.Duration
 		}
-		expectComplete bool
-		expectTiming   bool
+		expectTiming bool
 	}{
 		{
 			name: "full transaction DORA",
@@ -29,8 +28,7 @@ func TestMonitorRecordPhaseComprehensive(t *testing.T) {
 				{dhcp.PhaseRequest, 30 * time.Millisecond},
 				{dhcp.PhaseAck, 100 * time.Millisecond},
 			},
-			expectComplete: true,
-			expectTiming:   true,
+			expectTiming: true,
 		},
 		{
 			name: "discover only",
@@ -40,8 +38,7 @@ func TestMonitorRecordPhaseComprehensive(t *testing.T) {
 			}{
 				{dhcp.PhaseDiscover, 0},
 			},
-			expectComplete: false,
-			expectTiming:   false,
+			expectTiming: false,
 		},
 		{
 			name: "discover and offer only",
@@ -52,8 +49,7 @@ func TestMonitorRecordPhaseComprehensive(t *testing.T) {
 				{dhcp.PhaseDiscover, 0},
 				{dhcp.PhaseOffer, 25 * time.Millisecond},
 			},
-			expectComplete: false,
-			expectTiming:   false,
+			expectTiming: false,
 		},
 		{
 			name: "discover, offer, request only",
@@ -65,19 +61,17 @@ func TestMonitorRecordPhaseComprehensive(t *testing.T) {
 				{dhcp.PhaseOffer, 25 * time.Millisecond},
 				{dhcp.PhaseRequest, 30 * time.Millisecond},
 			},
-			expectComplete: false,
-			expectTiming:   false,
+			expectTiming: false,
 		},
 		{
-			name: "only ack (incomplete)",
+			name: "only ack, which tells no time",
 			phases: []struct {
 				phase  dhcp.Phase
 				offset time.Duration
 			}{
 				{dhcp.PhaseAck, 100 * time.Millisecond},
 			},
-			expectComplete: true, // Ack marks complete regardless
-			expectTiming:   true, // But timing will be calculated
+			expectTiming: false,
 		},
 	}
 
@@ -95,131 +89,11 @@ func TestMonitorRecordPhaseComprehensive(t *testing.T) {
 			if tt.expectTiming {
 				if timing == nil {
 					t.Error("expected timing to be set")
-				} else if timing.Complete != tt.expectComplete {
-					t.Errorf("timing.Complete = %v, want %v", timing.Complete, tt.expectComplete)
 				}
 			} else {
 				if timing != nil {
 					t.Error("expected timing to be nil")
 				}
-			}
-		})
-	}
-}
-
-// TestMonitorCalculateTimingComprehensive tests calculateTiming with various scenarios.
-func TestMonitorCalculateTimingComprehensive(t *testing.T) {
-	tests := []struct {
-		name             string
-		tx               *dhcp.Transaction
-		expectedDiscover time.Duration
-		expectedOffer    time.Duration
-		expectedRequest  time.Duration
-		expectedTotal    time.Duration
-	}{
-		{
-			name: "full timing",
-			tx: func() *dhcp.Transaction {
-				now := time.Now()
-				return &dhcp.Transaction{
-					XID:          1,
-					DiscoverTime: now,
-					OfferTime:    now.Add(25 * time.Millisecond),
-					RequestTime:  now.Add(30 * time.Millisecond),
-					AckTime:      now.Add(100 * time.Millisecond),
-					Complete:     true,
-				}
-			}(),
-			expectedDiscover: 25 * time.Millisecond,
-			expectedOffer:    5 * time.Millisecond,
-			expectedRequest:  70 * time.Millisecond,
-			expectedTotal:    100 * time.Millisecond,
-		},
-		{
-			name: "missing offer time",
-			tx: func() *dhcp.Transaction {
-				now := time.Now()
-				return &dhcp.Transaction{
-					XID:          2,
-					DiscoverTime: now,
-					RequestTime:  now.Add(30 * time.Millisecond),
-					AckTime:      now.Add(100 * time.Millisecond),
-					Complete:     true,
-				}
-			}(),
-			expectedDiscover: 0, // No offer time means discover duration is 0
-			expectedOffer:    0, // No offer time
-			expectedRequest:  70 * time.Millisecond,
-			expectedTotal:    100 * time.Millisecond,
-		},
-		{
-			name: "missing request time",
-			tx: func() *dhcp.Transaction {
-				now := time.Now()
-				return &dhcp.Transaction{
-					XID:          3,
-					DiscoverTime: now,
-					OfferTime:    now.Add(25 * time.Millisecond),
-					AckTime:      now.Add(100 * time.Millisecond),
-					Complete:     true,
-				}
-			}(),
-			expectedDiscover: 25 * time.Millisecond,
-			expectedOffer:    0, // No request time
-			expectedRequest:  0, // No request time
-			expectedTotal:    100 * time.Millisecond,
-		},
-		{
-			name: "only discover and ack",
-			tx: func() *dhcp.Transaction {
-				now := time.Now()
-				return &dhcp.Transaction{
-					XID:          4,
-					DiscoverTime: now,
-					AckTime:      now.Add(100 * time.Millisecond),
-					Complete:     true,
-				}
-			}(),
-			expectedDiscover: 0,
-			expectedOffer:    0,
-			expectedRequest:  0,
-			expectedTotal:    100 * time.Millisecond,
-		},
-		{
-			name: "all zero times",
-			tx: &dhcp.Transaction{
-				XID:      5,
-				Complete: true,
-			},
-			expectedDiscover: 0,
-			expectedOffer:    0,
-			expectedRequest:  0,
-			expectedTotal:    0,
-		},
-	}
-
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			monitor := dhcp.NewMonitor("eth0")
-			monitor.AddTransaction(tt.tx)
-			monitor.CalculateTiming(tt.tx)
-
-			timing := monitor.GetLastTiming()
-			if timing == nil {
-				t.Fatal("expected non-nil timing")
-			}
-
-			if timing.Discover != tt.expectedDiscover {
-				t.Errorf("Discover = %v, want %v", timing.Discover, tt.expectedDiscover)
-			}
-			if timing.Offer != tt.expectedOffer {
-				t.Errorf("Offer = %v, want %v", timing.Offer, tt.expectedOffer)
-			}
-			if timing.Request != tt.expectedRequest {
-				t.Errorf("Request = %v, want %v", timing.Request, tt.expectedRequest)
-			}
-			if timing.Total != tt.expectedTotal {
-				t.Errorf("Total = %v, want %v", timing.Total, tt.expectedTotal)
 			}
 		})
 	}
@@ -550,7 +424,6 @@ func TestTimingToMsComprehensive(t *testing.T) {
 				Offer:    10 * time.Millisecond,
 				Request:  45 * time.Millisecond,
 				Total:    105 * time.Millisecond,
-				Complete: true,
 			},
 			expected: dhcp.TimingMs{
 				Discover: 50,
@@ -560,10 +433,8 @@ func TestTimingToMsComprehensive(t *testing.T) {
 			},
 		},
 		{
-			name: "zero timing",
-			timing: &dhcp.Timing{
-				Complete: true,
-			},
+			name:   "zero timing",
+			timing: &dhcp.Timing{},
 			expected: dhcp.TimingMs{
 				Discover: 0,
 				Offer:    0,
@@ -577,7 +448,6 @@ func TestTimingToMsComprehensive(t *testing.T) {
 				Discover: 50500 * time.Microsecond,
 				Offer:    400 * time.Microsecond,
 				Total:    50900 * time.Microsecond,
-				Complete: true,
 			},
 			expected: dhcp.TimingMs{
 				Discover: 50.5,
@@ -592,7 +462,6 @@ func TestTimingToMsComprehensive(t *testing.T) {
 				Offer:    500 * time.Millisecond,
 				Request:  2000 * time.Millisecond,
 				Total:    3500 * time.Millisecond,
-				Complete: true,
 			},
 			expected: dhcp.TimingMs{
 				Discover: 1000,

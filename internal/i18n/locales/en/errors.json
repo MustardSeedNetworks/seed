@@ -720,6 +720,7 @@
       "autotest": "run AutoTest",
       "multicast": "listen for multicast traffic",
       "dscp": "run the DSCP check",
+      "dhcpTimes": "measure DHCP times",
       "rogueDHCP": "watch for rogue DHCP servers",
       "mdns": "browse mDNS services",
       "wifiCapture": "capture Wi-Fi frames",

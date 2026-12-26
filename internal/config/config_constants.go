@@ -111,11 +111,9 @@ const (
 
 // Threshold timing constants (in milliseconds).
 const (
-	// thresholdDHCPTotalWarningMs is the warning threshold for total DHCP time.
-	thresholdDHCPTotalWarningMs = 500
-
-	// thresholdDHCPPhaseWarningMs is the warning threshold for DHCP phase time.
-	thresholdDHCPPhaseWarningMs = 200
+	// thresholdCustomCriticalMs is the critical threshold for the TCP and UDP checks
+	// and for the parts of an HTTP check before the server answers.
+	thresholdCustomCriticalMs = 500
 
 	// thresholdDNSWarningMs is the warning threshold for DNS resolution.
 	// 100ms is a reasonable bar for a public resolver and a poor one for the
@@ -123,9 +121,6 @@ const (
 	thresholdDNSWarningMs = 50
 
 	// thresholdDNSCriticalMs is the critical threshold for DNS resolution.
-	// Previously this borrowed thresholdDHCPTotalWarningMs, so DNS's critical
-	// bar was 500ms for no reason other than DHCP's warning bar being 500ms —
-	// and editing the DHCP constant would have moved it.
 	thresholdDNSCriticalMs = 200
 
 	// thresholdPingWarningMs is the warning threshold for ping latency.

@@ -189,16 +189,6 @@
     "enable_server": true
   },
   "thresholds": {
-    "dhcp": {
-      "total": {
-        "warning": 500000000,
-        "critical": 2000000000
-      },
-      "per_phase": {
-        "warning": 200000000,
-        "critical": 1000000000
-      }
-    },
     "dns": {
       "warning": 100000000,
       "critical": 500000000

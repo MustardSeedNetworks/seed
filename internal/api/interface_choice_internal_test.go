@@ -250,6 +250,11 @@ func TestNothingListensAfterSelectingAnUnapprovedInterface(t *testing.T) {
 	s.syncRogueDetector()
 	t.Cleanup(func() { _ = s.rogueDet.Stop() })
 	require.True(t, s.rogueDetector().IsRunning())
+	times := &quietOpener{}
+	s.dhcpMon = dhcp.NewMonitor("eth0", dhcp.WithCapture(times))
+	s.startDHCPMonitor()
+	t.Cleanup(s.dhcpMon.Stop)
+	require.True(t, s.dhcpMon.IsRunning())
 
 	w := putInterface(t, s, `{"interface":"`+host+`"}`)
 	require.Equal(t, http.StatusOK, w.Code)
@@ -260,12 +265,16 @@ func TestNothingListensAfterSelectingAnUnapprovedInterface(t *testing.T) {
 	require.Equal(t, host, s.deviceDiscovery().GetInterfaceName())
 	require.False(t, s.rogueDetector().IsRunning())
 	require.Equal(t, "eth0", opener.iface, "a capture was opened on the unapproved interface")
+	require.False(t, s.dhcpMon.IsRunning())
+	require.Equal(t, "eth0", times.iface, "a capture was opened on the unapproved interface")
 
 	ApproveInterfacesForTest(t, s, host)
 	require.Equal(t, http.StatusOK, putInterface(t, s, `{"interface":"`+host+`"}`).Code)
 	require.True(t, s.discoveryService().IsRunning(), "approved, and selected again")
 	require.True(t, s.rogueDetector().IsRunning())
 	require.Equal(t, host, opener.iface)
+	require.True(t, s.dhcpMon.IsRunning())
+	require.Equal(t, host, times.iface)
 }
 
 func TestAViewerCannotSelectAnInterface(t *testing.T) {

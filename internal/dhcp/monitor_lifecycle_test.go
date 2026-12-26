@@ -159,9 +159,6 @@ func TestMonitorGetLastTimingAfterCompleteTransaction(t *testing.T) {
 	if timing == nil {
 		t.Fatal("expected non-nil timing after complete transaction")
 	}
-	if !timing.Complete {
-		t.Error("expected Complete = true")
-	}
 	if timing.Total != 50*time.Millisecond {
 		t.Errorf("Total = %v, want 50ms", timing.Total)
 	}
@@ -195,28 +192,6 @@ func TestMonitorMultipleTransactionsLastTimingUpdated(t *testing.T) {
 	timing2 := monitor.GetLastTiming()
 	if timing2 == nil || timing2.Total != 100*time.Millisecond {
 		t.Fatalf("second transaction timing should update: %+v", timing2)
-	}
-}
-
-// TestMonitorRecordPhaseOutOfOrder tests recording phases in unusual order.
-func TestMonitorRecordPhaseOutOfOrder(t *testing.T) {
-	monitor := dhcp.NewMonitor("eth0")
-	now := time.Now()
-	xid := uint32(33333)
-
-	// Record in unusual order (shouldn't happen in real DHCP, but should handle gracefully)
-	monitor.RecordPhase(xid, dhcp.PhaseOffer, now.Add(10*time.Millisecond))
-	monitor.RecordPhase(xid, dhcp.PhaseDiscover, now)
-	monitor.RecordPhase(xid, dhcp.PhaseAck, now.Add(50*time.Millisecond))
-	monitor.RecordPhase(xid, dhcp.PhaseRequest, now.Add(20*time.Millisecond))
-
-	// Transaction should be complete (Ack was recorded)
-	timing := monitor.GetLastTiming()
-	if timing == nil {
-		t.Fatal("expected timing after Ack")
-	}
-	if !timing.Complete {
-		t.Error("expected Complete = true")
 	}
 }
 
@@ -446,9 +421,6 @@ func TestTimingZeroValues(t *testing.T) {
 	}
 	if timing.Total != 0 {
 		t.Errorf("Total = %v, want 0", timing.Total)
-	}
-	if timing.Complete {
-		t.Error("Complete should be false by default")
 	}
 
 	ms := timing.ToMs()

@@ -394,22 +394,6 @@
         "end"
       ]
     },
-    "DHCPThresholds": {
-      "properties": {
-        "total": {
-          "$ref": "#/$defs/Threshold"
-        },
-        "per_phase": {
-          "$ref": "#/$defs/Threshold"
-        }
-      },
-      "additionalProperties": false,
-      "type": "object",
-      "required": [
-        "total",
-        "per_phase"
-      ]
-    },
     "DICOMEndpoint": {
       "properties": {
         "name": {
@@ -1749,9 +1733,6 @@
     },
     "ThresholdsConfig": {
       "properties": {
-        "dhcp": {
-          "$ref": "#/$defs/DHCPThresholds"
-        },
         "dns": {
           "$ref": "#/$defs/Threshold"
         },
@@ -1771,7 +1752,6 @@
       "additionalProperties": false,
       "type": "object",
       "required": [
-        "dhcp",
         "dns",
         "ping",
         "wifi",

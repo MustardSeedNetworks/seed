@@ -31,6 +31,8 @@ function makeData(overrides: Partial<DhcpData> = {}): DhcpData {
   };
 }
 
+const MEASURED = '2026-12-26T08:00:00Z';
+
 describe('NetworkCard', () => {
   it('renders every DNS server it is given', () => {
     // Scoped to the card: Tooltip also renders each value into a portal bubble
@@ -122,7 +124,9 @@ describe('NetworkCard', () => {
   it('keeps DHCP timing behind its own control', async () => {
     const { container } = render(
       <NetworkCard
-        data={makeData({ timing: { discover: 10, offer: 20, request: 30, total: 60 } })}
+        data={makeData({
+          timing: { discover: 0.4, offer: 20, request: 30, total: 50.4, measuredAt: MEASURED },
+        })}
       />,
     );
     const card = within(container);
@@ -130,6 +134,26 @@ describe('NetworkCard', () => {
     expect(card.getByText('Total')).not.toBeVisible();
     await userEvent.click(card.getByRole('button', { name: 'DHCP Timing' }));
     expect(card.getByText('Total')).toBeVisible();
+  });
+
+  it('shows of a renewal only what was measured', async () => {
+    const { container } = render(
+      <NetworkCard data={makeData({ timing: { request: 5, total: 5, measuredAt: MEASURED } })} />,
+    );
+    const card = within(container);
+    await userEvent.click(card.getByRole('button', { name: 'DHCP Timing' }));
+
+    expect(card.getByText('Request → Ack')).toBeVisible();
+    expect(card.queryByText('Discover → Offer')).not.toBeInTheDocument();
+    expect(card.queryByText('Offer → Request')).not.toBeInTheDocument();
+  });
+
+  it.each(['dhcp', 'static'] as const)('waits for DHCP times only with DHCP (%s)', (mode) => {
+    const { container } = render(<NetworkCard data={makeData({ mode })} />);
+
+    expect(within(container).queryAllByText(/^No DHCP exchange seen yet/)).toHaveLength(
+      mode === 'dhcp' ? 1 : 0,
+    );
   });
 
   // The fallback asked for `network.noIp`; the key is `network.noIP`, so an

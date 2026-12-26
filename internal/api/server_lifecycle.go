@@ -136,6 +136,7 @@ func (s *Server) startWork() {
 
 	s.startDiscoveryService()
 	s.syncRogueDetector()
+	s.startDHCPMonitor()
 
 	// A running service has already swept the shared registry at startup
 	// (seed#2831); a second sweep here only collided with it. Sweep directly
@@ -215,6 +216,18 @@ func (s *Server) syncRogueDetector() {
 		if err := detector.Start(); err != nil {
 			logging.GetLogger().Warn("Rogue DHCP detector failed to start", "error", err)
 		}
+	}
+}
+
+// startDHCPMonitor measures the DHCP exchanges of the interface in use, if an
+// administrator approved it.
+func (s *Server) startDHCPMonitor() {
+	monitor := s.dhcpMonitor()
+	if monitor == nil || !s.backgroundInterfaceApproved("DHCP times", s.currentInterface(), actionDHCPTimes) {
+		return
+	}
+	if err := monitor.Start(); err != nil {
+		logging.GetLogger().Warn("DHCP times are not measured", "error", err)
 	}
 }
 

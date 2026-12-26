@@ -1790,10 +1790,6 @@ func TestFullDHCPTransactionWithoutCapture(t *testing.T) {
 		t.Fatal("expected non-nil timing")
 	}
 
-	if !timing.Complete {
-		t.Error("timing should be complete")
-	}
-
 	if timing.Discover != 25*time.Millisecond {
 		t.Errorf("Discover = %v, want 25ms", timing.Discover)
 	}

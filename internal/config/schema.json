@@ -1452,12 +1452,9 @@
     "ThresholdsConfig": {
       "type": "object",
       "description": "All threshold settings",
-      "required": ["dhcp", "dns", "ping", "wifi", "link", "custom_tests"],
+      "required": ["dns", "ping", "wifi", "link", "custom_tests"],
       "additionalProperties": false,
       "properties": {
-        "dhcp": {
-          "$ref": "#/$defs/DHCPThresholds"
-        },
         "dns": {
           "$ref": "#/$defs/Threshold"
         },
@@ -1472,22 +1469,6 @@
         },
         "custom_tests": {
           "$ref": "#/$defs/CustomThresholds"
-        }
-      }
-    },
-    "DHCPThresholds": {
-      "type": "object",
-      "description": "DHCP-specific thresholds",
-      "required": ["total", "per_phase"],
-      "additionalProperties": false,
-      "properties": {
-        "total": {
-          "$ref": "#/$defs/Threshold",
-          "description": "Total DHCP acquisition time thresholds"
-        },
-        "per_phase": {
-          "$ref": "#/$defs/Threshold",
-          "description": "Per-phase DHCP timing thresholds"
         }
       }
     },

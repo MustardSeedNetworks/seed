@@ -199,7 +199,6 @@ type IperfConfig struct {
 
 // ThresholdsConfig contains all threshold settings.
 type ThresholdsConfig struct {
-	DHCP        DHCPThresholds   `json:"dhcp"`
 	DNS         Threshold        `json:"dns"`
 	Ping        Threshold        `json:"ping"`
 	WiFi        WiFiThresholds   `json:"wifi"`
@@ -240,12 +239,6 @@ type HTTPTimingThresholds struct {
 type CertExpiryThreshold struct {
 	Warning  int `json:"warning"`  // Days until warning (e.g., 30)
 	Critical int `json:"critical"` // Days until critical (e.g., 7)
-}
-
-// DHCPThresholds contains DHCP-specific thresholds.
-type DHCPThresholds struct {
-	Total    Threshold `json:"total"`
-	PerPhase Threshold `json:"per_phase"`
 }
 
 // Threshold contains warning and critical values.

@@ -240,6 +240,11 @@ func (s *Server) pointAt(name string) error {
 func (s *Server) moveListeners(ctx context.Context, loc *i18n.Localizer, name string) (string, string) {
 	s.reconcileLinkMonitors()
 	s.moveRogueDetector(name)
+	if monitor := s.dhcpMonitor(); monitor != nil {
+		monitor.Stop()
+		_ = monitor.SetInterface(name) // starts nothing while stopped
+		s.startDHCPMonitor()
+	}
 	var warning, hint string
 	if s.discoveryService() != nil {
 		warning, hint = s.moveDiscovery(ctx, loc, name)

@@ -137,6 +137,12 @@ func TestRemovedKeysAreStripped(t *testing.T) {
 			}}},
 		},
 		{
+			name: "DHCP limits nothing used (D-SEED-376)",
+			document: map[string]any{"thresholds": map[string]any{
+				"dhcp": map[string]any{"total": map[string]any{"warning": 500000000, "critical": 2000000000}},
+			}},
+		},
+		{
 			name: "auth.jwt_secret, now a key generated at every start",
 			document: map[string]any{"auth": map[string]any{
 				"default_username": "admin", "jwt_secret": "a-secret-an-older-release-persisted",
