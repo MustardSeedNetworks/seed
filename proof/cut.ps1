@@ -1,7 +1,7 @@
 # Cuts an upgrade off again and again, and says what the later uninstall leaves behind.
 # For a throwaway runner only: it kills installers.
 param([Parameter(Mandatory)][string]$Older, [Parameter(Mandatory)][string]$Newer,
-    [int]$AsTheTest = 0, [int]$Spread = 0, [int]$Aimed = 0, [int]$AimedTries = 25)
+    [int]$AsTheTest = 0, [int]$Spread = 0, [int]$Aimed = 0, [int]$AimedTries = 25, [int]$TwoRules = 0)
 $ErrorActionPreference = 'Stop'
 $Older = (Resolve-Path $Older).Path; $Newer = (Resolve-Path $Newer).Path
 $logs = "$env:RUNNER_TEMP\cut-logs"; $null = New-Item -ItemType Directory -Force $logs
@@ -115,6 +115,24 @@ foreach ($n in 1..3) {
 $fw = [array]::IndexOf($order, $olderIds['Firewall'])
 if ($fw -lt 0) { throw 'the log does not name the firewall part' }
 Write-Host "order: $(($order | ForEach-Object { Get-Name $_ }) -join ', ')"
+
+# A second rule of the same name, added through the interface that the installer uses.
+for ($n = 1; $n -le $TwoRules; $n++) {
+    Invoke-Msi "two-rules-$n-install" '/i', "`"$Newer`""
+    $policy = New-Object -ComObject HNetCfg.FwPolicy2
+    $have = @($policy.Rules | Where-Object { $_.Name -eq 'Seed web interface' })
+    Write-Host "two rules ${n}: the installer wrote $($have.Count): program '$($have[0].ApplicationName)' ports '$($have[0].LocalPorts)' profiles $($have[0].Profiles) group '$($have[0].Grouping)' description '$($have[0].Description)'"
+    $rule = New-Object -ComObject HNetCfg.FWRule
+    $rule.Name = $have[0].Name; $rule.Protocol = $have[0].Protocol; $rule.LocalPorts = $have[0].LocalPorts
+    $rule.Direction = $have[0].Direction; $rule.Profiles = $have[0].Profiles; $rule.Action = $have[0].Action; $rule.Enabled = $true
+    $policy.Rules.Add($rule)
+    $with = @(Get-Rules)
+    Invoke-Msi "two-rules-$n-purge" '/x', "`"$Newer`"", 'PURGE=1'
+    $after = @(Get-Rules)
+    Write-Host "RESULT two rules ${n}: $($with.Count) before the uninstall [$($with -join ' ')], $($after.Count) after it [$($after -join ' ')], left [$((Get-Left) -join ', ')]"
+    Get-NetFirewallRule -DisplayName 'Seed web interface' -ErrorAction SilentlyContinue | Remove-NetFirewallRule
+    if (Get-Left) { Clear-All "two-rules-$n" }
+}
 
 $results = [Collections.Generic.List[object]]::new()
 function Invoke-Cut([string]$mode, [int]$i) {

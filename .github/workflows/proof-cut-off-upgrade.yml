@@ -41,7 +41,7 @@ jobs:
           TEST: ${{ matrix.test }}
           SPREAD: ${{ matrix.spread }}
           AIMED: ${{ matrix.aimed }}
-        run: ./proof/cut.ps1 -Older dist\seed-windows-amd64.msi -Newer dist\seed-newer.msi -AsTheTest $env:TEST -Spread $env:SPREAD -Aimed $env:AIMED
+        run: ./proof/cut.ps1 -Older dist\seed-windows-amd64.msi -Newer dist\seed-newer.msi -AsTheTest $env:TEST -Spread $env:SPREAD -Aimed $env:AIMED -TwoRules 3
       - name: Upload the logs
         if: ${{ !cancelled() }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
