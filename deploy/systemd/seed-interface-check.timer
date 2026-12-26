@@ -1,0 +1,10 @@
+# Started by the helper while Seed has an address set, for a change that
+# seed-interface-check.path misses.
+[Unit]
+Description=Seed - check addresses regularly
+Documentation=https://github.com/MustardSeedNetworks/seed/blob/main/docs/architecture/decisions/0036-password-step-up-for-host-actions.md
+
+[Timer]
+# Soon after the start too: only then the cards have their final names.
+OnActiveSec=30s
+OnUnitActiveSec=5min
