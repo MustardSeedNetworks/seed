@@ -46,6 +46,9 @@ has no samples while this computer is on another one. Seed tells networks apart
 by their address range and the MAC address of the router. Two sites with the
 same range whose redundant routers also share the same virtual MAC address look
 like one: there, add the targets by hand, or disable them at the other site.
+If a router takes the place of another with the same IP address and range,
+without a loss of the link, the change shows once this computer has learned the
+new MAC address.
 
 | Metric | Labels | Meaning |
 | --- | --- | --- |

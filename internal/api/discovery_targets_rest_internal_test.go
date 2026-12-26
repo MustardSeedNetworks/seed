@@ -14,6 +14,7 @@ import (
 
 	"github.com/stretchr/testify/require"
 
+	"github.com/MustardSeedNetworks/seed/internal/app"
 	"github.com/MustardSeedNetworks/seed/internal/database"
 	"github.com/MustardSeedNetworks/seed/internal/discovery"
 	"github.com/MustardSeedNetworks/seed/internal/polling"
@@ -429,6 +430,24 @@ func TestAnEarlierTargetTakesTheNetworkOfItsDevice(t *testing.T) {
 	require.Equal(t, unheard, p.rests(t), "it need not answer SNMP")
 	p.sweep(t, quiet(mac))
 	require.Equal(t, unheard, p.rests(t), "one for each network")
+}
+
+// The record that a sweep stores is recognised by the MAC address that the sweep heard.
+func TestAnEarlierTargetIsSettledByTheDeviceAsItIsStored(t *testing.T) {
+	p := newPolledTargets(t)
+	device := &discovery.DiscoveredDevice{
+		IP:  "192.0.2.9",
+		MAC: "02:00:00:00:AB:C1",
+	} // as each system's reader spells it
+	require.NoError(t, app.NewDeviceWriter(app.NewPersistence(p.db)).PersistSweep(t.Context(), discovery.DeviceSweep{
+		At: time.Now(), Devices: []*discovery.DiscoveredDevice{device},
+	}))
+	require.NoError(t, p.db.PollingTargets().Create(t.Context(), &polling.Target{
+		ClientID: database.DefaultClientID, Name: "earlier", IPAddress: "192.0.2.9", Found: true, Enabled: true,
+	}))
+	p.sweep(t, device)
+	require.Equal(t, map[string]polling.Rest{"earlier": ""}, p.rests(t))
+	require.Equal(t, device.MAC, listTargets(t, p.Server)[0].DeviceMAC)
 }
 
 // Seed has no MAC address of a device behind a router, so it cannot tell whether an

@@ -203,6 +203,7 @@ func (r *PollingTargetRepository) Update(
 func (r *PollingTargetRepository) SetNetwork(
 	ctx context.Context, clientID, address, mac string, network polling.Network,
 ) (bool, error) {
+	// The MAC address is all that tells a device: two with the same one would share a target.
 	// Without a network, a target does not name its device. It is younger than the device it
 	// was added for: one that is older belongs to another, at the same address elsewhere.
 	res, err := r.db.Exec(ctx, `

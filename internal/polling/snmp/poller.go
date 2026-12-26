@@ -374,13 +374,21 @@ func (p *Poller) PollNow(ctx context.Context, target *polling.Target) error {
 	if !running {
 		return ErrNotRunning
 	}
+	return p.Ask(ctx, target, func(ctx context.Context) error {
+		p.runChain(ctx, target)
+		return nil
+	})
+}
+
+// Ask runs ask, which sends to target, unless target rests: then it returns ErrResting.
+// The context of ask ends when target comes to rest. It needs no running poller.
+func (p *Poller) Ask(ctx context.Context, target *polling.Target, ask func(context.Context) error) error {
 	ctx, end := p.begin(ctx, target)
 	defer end()
 	if p.resting(target) {
 		return ErrResting
 	}
-	p.runChain(ctx, target)
-	return nil
+	return ask(ctx)
 }
 
 // runChain walks the target's collector chain. Each collector is

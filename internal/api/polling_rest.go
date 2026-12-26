@@ -111,8 +111,8 @@ func logWaiting(ctx context.Context, logger *slog.Logger, store snmp.PollerStora
 // poller asks for the others by itself.
 func (s *Server) followNetwork() {
 	s.deviceDiscovery().FollowNetwork(func() {
-		if s.snmpPoller != nil {
-			s.snmpPoller.EndResting()
+		if s.snmpAsker != nil {
+			s.snmpAsker.EndResting()
 		}
 	})
 }
