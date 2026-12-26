@@ -58,6 +58,7 @@ function Invoke-Step([string]$step, [string]$account) {
         Start-ScheduledTask $name
         $until = (Get-Date).AddMinutes(3)
         while (-not (Test-Path $done) -and (Get-Date) -lt $until) { Start-Sleep 1 }
+        Stop-ScheduledTask $name
         Unregister-ScheduledTask $name -Confirm:$false
     }
     Remove-Item $run
@@ -81,6 +82,7 @@ try {
     foreach ($account in "user", "system") { Invoke-Step "pulled" $account }
 } finally {
     $results | Format-Table -AutoSize | Out-String | Write-Host
+    Stop-ScheduledTask $name -ErrorAction SilentlyContinue
     Unregister-ScheduledTask $name -Confirm:$false -ErrorAction SilentlyContinue
     Remove-Item -Recurse -Force $work
 }

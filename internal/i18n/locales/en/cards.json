@@ -297,6 +297,20 @@
       "oldAndEmpty": "No new scan could be made, and there are no recent results.",
       "tooltipChannel": "Channel {{channel}}"
     },
+    "unknown": {
+      "serviceOff": {
+        "reason": "Seed cannot read the Wi-Fi connection, because the Windows service WLAN AutoConfig is not running.",
+        "remediation": "On the computer that runs Seed, start it in the Services app (services.msc). Windows Server needs the feature Wireless LAN Service first."
+      },
+      "noAdapter": {
+        "reason": "Windows does not have this Wi-Fi adapter now.",
+        "remediation": "Check that it is plugged in and not disabled in Device Manager, or choose another interface in Settings > Network."
+      },
+      "failed": {
+        "reason": "Seed could not read the Wi-Fi connection. It may still be active.",
+        "remediation": "Seed's log on that computer says what went wrong."
+      }
+    },
     "detailsWithheld": {
       "title": "Wi-Fi details hidden",
       "macos": {

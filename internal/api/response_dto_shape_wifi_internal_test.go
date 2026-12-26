@@ -104,6 +104,13 @@ func (mixedScanRadio) Scan(string) ([]*wifi.ScannedNetwork, error) {
 	}, nil
 }
 
+// undatedScanRadio's system says of no access point when it was heard.
+type undatedScanRadio struct{ scanRadio }
+
+func (undatedScanRadio) Scan(string) ([]*wifi.ScannedNetwork, error) {
+	return []*wifi.ScannedNetwork{{BSSID: "unknown"}}, nil
+}
+
 // TestAutotestUsesOnlyWhatItHeard: no advice to move to an access point that may be gone.
 func TestAutotestUsesOnlyWhatItHeard(t *testing.T) {
 	t.Parallel()
@@ -116,6 +123,10 @@ func TestAutotestUsesOnlyWhatItHeard(t *testing.T) {
 	s.wifiManagement = troubleshooting.NewManagement(oldScanRadio{}, nil, fixedWiFiInterface("wlan0"))
 	_, err = s.autotestWiFiScan("wlan0")
 	require.ErrorIs(t, err, wifi.ErrNotScanned)
+
+	s.wifiManagement = troubleshooting.NewManagement(undatedScanRadio{}, nil, fixedWiFiInterface("wlan0"))
+	_, err = s.autotestWiFiScan("wlan0")
+	require.ErrorIs(t, err, errNotCompared)
 }
 
 func TestWiFiScanResponseShape(t *testing.T) {

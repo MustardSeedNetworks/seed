@@ -13,6 +13,10 @@ import (
 	"github.com/MustardSeedNetworks/seed/internal/wifi/protection"
 )
 
+// signalDbmMinimum also stands for a signal that nobody measured: such an access point
+// ranks weakest, not strongest.
+const signalDbmMinimum = -100
+
 // heard is one access point in the operating system's scan table.
 type heard struct {
 	bssid      net.HardwareAddr

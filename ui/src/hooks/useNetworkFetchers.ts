@@ -435,8 +435,10 @@ export function useNetworkFetchers({
               withheldBy: data.withheldBy ?? 'macos',
             };
             break;
-          case 'notAssociated':
           case 'unknown':
+            wifi = { status: data.status, cause: data.cause ?? 'failed' };
+            break;
+          case 'notAssociated':
             wifi = { status: data.status };
             break;
         }

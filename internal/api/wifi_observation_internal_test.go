@@ -68,8 +68,11 @@ func TestWiFiObservationResponse(t *testing.T) {
 		},
 		{
 			"unknown omits any connection claim",
-			wifi.Observation{Status: wifi.StatusUnknown, Reason: "service off"},
-			map[string]any{"interface": "en0", "wireless": true, "status": "unknown", "reason": "service off"},
+			wifi.Observation{Status: wifi.StatusUnknown, Cause: wifi.CauseServiceOff, Reason: "service off"},
+			map[string]any{
+				"interface": "en0", "wireless": true, "status": "unknown",
+				"cause": "serviceOff", "reason": "service off",
+			},
 		},
 		{
 			"withheld omits any connection claim",

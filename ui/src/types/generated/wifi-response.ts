@@ -25,4 +25,5 @@ export interface WiFiResponse {
   reason?: string;
   remediation?: string;
   withheldBy?: 'macos' | 'windows';
+  cause?: 'serviceOff' | 'noAdapter' | 'failed';
 }

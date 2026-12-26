@@ -42,16 +42,15 @@ func usability(info *InterfaceInfo, ok bool) Unusable {
 	}
 }
 
-// ActiveInterfaces names, sorted, the operator-facing interfaces (ethernet and
-// Wi-Fi) that can carry a scan now: the ones to offer when the selected
-// interface cannot.
+// ActiveInterfaces names, sorted, the interfaces an operator can choose that can carry
+// a scan now: the ones to offer when the selected interface cannot.
 func (m *Manager) ActiveInterfaces() []string {
 	m.mu.RLock()
 	defer m.mu.RUnlock()
 
 	var names []string
 	for name, info := range m.interfaces {
-		if (info.Type == InterfaceTypeEthernet || info.Type == InterfaceTypeWiFi) && usability(info, true) == "" {
+		if offered(info, otherIsSoftware) && usability(info, true) == "" {
 			names = append(names, name)
 		}
 	}

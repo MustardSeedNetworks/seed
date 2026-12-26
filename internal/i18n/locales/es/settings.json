@@ -319,7 +319,7 @@
     "noNetworks": "No se encontraron redes",
     "oldNetworks": "No se pudo hacer un nuevo escaneo. Estas redes son de uno anterior.",
     "noNewScan": "No se pudo hacer un nuevo escaneo y no hay resultados recientes.",
-    "replacesSaved": "Esta red está guardada. La contraseña que introduzca sustituye a la guardada, aunque sea incorrecta.",
+    "replacesSaved": "Esta red está guardada. La contraseña que escriba sustituirá a la guardada, aunque la nueva sea incorrecta.",
     "savedNetworks": "Redes guardadas",
     "password": "Contraseña",
     "show": "Mostrar",

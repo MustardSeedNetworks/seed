@@ -79,14 +79,14 @@ func TestObservationOf(t *testing.T) {
 			},
 		}},
 		"adapter gone": {err: wlanapi.ErrNoInterface, want: Observation{
-			Status: StatusUnknown, Reason: "Windows does not have this Wi-Fi adapter now.",
+			Status: StatusUnknown, Cause: CauseNoAdapter, Reason: "Windows does not have this Wi-Fi adapter now.",
 		}},
-		"anything else":        {err: errors.New("the RPC server is unavailable"), want: Observation{Status: StatusUnknown}},
+		"anything else":        {err: errors.New("the RPC server is unavailable"), want: Observation{Status: StatusUnknown, Cause: CauseFailed}},
 		"permission off":       {err: fmt.Errorf("read: %w", wlanapi.ErrLocationDenied), want: withheldState},
 		"permission undecided": {err: wlanapi.ErrNoAnswer, want: withheldState},
 		"not connected":        {err: wlanapi.ErrNotConnected, want: Observation{Status: StatusNotAssociated}},
 		"service off": {err: explained(wlanapi.ErrServiceOff), want: Observation{
-			Status: StatusUnknown, Reason: "The Windows service WLAN AutoConfig is not running.",
+			Status: StatusUnknown, Cause: CauseServiceOff, Reason: "The Windows service WLAN AutoConfig is not running.",
 			Remediation: "Start it in the Services app (services.msc), then try again. " +
 				"Windows Server needs the feature Wireless LAN Service first.",
 		}},
@@ -135,7 +135,7 @@ func TestANetworkFromWindowsTable(t *testing.T) {
 		t.Errorf("got %+v", *n)
 	}
 	bare := networkFromBSS(wlanapi.BSS{BSSID: accessPoint(1), SSID: []byte("bare"), FreqMHz: 2437}, time.Time{})
-	if bare.SSID != "bare" || bare.Channel != 6 || !bare.LastSeen.IsZero() {
+	if bare.SSID != "bare" || bare.Channel != 6 || bare.Signal != signalDbmMinimum || !bare.LastSeen.IsZero() {
 		t.Errorf("without elements: %+v", *bare)
 	}
 }

@@ -12644,8 +12644,6 @@ components:
             required:
                 - ssid
                 - bssid
-                - channel
-                - frequency
                 - security
             type: object
         WiFiChannelGraphResponse:
@@ -12909,6 +12907,12 @@ components:
                         - 6GHz
                     type: string
                 bssid:
+                    type: string
+                cause:
+                    enum:
+                        - serviceOff
+                        - noAdapter
+                        - failed
                     type: string
                 channel:
                     type: integer

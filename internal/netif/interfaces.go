@@ -226,20 +226,27 @@ func (m *Manager) GetInterfaces() []*InterfaceInfo {
 // address — feth0 on macOS, and equally bond0, ppp0 or usb0 — so filtering the
 // listing by type alone dropped the very interface every measurement on the
 // page was taken from. An unselected interface of those types is still noise
-// and is still excluded.
+// and is still excluded, except on Windows: there an operator can only choose what
+// the page shows, and the address of a wired network can be on such an adapter
+// (a Hyper-V switch), which selection takes last.
 func (m *Manager) GetUsableInterfaces() []*InterfaceInfo {
 	m.mu.RLock()
 	defer m.mu.RUnlock()
 
 	result := make([]*InterfaceInfo, 0, len(m.interfaces))
 	for _, info := range m.interfaces {
-		if info.Type == InterfaceTypeEthernet ||
-			info.Type == InterfaceTypeWiFi ||
-			info.Name == m.currentInterface {
+		if info.Name == m.currentInterface || offered(info, otherIsSoftware) {
 			result = append(result, info)
 		}
 	}
 	return result
+}
+
+// offered reports whether an operator can choose the interface. others is whether one
+// of no known type counts, once it has an address.
+func offered(info *InterfaceInfo, others bool) bool {
+	return info.Type == InterfaceTypeEthernet || info.Type == InterfaceTypeWiFi ||
+		others && info.Type == InterfaceTypeOther && info.Up && hasRoutableAddress(info.Addresses)
 }
 
 // GetInterface returns information about a specific interface.

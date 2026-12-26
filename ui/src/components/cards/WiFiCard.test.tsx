@@ -99,8 +99,10 @@ it('shows no signal strength where the system gives none', () => {
 });
 
 it('does not call a connection nobody could read disconnected', () => {
-  render(<WiFiCard data={{ status: 'unknown' }} />);
-  expect(screen.getByTestId('wifi-unknown')).toHaveTextContent('Unavailable');
+  render(<WiFiCard data={{ status: 'unknown', cause: 'serviceOff' }} />);
+  expect(screen.getByTestId('wifi-unknown')).toHaveTextContent(
+    /^Unavailable.*WLAN AutoConfig is not running.*services\.msc/,
+  );
 });
 
 it('draws each network from the signal and channel width the daemon sends', () => {

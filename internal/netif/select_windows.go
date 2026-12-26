@@ -5,8 +5,8 @@ import (
 	"github.com/MustardSeedNetworks/seed/internal/platform/winnet"
 )
 
-// otherIsSoftware: Windows names the type of all hardware, so what is left is made by
-// Hyper-V, WSL, a virtual machine or a VPN.
+// otherIsSoftware: Windows names wired and Wi-Fi hardware, so what is left is mostly made
+// by Hyper-V, WSL, a virtual machine or a VPN. A cellular modem is among it too.
 const otherIsSoftware = true
 
 // defaultRouteInterfaces are those with a default route, the one Windows prefers first.

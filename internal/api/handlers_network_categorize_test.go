@@ -35,9 +35,7 @@ func ifaceNames(ifaces []api.InterfaceInfo) []string {
 
 // TestCategorizeInterfacesPlacesTheSelectedOtherInterface is seed#2692 on the
 // surface the UI actually reads: feth0 is the active interface and has to be
-// selectable. It joins the ethernet list because that is where netif's own
-// selection puts it — collectCandidates scores InterfaceTypeOther with a
-// routable address as an ethernet-class candidate.
+// selectable. The page has no third list, so it joins the ethernet one.
 func TestCategorizeInterfacesPlacesTheSelectedOtherInterface(t *testing.T) {
 	resp := api.ExportCategorizeInterfaces(categorizeFixture(), "feth0")
 
@@ -55,19 +53,23 @@ func TestCategorizeInterfacesPlacesTheSelectedOtherInterface(t *testing.T) {
 	}
 }
 
-// TestCategorizeInterfacesDropsAnUnselectedOtherInterface keeps the filter
-// honest: the fix is "list what we are bound to", not "list everything".
-func TestCategorizeInterfacesDropsAnUnselectedOtherInterface(t *testing.T) {
-	resp := api.ExportCategorizeInterfaces(categorizeFixture(), "eth0")
+// TestCategorizeInterfacesListsAnOtherToChoose: on Windows a wired network's address can
+// be on a Hyper-V switch. It can be chosen while Wi-Fi is current, and is not recommended.
+func TestCategorizeInterfacesListsAnOtherToChoose(t *testing.T) {
+	resp := api.ExportCategorizeInterfaces([]*netif.InterfaceInfo{
+		{Name: "Wi-Fi", Type: netif.InterfaceTypeWiFi, Up: true, Score: 5},
+		{Name: "vEthernet (LAN)", Type: netif.InterfaceTypeOther, Up: true, Score: 9},
+		{Name: "docker0", Type: netif.InterfaceTypeVirtual, Up: true, Score: 1},
+	}, "Wi-Fi")
 
-	if got, want := ifaceNames(resp.Ethernet), []string{"eth0"}; !slices.Equal(got, want) {
+	if got, want := ifaceNames(resp.Ethernet), []string{"vEthernet (LAN)"}; !slices.Equal(got, want) {
 		t.Errorf("ethernet = %v, want %v", got, want)
 	}
-	if got, want := ifaceNames(resp.WiFi), []string{"wlan0"}; !slices.Equal(got, want) {
+	if got, want := ifaceNames(resp.WiFi), []string{"Wi-Fi"}; !slices.Equal(got, want) {
 		t.Errorf("wifi = %v, want %v", got, want)
 	}
-	if resp.CurrentType != string(netif.InterfaceTypeEthernet) {
-		t.Errorf("currentType = %q, want %q", resp.CurrentType, netif.InterfaceTypeEthernet)
+	if resp.RecommendedEthernet != "" {
+		t.Errorf("recommended %q", resp.RecommendedEthernet)
 	}
 }
 
@@ -99,7 +101,7 @@ func TestCategorizeInterfacesNoSelection(t *testing.T) {
 	if resp.CurrentType != "" {
 		t.Errorf("currentType = %q, want empty", resp.CurrentType)
 	}
-	if got, want := ifaceNames(resp.Ethernet), []string{"eth0"}; !slices.Equal(got, want) {
+	if got, want := ifaceNames(resp.Ethernet), []string{"eth0", "feth0"}; !slices.Equal(got, want) {
 		t.Errorf("ethernet = %v, want %v", got, want)
 	}
 	if got, want := ifaceNames(resp.WiFi), []string{"wlan0"}; !slices.Equal(got, want) {

@@ -204,19 +204,19 @@ const (
 
 // kindFor decides which of the UI's two lists an interface joins.
 //
-// A selected interface of any other type joins the ethernet list rather than
-// being dropped: the UI has no third list, and ethernet is where netif's own
-// selection already counts it (collectCandidates scores an InterfaceTypeOther
-// interface with a routable address as an ethernet-class candidate). Leaving
-// it out of both is how seed#2692 offered no way to select the interface every
-// measurement on the page was taken from.
+// One of no known type that netif lists joins the ethernet list rather than being
+// dropped: the UI has no third list. Leaving it out of both is how seed#2692
+// offered no way to select the interface every measurement on the page was taken
+// from.
 func kindFor(iface *netif.InterfaceInfo, current string) interfaceKind {
 	switch iface.Type {
 	case netif.InterfaceTypeEthernet:
 		return kindEthernet
 	case netif.InterfaceTypeWiFi:
 		return kindWiFi
-	case netif.InterfaceTypeLoopback, netif.InterfaceTypeVirtual, netif.InterfaceTypeOther:
+	case netif.InterfaceTypeOther:
+		return kindEthernet
+	case netif.InterfaceTypeLoopback, netif.InterfaceTypeVirtual:
 		if iface.Name == current {
 			return kindEthernet
 		}
@@ -245,7 +245,9 @@ func categorizeInterfaces(
 		switch kindFor(iface, current) {
 		case kindEthernet:
 			ethernet = append(ethernet, iface)
-			if isBetterInterface(iface, bestEthernet) {
+			// One without hardware is there to be chosen, not to be recommended.
+			offered := iface.Type != netif.InterfaceTypeOther || iface.Name == current
+			if offered && isBetterInterface(iface, bestEthernet) {
 				bestEthernet = iface
 			}
 		case kindWiFi:

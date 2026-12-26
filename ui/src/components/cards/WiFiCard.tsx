@@ -29,7 +29,7 @@ export type WiFiData =
       withheldBy: 'macos' | 'windows';
     }
   | { status: 'notAssociated' }
-  | { status: 'unknown' };
+  | { status: 'unknown'; cause: 'serviceOff' | 'noAdapter' | 'failed' };
 
 /**
  * Props for WiFi Card
@@ -152,8 +152,16 @@ export function WiFiCard({
             {tr(`wifi.detailsWithheld.${data.withheldBy}.remediation`)}
           </p>
         </div>
+      ) : data?.status === 'unknown' ? (
+        <div data-testid="wifi-unknown" className={spacing.stack.sm}>
+          <CardValue value={tc('status.unavailable')} size="md" />
+          <p className="body-small text-text-muted">{tr(`wifi.unknown.${data.cause}.reason`)}</p>
+          <p className="body-small text-text-muted">
+            {tr(`wifi.unknown.${data.cause}.remediation`)}
+          </p>
+        </div>
       ) : (
-        <div data-testid={data?.status === 'unknown' ? 'wifi-unknown' : 'wifi-not-associated'}>
+        <div data-testid="wifi-not-associated">
           <CardValue
             value={tc(
               data?.status === 'notAssociated' ? 'status.disconnected' : 'status.unavailable',
