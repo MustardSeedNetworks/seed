@@ -24,7 +24,7 @@ public static class Msi {
     for (uint i = 0; MsiEnumClientsW(component, i, p) == 0; i++) all.Add(p.ToString()); return all; }
   public static bool Exists(string path, string value) { IntPtr key;
     if (RegOpenKeyExW(Machine, path, 0, 0x20119, out key) != 0) return false;
-    try { return value == null || RegQueryValueExW(key, value, IntPtr.Zero, IntPtr.Zero, IntPtr.Zero, IntPtr.Zero) == 0; } finally { RegCloseKey(key); } }
+    try { return string.IsNullOrEmpty(value) || RegQueryValueExW(key, value, IntPtr.Zero, IntPtr.Zero, IntPtr.Zero, IntPtr.Zero) == 0; } finally { RegCloseKey(key); } }
   // Ends the process as soon as the value is gone, or that many milliseconds later.
   public static bool Cut(int pid, string path, string value, int delay, int timeout) {
     var process = OpenProcess(1, false, pid); if (process == IntPtr.Zero) throw new Exception("OpenProcess: " + Marshal.GetLastWin32Error());
