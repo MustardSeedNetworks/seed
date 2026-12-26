@@ -166,7 +166,6 @@ func runServe(_ *cobra.Command, _ []string, state *cliState) error {
 		return err
 	}
 
-	removeOldSettings(configPath, config.WriteFile)
 	netMgr, err := startNetwork(cfg, state.interfaceStore())
 	if err != nil {
 		return err

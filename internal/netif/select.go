@@ -16,13 +16,16 @@ type interfaceCandidates struct {
 	ethernetWithIP, wifiWithIP, otherWithIP, ethernetUp, wifiUp, down []string
 }
 
-// FindWithAddress is the interface to use when nobody chose one, if one has an
+// FindWithAddress is the interface to use when nobody chose one, if any has an
 // address already: the first of preferred, else Ethernet, else Wi-Fi, else
 // another kind.
 func (m *Manager) FindWithAddress(preferred []string) string {
 	m.mu.RLock()
 	defer m.mu.RUnlock()
+	return m.withAddressLocked(preferred)
+}
 
+func (m *Manager) withAddressLocked(preferred []string) string {
 	for _, name := range preferred {
 		if info, ok := m.interfaces[name]; ok && info.Up && hasRoutableAddress(info.Addresses) {
 			return name
@@ -32,13 +35,17 @@ func (m *Manager) FindWithAddress(preferred []string) string {
 	return firstOf(c.ethernetWithIP, c.wifiWithIP, c.otherWithIP)
 }
 
-// FindFirstAvailable is the interface to use when nobody chose one, which need
-// not have an address, or be up if none is. Virtual interfaces (docker, bridge,
+// FindFirstAvailable is the interface to use when nobody chose one: the one of
+// [Manager.FindWithAddress], else one that need not have an address, or be up if
+// none is. Virtual interfaces (docker, bridge,
 // veth) are never picked.
 func (m *Manager) FindFirstAvailable(preferred []string) string {
 	m.mu.RLock()
 	defer m.mu.RUnlock()
 
+	if name := m.withAddressLocked(preferred); name != "" {
+		return name
+	}
 	for _, name := range preferred {
 		if info, ok := m.interfaces[name]; ok && info.Up {
 			return name

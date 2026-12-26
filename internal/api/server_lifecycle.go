@@ -144,12 +144,26 @@ func (s *Server) startWork() {
 	}
 
 	s.startBackgroundEngines()
-	s.recordInterfaceInUse()
+	s.removeOldSettings()
 	s.startInterfaceReturn()
 
 	if s.background != nil {
 		s.background.Start(context.Background())
 		logging.GetLogger().Info("Background components started")
+	}
+}
+
+// removeOldSettings takes the settings this version no longer has out of the
+// settings file. Seed runs all the same when it cannot.
+func (s *Server) removeOldSettings() {
+	removed, err := s.config.RemoveOldSettings(s.configPath)
+	switch {
+	case err != nil:
+		logging.GetLogger().Warn("Settings this version no longer has stay in the settings file",
+			"event", "config.old_settings_kept", "path", s.configPath, "error", err)
+	case removed:
+		logging.GetLogger().Info("Removed the settings this version no longer has from the settings file",
+			"event", "config.old_settings_removed", "path", s.configPath)
 	}
 }
 

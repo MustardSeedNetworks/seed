@@ -76,10 +76,13 @@ func decodeAndMigrate(data []byte, cfg *Config) error {
 	return nil
 }
 
-// RemoveOldSettings writes the file at path without the settings this version no
-// longer has, through write, and reports whether it held any. Everything else in
-// it stays as it was. Only a start of the service calls it: [Load] never writes.
-func RemoveOldSettings(path string, write func(path string, data []byte) error) (bool, error) {
+// RemoveOldSettings takes the settings this version no longer has out of the file
+// at path, which c was loaded from, and reports whether it held any. Everything
+// else in it stays as it was. Only the running service calls it: [Load] never
+// writes.
+func (c *Config) RemoveOldSettings(path string) (bool, error) {
+	c.saving.Lock()
+	defer c.saving.Unlock()
 	data, err := os.ReadFile(path)
 	if err != nil {
 		if os.IsNotExist(err) {
@@ -91,16 +94,16 @@ func RemoveOldSettings(path string, write func(path string, data []byte) error) 
 	if err != nil || !changed {
 		return false, err
 	}
-	if err = write(path, cleaned); err != nil {
+	if err = writeFile(path, cleaned); err != nil {
 		return false, fmt.Errorf("write config file: %w", err)
 	}
 	return true, nil
 }
 
-// WriteFile replaces the settings file at path, never truncating it: a crash or a
+// writeFile replaces the settings file at path, never truncating it: a crash or a
 // full disk midway leaves the previous one intact, and a concurrent reader never
 // sees a partial file (seed#2747).
-func WriteFile(path string, data []byte) error {
+func writeFile(path string, data []byte) error {
 	return atomicfile.WriteFile(path, data, configFileMode)
 }
 
@@ -153,11 +156,13 @@ func applyConfigServerEnv(cfg *Config) error {
 // Save writes the configuration to a JSON file at the specified path.
 // This method acquires a read lock to prevent data races during marshaling.
 func (c *Config) Save(path string) error {
+	c.saving.Lock()
+	defer c.saving.Unlock()
 	data, err := c.Marshal()
 	if err != nil {
 		return err
 	}
-	return WriteFile(path, data)
+	return writeFile(path, data)
 }
 
 // Marshal returns the JSON document Save writes. A caller that must route the

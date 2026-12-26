@@ -108,14 +108,14 @@
       "no_ipv4": "La interfaz seleccionada {{interface}} no tiene dirección IPv4."
     },
     "interfaceAwaited": {
-      "missing": "{{chosen}}, la interfaz que eligió, no está. Seed usa {{interface}} hasta que vuelva.",
-      "back": "{{chosen}}, la interfaz que eligió, ha vuelto. Seed cambiará a ella en breve, cuando no haya nada en ejecución.",
-      "nothingElse": "{{chosen}}, la interfaz que eligió, no está. Seed volverá a usarla cuando vuelva."
+      "missing": "{{chosen}}, la interfaz que eligió, no está disponible. Seed usa {{interface}} hasta que vuelva a estarlo.",
+      "back": "{{chosen}}, la interfaz que eligió, vuelve a estar disponible. Seed cambiará a ella en breve, cuando no haya nada en ejecución.",
+      "nothingElse": "{{chosen}}, la interfaz que eligió, no está disponible. Seed la usará de nuevo en cuanto lo esté."
     },
-    "interfaceOrAutomatic": "Elija una interfaz o Automática.",
-    "interfaceOrAutomaticHint": "Envíe el nombre de una interfaz, o `automatic` con el valor true, pero no ambos.",
-    "interfaceSameNameHint": "Cambie el nombre de uno de ellos en Windows y seleccione el que Seed debe usar.",
-    "interfaceNoIdentity": "Windows no da a este adaptador una identidad duradera, así que Seed no puede recordarlo.",
+    "interfaceOrAutomatic": "Elija una interfaz o la opción Automática.",
+    "interfaceOrAutomaticHint": "Envíe el nombre de una interfaz, o `automatic` con el valor true, pero no ambas cosas.",
+    "interfaceSameNameHint": "Cambie en Windows el nombre de uno de los adaptadores que se llaman igual y seleccione el que Seed debe usar.",
+    "interfaceNoIdentity": "Windows no asigna a este adaptador un identificador permanente, así que Seed no puede recordarlo.",
     "interfaceUnusableSwitchHint": "Cambie a una interfaz activa: {{active}}.",
     "interfaceUnusableNoneHint": "Ninguna interfaz tiene dirección IPv4. Conecte un cable o únase a una red e inténtelo de nuevo.",
     "noHelper": "El componente de Seed que cambia la configuración de red no responde.",
@@ -587,7 +587,7 @@
     "approvedByName": "Seed no puede {{action}} en {{interface}}: se aprobó por su nombre, y en Windows una aprobación pertenece ahora al propio adaptador.",
     "sameName": "Varios adaptadores se llaman {{interface}}, así que Seed no puede saber a cuál se refiere.",
     "sameNameHint": "Cambie el nombre de uno de ellos en Windows y apruebe el que Seed puede usar.",
-    "noGUID": "Windows no da a este adaptador una identidad duradera, así que no se puede aprobar.",
+    "noGUID": "Windows no asigna a este adaptador un identificador permanente, así que no se puede aprobar.",
     "noGUIDHint": "Elija otro adaptador.",
     "notApprovedHint": "Un administrador la aprueba una sola vez: elija {{interface}} en la lista de interfaces y confirme con la contraseña, o ejecute `{{command}}` en este equipo. Después vuelva a {{action}}.",
     "untrusted": "El archivo de aprobaciones de interfaces {{path}} no es de confianza, así que no hay ninguna interfaz aprobada.",

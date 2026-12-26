@@ -2,10 +2,10 @@ package config_test
 
 import (
 	"encoding/json"
-	"errors"
 	"os"
 	"path/filepath"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/require"
 
@@ -30,27 +30,51 @@ func TestAStartRemovesOldSettingsOnce(t *testing.T) {
 	require.NoError(t, err)
 	require.NoError(t, os.WriteFile(path, data, 0o600))
 
-	_, err = config.Load(path)
+	cfg, err := config.Load(path)
 	require.NoError(t, err)
 	require.Equal(t, old, read(), "reading the file changed it")
 
-	removed, err := config.RemoveOldSettings(path, func(string, []byte) error { return errors.New("read-only") })
-	require.Error(t, err)
-	require.False(t, removed)
-	require.Equal(t, old, read())
-
-	removed, err = config.RemoveOldSettings(path, config.WriteFile)
+	removed, err := cfg.RemoveOldSettings(path)
 	require.NoError(t, err)
 	require.True(t, removed)
 	require.Equal(t, want, read(), "something else changed, or an interface was chosen")
 
-	removed, err = config.RemoveOldSettings(path, func(string, []byte) error {
-		t.Error("the second start wrote the file")
-		return nil
-	})
+	require.NoError(t, os.Chtimes(path, time.Time{}, time.Unix(1, 0)))
+	removed, err = cfg.RemoveOldSettings(path)
 	require.NoError(t, err)
 	require.False(t, removed)
-
-	_, err = config.RemoveOldSettings(filepath.Join(t.TempDir(), "none.json"), config.WriteFile)
+	info, err := os.Stat(path)
 	require.NoError(t, err)
+	require.Equal(t, time.Unix(1, 0), info.ModTime(), "the second start wrote the file")
+
+	_, err = cfg.RemoveOldSettings(filepath.Join(t.TempDir(), "none.json"))
+	require.NoError(t, err)
+}
+
+// The rest of the file comes out as it was written.
+func TestRemovingOldSettingsKeepsLargeNumbers(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "seed.json")
+	const large = "9007199254740993" // 2^53 + 1, which a float64 rounds
+	doc := `{"version": 1, "interface": {"default": "eth0"}, "thresholds": {"large": ` + large + `}}`
+	require.NoError(t, os.WriteFile(path, []byte(doc), 0o600))
+	removed, err := config.DefaultConfig().RemoveOldSettings(path)
+	require.NoError(t, err)
+	require.True(t, removed)
+	data, err := os.ReadFile(path)
+	require.NoError(t, err)
+	require.Contains(t, string(data), large)
+	require.NotContains(t, string(data), "default")
+}
+
+func TestWhatIsNotOneJSONObjectIsLeftAlone(t *testing.T) {
+	for _, doc := range []string{`{"interface": {"default": "eth0"}}}`, `[]`, `{"interface": {"default"`} {
+		path := filepath.Join(t.TempDir(), "seed.json")
+		require.NoError(t, os.WriteFile(path, []byte(doc), 0o600))
+		removed, err := config.DefaultConfig().RemoveOldSettings(path)
+		require.NoError(t, err)
+		require.False(t, removed)
+		data, err := os.ReadFile(path)
+		require.NoError(t, err)
+		require.Equal(t, doc, string(data))
+	}
 }

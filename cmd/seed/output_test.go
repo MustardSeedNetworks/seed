@@ -61,10 +61,9 @@ func TestOutputCredentialsJSONFieldNames(t *testing.T) {
 
 func TestOutputResultJSONMarshaling(t *testing.T) {
 	result := ValidationResult{
-		Valid:    true,
-		Path:     "/etc/seed/seed.json",
-		Errors:   nil,
-		Warnings: []string{"test warning"},
+		Valid:  true,
+		Path:   "/etc/seed/seed.json",
+		Errors: nil,
 	}
 
 	// Test that result can be marshaled to JSON
@@ -90,10 +89,9 @@ func TestOutputResultJSONMarshaling(t *testing.T) {
 
 func TestOutputResultJSONFieldNames(t *testing.T) {
 	result := ValidationResult{
-		Valid:    false,
-		Path:     "/test/config.json",
-		Errors:   []string{"error1"},
-		Warnings: []string{"warning1"},
+		Valid:  false,
+		Path:   "/test/config.json",
+		Errors: []string{"error1"},
 	}
 
 	data, err := json.Marshal(result)
@@ -104,7 +102,7 @@ func TestOutputResultJSONFieldNames(t *testing.T) {
 	output := string(data)
 
 	// Check JSON field names
-	expectedFields := []string{`"valid"`, `"path"`, `"errors"`, `"warnings"`}
+	expectedFields := []string{`"valid"`, `"path"`, `"errors"`}
 	for _, field := range expectedFields {
 		if !containsSubstring(output, field) {
 			t.Errorf("JSON output should contain field %s: %s", field, output)
@@ -114,10 +112,9 @@ func TestOutputResultJSONFieldNames(t *testing.T) {
 
 func TestValidationResultJSONOmitEmpty(t *testing.T) {
 	result := ValidationResult{
-		Valid:    true,
-		Path:     "/test/config.json",
-		Errors:   nil,
-		Warnings: nil,
+		Valid:  true,
+		Path:   "/test/config.json",
+		Errors: nil,
 	}
 
 	data, err := json.Marshal(result)
@@ -131,9 +128,6 @@ func TestValidationResultJSONOmitEmpty(t *testing.T) {
 	if containsSubstring(output, `"errors"`) {
 		t.Error("Empty errors should be omitted from JSON output")
 	}
-	if containsSubstring(output, `"warnings"`) {
-		t.Error("Empty warnings should be omitted from JSON output")
-	}
 }
 
 func TestValidationResultStructure(t *testing.T) {
@@ -141,7 +135,6 @@ func TestValidationResultStructure(t *testing.T) {
 		name     string
 		result   ValidationResult
 		hasError bool
-		hasWarn  bool
 	}{
 		{
 			name: "valid no issues",
@@ -150,7 +143,6 @@ func TestValidationResultStructure(t *testing.T) {
 				Path:  "/test/path",
 			},
 			hasError: false,
-			hasWarn:  false,
 		},
 		{
 			name: "invalid with errors",
@@ -160,28 +152,6 @@ func TestValidationResultStructure(t *testing.T) {
 				Errors: []string{"error1", "error2"},
 			},
 			hasError: true,
-			hasWarn:  false,
-		},
-		{
-			name: "valid with warnings",
-			result: ValidationResult{
-				Valid:    true,
-				Path:     "/test/path",
-				Warnings: []string{"warning1"},
-			},
-			hasError: false,
-			hasWarn:  true,
-		},
-		{
-			name: "invalid with both",
-			result: ValidationResult{
-				Valid:    false,
-				Path:     "/test/path",
-				Errors:   []string{"error1"},
-				Warnings: []string{"warning1"},
-			},
-			hasError: true,
-			hasWarn:  true,
 		},
 	}
 
@@ -192,12 +162,6 @@ func TestValidationResultStructure(t *testing.T) {
 			}
 			if !tc.hasError && len(tc.result.Errors) > 0 {
 				t.Error("Expected no errors but found some")
-			}
-			if tc.hasWarn && len(tc.result.Warnings) == 0 {
-				t.Error("Expected warnings but none found")
-			}
-			if !tc.hasWarn && len(tc.result.Warnings) > 0 {
-				t.Error("Expected no warnings but found some")
 			}
 		})
 	}
@@ -291,10 +255,9 @@ func TestOutputResultFunctionExists(t *testing.T) {
 
 func TestValidationResultRoundTrip(t *testing.T) {
 	original := ValidationResult{
-		Valid:    false,
-		Path:     "/var/lib/seed/config.json",
-		Errors:   []string{"error 1", "error 2"},
-		Warnings: []string{"warning 1", "warning 2", "warning 3"},
+		Valid:  false,
+		Path:   "/var/lib/seed/config.json",
+		Errors: []string{"error 1", "error 2"},
 	}
 
 	// Marshal to JSON
@@ -318,9 +281,6 @@ func TestValidationResultRoundTrip(t *testing.T) {
 	}
 	if len(decoded.Errors) != len(original.Errors) {
 		t.Errorf("Errors length mismatch: got %d, want %d", len(decoded.Errors), len(original.Errors))
-	}
-	if len(decoded.Warnings) != len(original.Warnings) {
-		t.Errorf("Warnings length mismatch: got %d, want %d", len(decoded.Warnings), len(original.Warnings))
 	}
 }
 

@@ -79,6 +79,13 @@ func TestWhichInterfaceSeedPicksItself(t *testing.T) {
 			any:         "wlan0",
 		},
 		{
+			name:        "an address before a preferred one without",
+			host:        host(nic("eth0", eth, up, "10.0.0.2/24"), nic("eth1", eth, up)),
+			preferred:   []string{"eth1"},
+			withAddress: "eth0",
+			any:         "eth0",
+		},
+		{
 			name: "never loopback or a virtual one",
 			host: host(nic("lo", lo, up, "127.0.0.1/8"), nic("docker0", virtual, up, "172.17.0.1/16")),
 		},

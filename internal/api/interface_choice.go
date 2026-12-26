@@ -11,6 +11,7 @@ import (
 	"net"
 	"net/http"
 	"path/filepath"
+	"slices"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -112,8 +113,17 @@ func (s *Server) handlePutInterface(
 		return
 	}
 	name := ifaceInfo.Name
+	previous := s.chosenInterface()
 	if err := s.saveChosenInterface(chosen); err != nil {
 		writeErr(w, r, osErr(r, err, "errors.settings.saveFailed"))
+		return
+	}
+	if err := s.pointAt(name); err != nil { // it vanished since resolveChoice
+		if saveErr := s.saveChosenInterface(previous); saveErr != nil {
+			err = errors.Join(err, saveErr)
+		}
+		writeErr(w, r, localErr(r, apierr.InterfaceNotFound, "errors.network.interfaceNotFound",
+			"errors.network.interfaceNotFoundHint").WithField("interface").WithCause(err))
 		return
 	}
 	s.choice.awaiting.Store(false)
@@ -125,7 +135,7 @@ func (s *Server) handlePutInterface(
 		warning = localizer.TWithData("errors.network.interfaceDown", map[string]any{"interface": name})
 		warningHint = localizer.T("errors.network.interfaceDownHint")
 	}
-	if notMoved, hint := s.useInterface(r.Context(), localizer, name); notMoved != "" {
+	if notMoved, hint := s.moveListeners(r.Context(), localizer, name); notMoved != "" {
 		warning, warningHint = notMoved, hint
 	}
 
@@ -152,7 +162,10 @@ func (s *Server) resolveChoice(
 		if err := mgr.RefreshInterfaces(); err != nil {
 			return nil, none, osErr(r, err, "errors.network.refreshFailed")
 		}
-		name = mgr.FindFirstAvailable(s.config.Interface.Fallbacks)
+		s.config.RLock()
+		fallbacks := slices.Clone(s.config.Interface.Fallbacks)
+		s.config.RUnlock()
+		name = mgr.FindFirstAvailable(fallbacks)
 	}
 	info, err := mgr.GetInterface(name)
 	if err != nil {
@@ -191,13 +204,11 @@ func (s *Server) saveChosenInterface(chosen config.ChosenInterface) error {
 	return err
 }
 
-// useInterface moves everything that follows the selected interface to name.
-// Nothing stays on the one before, and what sends or captures starts on the new one
-// only if an administrator approved it. When discovery cannot follow it returns a
-// warning and its hint. The caller holds s.choice.mu.
-func (s *Server) useInterface(ctx context.Context, loc *i18n.Localizer, name string) (string, string) {
+// pointAt makes name the current interface, for all that asks only when it
+// measures. It is quick: a run may be waiting for it.
+func (s *Server) pointAt(name string) error {
 	if err := s.netMgr.SetCurrentInterface(name); err != nil {
-		return loc.T("errors.network.interfaceNotFound"), loc.T("errors.network.interfaceNotFoundHint")
+		return err
 	}
 	if m := s.wifiManager(); m != nil {
 		m.SetInterface(name)
@@ -205,7 +216,6 @@ func (s *Server) useInterface(ctx context.Context, loc *i18n.Localizer, name str
 	if m := s.linkMonitor(); m != nil {
 		m.SetInterface(name)
 	}
-	s.reconcileLinkMonitors()
 	// Without the next two the Network page keeps the gateway and the resolvers
 	// of whichever interface carries the default route (#2690).
 	if t := s.gatewayTester(); t != nil {
@@ -220,6 +230,15 @@ func (s *Server) useInterface(ctx context.Context, loc *i18n.Localizer, name str
 	if t := s.cableTester(); t != nil {
 		t.SetInterface(name)
 	}
+	return nil
+}
+
+// moveListeners moves what sends or captures by itself to name, after pointAt.
+// Nothing stays on the interface before, and it starts on the new one only if an
+// administrator approved it. When discovery cannot follow it returns a warning and
+// its hint. The caller holds s.choice.mu.
+func (s *Server) moveListeners(ctx context.Context, loc *i18n.Localizer, name string) (string, string) {
+	s.reconcileLinkMonitors()
 	s.moveRogueDetector(name)
 	var warning, hint string
 	if s.discoveryService() != nil {
@@ -235,7 +254,9 @@ func (s *Server) reconcileLinkMonitors() {
 	if s.linkMonPool == nil {
 		return
 	}
+	s.config.RLock()
 	names := append(s.config.Interface.AllEthernet(), s.config.Interface.AllWiFi()...)
+	s.config.RUnlock()
 	s.linkMonPool.Reconcile(append(names, s.currentInterface()))
 }
 
@@ -296,9 +317,13 @@ func (s *Server) moveDiscovery(ctx context.Context, loc *i18n.Localizer, iface s
 	return warning, hint
 }
 
-// startInterfaceReturn looks for the chosen interface until Seed uses it again,
-// another one is selected, or the server stops.
+// startInterfaceReturn notes the interface in use and, if that is not the chosen
+// one, looks for that until Seed uses it again, another one is selected, or the
+// server stops.
 func (s *Server) startInterfaceReturn() {
+	s.choice.mu.Lock()
+	defer s.choice.mu.Unlock()
+	s.recordInterfaceInUse()
 	if !s.choice.awaiting.Load() {
 		return
 	}
@@ -351,26 +376,31 @@ func (s *Server) returnToChosen(ctx context.Context, now time.Time) {
 	if now.Sub(s.choice.since) < interfaceReturnAfter || s.addressOnTrial() {
 		return
 	}
-	back := func() {
+	instead := s.currentInterface()
+	back := false
+	// A run that starts meanwhile waits, so only what is quick happens here.
+	s.updates.runs.whileIdle(func() {
 		if d := s.deviceDiscovery(); d != nil && d.GetStatus().Scanning {
 			return
 		}
-		instead := s.currentInterface()
-		// Its captures may have failed to open while the interface was missing,
-		// and only a start opens them again.
-		if d := s.discoveryService(); d != nil {
-			d.Stop()
+		if err := s.pointAt(name); err != nil {
+			logging.GetLogger().WarnContext(ctx, "The chosen network interface went away again", "error", err)
+			return
 		}
-		s.choice.awaiting.Store(false)
-		warning, _ := s.useInterface(ctx, i18n.NewLocalizer(i18n.DefaultLanguage), name)
-		logging.GetLogger().InfoContext(ctx, "The chosen network interface is back and in use",
-			"event", "interface.returned", "interface", name, "instead_of", instead, "warning", warning)
-	}
-	if s.updates == nil {
-		back()
+		back = true
+	})
+	if !back {
 		return
 	}
-	s.updates.runs.whileIdle(back)
+	s.choice.awaiting.Store(false)
+	// Discovery's captures may have failed to open while the interface was
+	// missing, and only a start opens them again.
+	if d := s.discoveryService(); d != nil {
+		d.Stop()
+	}
+	warning, _ := s.moveListeners(ctx, i18n.NewLocalizer(i18n.DefaultLanguage), name)
+	logging.GetLogger().InfoContext(ctx, "The chosen network interface is back and in use",
+		"event", "interface.returned", "interface", name, "instead_of", instead, "warning", warning)
 }
 
 // addressOnTrial reports whether the current interface has an address nobody has

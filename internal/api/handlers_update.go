@@ -698,14 +698,12 @@ func (l *runLock) Active() bool {
 }
 
 // whileIdle runs f if no run holds the lock, and no run starts until f is done.
-func (l *runLock) whileIdle(f func()) bool {
+func (l *runLock) whileIdle(f func()) {
 	l.mu.Lock()
 	defer l.mu.Unlock()
-	if l.active > 0 {
-		return false
+	if l.active == 0 {
+		f()
 	}
-	f()
-	return true
 }
 
 // runClass is how a job kind stands with the run lock.

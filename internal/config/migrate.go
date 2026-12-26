@@ -24,6 +24,7 @@ package config
 // decode exists for.
 
 import (
+	"bytes"
 	"encoding/json"
 	"fmt"
 	"strings"
@@ -276,7 +277,10 @@ func renamedKeys() []renamedKey {
 // stays a pure function of the document; Load reports them.
 func migrateJSON(data []byte) ([]byte, []removedKey, bool, error) {
 	var document map[string]any
-	if err := json.Unmarshal(data, &document); err != nil {
+	// The document may be saved again, so its numbers stay as they are written.
+	decoder := json.NewDecoder(bytes.NewReader(data))
+	decoder.UseNumber()
+	if err := decoder.Decode(&document); err != nil || !json.Valid(data) {
 		// Not an object, or not JSON at all. The strict decode that follows
 		// will report it far better than this can.
 		return data, nil, false, nil //nolint:nilerr // the decoder owns this error
@@ -348,12 +352,16 @@ func applyRemoval(document map[string]any, removed removedKey) bool {
 // versionOf reads the document's version, treating absent or malformed as 0 —
 // the same "unversioned" the loader already recognises.
 func versionOf(document map[string]any) int {
-	raw, ok := document["version"].(float64)
+	raw, ok := document["version"].(json.Number)
 	if !ok {
 		return 0
 	}
+	version, err := raw.Float64()
+	if err != nil {
+		return 0
+	}
 
-	return int(raw)
+	return int(version)
 }
 
 // applyRename moves one key within its containing object, reporting whether it

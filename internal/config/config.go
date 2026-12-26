@@ -25,6 +25,7 @@ var ErrInsecureCredentials = errors.New("insecure default credentials detected")
 // to prevent concurrent config update race conditions.
 type Config struct {
 	mu               sync.RWMutex           `json:"-"`       // Protects access
+	saving           sync.Mutex             `json:"-"`       // Held while the settings file is replaced
 	Version          int                    `json:"version"` // Schema version
 	Server           ServerConfig           `json:"server"`
 	Interface        InterfaceConfig        `json:"interface"`

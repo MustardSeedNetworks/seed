@@ -162,9 +162,6 @@ func (p *seedProgram) runOnce(ctx context.Context) (bool, error) {
 		return false, err
 	}
 
-	removeOldSettings(configPath, func(path string, data []byte) error {
-		return securedir.WriteFile(path, data, securedir.Options{})
-	})
 	netMgr, err := startNetwork(cfg, ifapproval.Installed())
 	if err != nil {
 		return false, err

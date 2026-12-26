@@ -114,7 +114,7 @@
     },
     "interfaceOrAutomatic": "Choose either an interface or Automatic.",
     "interfaceOrAutomaticHint": "Send an interface name, or `automatic` as true, but not both.",
-    "interfaceSameNameHint": "Rename one of them in Windows, then select the one Seed is to use.",
+    "interfaceSameNameHint": "In Windows, rename one of the adapters that share the name, then select the one Seed is to use.",
     "interfaceNoIdentity": "Windows gives this adapter no lasting identity, so Seed cannot remember it.",
     "interfaceUnusableSwitchHint": "Switch to an active interface: {{active}}.",
     "interfaceUnusableNoneHint": "No interface has an IPv4 address. Connect a cable or join a network, then try again.",

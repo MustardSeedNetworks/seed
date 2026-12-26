@@ -232,6 +232,14 @@ func TestSeedReturnsToTheChosenInterface(t *testing.T) {
 	require.False(t, noted.At.IsZero())
 }
 
+// An interface can go away between the look at it and the change to it.
+func TestNothingMovesToAnInterfaceThatWentAway(t *testing.T) {
+	s, _ := waitingServer(t)
+	require.Error(t, s.pointAt("eth9"))
+	require.Equal(t, "eth0", s.currentInterface())
+	require.NotEqual(t, "eth9", s.gatewayTester().GetInterface())
+}
+
 func TestASelectionEndsTheWait(t *testing.T) {
 	s, host := waitingServer(t)
 	s.netMgr = netif.NewMockManager(netif.MockManagerConfig{CurrentInterface: "eth0", Interfaces: up("eth0", host)})

@@ -141,7 +141,10 @@ func (s *Server) currentInterface() string {
 
 // currentWiFiInterface is the configured Wi-Fi interface, else the current one.
 func (s *Server) currentWiFiInterface() string {
-	return cmp.Or(s.config.Interface.WiFi, s.currentInterface())
+	s.config.RLock()
+	name := s.config.Interface.WiFi
+	s.config.RUnlock()
+	return cmp.Or(name, s.currentInterface())
 }
 
 // resolveWiFiInterface picks the Wi-Fi interface for a request: an explicit query
