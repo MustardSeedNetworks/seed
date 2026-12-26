@@ -179,6 +179,7 @@
     "emptyHint": "Añada un dispositivo; sus interfaces aparecen tras el primer sondeo."
   },
   "deviceConfigs": {
+    "stoppedHint": "Es posible que el dispositivo ya haya cambiado; compruébalo.",
     "description": "Configuraciones guardadas y qué cambió entre copias de seguridad.",
     "label": "Configuraciones",
     "title": "Configuraciones",

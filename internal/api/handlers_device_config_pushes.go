@@ -20,6 +20,7 @@ package api
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"net/http"
 	"regexp"
@@ -333,8 +334,20 @@ func newDeviceConfigPushApplyHandler(svc func() *deviceconfig.Pushes) jobs.Handl
 		if pushes == nil {
 			return nil, deviceconfig.ErrUnavailable
 		}
-		return pushes.Apply(ctx, p.Request)
+		res, err := pushes.Apply(ctx, p.Request)
+		return res, orStopped(ctx, res.Outcome == deviceconfig.ApplyFailed, err)
 	}
+}
+
+// orStopped ends a stopped job that failed as cancelled, so the page says that it
+// was stopped. An outcome the device got to stays the job's result, and so does a
+// failure for want of time, with its reason. The audit log has the step that was
+// reached either way.
+func orStopped(ctx context.Context, failed bool, err error) error {
+	if err == nil && failed && errors.Is(ctx.Err(), context.Canceled) {
+		return ctx.Err()
+	}
+	return err
 }
 
 func (s *Server) registerDeviceConfigPushKind() {

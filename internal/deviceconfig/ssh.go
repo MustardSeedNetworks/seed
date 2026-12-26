@@ -161,7 +161,7 @@ func withClient(
 	var dialer net.Dialer
 	conn, err := dialer.DialContext(ctx, "tcp", addr)
 	if err != nil {
-		return fmt.Errorf("%w: %w", ErrUnreachable, err)
+		return unreachable(ctx, err)
 	}
 	defer func() { _ = conn.Close() }()
 	// The SSH library has no context: closing the socket is what unblocks a
@@ -203,9 +203,18 @@ func withClient(
 
 	err = fn(client)
 	if ctx.Err() != nil {
-		return fmt.Errorf("%w: %w", ErrUnreachable, ctx.Err())
+		return unreachable(ctx, ctx.Err())
 	}
 	return err
+}
+
+// unreachable names a device that did not answer, or not in time. A run that
+// was cancelled says nothing about the device, so it stays a cancellation.
+func unreachable(ctx context.Context, err error) error {
+	if errors.Is(ctx.Err(), context.Canceled) {
+		return ctx.Err()
+	}
+	return fmt.Errorf("%w: %w", ErrUnreachable, err)
 }
 
 // runCommand runs command on the session's exec channel and returns its
@@ -239,7 +248,7 @@ func classifyHandshake(ctx context.Context, err error) error {
 	case strings.Contains(err.Error(), "unable to authenticate"):
 		return fmt.Errorf("%w: %w", ErrAuth, err)
 	case ctx.Err() != nil:
-		return fmt.Errorf("%w: %w", ErrUnreachable, ctx.Err())
+		return unreachable(ctx, ctx.Err())
 	}
 	return fmt.Errorf("ssh handshake: %w", err)
 }

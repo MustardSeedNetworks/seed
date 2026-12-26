@@ -179,6 +179,7 @@
     "emptyHint": "Add a device; its interfaces appear after the first poll."
   },
   "deviceConfigs": {
+    "stoppedHint": "The device may already have changed; check it.",
     "description": "Saved device configurations and what changed between backups.",
     "label": "Device configs",
     "title": "Device configs",

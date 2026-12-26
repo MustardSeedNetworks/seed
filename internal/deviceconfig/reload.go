@@ -189,7 +189,7 @@ func (p *Pushes) awaitReload(ctx context.Context, req DeviceRequest, img Image, 
 	for {
 		select {
 		case <-ctx.Done():
-			res.Outcome, res.Reason = ReloadFailed, "the wait for the device was cancelled after it was told to reload"
+			res.Outcome, res.Reason = ReloadFailed, "the job was stopped after the device was told to reload"
 			return res
 		case <-time.After(p.reloadPoll):
 		}
@@ -268,6 +268,6 @@ func reloadedOnto(img Image, fromVersion string, after ImageFacts) bool {
 }
 
 func failedReload(res ReloadResult, step string, err error) ReloadResult {
-	res.Outcome, res.Reason = ReloadFailed, step+": "+err.Error()
+	res.Outcome, res.Reason = ReloadFailed, step+": "+why(err)
 	return res
 }

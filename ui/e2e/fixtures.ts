@@ -68,6 +68,9 @@ async function carrySession(context: BrowserContext, path: string): Promise<bool
   return true;
 }
 
+/** How many tests this worker has run, for the address of the next one. */
+let clients = 0;
+
 export const test = base.extend<object, { workerSession: string }>({
   workerSession: [
     async ({ browser }, use, workerInfo) => {
@@ -78,6 +81,18 @@ export const test = base.extend<object, { workerSession: string }>({
     },
     { scope: 'worker' },
   ],
+
+  // Every test is a client of its own. The daemon limits some routes to five
+  // requests per client per minute, POST /jobs among them, so tests that shared
+  // the worker's address also shared that limit, and one of them could be refused
+  // for what the tests before it had sent.
+  extraHTTPHeaders: async ({ extraHTTPHeaders }, use, testInfo) => {
+    clients += 1;
+    await use({
+      ...extraHTTPHeaders,
+      'X-Forwarded-For': `198.19.${testInfo.workerIndex & 0xff}.${clients & 0xff}`,
+    });
+  },
 
   storageState: async ({ storageState, workerSession }, use) => {
     await use(isSuiteSession(storageState) ? workerSession : storageState);

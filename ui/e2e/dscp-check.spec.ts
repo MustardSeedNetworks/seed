@@ -13,8 +13,8 @@ import { test } from './fixtures';
  * - on a licensed daemon (a trial started in its HOME), one page listens and
  *   a second page sends to it over loopback, which is the two-Seed check
  *   with both ends on one daemon, and the listener reads every class kept.
- * POST /jobs shares the daemon's 5-per-minute bucket, so each test starts at
- * most two jobs. Per-class verdicts from fixtures are DscpCheckCard.test.tsx.
+ * POST /jobs answers a client five times a minute, so each test starts at most
+ * two jobs. Per-class verdicts from fixtures are DscpCheckCard.test.tsx.
  */
 
 const PORT = '45401';

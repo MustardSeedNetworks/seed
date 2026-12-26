@@ -283,3 +283,100 @@ func TestSSHFetcherHonoursCancellation(t *testing.T) {
 	require.ErrorIs(t, err, deviceconfig.ErrUnreachable)
 	require.Less(t, time.Since(start), 5*time.Second)
 }
+
+// TestSSHFetcherTellsACancelledRunFromADeviceThatIsSilent: the error reaches
+// the page and the audit log as the reason of a staging or a push, so a job that
+// somebody cancelled must not call the device unreachable. A timeout must.
+func TestSSHFetcherTellsACancelledRunFromADeviceThatIsSilent(t *testing.T) {
+	silent, err := (&net.ListenConfig{}).Listen(context.Background(), "tcp", "127.0.0.1:0")
+	require.NoError(t, err)
+	t.Cleanup(func() { _ = silent.Close() })
+
+	running := make(chan struct{}, 2)
+	release := make(chan struct{})
+	t.Cleanup(func() { close(release) })
+	device := startSSHDevice(t, deviceOpts{password: "pw", exec: func(string) (string, bool) {
+		running <- struct{}{}
+		<-release
+		return "", true
+	}})
+	command := device.request(t, "pw", "show running-config", device.fingerprint)
+	handshake := command
+	handshake.Port = silent.Addr().(*net.TCPAddr).Port
+
+	inHandshake := func(t *testing.T) {
+		conn, acceptErr := silent.Accept()
+		require.NoError(t, acceptErr)
+		t.Cleanup(func() { _ = conn.Close() })
+	}
+	inCommand := func(*testing.T) { <-running }
+
+	for _, tc := range []struct {
+		name string
+		req  deviceconfig.FetchRequest
+		// reached returns once the login is where the run is to stop; nil stops
+		// it before the dial.
+		reached func(*testing.T)
+	}{
+		{"before the dial", command, nil},
+		{"in the handshake", handshake, inHandshake},
+		{"in the command", command, inCommand},
+	} {
+		for cause, want := range map[error]error{
+			context.Canceled:         context.Canceled,
+			context.DeadlineExceeded: deviceconfig.ErrUnreachable,
+		} {
+			t.Run(tc.name+", "+cause.Error(), func(t *testing.T) {
+				ctx := newStoppedContext(t)
+				if tc.reached == nil {
+					ctx.stop(cause)
+				}
+				done := make(chan error, 1)
+				go func() {
+					_, fetchErr := deviceconfig.SSHFetcher{}.Fetch(ctx, tc.req)
+					done <- fetchErr
+				}()
+				if tc.reached != nil {
+					tc.reached(t)
+					ctx.stop(cause)
+				}
+				got := <-done
+				require.ErrorIs(t, got, want)
+				require.Equal(
+					t,
+					errors.Is(want, deviceconfig.ErrUnreachable),
+					errors.Is(got, deviceconfig.ErrUnreachable),
+					got,
+				)
+			})
+		}
+	}
+}
+
+// stoppedContext ends when the test says so, as a cancelled run or as a
+// timeout, so no test has to wait for a clock.
+type stoppedContext struct {
+	context.Context
+
+	done chan struct{}
+	err  atomic.Pointer[error]
+}
+
+func newStoppedContext(t *testing.T) *stoppedContext {
+	t.Helper()
+	return &stoppedContext{Context: t.Context(), done: make(chan struct{})}
+}
+
+func (c *stoppedContext) stop(cause error) {
+	c.err.Store(&cause)
+	close(c.done)
+}
+
+func (c *stoppedContext) Done() <-chan struct{} { return c.done }
+
+func (c *stoppedContext) Err() error {
+	if cause := c.err.Load(); cause != nil {
+		return *cause
+	}
+	return nil
+}

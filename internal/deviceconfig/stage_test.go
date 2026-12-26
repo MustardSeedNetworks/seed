@@ -113,6 +113,12 @@ func TestStageOutcomes(t *testing.T) {
 			outcome: deviceconfig.StageFailed, reason: "copy the image to flash:" + stagedImage, steps: 2,
 		},
 		{
+			name:    "stopped during the copy",
+			setup:   func(d *memDevice) { d.copyErr = context.Canceled },
+			outcome: deviceconfig.StageFailed, steps: 2,
+			reason: "copy the image to flash:" + stagedImage + ": the job was stopped",
+		},
+		{
 			name:    "copy corrupt",
 			setup:   func(d *memDevice) { d.verifyErr = deviceconfig.ErrImageCorrupt },
 			outcome: deviceconfig.StageFailed, reason: "does not match the image, so the copy was deleted", steps: 3,

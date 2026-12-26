@@ -62,12 +62,17 @@ export function usePushPlan(plan: PushPlan) {
 export function usePushJob<T extends PushPlanResult | PushApplyResult>(
   targetId: string,
   onFinished: (state: JobRunState<T>) => void,
+  stoppedHint?: string,
 ): UseJobRunResult<T> {
   const client = useQueryClient();
-  return useJobRun<T>(hasOutcome, (state) => {
-    void client.invalidateQueries({ queryKey: ['config-pushes', targetId] });
-    onFinished(state);
-  });
+  return useJobRun<T>(
+    hasOutcome,
+    (state) => {
+      void client.invalidateQueries({ queryKey: ['config-pushes', targetId] });
+      onFinished(state);
+    },
+    stoppedHint,
+  );
 }
 
 function hasOutcome<T>(value: unknown): value is T {
