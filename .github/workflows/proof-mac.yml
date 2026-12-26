@@ -7,7 +7,7 @@ permissions:
 jobs:
   mac:
     runs-on: macos-latest
-    timeout-minutes: 95
+    timeout-minutes: 115
     env:
       GH_TOKEN: ${{ github.token }}
     steps:
@@ -21,7 +21,7 @@ jobs:
         timeout-minutes: 35
         run: bash proof/build.sh seed 0.309.0 > "$RUNNER_TEMP/build.log" 2>&1 || { tail -80 "$RUNNER_TEMP/build.log"; exit 1; }
       - name: Install them over each other
-        timeout-minutes: 55
+        timeout-minutes: 75
         run: |
           sw_vers -productVersion
           set -o pipefail

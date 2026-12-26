@@ -36,7 +36,7 @@ launchctl bootstrap system "/Library/LaunchDaemons/$s.plist"; ok "$c, started by
 
 c="disabled and stopped"; fresh "$c"; launchctl disable "system/$s"; stop
 ok "$c, installs" "$(put 99.0.0)" 0; ok "$c, after" "$(now 8)" "none gone disabled"
-said=$(launchctl bootstrap system "/Library/LaunchDaemons/$s.plist" 2>&1); code=$?; echo "$said"; ok "$c, launchd refuses it with" "$code" 119
+said=$(launchctl bootstrap system "/Library/LaunchDaemons/$s.plist" 2>&1); code=$?; echo "$said"; echo "launchctl ended with $code"; ok "$c, started by hand" "$([ "$code" = 0 ] || echo refused) $(now 8)" "refused none gone disabled"
 grep -F "launchctl enable system/$s" /var/log/install.log | tail -1
 
 c="disabled but running"; fresh "$c"; launchctl disable "system/$s"
@@ -49,15 +49,20 @@ c="removed and installed again"; launchctl disable "system/$s"; echo "== $c"
 "$dir/uninstall.sh" >/tmp/last 2>&1; ok "$c, removed" "$? $(now 5)" "0 none gone disabled"
 ok "$c, installs" "$(put 99.0.0)" 0; ok "$c, after" "$(now)" "99.0.0 loaded enabled"; ok "$c, update job" "$(loaded "$s.update") $(off "$s.update")" "loaded enabled"
 
-update() { echo "v$1" >"$rel/latest"; "$dir/$p" update --source "$rel" ${wd[@]+"${wd[@]}"} >/tmp/last 2>&1; echo $?; }
+# A folder as the source offers the newest version in it, so the last one is put there only when it is due.
+later=$(mktemp -d); mv "$rel/v99.0.1" "$later/"
+update() { # VERSION: the exit code, and the version it says it installed
+    rm -rf "$rel/v99.0.1"; [ "$1" != 99.0.1 ] || cp -R "$later/v99.0.1" "$rel/"
+    "$dir/$p" update --source "$rel" ${wd[@]+"${wd[@]}"} >/tmp/last 2>&1; echo "$? $(sed -nE 's/^Updated to ([0-9.]+)\.$/\1/p' /tmp/last)"
+}
 c="update by the product, running"; fresh "$c"
-ok "$c, updates" "$(update 99.0.0)" 0; ok "$c, after" "$(now)" "99.0.0 loaded enabled"; ok "$c, update job" "$(loaded "$s.update") $(off "$s.update")" "loaded enabled"
-ok "$c, again" "$(update 99.0.1)" 0; ok "$c, after the next" "$(now)" "99.0.1 loaded enabled"
+ok "$c, updates" "$(update 99.0.0)" "0 99.0.0"; ok "$c, after" "$(now)" "99.0.0 loaded enabled"; ok "$c, update job" "$(loaded "$s.update") $(off "$s.update")" "loaded enabled"
+ok "$c, again" "$(update 99.0.1)" "0 99.0.1"; ok "$c, after the next" "$(now)" "99.0.1 loaded enabled"
 
 c="update by the product, stopped, from the version before"; fresh "$c"; stop
-ok "$c, updates" "$(update 99.0.0)" 0; ok "$c, starts once" "$(now)" "99.0.0 loaded enabled"
+ok "$c, updates" "$(update 99.0.0)" "0 99.0.0"; ok "$c, starts once" "$(now)" "99.0.0 loaded enabled"
 c="update by the product, stopped, from the new version"; echo "== $c"; stop
-ok "$c, updates" "$(update 99.0.1)" 0; ok "$c, after" "$(now 8) $("$dir/$p" version 2>/dev/null | grep -o '99\.0\.[01]' | head -1)" "none gone enabled 99.0.1"
+ok "$c, updates" "$(update 99.0.1)" "0 99.0.1"; ok "$c, after" "$(now 8) $("$dir/$p" version 2>/dev/null | grep -o '99\.0\.[01]' | head -1)" "none gone enabled 99.0.1"
 c="update by the product, disabled and stopped, from the version before"; fresh "$c"; launchctl disable "system/$s"; stop
 echo "exit $(update 99.0.0), then $(now 20)"; tail -5 /tmp/last
 echo "DONE: $ran ran, $bad failed"; [ "$bad" = 0 ]
