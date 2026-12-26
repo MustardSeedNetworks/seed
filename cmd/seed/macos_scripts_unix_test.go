@@ -5,6 +5,7 @@
 package main
 
 import (
+	"errors"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -106,14 +107,24 @@ func (h macHost) place(t *testing.T, script string) {
 
 func (h macHost) run(t *testing.T, script string, args ...string) {
 	t.Helper()
+	if out, err := h.try(t, script, args...); err != nil {
+		t.Fatalf("%s %v: %v\n%s", script, args, err, out)
+	}
+}
+
+// try is run for a script that may fail.
+func (h macHost) try(t *testing.T, script string, args ...string) (string, error) {
+	t.Helper()
 	h.place(t, "launchd-jobs.sh")
 	h.place(t, script)
 	args = append([]string{filepath.Join(h.root, "scripts", script)}, args...)
 	cmd := exec.CommandContext(t.Context(), "bash", args...)
 	cmd.Env = []string{"PATH=" + h.path()}
-	if out, runErr := cmd.CombinedOutput(); runErr != nil || strings.Contains(string(out), "changes the license") {
-		t.Fatalf("%v: %v\n%s", args, runErr, out)
+	out, err := cmd.CombinedOutput()
+	if strings.Contains(string(out), "changes the license") {
+		t.Fatalf("%v changes the license:\n%s", args, out)
 	}
+	return string(out), err
 }
 
 func (h macHost) requireGone(t *testing.T, path string) {
@@ -186,4 +197,20 @@ func TestMacOSUninstallGoesOnWithALicenseThatCannotBeRemoved(t *testing.T) {
 	h.installSeed(t, "installed-again")
 	h.run(t, "uninstall.sh", "--purge")
 	h.requireGone(t, h.config)
+}
+
+// When macOS does not say which certificates it has, the uninstall removes Seed, and
+// fails with what is left to do.
+func TestMacOSUninstallSaysWhenTheCertificateMayStillBeTrusted(t *testing.T) {
+	for _, args := range [][]string{nil, {"--purge"}} {
+		h := newMacHost(t)
+		h.program(t, "bin/security", "exit 1")
+		out, err := h.try(t, "uninstall.sh", args...)
+		exit, failed := errors.AsType[*exec.ExitError](err)
+		if !failed || exit.ExitCode() != 1 || !strings.Contains(out, "may still trust its certificate") ||
+			!strings.Contains(out, "open Keychain Access") {
+			t.Errorf("uninstall.sh %v = %v, want exit status 1 and what to do:\n%s", args, err, out)
+		}
+		h.requireGone(t, filepath.Join(h.install, "seed"))
+	}
 }
