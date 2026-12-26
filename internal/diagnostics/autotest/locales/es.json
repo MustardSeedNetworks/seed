@@ -73,7 +73,7 @@
     "ok": "Correcto",
     "partial": "Algunos destinos no respondieron",
     "slow": "Respondió con lentitud",
-    "slowerBand": "En 2,4 GHz mientras 5 o 6 GHz de esta red está al alcance",
+    "slowerBand": "Conectado en 2,4 GHz, aunque esta red también está al alcance en 5 o 6 GHz",
     "strongerBss": "Hay al alcance un punto de acceso más fuerte de esta red",
     "timeout": "La comprobación se quedó sin tiempo",
     "unreachable": "Sin respuesta",
@@ -118,7 +118,7 @@
     "short": "cortocircuito",
     "split_pair": "par dividido",
     "true": "activada",
-    "unknown": "desconocido",
+    "unknown": "no se sabe",
     "unreachable": "sin respuesta"
   }
 }
