@@ -1,0 +1,28 @@
+name: Proof
+on:
+  push:
+    branches: ['proof/**']
+permissions:
+  contents: read
+jobs:
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 15
+    env:
+      CGO_ENABLED: '0'
+      SKIP_NETWORK_TESTS: '1'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 4
+      - name: What this run tests
+        run: git log -4 --format='%H %s'
+      - name: Set up Go
+        uses: MustardSeedNetworks/.github/.github/actions/setup-go@6f5bdc6946a16439c7b0636255857c6c3efc0880 # v1.42.0
+      - name: The IPv6 comparison
+        run: go test -count=2 -v ./internal/discovery/enumerate -run 'GetNetNeighbor'
+      - name: All tests of the package
+        if: always()
+        shell: bash
+        run: go test ./internal/discovery/enumerate 2>&1 | grep -v ' INFO ' | cut -c1-300 | tail -60
