@@ -19,6 +19,7 @@ ADDRESS=seed-interface-address.socket
 CHECK=seed-interface-check.service
 UNITS=("$SERVICE" "$TIMER" "$TRIGGER" "$BOOT" seed-interface-approve.socket "$ADDRESS" "$CHECK")
 UNIT_DIR="$TEST_ROOT/usr/lib/systemd/system"
+PRESET="$REPO_ROOT/deploy/nfpm/80-seed.preset"
 
 # Copies the scripts with every path of the host moved under TEST_ROOT. One that is
 # left would act on this machine, so the test stops before it runs any.
@@ -69,7 +70,12 @@ for word in "$@"; do
   esac
 done
 say() { [ -n "$quiet" ] || echo "$1"; }
+# An image that is being built does not run systemd: it can enable units, not start them.
+need_systemd() {
+  [ -d "$TEST_ROOT/run/systemd/system" ] || { echo "System has not been booted with systemd" >&2; exit 1; }
+}
 start() {
+  need_systemd
   [ ! -e "$state/masked/$1" ] || { echo "Unit $1 is masked." >&2; exit 1; }
   [ -e "$TEST_ROOT/usr/lib/systemd/system/$1" ] || exit 5
   grep -qsx active "$state/active/$1" || echo "$1" >>"$state/starts"
@@ -78,7 +84,7 @@ start() {
   echo active >"$state/active/$1"
   touch "$state/ran/$1"
 }
-[ "$verb" != daemon-reload ] || exit 0
+[ "$verb" != daemon-reload ] || { need_systemd; exit 0; }
 for unit in "${units[@]}"; do
   case "$verb" in
     is-enabled)
@@ -111,6 +117,8 @@ for unit in "${units[@]}"; do
     *) echo "the stand-in for systemctl does not know $verb" >&2; exit 64 ;;
   esac
 done
+# Some versions remove the links and then fail where there is nothing to stop.
+[ "$verb$now" != disableyes ] || need_systemd
 EOF
 printf '#!/usr/bin/env bash\nexit 0\n' >"$TEST_ROOT/bin/true-stub"
 # shellcheck disable=SC2016
@@ -277,11 +285,42 @@ for way in deb rpm; do
   do_it "${way}_upgrade"
   expect "$BOOT" old active
 
-  name="$way: an image that is being built has nothing started"
+  name="$way: the preset names what a first install enables, and nothing else"
+  empty
+  do_it "${way}_first"
+  diff <(ls "$TEST_ROOT/systemd/enabled") <(grep -v '^#' "$PRESET" | sed 's/^enable //' | LC_ALL=C sort) >>"$TEST_ROOT/output" ||
+    fail "$PRESET differs"
+
+  name="$way: an image that is being built has the units enabled and nothing started"
   empty
   rm -r "$TEST_ROOT/run/systemd"
   do_it "${way}_first"
-  expect "$BOOT" new inactive
+  for unit in "${UNITS[@]}"; do expect "$unit" new inactive; done
+  grep -q "It starts at the next boot" "$TEST_ROOT/output" || fail "it does not say when Seed starts"
+  ! grep -E "not been booted|not running\. The end|NOT RUNNING" "$TEST_ROOT/output" >/dev/null ||
+    fail "it reports a failure"
+
+  for off in disable mask; do
+    name="$way: an upgrade in an image leaves a service and a timer alone after $off"
+    installed
+    rm -r "$TEST_ROOT/run/systemd"
+    for unit in "${UNITS[@]}"; do state "$unit" inactive; done
+    for unit in "$SERVICE" "$TIMER"; do
+      disable "$unit"
+      "$off" "$unit"
+    done
+    do_it "${way}_upgrade"
+    expect "$SERVICE" disabled inactive
+    expect "$TIMER" disabled inactive
+    expect "$BOOT" old inactive
+    ! grep "It starts at the next boot" "$TEST_ROOT/output" >/dev/null || fail "it promises a start"
+  done
+
+  name="$way: removing the package from an image disables the units, without an error"
+  : >"$TEST_ROOT/output"
+  "${way}_remove" || fail "the removal failed"
+  ! grep -iE "booted|error|warning" "$TEST_ROOT/output" >/dev/null || fail "the removal speaks of an error"
+  for unit in "${UNITS[@]}"; do expect "$unit" disabled inactive; done
 
   name="$way: a first install leaves a timer that is masked alone, without a word"
   empty

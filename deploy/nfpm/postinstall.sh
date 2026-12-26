@@ -59,7 +59,7 @@ if [ "$automatic_updates" = true ] && [ ! -L /var/lib/seed/data ] &&
 fi
 
 if [ "$start_service" = yes ] && command -v systemctl >/dev/null 2>&1; then
-    systemctl daemon-reload || true
+    [ ! -d /run/systemd/system ] || systemctl daemon-reload || true
     SERVICE=seed
     # shellcheck source=deploy/nfpm/service-units.sh
     . /usr/share/seed/service-units.sh
@@ -86,13 +86,16 @@ if [ "$start_service" = yes ] && command -v systemctl >/dev/null 2>&1; then
     keep_unit seed-interface-check.service enable --now || true
     keep_unit seed.service enable || true
     state=$(service_state)
+    # Such as in a system image that is being built: the units are enabled for its first
+    # boot, and there is nothing to start.
+    [ -d /run/systemd/system ] || state=image
     if [ "$state" = start ] && systemctl is-active --quiet seed.service 2>/dev/null; then
         systemctl stop seed.service || true
     fi
     # The service creates its setup-code directory afresh, under its own
     # account, when it starts: this repairs one an earlier manual run left
     # with the wrong owner.
-    [ "$state" = masked ] || "$BINARY" setup reset >/dev/null || true
+    [ "$state" = masked ] || [ "$state" = image ] || "$BINARY" setup reset >/dev/null || true
     [ "$state" != start ] || systemctl start seed.service || true
     restart_timer seed-update-boot.timer
 
@@ -126,6 +129,11 @@ EOF
 if [ "$start_service" = yes ] && [ "${running:-}" = no ]; then
     echo "Seed is installed, but its service is not running. The end of its log:"
     journalctl --unit=seed.service --lines=4 --output=cat --no-pager 2>/dev/null || true
+elif [ "$start_service" = yes ] && [ "${running:-}" = image ]; then
+    if systemctl is-enabled --quiet seed.service 2>/dev/null; then
+        echo "systemd is not running here, so Seed was not started. It starts at the next boot."
+        echo "Then \`sudo seed setup link\` prints the link that finishes setup."
+    fi
 elif [ "$start_service" = yes ] && [ "${running:-yes}" != yes ]; then
     say_state "$running"
 elif [ "$start_service" = yes ]; then

@@ -134,6 +134,9 @@ An update that you start with `sudo seed update` or in Settings starts a stopped
 and so does finishing one that was cut off. To keep the service down, use
 `sudo systemctl mask seed`.
 
+Installed into a system image, the service starts at the first boot. To keep it down there,
+use `systemctl mask seed` in the image: the first boot may enable a disabled unit again.
+
 Seed refuses to be removed while an update or a rollback is unfinished, because only
 the installed version can finish it. It names the command that does, and says how to
 remove Seed anyway.
