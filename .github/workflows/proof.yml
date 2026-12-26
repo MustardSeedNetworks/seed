@@ -1,0 +1,86 @@
+name: Proof
+on:
+  push:
+    branches: ['proof/**']
+permissions:
+  contents: read
+jobs:
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 15
+    env:
+      CGO_ENABLED: '0'
+      SKIP_NETWORK_TESTS: '1'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 4
+      - name: What this run tests
+        run: git log -4 --format='%H %s'
+      - name: Who answers a question to everybody, and what an absent address looks like
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Continue'
+          New-VMSwitch -Name seedtest -SwitchType Internal | Out-Null
+          Add-VMNetworkAdapter -ManagementOS -SwitchName seedtest -Name other
+          Start-Sleep 8
+          $here = Get-NetAdapter 'vEthernet (seedtest)'
+          $mine = (Get-NetIPAddress -AddressFamily IPv6 -InterfaceIndex $here.ifIndex).IPAddress.Split('%')[0]
+          $other = (Get-NetIPAddress -AddressFamily IPv6 -InterfaceAlias 'vEthernet (other)').IPAddress.Split('%')[0]
+          "here $mine  other $other"
+          Get-NetFirewallProfile | Format-Table Name, Enabled
+          @"
+          import socket, struct, sys, time
+          i, mine, kind = int(sys.argv[1]), sys.argv[2], sys.argv[3]
+          pton = lambda a: socket.inet_pton(socket.AF_INET6, a)
+          def csum(p):
+              b = pton(mine) + pton('ff02::1') + struct.pack('!II', len(p), 58) + p
+              n = sum(struct.unpack('!%dH' % (len(b) // 2), b))
+              while n >> 16: n = (n & 0xffff) + (n >> 16)
+              return ~n & 0xffff
+          p = struct.pack('!BBHHH', 128, 0, 0, 7, 1)
+          p = p[:2] + struct.pack('!H', csum(p)) + p[4:]
+          ext = bytes([58, 0, 0x80, 4, 0, 0, 0, 0]) if kind == 'opt' else b''
+          r = socket.socket(socket.AF_INET6, socket.SOCK_RAW, 58)
+          r.bind((mine, 0, 0, i))
+          s = socket.socket(socket.AF_INET6, socket.SOCK_RAW, 60 if ext else 58)
+          s.setsockopt(41, 9, i); s.setsockopt(41, 10, 1); s.setsockopt(41, 11, 0)
+          s.bind((mine, 0, 0, i))
+          print('sent', s.sendto(ext + p, ('ff02::1', 0, 0, i)))
+          r.settimeout(3); end = time.time() + 3
+          while time.time() < end:
+              try: d, a = r.recvfrom(2000)
+              except socket.timeout: break
+              except OSError as e: print(e); break
+              print('  type', d[0], 'code', d[1], 'from', a[0])
+          "@ | Set-Content all.py
+          foreach ($on in 'True', 'False') {
+            Set-NetFirewallProfile -All -Enabled $on
+            foreach ($kind in 'echo', 'opt') {
+              "== firewall $on, $kind"
+              Remove-NetNeighbor -InterfaceIndex $here.ifIndex -AddressFamily IPv6 -Confirm:$false -ErrorAction SilentlyContinue
+              python all.py $here.ifIndex $mine $kind
+              Get-NetNeighbor -InterfaceIndex $here.ifIndex -AddressFamily IPv6 | Where-Object IPAddress -like 'fe80*' | Format-Table IPAddress, State, LinkLayerAddress
+            }
+          }
+          Set-NetFirewallProfile -All -Enabled True
+          function Ask($to) {
+            $u = [System.Net.Sockets.UdpClient]::new([System.Net.Sockets.AddressFamily]::InterNetworkV6)
+            $u.Send([byte[]]@(), 0, [System.Net.IPEndPoint]::new([System.Net.IPAddress]::Parse("$to%$($here.ifIndex)"), 9)) | Out-Null
+            $u.Close()
+          }
+          function Watch($to, $seconds) {
+            $end = (Get-Date).AddSeconds($seconds); $last = 'x'
+            while ((Get-Date) -lt $end) {
+              $n = Get-NetNeighbor -InterfaceIndex $here.ifIndex -IPAddress $to -ErrorAction SilentlyContinue
+              $now = "[$($n.State) $($n.LinkLayerAddress)]"
+              if ($now -ne $last) { "$(Get-Date -Format ss.fff) $now"; $last = $now }
+              Start-Sleep -Milliseconds 150
+            }
+          }
+          "== absent, not listed before"; Ask 'fe80::dead'; Watch 'fe80::dead' 12
+          "== absent, asked again"; Ask 'fe80::dead'; Watch 'fe80::dead' 12
+          "== there, not listed before"
+          Remove-NetNeighbor -InterfaceIndex $here.ifIndex -AddressFamily IPv6 -Confirm:$false -ErrorAction SilentlyContinue
+          Ask $other; Watch $other 4
