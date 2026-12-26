@@ -65,8 +65,8 @@ function Test-Refused([string]$case, [string]$from, [string[]]$arguments) {
 }
 
 # Run by hand on the service's directories, Seed would leave files there that
-# the service refuses. setup reset, which the MSI runs, repairs what an earlier
-# release left, and keeps the certificate. The service is stopped after it.
+# the service refuses. Without the service nothing stops it, so setup reset, which the
+# MSI runs, repairs that and keeps the certificate. The service is stopped after it.
 function Test-ByHand {
     $certs = Join-Path $dir "certs"
     $certificate = Join-Path $certs "server.crt"
@@ -126,18 +126,24 @@ foreach ($shell in "PowerShell", "Git Bash") {
         }
         $ok = (Test-Files "$shell, $name $command") -and $ok
     }
-    # What `seed backup` or a restore of 0.306 or 0.307 left. The package runs
-    # `setup reset`, which repairs it also beside an archive anybody could have
-    # changed: that one it refuses.
-    $left = "$data/old-backup.tar.gz"
+    # A backup in another folder is open to the administrator who made it, and stays so
+    # when it is moved here. The package runs `setup reset`, which repairs it also
+    # beside an archive anybody could have changed: that one it refuses.
+    $made = "$env:USERPROFILE/moved.tar.gz"
+    $moved = "$data/moved.tar.gz"
     $refused = "$data/changed-by-anybody.tar.gz"
-    foreach ($file in $left, $refused) { [IO.File]::WriteAllText($file, "") }
-    & icacls.exe $left.Replace("/", "\") /grant "$($me.Name):(F)" | Out-Null
+    & $exe backup -o $made | Out-Null
+    if ($LASTEXITCODE -ne 0) { throw "${shell}: the backup to move exited $LASTEXITCODE" }
+    Move-Item $made $moved
+    if ((Get-Acl $moved).GetAccessRules($true, $true, [Security.Principal.SecurityIdentifier]).IdentityReference -notcontains $me.User) {
+        throw "${shell}: $moved is not open to this account, so this proves nothing"
+    }
+    [IO.File]::WriteAllText($refused, "")
     & icacls.exe $refused.Replace("/", "\") /grant "*S-1-5-32-545:(M)" | Out-Null
     & $exe setup reset *> $null
     if ($LASTEXITCODE -eq 0) { throw "${shell}: setup reset accepted $refused" }
     Remove-Item $refused
-    $ok = (Test-Files "$shell, what an earlier release left") -and $ok
+    $ok = (Test-Files "$shell, a backup moved here") -and $ok
     # Going back to an older release: uninstall, with the data kept.
     Uninstall-Seed "PURGE=0"
     if (-not (Test-Path $backup)) { throw "the uninstall removed the data" }

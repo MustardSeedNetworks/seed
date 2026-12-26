@@ -11,7 +11,6 @@ import (
 	"github.com/MustardSeedNetworks/seed/internal/api"
 	"github.com/MustardSeedNetworks/seed/internal/auth"
 	"github.com/MustardSeedNetworks/seed/internal/config"
-	"github.com/MustardSeedNetworks/seed/internal/license"
 	"github.com/MustardSeedNetworks/seed/internal/paths"
 )
 
@@ -40,13 +39,10 @@ func installerSetupCLI() setupcode.CLI {
 		Port:    config.DefaultHTTPSPort,
 		Dir:     func() (string, error) { return api.SetupCodeDir(system.DataDir), nil },
 		Claimed: setupComplete(system.ConfigFile),
-		// A file written here under another account, as by hand, is open to that account,
-		// and the service refuses that.
+		// The service refuses files here that an administrator's own account can open.
+		// Seed run by hand while no service is installed leaves such a certificate,
+		// and a backup moved here from another folder keeps the access it had there.
 		Repairs: []func() ([]string, error){
-			func() ([]string, error) {
-				return securedir.RestoreAccess(
-					system.ConfigDir, []string{license.Policy().LicenseFileName}, securedir.Options{})
-			},
 			func() ([]string, error) { return securedir.RestoreArchives(system.DataDir, securedir.Options{}) },
 			func() ([]string, error) { return httpserver.RestoreCertAccess(system.CertDir, securedir.Options{}) },
 		},
