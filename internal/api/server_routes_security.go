@@ -87,6 +87,12 @@ func (s *Server) setupSecurityRoutes() {
 			Auth:    true,
 		},
 		{
+			Path:    APIVersionPrefix + "/security/devices/retention",
+			Handler: s.handleDeviceRetention,
+			Methods: get,
+			Auth:    true,
+		},
+		{
 			Path:    APIVersionPrefix + "/security/devices/settings",
 			Handler: s.handleDevicesSettings,
 			Methods: getPut,

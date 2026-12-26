@@ -2598,6 +2598,26 @@ components:
                 - discoveryMethod
                 - lastSeen
             type: object
+        DeviceRetentionResponse:
+            additionalProperties: false
+            properties:
+                linkLocalNotKnown:
+                    type: integer
+                networkNotKnown:
+                    type: integer
+                networkNotScanned:
+                    type: integer
+                notAsked:
+                    type: integer
+                scanDays:
+                    type: integer
+            required:
+                - scanDays
+                - networkNotKnown
+                - networkNotScanned
+                - linkLocalNotKnown
+                - notAsked
+            type: object
         DeviceScanResponse:
             additionalProperties: false
             properties:
@@ -20439,6 +20459,34 @@ paths:
                             schema:
                                 $ref: '#/components/schemas/DeviceAuthorizationsResponse'
                     description: Every device an operator has classed. A device not listed is unknown.
+                "401":
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Error'
+                    description: Missing or invalid bearer token.
+                "405":
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Error'
+                    description: Method not allowed; the Allow header lists the accepted set.
+                "500":
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Error'
+                    description: Internal error.
+    /api/v1/security/devices/retention:
+        get:
+            operationId: getApiV1SecurityDevicesRetention
+            responses:
+                "200":
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/DeviceRetentionResponse'
+                    description: When Seed deletes a device that it no longer hears, and how many silent devices it cannot check.
                 "401":
                     content:
                         application/json:

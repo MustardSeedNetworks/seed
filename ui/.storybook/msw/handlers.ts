@@ -23,6 +23,7 @@ import { historyRange, INTERFACES, interfaceHistory } from '../../src/test/inter
 import { SETTINGS_RESPONSE } from '../../src/test/settingsResponse';
 import type { CategorizedInterfacesResponse } from '../../src/types/generated/categorized-interfaces-response';
 import type { DeviceCredentialListResponse } from '../../src/types/generated/device-credential-list-response';
+import type { DeviceRetentionResponse } from '../../src/types/generated/device-retention-response';
 import type { DiscoveryOptionsResponse } from '../../src/types/generated/discovery-options-response';
 import type { LifecycleFeedResponse } from '../../src/types/generated/lifecycle-feed-response';
 import type { PasskeyEntry } from '../../src/types/generated/passkey-entry';
@@ -116,6 +117,17 @@ export const handlers = [
         },
       ],
       wifi: [],
+    }),
+  ),
+
+  // DiscoverySettings says when a silent device is deleted.
+  http.get('*/api/v1/security/devices/retention', () =>
+    HttpResponse.json<DeviceRetentionResponse>({
+      scanDays: 450,
+      networkNotKnown: 12,
+      networkNotScanned: 1,
+      linkLocalNotKnown: 1,
+      notAsked: 3,
     }),
   ),
 

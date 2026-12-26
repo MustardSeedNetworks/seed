@@ -527,6 +527,9 @@
     "invalidAddress": "Introduzca una dirección IP o un nombre de host, sin puerto, corchetes ni espacios.",
     "invalidAddressHint": "Ejemplos: 10.0.0.1, core.example.net, 2001:db8::1. Una dirección IPv6 de enlace local lleva su interfaz tras un signo de porcentaje: fe80::1%eth0."
   },
+  "deviceRetention": {
+    "readFailed": "No se pudo leer el número de dispositivos que Seed no puede comprobar."
+  },
   "deviceAuthorization": {
     "storeUnavailable": "La autorización de dispositivos no está disponible: la base de datos no está abierta",
     "readFailed": "No se pudieron leer las clases de los dispositivos",

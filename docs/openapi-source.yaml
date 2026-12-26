@@ -1879,6 +1879,14 @@ operations:
           application/json:
             schema:
               $ref: '#/components/schemas/DeviceDiscoveryStatusResponse'
+  GET /api/v1/security/devices/retention:
+    responses:
+      "200":
+        description: When Seed deletes a device that it no longer hears, and how many silent devices it cannot check.
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/DeviceRetentionResponse'
   GET /api/v1/security/devices/settings:
     responses:
       "200":

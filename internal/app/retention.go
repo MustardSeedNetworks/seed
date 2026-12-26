@@ -6,6 +6,7 @@ package app
 
 import (
 	"context"
+	"time"
 
 	"github.com/MustardSeedNetworks/seed/internal/database"
 )
@@ -58,4 +59,24 @@ func RunDataRetention(
 		SNMPObservationDays: database.DefaultRetentionPolicy().SNMPObservationDays,
 		ListenerEventDays:   retentionDays,
 	})
+}
+
+// DeviceRetention says after how many days with a scan of its network Seed deletes a
+// device that it did not hear, 0 for never, and how many devices nothing counts for.
+type DeviceRetention struct {
+	database.DevicesNotChecked
+
+	ScanDays int
+}
+
+// ReadDeviceRetention reads the numbers for the operator's window of retentionDays.
+func ReadDeviceRetention(
+	ctx context.Context, persist *Persistence, retentionDays int, now time.Time,
+) (DeviceRetention, error) {
+	if retentionDays <= 0 {
+		return DeviceRetention{}, nil
+	}
+	days := deviceMissedDays(retentionDays)
+	notChecked, err := persist.handle().Devices().CountNotChecked(ctx, now.AddDate(0, 0, -days))
+	return DeviceRetention{ScanDays: days, DevicesNotChecked: notChecked}, err
 }

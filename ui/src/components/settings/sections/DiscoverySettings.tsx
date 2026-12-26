@@ -18,6 +18,7 @@ import type {
 } from '../../../types/settings';
 import { Info, ScanSearch } from '../../ui/Icons';
 import { AutoSaveIndicator } from './AutoSaveIndicator';
+import { DeviceRetentionNote } from './discovery/DeviceRetentionNote';
 import { DiscoveryCustomOptions } from './discovery/DiscoveryCustomOptions';
 import { DiscoveryServiceStatus } from './discovery/DiscoveryServiceStatus';
 import { DiscoveryTimingSettings } from './discovery/DiscoveryTimingSettings';
@@ -193,6 +194,7 @@ export function DiscoverySettings({
           loading={statusLoading}
           onRefresh={fetchServiceStatus}
         />
+        <DeviceRetentionNote />
 
         <Tooltip text={readOnlyReason}>
           {(description) => (

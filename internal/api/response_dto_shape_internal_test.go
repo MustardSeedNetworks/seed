@@ -22,6 +22,8 @@ import (
 	"github.com/MustardSeedNetworks/seed/internal/app"
 	"github.com/MustardSeedNetworks/seed/internal/auth"
 	"github.com/MustardSeedNetworks/seed/internal/config"
+	"github.com/MustardSeedNetworks/seed/internal/database"
+	"github.com/MustardSeedNetworks/seed/internal/database/dbtest"
 	"github.com/MustardSeedNetworks/seed/internal/diagnostics/dhcp"
 	"github.com/MustardSeedNetworks/seed/internal/discovery"
 	"github.com/MustardSeedNetworks/seed/internal/discovery/enumerate"
@@ -234,6 +236,24 @@ func TestDiscoveryServiceStatusResponseShape(t *testing.T) {
 	require.Equal(t, int64(300_000), got.RescanIntervalMs)
 	require.Equal(t, "healthy", got.DegradationStatus.OverallHealth)
 	require.Equal(t, []enumerate.SweepCoverage{}, got.SweepCoverage, "an array, not null, before the first sweep")
+}
+
+func TestDeviceRetentionSaysWhenDevicesAreDeleted(t *testing.T) {
+	t.Parallel()
+	cfg := &config.Config{}
+	cfg.Database.RetentionDays = 90
+	db := dbtest.Open(t)
+	require.NoError(
+		t,
+		db.Devices().UpsertByMAC(t.Context(), &database.Device{
+			IPAddress: "192.0.2.1", LastSeen: time.Now().AddDate(-2, 0, 0),
+		}),
+	)
+	s := &Server{config: cfg, persist: app.NewPersistence(db)}
+	w := serve(t, s.handleDeviceRetention, "/api/v1/security/devices/retention")
+	var got DeviceRetentionResponse
+	require.NoError(t, json.Unmarshal(w.Body.Bytes(), &got))
+	require.Equal(t, DeviceRetentionResponse{ScanDays: 450, NetworkNotKnown: 1}, got)
 }
 
 // The port scan sent the domain result, whose scanTime was a Go duration in

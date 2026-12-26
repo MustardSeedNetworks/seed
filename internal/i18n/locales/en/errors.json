@@ -527,6 +527,9 @@
     "invalidAddress": "Enter an IP address or a host name, without a port, brackets or spaces.",
     "invalidAddressHint": "Examples: 10.0.0.1, core.example.net, 2001:db8::1. A link-local IPv6 address takes its interface after a percent sign: fe80::1%eth0."
   },
+  "deviceRetention": {
+    "readFailed": "The number of devices that Seed cannot check could not be read."
+  },
   "deviceAuthorization": {
     "storeUnavailable": "Device authorization is unavailable: the database is not open",
     "readFailed": "Failed to read the device classes",

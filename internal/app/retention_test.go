@@ -225,3 +225,29 @@ func TestCheckDataDisk(t *testing.T) {
 	require.Positive(t, d.Total)
 	require.Positive(t, d.DBBytes)
 }
+
+func TestReadDeviceRetention(t *testing.T) {
+	t.Parallel()
+	db := dbtest.Open(t)
+	persist := app.NewPersistence(db)
+	now := time.Now()
+	for id, days := range map[string]int{"a": 99, "b": 101} {
+		_, err := db.Exec(t.Context(), `
+			INSERT OR IGNORE INTO device_networks (id, prefix, gateway_mac) VALUES (1, '192.0.2.0/24', '02:00:00:00:00:AA');
+			INSERT INTO devices (id, ip_address, first_seen, last_seen, network_id) VALUES (?1, '192.0.2.1', ?2, ?2, 1)`,
+			id, now.AddDate(0, 0, -days).UTC().Format(time.RFC3339))
+		require.NoError(t, err)
+	}
+	got, err := app.ReadDeviceRetention(t.Context(), persist, 20, now)
+	require.NoError(t, err)
+	require.Equal(t, 100, got.ScanDays)
+	require.Equal(t, 1, got.NetworkNotScanned)
+
+	got, err = app.ReadDeviceRetention(t.Context(), persist, 1, now)
+	require.NoError(t, err)
+	require.Equal(t, 90, got.ScanDays, "as in the clean-up")
+
+	got, err = app.ReadDeviceRetention(t.Context(), persist, 0, now)
+	require.NoError(t, err)
+	require.Zero(t, got, "everything is kept, so there is nothing to say about it")
+}

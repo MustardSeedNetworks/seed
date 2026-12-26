@@ -198,27 +198,29 @@ export const MIXED_SECTIONS: MixedSectionFixture[] = [
     header: /^discovery$/i,
     readControl: /^refresh$/i,
     render: () => (
-      <DiscoverySettings
-        networkDiscoverySettings={DEFAULT_NETWORK_DISCOVERY_SETTINGS}
-        setNetworkDiscoverySettings={noop}
-        networkDiscoveryStatus="idle"
-        subnets={[]}
-        subnetsStatus="idle"
-        newSubnetCidr=""
-        setNewSubnetCidr={noop}
-        newSubnetName=""
-        setNewSubnetName={noop}
-        subnetError={null}
-        setSubnetError={noop}
-        addSubnet={noop}
-        toggleSubnet={noop}
-        deleteSubnet={noop}
-        snmpSettings={DEFAULT_SNMP_SETTINGS}
-        setSnmpSettings={noop}
-        snmpStatus="idle"
-        cardSettings={DEFAULT_CARD_SETTINGS}
-        updateCardSettings={noop}
-      />
+      <QueryClientProvider client={new QueryClient()}>
+        <DiscoverySettings
+          networkDiscoverySettings={DEFAULT_NETWORK_DISCOVERY_SETTINGS}
+          setNetworkDiscoverySettings={noop}
+          networkDiscoveryStatus="idle"
+          subnets={[]}
+          subnetsStatus="idle"
+          newSubnetCidr=""
+          setNewSubnetCidr={noop}
+          newSubnetName=""
+          setNewSubnetName={noop}
+          subnetError={null}
+          setSubnetError={noop}
+          addSubnet={noop}
+          toggleSubnet={noop}
+          deleteSubnet={noop}
+          snmpSettings={DEFAULT_SNMP_SETTINGS}
+          setSnmpSettings={noop}
+          snmpStatus="idle"
+          cardSettings={DEFAULT_CARD_SETTINGS}
+          updateCardSettings={noop}
+        />
+      </QueryClientProvider>
     ),
   },
   {
@@ -384,6 +386,13 @@ export const API_GET_BODIES: Record<string, unknown> = {
     ],
   },
   '/api/v1/interfaces': { ethernet: [{ name: 'eth1' }], wifi: [] },
+  '/api/v1/security/devices/retention': {
+    scanDays: 450,
+    networkNotKnown: 2,
+    networkNotScanned: 1,
+    linkLocalNotKnown: 1,
+    notAsked: 1,
+  },
   '/api/v1/audit': {
     entries: [
       {

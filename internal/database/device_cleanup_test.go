@@ -454,3 +454,43 @@ func TestTheAuditEntryCountsThoseWithoutALinkLocalAddress(t *testing.T) {
 	).Scan(&kept))
 	require.Equal(t, 2, kept)
 }
+
+func TestCountsTheDevicesThatNobodyChecks(t *testing.T) {
+	t.Parallel()
+	db := dbtest.Open(t)
+	none, err := db.Devices().CountNotChecked(t.Context(), time.Now())
+	require.NoError(t, err)
+	require.Zero(t, none)
+
+	execSQL(t, db, `INSERT INTO device_networks (id, prefix, gateway_mac) VALUES
+		(1, '192.0.2.0/24', '02:00:00:00:00:AA'), (2, '192.0.2.0/24', '02:00:00:00:00:BB')`)
+	execSQL(t, db, `INSERT INTO device_scan_days VALUES (1, '2026-06-02'), (2, '2026-05-31')`)
+	for id, d := range map[string]struct {
+		network          any
+		heard, missedDay any
+		ipv6             string
+	}{
+		"heard since":                {1, "2026-06-01T00:00:00Z", nil, ""},
+		"missed since":               {1, "2025-01-01T00:00:00Z", "2026-06-01", ""},
+		"not asked":                  {1, "2025-01-01T00:00:00Z", "2026-05-31", "fe80::1"},
+		"not asked, never missed":    {1, "2025-01-01T00:00:00Z", nil, "fe80::1"},
+		"link-local not known":       {1, "2025-01-01T00:00:00Z", nil, "2001:db8::1"},
+		"network not scanned":        {2, "2025-01-01T00:00:00Z", "2026-05-31", ""},
+		"network gone, heard lately": {2, "2026-06-01T08:00:00Z", nil, ""},
+		"network not known":          {nil, "2025-01-01T00:00:00Z", nil, ""},
+		"not known, heard lately":    {nil, "2026-06-01T08:00:00Z", nil, ""},
+	} {
+		execSQL(t, db, `INSERT INTO devices (id, ip_address, first_seen, last_seen, network_id, missed_on)
+			VALUES (?1, '192.0.2.9', ?2, ?2, ?3, ?4)`, id, d.heard, d.network, d.missedDay)
+		if d.ipv6 != "" {
+			execSQL(t, db, `INSERT INTO device_ipv6_addresses VALUES (?1, ?2, ?3, ?3)`, id, d.ipv6, d.heard)
+		}
+	}
+	execSQL(t, db, `INSERT INTO devices (id, ip_address, first_seen, last_seen, network_id, heard_over_ipv4)
+		VALUES ('ARP heard it last', '192.0.2.8', '2025-01-01T00:00:00Z', '2025-01-01T00:00:00Z', 1, 1)`)
+	got, err := db.Devices().CountNotChecked(t.Context(), time.Date(2026, 6, 1, 15, 0, 0, 0, time.UTC))
+	require.NoError(t, err)
+	require.Equal(t, database.DevicesNotChecked{
+		NetworkNotKnown: 1, NetworkNotScanned: 1, LinkLocalNotKnown: 1, NotAsked: 3,
+	}, got)
+}

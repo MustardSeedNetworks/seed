@@ -6,6 +6,7 @@ import (
 
 	"github.com/MustardSeedNetworks/roots/pkg/apierr"
 
+	"github.com/MustardSeedNetworks/seed/internal/app"
 	"github.com/MustardSeedNetworks/seed/internal/config"
 	"github.com/MustardSeedNetworks/seed/internal/discovery"
 	"github.com/MustardSeedNetworks/seed/internal/discovery/enumerate"
@@ -204,5 +205,38 @@ func (s *Server) handleDiscoveryServiceStatus(w http.ResponseWriter, r *http.Req
 		RescanIntervalMs:  status.RescanInterval.Milliseconds(),
 		ProfilingStatus:   status.ProfilingStatus,
 		DegradationStatus: status.DegradationStatus,
+	})
+}
+
+// DeviceRetentionResponse is GET /security/devices/retention: when Seed deletes a device
+// that it does not hear, and how many devices it cannot tell that of.
+type DeviceRetentionResponse struct {
+	// Days on which its network was scanned and the device not heard, 0 for never.
+	ScanDays          int `json:"scanDays"`
+	NetworkNotKnown   int `json:"networkNotKnown"`
+	NetworkNotScanned int `json:"networkNotScanned"`
+	LinkLocalNotKnown int `json:"linkLocalNotKnown"`
+	NotAsked          int `json:"notAsked"`
+}
+
+// handleDeviceRetention reads every stored device, so it is apart from the status that the
+// settings page polls.
+func (s *Server) handleDeviceRetention(w http.ResponseWriter, r *http.Request) {
+	if s.persistence() == nil {
+		writeErr(
+			w,
+			r,
+			localErr(r, apierr.Unavailable, "errors.deviceRetention.readFailed", "errors.service.notAvailableHint"),
+		)
+		return
+	}
+	kept, err := app.ReadDeviceRetention(r.Context(), s.persistence(), s.config.Database.RetentionDays, time.Now())
+	if err != nil {
+		writeErr(w, r, internalErr(r, err, "errors.deviceRetention.readFailed"))
+		return
+	}
+	apierr.WriteJSON(w, r, logging.FromContext(r.Context()), http.StatusOK, DeviceRetentionResponse{
+		ScanDays: kept.ScanDays, NetworkNotKnown: kept.NetworkNotKnown,
+		NetworkNotScanned: kept.NetworkNotScanned, LinkLocalNotKnown: kept.LinkLocalNotKnown, NotAsked: kept.NotAsked,
 	})
 }

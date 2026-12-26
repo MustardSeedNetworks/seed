@@ -419,6 +419,7 @@ func Targets() []Target {
 		{&discovery.AdvancedProbeResult{}, "advanced-probe-result.schema.json"},
 		{&api.DiscoveryOptionsResponse{}, "discovery-options-response.schema.json"},
 		{&api.DiscoveryServiceStatusResponse{}, "discovery-service-status-response.schema.json"},
+		{&api.DeviceRetentionResponse{}, "device-retention-response.schema.json"},
 		{&discovery.EngineCapabilities{}, "engine-capabilities.schema.json"},
 		{&api.BuildVersionResponse{}, "build-version-response.schema.json"},
 		// One /__capabilities manifest entry: the registrar's own pure-data

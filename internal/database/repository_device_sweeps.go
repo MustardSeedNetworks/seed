@@ -464,6 +464,41 @@ func (r *DeviceRepository) Addresses(ctx context.Context) ([]string, error) {
 	return out, json.Unmarshal([]byte(addresses), &out)
 }
 
+// DevicesNotChecked are the numbers of devices that were neither heard nor counted as
+// missed since a date, by the reason.
+type DevicesNotChecked struct {
+	// NetworkNotKnown have no network whose scans could count.
+	NetworkNotKnown int
+	// NetworkNotScanned are in a network that no scan covered since.
+	NetworkNotScanned int
+	// LinkLocalNotKnown are in a network that was covered, but ARP did not hear them last,
+	// and Seed does not know the IPv6 address that a device keeps.
+	LinkLocalNotKnown int
+	// NotAsked are the others in a network that was covered, by scans that did not ask them.
+	NotAsked int
+}
+
+// CountNotChecked counts the devices that DeleteMissed cannot get to. since is the day
+// from which on a device or a network counts as checked.
+func (r *DeviceRepository) CountNotChecked(ctx context.Context, since time.Time) (DevicesNotChecked, error) {
+	var n DevicesNotChecked
+	err := r.db.QueryRow(ctx, `
+		WITH scanned AS (SELECT DISTINCT network_id FROM device_scan_days WHERE day >= ?1)
+		SELECT COALESCE(SUM(network_id IS NULL AND old), 0),
+			COALESCE(SUM(network_id IS NOT NULL AND old AND network_id NOT IN scanned), 0),
+			COALESCE(SUM(old AND network_id IN scanned AND not_known), 0),
+			COALESCE(SUM(old AND network_id IN scanned AND NOT not_known), 0)
+		FROM (SELECT network_id, max(date(last_seen), COALESCE(missed_on, '')) < ?1 AS old,
+			NOT heard_over_ipv4 AND NOT EXISTS (SELECT 1 FROM device_ipv6_addresses
+				WHERE device_id = d.id AND address LIKE 'fe80:%') AS not_known FROM devices d)
+	`, since.UTC().Format(time.DateOnly)).Scan(
+		&n.NetworkNotKnown, &n.NetworkNotScanned, &n.LinkLocalNotKnown, &n.NotAsked)
+	if err != nil {
+		return n, fmt.Errorf("count devices that are not checked: %w", err)
+	}
+	return n, nil
+}
+
 func isConstraintError(err error) bool {
 	const primaryCode = 0xff
 	var sqliteErr *sqlite.Error

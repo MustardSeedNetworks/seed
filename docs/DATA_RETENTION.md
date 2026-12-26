@@ -89,7 +89,8 @@ Some devices stay however long they are silent:
   left its other addresses and still be there. The audit log counts these, and those
   whose network is not known, at each deletion.
 
-A device that moves behind a router gets a second record without a MAC address. The old one
+Settings > Discovery shows the period and how many devices nobody checks. A device
+that moves behind a router gets a second record without a MAC address. The old one
 goes like any other.
 
 To find out whether a device that uses only IPv6 is still there, each scan sends
