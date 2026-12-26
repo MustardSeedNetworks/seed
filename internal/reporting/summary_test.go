@@ -381,7 +381,7 @@ func TestSummaryJSONCarriesTheSummary(t *testing.T) {
 		t.Context(),
 		"summary",
 		reporting.FormatJSON,
-		&reporting.ReportParams{Language: reporttext.English},
+		reporting.ReportParams{Language: reporttext.English},
 	)
 	require.NoError(t, err)
 	var report *reporting.Report
@@ -414,7 +414,7 @@ func TestSummaryReportScopedToAGroup(t *testing.T) {
 	now := time.Now().UTC()
 	targetID := seedSummaryStores(t, db, now.Add(-20*time.Hour), now.Add(-2*time.Hour))
 	gen, _ := newCapacityGenerator(t, db)
-	params := &reporting.ReportParams{Language: reporttext.English, Group: &reporting.GroupScope{
+	params := reporting.ReportParams{Language: reporttext.English, Group: &reporting.GroupScope{
 		ID: "g1", Name: "core", Targets: []string{targetID}, Addresses: []string{"10.0.0.1"},
 	}}
 
@@ -466,7 +466,7 @@ func TestSummaryRejectsFormatsItDoesNotRender(t *testing.T) {
 		t.Context(),
 		"summary",
 		reporting.FormatHTML,
-		&reporting.ReportParams{Language: reporttext.English},
+		reporting.ReportParams{Language: reporttext.English},
 	)
 	require.Error(t, err)
 
@@ -474,7 +474,7 @@ func TestSummaryRejectsFormatsItDoesNotRender(t *testing.T) {
 		t.Context(),
 		reporting.ReportTypeSummary,
 		reporting.FormatCSV,
-		&reporting.ReportParams{Language: reporttext.English},
+		reporting.ReportParams{Language: reporttext.English},
 	)
 	require.NoError(t, err)
 	eventually(t, func() bool {

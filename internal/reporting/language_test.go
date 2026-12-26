@@ -132,7 +132,7 @@ func TestAReportInAnotherLanguageIsRefused(t *testing.T) {
 	t.Parallel()
 	report := &reporting.Report{Parameters: reporting.ReportParams{Language: "../en"}}
 	_, err := (&reporting.GeneratorService{}).Generate(t.Context(), reporting.ReportTypeExecutive,
-		reporting.FormatPDF, &reporting.ReportParams{})
+		reporting.FormatPDF, reporting.ReportParams{})
 	require.ErrorIs(t, err, reporttext.ErrLanguage, "no language")
 	_, err = (&reporting.GeneratorService{}).ExportGeneratePDF(report, &reporting.AggregatedData{})
 	require.ErrorIs(t, err, reporttext.ErrLanguage)

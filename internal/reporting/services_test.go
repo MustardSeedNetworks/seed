@@ -881,37 +881,37 @@ func TestGeneratorService_Generate(t *testing.T) {
 		name       string
 		reportType reporting.ReportType
 		format     reporting.ExportFormat
-		params     *reporting.ReportParams
+		params     reporting.ReportParams
 	}{
 		{
 			name:       "executive PDF",
 			reportType: reporting.ReportTypeExecutive,
 			format:     reporting.FormatPDF,
-			params:     &reporting.ReportParams{Language: reporttext.English},
+			params:     reporting.ReportParams{Language: reporttext.English},
 		},
 		{
 			name:       "vulnerability HTML",
 			reportType: reporting.ReportTypeVulnerability,
 			format:     reporting.FormatHTML,
-			params:     &reporting.ReportParams{Language: reporttext.English},
+			params:     reporting.ReportParams{Language: reporttext.English},
 		},
 		{
 			name:       "performance CSV",
 			reportType: reporting.ReportTypePerformance,
 			format:     reporting.FormatCSV,
-			params:     &reporting.ReportParams{Language: reporttext.English},
+			params:     reporting.ReportParams{Language: reporttext.English},
 		},
 		{
 			name:       "inventory JSON",
 			reportType: reporting.ReportTypeInventory,
 			format:     reporting.FormatJSON,
-			params:     &reporting.ReportParams{Language: reporttext.English},
+			params:     reporting.ReportParams{Language: reporttext.English},
 		},
 		{
 			name:       "with date range",
 			reportType: reporting.ReportTypeExecutive,
 			format:     reporting.FormatHTML,
-			params: &reporting.ReportParams{
+			params: reporting.ReportParams{
 				Language: reporttext.English,
 				DateRange: &reporting.DateRange{
 					Start: time.Now().AddDate(0, 0, -7),
@@ -923,7 +923,7 @@ func TestGeneratorService_Generate(t *testing.T) {
 			name:       "detailed PDF",
 			reportType: reporting.ReportTypeDetailed,
 			format:     reporting.FormatPDF,
-			params:     &reporting.ReportParams{Language: reporttext.English},
+			params:     reporting.ReportParams{Language: reporttext.English},
 		},
 	}
 
@@ -1003,7 +1003,7 @@ func TestGeneratorService_GenerateFromTemplate(t *testing.T) {
 				ctx,
 				tt.templateID,
 				tt.format,
-				&reporting.ReportParams{Language: reporttext.English},
+				reporting.ReportParams{Language: reporttext.English},
 			)
 			if tt.wantErr {
 				require.Error(t, err)
@@ -1038,7 +1038,7 @@ func TestGeneratorService_ListReports(t *testing.T) {
 			ctx,
 			reporting.ReportTypeExecutive,
 			reporting.FormatPDF,
-			&reporting.ReportParams{Language: reporttext.English},
+			reporting.ReportParams{Language: reporttext.English},
 		)
 		require.NoError(t, err)
 	}
@@ -1069,7 +1069,7 @@ func TestGeneratorService_GetReport(t *testing.T) {
 		ctx,
 		reporting.ReportTypeExecutive,
 		reporting.FormatPDF,
-		&reporting.ReportParams{Language: reporttext.English},
+		reporting.ReportParams{Language: reporttext.English},
 	)
 	require.NoError(t, err)
 
@@ -1107,7 +1107,7 @@ func TestGeneratorService_DeleteReport(t *testing.T) {
 		ctx,
 		reporting.ReportTypeExecutive,
 		reporting.FormatPDF,
-		&reporting.ReportParams{Language: reporttext.English},
+		reporting.ReportParams{Language: reporttext.English},
 	)
 	require.NoError(t, err)
 
@@ -1280,7 +1280,7 @@ func TestGeneratorService_UnsupportedFormats(t *testing.T) {
 				ctx,
 				reporting.ReportTypeExecutive,
 				format,
-				&reporting.ReportParams{Language: reporttext.English},
+				reporting.ReportParams{Language: reporttext.English},
 			)
 			// Generation starts asynchronously, so no immediate error
 			require.NoError(t, err)
@@ -1362,7 +1362,7 @@ func TestReportParams_DateRangeCalculation(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			now := time.Now()
-			params := &reporting.ReportParams{
+			params := reporting.ReportParams{
 				Language: reporttext.English,
 				DateRange: &reporting.DateRange{
 					Start: now.AddDate(0, 0, -tt.daysRange),
@@ -1401,7 +1401,7 @@ func TestDatabaseInteraction_Reports(t *testing.T) {
 			ctx,
 			reporting.ReportTypeExecutive,
 			reporting.FormatPDF,
-			&reporting.ReportParams{Language: reporttext.English},
+			reporting.ReportParams{Language: reporttext.English},
 		)
 		require.NoError(t, err)
 		reportIDs[i] = report.ID
@@ -1502,7 +1502,7 @@ func TestGeneratorService_DownloadReport(t *testing.T) {
 		ctx,
 		reporting.ReportTypeExecutive,
 		reporting.FormatJSON,
-		&reporting.ReportParams{Language: reporttext.English},
+		reporting.ReportParams{Language: reporttext.English},
 	)
 	require.NoError(t, err)
 

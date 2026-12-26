@@ -136,7 +136,7 @@ export function draftFromSchedule(info: ReportScheduleInfo): ScheduleDraft {
     time: scheduleTime(info.schedule.hour, info.schedule.minute),
     timezone: info.schedule.timezone,
     enabled: info.enabled,
-    language: info.language,
+    language: info.language || defaults.language,
     ...(info.groupId ? { groupId: info.groupId } : {}),
   };
 }

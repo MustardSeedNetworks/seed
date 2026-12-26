@@ -121,7 +121,7 @@ func generateCapacity(t *testing.T, gen capacityGenerator, format reporting.Expo
 		t.Context(),
 		"capacity",
 		format,
-		&reporting.ReportParams{Language: reporttext.English},
+		reporting.ReportParams{Language: reporttext.English},
 	)
 	require.NoError(t, err)
 	require.Equal(t, created.ID, <-gen.reports.finished)
@@ -376,7 +376,7 @@ func TestCapacityReportScopedToAGroup(t *testing.T) {
 	require.NoError(t, db.Metrics().RecordInterfaceRates(t.Context(), rates))
 	gen, _ := newCapacityGenerator(t, db)
 
-	read := func(params *reporting.ReportParams) reporting.CapacityForecast {
+	read := func(params reporting.ReportParams) reporting.CapacityForecast {
 		t.Helper()
 		created, err := gen.Generate(t.Context(), reporting.ReportTypeCapacity, reporting.FormatJSON, params)
 		require.NoError(t, err)
@@ -401,11 +401,11 @@ func TestCapacityReportScopedToAGroup(t *testing.T) {
 		return slices.Compact(out)
 	}
 
-	all := read(&reporting.ReportParams{Language: reporttext.English})
+	all := read(reporting.ReportParams{Language: reporttext.English})
 	require.Equal(t, []string{"core-sw1", "edge-sw1"}, targets(all), "both switches have the history to forecast")
 	assert.Empty(t, all.Group)
 
-	scoped := read(&reporting.ReportParams{Language: reporttext.English, Group: &reporting.GroupScope{
+	scoped := read(reporting.ReportParams{Language: reporttext.English, Group: &reporting.GroupScope{
 		ID: "g1", Name: "core", Targets: []string{coreID},
 	}})
 	assert.Equal(t, []string{"core-sw1"}, targets(scoped))
@@ -417,7 +417,7 @@ func TestCapacityReportScopedToAGroup(t *testing.T) {
 		t.Context(),
 		reporting.ReportTypeCapacity,
 		reporting.FormatPDF,
-		&reporting.ReportParams{
+		reporting.ReportParams{
 			Language: reporttext.English,
 			Group:    &reporting.GroupScope{ID: "g1", Name: "core", Targets: []string{coreID}},
 		},
@@ -444,7 +444,7 @@ func TestCapacityRejectsFormatsItDoesNotRender(t *testing.T) {
 		t.Context(),
 		"capacity",
 		reporting.FormatCSV,
-		&reporting.ReportParams{Language: reporttext.English},
+		reporting.ReportParams{Language: reporttext.English},
 	)
 	require.Error(t, err)
 }

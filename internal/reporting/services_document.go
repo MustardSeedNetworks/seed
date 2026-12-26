@@ -20,7 +20,7 @@ var locales embed.FS
 
 // texts is the reports' texts in the language p names. Naming none is an error:
 // whoever asks for a report knows its reader, and this package does not.
-func (p *ReportParams) texts() (*reporttext.Texts, error) {
+func (p ReportParams) texts() (*reporttext.Texts, error) {
 	file, err := locales.ReadFile("locales/" + string(p.Language) + ".json")
 	if err != nil {
 		return nil, reporttext.ErrLanguage

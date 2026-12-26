@@ -19,7 +19,7 @@ func (s *GeneratorService) GenerateFromTemplate(
 	ctx context.Context,
 	templateID string,
 	format ExportFormat,
-	params *ReportParams,
+	params ReportParams,
 ) (*Report, error) {
 	tmpl, ok := s.templates.Get(templateID)
 	if !ok {

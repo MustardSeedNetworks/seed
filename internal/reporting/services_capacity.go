@@ -191,6 +191,7 @@ func (s *GeneratorService) generateCapacityPDF(report *Report, fc *CapacityForec
 	if err != nil {
 		return nil, err
 	}
+	say := pdf.words.Say
 
 	pdf.AddPage()
 	s.addPDFCover(pdf, report)
@@ -201,29 +202,29 @@ func (s *GeneratorService) generateCapacityPDF(report *Report, fc *CapacityForec
 		counts[f.Outlook]++
 	}
 	metrics := []pdfMetric{
-		{pdf.words.Say("capacity.history"), pdf.words.Say(
+		{say("capacity.history"), say(
 			"range", "from", pdf.words.Date(fc.Window.Start), "to", pdf.words.Date(fc.Window.End),
 		)},
 	}
 	if fc.Group != "" {
-		metrics = append(metrics, pdfMetric{pdf.words.Say("summary.group"), fc.Group})
+		metrics = append(metrics, pdfMetric{say("summary.group"), fc.Group})
 	}
 	metrics = append(
 		metrics,
 		pdfMetric{
-			pdf.words.Say("capacity.threshold"),
-			pdf.words.Say("capacity.thresholdValue", "threshold", threshold),
+			say("capacity.threshold"),
+			say("capacity.thresholdValue", "threshold", threshold),
 		},
-		pdfMetric{pdf.words.Say("capacity.forecast"), pdf.words.Int(len(fc.Interfaces))},
-		pdfMetric{pdf.words.Say("capacity.over"), pdf.words.Int(counts[forecast.Above])},
-		pdfMetric{pdf.words.Say("capacity.reaching"), pdf.words.Int(counts[forecast.Rising])},
-		pdfMetric{pdf.words.Say("capacity.short"), pdf.words.Int(fc.ShortHistory)},
+		pdfMetric{say("capacity.forecast"), pdf.words.Int(len(fc.Interfaces))},
+		pdfMetric{say("capacity.over"), pdf.words.Int(counts[forecast.Above])},
+		pdfMetric{say("capacity.reaching"), pdf.words.Int(counts[forecast.Rising])},
+		pdfMetric{say("capacity.short"), pdf.words.Int(fc.ShortHistory)},
 	)
 	pdf.AddPage()
-	s.addPDFSectionHeader(pdf, pdf.words.Say("capacity.title"))
+	s.addPDFSectionHeader(pdf, say("capacity.title"))
 	addPDFMetrics(pdf, metrics)
 
-	addPDFSubsection(pdf, pdf.words.Say("capacity.pressing"))
+	addPDFSubsection(pdf, say("capacity.pressing"))
 	rows := make([][]string, 0, summaryListLimit)
 	for _, f := range fc.Interfaces[:min(len(fc.Interfaces), summaryListLimit)] {
 		reaches, between := capacityCells(pdf.words, &f)
@@ -233,23 +234,19 @@ func (s *GeneratorService) generateCapacityPDF(report *Report, fc *CapacityForec
 	}
 	addPDFTable(pdf, []float64{70, 22, 22, 32, 44},
 		[]string{
-			pdf.words.Say("interfaces.interface"),
-			pdf.words.Say("capacity.busyHour"),
-			pdf.words.Say("capacity.trend"),
-			pdf.words.Say(
-				"capacity.reaches",
-				"threshold",
-				threshold,
-			),
-			pdf.words.Say("capacity.confidence", "share", share),
+			say("interfaces.interface"),
+			say("capacity.busyHour"),
+			say("capacity.trend"),
+			say("capacity.reaches", "threshold", threshold),
+			say("capacity.confidence", "share", share),
 		},
-		rows, pdf.words.Say("capacity.none", "days", pdf.words.Int(forecast.MinPoints)))
+		rows, say("capacity.none", "days", pdf.words.Int(forecast.MinPoints)))
 	addPDFMore(pdf, len(fc.Interfaces))
 
 	pdf.Ln(pdfSectionSpacingSmall)
 	pdf.SetFont("I", pdfFontSizeSmall)
 	pdf.SetTextColor(pdfColorGrayMid, pdfColorGrayMid, pdfColorGrayMid)
-	pdf.MultiCell(0, pdfCellHeightSeverity, pdf.words.Say("capacity.method", "share", share),
+	pdf.MultiCell(0, pdfCellHeightSeverity, say("capacity.method", "share", share),
 		"", "L", false)
 
 	return pdf.bytes()

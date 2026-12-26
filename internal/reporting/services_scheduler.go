@@ -243,7 +243,7 @@ func (s *SchedulerService) runScheduledReport(ctx context.Context, schedule *Sch
 func (s *SchedulerService) generateScheduled(ctx context.Context, schedule *ScheduledReport) error {
 	params := schedule.Parameters
 	if params.Language == "" {
-		return fmt.Errorf("the schedule has no language, create it again: %w", reporttext.ErrLanguage)
+		return fmt.Errorf("the schedule has no language, edit and save it: %w", reporttext.ErrLanguage)
 	}
 	if schedule.GroupID != "" {
 		s.mu.RLock()
@@ -258,7 +258,7 @@ func (s *SchedulerService) generateScheduled(ctx context.Context, schedule *Sche
 		}
 		params.Group = group
 	}
-	_, err := s.generator.GenerateFromTemplate(ctx, schedule.Template, schedule.Format, &params)
+	_, err := s.generator.GenerateFromTemplate(ctx, schedule.Template, schedule.Format, params)
 	return err
 }
 
@@ -426,8 +426,7 @@ func (s *SchedulerService) List(_ context.Context) ([]ScheduledReport, error) {
 
 // Update validates sr and replaces the scheduled report with its ID. CreatedAt
 // and LastRun belong to the scheduler and are carried over from the stored
-// entry, as is the language of whoever set it up where sr names none; NextRun
-// is recomputed from the new schedule.
+// entry; NextRun is recomputed from the new schedule.
 func (s *SchedulerService) Update(ctx context.Context, sr *ScheduledReport) error {
 	if err := s.validate(sr); err != nil {
 		return err

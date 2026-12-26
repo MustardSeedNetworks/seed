@@ -937,7 +937,7 @@ func TestGeneratorService_GenerateWithDateRanges(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			now := time.Now()
-			params := &reporting.ReportParams{
+			params := reporting.ReportParams{
 				Language: reporttext.English,
 				DateRange: &reporting.DateRange{
 					Start: now.AddDate(0, 0, -tt.daysRange),

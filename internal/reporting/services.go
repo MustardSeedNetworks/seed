@@ -172,7 +172,7 @@ func (s *GeneratorService) Generate(
 	ctx context.Context,
 	reportType ReportType,
 	format ExportFormat,
-	params *ReportParams,
+	params ReportParams,
 ) (*Report, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -186,7 +186,7 @@ func (s *GeneratorService) Generate(
 	report := &Report{
 		ID:         uuid.New().String(),
 		Name:       reportName(words, reportType, time.Now()),
-		Parameters: *params,
+		Parameters: params,
 		Type:       reportType,
 		Format:     format,
 		Status:     StatusPending,

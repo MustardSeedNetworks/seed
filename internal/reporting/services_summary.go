@@ -287,31 +287,32 @@ func (s *GeneratorService) generateSummaryPDF(report *Report, sum *NetworkSummar
 	if err != nil {
 		return nil, err
 	}
+	say := pdf.words.Say
 
 	pdf.AddPage()
 	s.addPDFCover(pdf, report)
 
 	pdf.AddPage()
-	s.addPDFSectionHeader(pdf, pdf.words.Say("summary.title"))
+	s.addPDFSectionHeader(pdf, say("summary.title"))
 	metrics := []pdfMetric{
-		{pdf.words.Say("summary.window"), pdf.words.Say(
+		{say("summary.window"), say(
 			"range", "from", pdf.words.ShortMoment(sum.Window.Start), "to", pdf.words.ShortMoment(sum.Window.End),
 		)},
 	}
 	if sum.Group != "" {
-		metrics = append(metrics, pdfMetric{pdf.words.Say("summary.group"), sum.Group})
+		metrics = append(metrics, pdfMetric{say("summary.group"), sum.Group})
 	}
 	metrics = append(metrics,
-		pdfMetric{pdf.words.Say("summary.rated"), pdf.words.Int(sum.Interfaces.Rated)},
-		pdfMetric{pdf.words.Say("summary.faulty"), pdf.words.Int(sum.Interfaces.Faulty)},
-		pdfMetric{pdf.words.Say("summary.alerts"), pdf.words.Say(
+		pdfMetric{say("summary.rated"), pdf.words.Int(sum.Interfaces.Rated)},
+		pdfMetric{say("summary.faulty"), pdf.words.Int(sum.Interfaces.Faulty)},
+		pdfMetric{say("summary.alerts"), say(
 			"summary.alertsValue", "total", pdf.words.Int(sum.Alerts.Total), "open", pdf.words.Int(sum.Alerts.Open),
 		)},
-		pdfMetric{pdf.words.Say("summary.devices"), pdf.words.Int(len(sum.Topology.NewNodes))},
-		pdfMetric{pdf.words.Say("summary.links"), pdf.words.Int(len(sum.Topology.NewLinks))},
+		pdfMetric{say("summary.devices"), pdf.words.Int(len(sum.Topology.NewNodes))},
+		pdfMetric{say("summary.links"), pdf.words.Int(len(sum.Topology.NewLinks))},
 		pdfMetric{
-			pdf.words.Say("summary.probes"),
-			pdf.words.Say(
+			say("summary.probes"),
+			say(
 				"summary.probesValue",
 				"failed",
 				pdf.words.Int(sum.Probes.Failures),
@@ -323,25 +324,25 @@ func (s *GeneratorService) generateSummaryPDF(report *Report, sum *NetworkSummar
 	addPDFMetrics(pdf, metrics)
 
 	pdf.Ln(pdfSectionSpacingMed)
-	s.addPDFSectionHeader(pdf, pdf.words.Say("interfaces.title"))
+	s.addPDFSectionHeader(pdf, say("interfaces.title"))
 	addSummaryInterfaces(pdf, &sum.Interfaces)
 
 	pdf.Ln(pdfSectionSpacingMed)
-	s.addPDFSectionHeader(pdf, pdf.words.Say("alerts.title"))
+	s.addPDFSectionHeader(pdf, say("alerts.title"))
 	addPDFMetrics(pdf, []pdfMetric{
-		{pdf.words.Say("alerts.critical"), pdf.words.Int(sum.Alerts.Critical)},
-		{pdf.words.Say("alerts.error"), pdf.words.Int(sum.Alerts.Error)},
-		{pdf.words.Say("alerts.warning"), pdf.words.Int(sum.Alerts.Warning)},
-		{pdf.words.Say("alerts.info"), pdf.words.Int(sum.Alerts.Info)},
-		{pdf.words.Say("alerts.open"), pdf.words.Int(sum.Alerts.Open)},
+		{say("alerts.critical"), pdf.words.Int(sum.Alerts.Critical)},
+		{say("alerts.error"), pdf.words.Int(sum.Alerts.Error)},
+		{say("alerts.warning"), pdf.words.Int(sum.Alerts.Warning)},
+		{say("alerts.info"), pdf.words.Int(sum.Alerts.Info)},
+		{say("alerts.open"), pdf.words.Int(sum.Alerts.Open)},
 	})
 
 	pdf.Ln(pdfSectionSpacingMed)
-	s.addPDFSectionHeader(pdf, pdf.words.Say("topology.title"))
+	s.addPDFSectionHeader(pdf, say("topology.title"))
 	addSummaryTopology(pdf, &sum.Topology)
 
 	pdf.Ln(pdfSectionSpacingMed)
-	s.addPDFSectionHeader(pdf, pdf.words.Say("probes.title"))
+	s.addPDFSectionHeader(pdf, say("probes.title"))
 	addSummaryProbes(pdf, &sum.Probes)
 
 	return pdf.bytes()
@@ -351,7 +352,8 @@ func (s *GeneratorService) generateSummaryPDF(report *Report, sum *NetworkSummar
 // 190 mm between the margins.
 
 func addSummaryInterfaces(pdf *document, sum *InterfaceSummary) {
-	addPDFSubsection(pdf, pdf.words.Say("interfaces.busiest"))
+	say := pdf.words.Say
+	addPDFSubsection(pdf, say("interfaces.busiest"))
 	rows := make([][]string, 0, len(sum.Busiest))
 	for _, h := range sum.Busiest {
 		rows = append(rows, []string{
@@ -362,16 +364,14 @@ func addSummaryInterfaces(pdf *document, sum *InterfaceSummary) {
 		})
 	}
 	addPDFTable(pdf, []float64{100, 30, 30, 30}, []string{
-		pdf.words.Say(
-			"interfaces.interface",
-		),
-		pdf.words.Say("interfaces.peak"),
-		pdf.words.Say("interfaces.meanIn"),
-		pdf.words.Say("interfaces.meanOut"),
+		say("interfaces.interface"),
+		say("interfaces.peak"),
+		say("interfaces.meanIn"),
+		say("interfaces.meanOut"),
 	}, rows,
-		pdf.words.Say("interfaces.noneRated"))
+		say("interfaces.noneRated"))
 
-	addPDFSubsection(pdf, pdf.words.Say("interfaces.faulted"))
+	addPDFSubsection(pdf, say("interfaces.faulted"))
 	rows = make([][]string, 0, len(sum.Faulted))
 	for _, h := range sum.Faulted {
 		rows = append(rows, []string{
@@ -384,30 +384,29 @@ func addSummaryInterfaces(pdf *document, sum *InterfaceSummary) {
 	}
 	addPDFTable(pdf, []float64{90, 25, 25, 25, 25},
 		[]string{
-			pdf.words.Say(
-				"interfaces.interface",
-			),
-			pdf.words.Say("interfaces.inErrors"),
-			pdf.words.Say("interfaces.outErrors"),
-			pdf.words.Say("interfaces.inDiscards"),
-			pdf.words.Say("interfaces.outDiscards"),
+			say("interfaces.interface"),
+			say("interfaces.inErrors"),
+			say("interfaces.outErrors"),
+			say("interfaces.inDiscards"),
+			say("interfaces.outDiscards"),
 		},
-		rows, pdf.words.Say("interfaces.noneFaulted"))
+		rows, say("interfaces.noneFaulted"))
 }
 
 func addSummaryTopology(pdf *document, changes *TopologyChanges) {
-	addPDFSubsection(pdf, pdf.words.Say("summary.devices"))
+	say := pdf.words.Say
+	addPDFSubsection(pdf, say("summary.devices"))
 	rows := make([][]string, 0, summaryListLimit)
 	for _, n := range changes.NewNodes[:min(len(changes.NewNodes), summaryListLimit)] {
 		rows = append(rows, []string{n.Name, n.Address, pdf.words.ShortMoment(n.FirstSeen.UTC())})
 	}
 	addPDFTable(pdf, []float64{88, 64, 38}, []string{
-		pdf.words.Say("topology.device"), pdf.words.Say("topology.address"), pdf.words.Say("topology.seen"),
+		say("topology.device"), say("topology.address"), say("topology.seen"),
 	}, rows,
-		pdf.words.Say("topology.noDevice"))
+		say("topology.noDevice"))
 	addPDFMore(pdf, len(changes.NewNodes))
 
-	addPDFSubsection(pdf, pdf.words.Say("summary.links"))
+	addPDFSubsection(pdf, say("summary.links"))
 	rows = make([][]string, 0, summaryListLimit)
 	for _, l := range changes.NewLinks[:min(len(changes.NewLinks), summaryListLimit)] {
 		rows = append(rows, []string{
@@ -416,18 +415,17 @@ func addSummaryTopology(pdf *document, changes *TopologyChanges) {
 		})
 	}
 	addPDFTable(pdf, []float64{66, 66, 20, 38}, []string{
-		pdf.words.Say(
-			"topology.from",
-		),
-		pdf.words.Say("topology.to"),
-		pdf.words.Say("topology.type"),
-		pdf.words.Say("topology.seen"),
+		say("topology.from"),
+		say("topology.to"),
+		say("topology.type"),
+		say("topology.seen"),
 	}, rows,
-		pdf.words.Say("topology.noLink"))
+		say("topology.noLink"))
 	addPDFMore(pdf, len(changes.NewLinks))
 }
 
 func addSummaryProbes(pdf *document, probes *ProbeSummary) {
+	say := pdf.words.Say
 	rows := make([][]string, 0, summaryListLimit)
 	for _, p := range probes.Outcomes[:min(len(probes.Outcomes), summaryListLimit)] {
 		latency := "-"
@@ -440,16 +438,14 @@ func addSummaryProbes(pdf *document, probes *ProbeSummary) {
 	}
 	addPDFTable(pdf, []float64{60, 30, 20, 20, 30, 30},
 		[]string{
-			pdf.words.Say(
-				"probes.probe",
-			),
-			pdf.words.Say("probes.kind"),
-			pdf.words.Say("probes.checks"),
-			pdf.words.Say("probes.failed"),
-			pdf.words.Say("probes.available"),
-			pdf.words.Say("probes.latency"),
+			say("probes.probe"),
+			say("probes.kind"),
+			say("probes.checks"),
+			say("probes.failed"),
+			say("probes.available"),
+			say("probes.latency"),
 		},
-		rows, pdf.words.Say("probes.none"))
+		rows, say("probes.none"))
 	addPDFMore(pdf, len(probes.Outcomes))
 }
 

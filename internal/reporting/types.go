@@ -81,7 +81,7 @@ type ReportParams struct {
 	// group's members.
 	Group *GroupScope `json:"group,omitempty"`
 	// Language is that of the user who asked for the report, or who set up
-	// the schedule it comes from. English when empty.
+	// the schedule it comes from. A report without one is refused.
 	Language reporttext.Language `json:"language,omitempty"`
 }
 

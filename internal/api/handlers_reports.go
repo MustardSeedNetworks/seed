@@ -195,7 +195,7 @@ func (s *Server) handleReportGenerate(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	params := &reporting.ReportParams{Language: language}
+	params := reporting.ReportParams{Language: language}
 	if req.GroupID != "" {
 		group, resolved := s.reportGroup(w, r, req.GroupID)
 		if !resolved {

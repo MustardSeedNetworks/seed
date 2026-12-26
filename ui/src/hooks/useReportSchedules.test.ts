@@ -101,6 +101,18 @@ describe('draftFromSchedule', () => {
     });
   });
 
+  // Stored before schedules had a language; the generated type cannot say so.
+  it('gives a schedule without a language the one in use, so that a save repairs it', async () => {
+    const stored = info({ frequency: 'daily', hour: 6, minute: 0, timezone: 'UTC' });
+    Object.assign(stored, { language: '' });
+    await i18n.changeLanguage('es');
+    try {
+      expect(scheduleRequest(draftFromSchedule(stored)).language).toBe('es');
+    } finally {
+      await i18n.changeLanguage('en');
+    }
+  });
+
   it('falls back to a format the template produces', () => {
     const draft = draftFromSchedule({
       ...info({ frequency: 'daily', hour: 0, minute: 0, timezone: 'UTC' }),

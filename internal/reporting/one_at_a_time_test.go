@@ -64,7 +64,7 @@ func generateJSON(t *testing.T, gen *reporting.GeneratorService) string {
 		t.Context(),
 		reporting.ReportTypeExecutive,
 		reporting.FormatJSON,
-		&reporting.ReportParams{Language: reporttext.English},
+		reporting.ReportParams{Language: reporttext.English},
 	)
 	require.NoError(t, err)
 	return report.ID
