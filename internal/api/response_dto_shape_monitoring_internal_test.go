@@ -81,7 +81,7 @@ func TestDeviceCredentialListShape(t *testing.T) {
 // array, and the UI maps over it.
 func TestEmptyPollingListsAreArrays(t *testing.T) {
 	targets, _ := newPollingTargetsTestServer(t)
-	require.JSONEq(t, `{"count":0,"targets":[]}`,
+	require.JSONEq(t, `{"count":0,"limit":1,"targets":[]}`,
 		serveClaimed(t, targets.handlePollingTargets, pollingTargetsPath).Body.String())
 
 	creds, _ := newDeviceCredentialsTestServer(t)
