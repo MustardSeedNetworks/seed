@@ -17,7 +17,19 @@ rpm) disk=$hosts:update-host-fedora-disk-10f30fba71def2dc614d498314e2373cf5a2460
 esac
 work=$(mktemp -d)
 stop() { [ ! -s "$work/qemu.pid" ] || kill -KILL "$(cat "$work/qemu.pid")" 2>/dev/null || true; }
-trap 'stop; rm -rf "$work"' EXIT
+finish() {
+  code=$?
+  # Every wrong check with its step, once more at the end.
+  if grep -q '^WRONG' "$work/log" 2>/dev/null; then
+    code=1
+    awk '/^== /{step=substr($0,4)} /^WRONG/{print "LIST " step ": " substr($0,7,400)}' "$work/log"
+  fi
+  [ "$code" = 0 ] && echo "every case ok ($kind, $case)" || echo "NOT ok ($kind, $case)"
+  stop
+  rm -rf "$work"
+  exit "$code"
+}
+trap finish EXIT
 from=$($engine create "$disk" none)
 $engine cp "$from:/disk.qcow2" - | tar -C "$work" -xf -
 $engine rm "$from" >/dev/null
@@ -39,9 +51,11 @@ wait_up() {
     [[ $state == running || $state == degraded ]] && return 0
     sleep 1
   done
-  echo "the machine did not come up"; return 1
+  say "WRONG the machine did not come up"; return 1
 }
+say() { echo "$1" | tee -a "$work/log"; }
 restart() {
+  say "== restart"
   before=$(run cat /proc/sys/kernel/random/boot_id)
   run systemctl reboot || true
   for _ in $(seq 120); do
@@ -49,7 +63,7 @@ restart() {
     [ -z "$now" ] || [ "$now" = "$before" ] || break
     sleep 1
   done
-  [ -n "$now" ] && [ "$now" != "$before" ] || { echo "the machine did not restart"; return 1; }
+  [ -n "$now" ] && [ "$now" != "$before" ] || { say "WRONG the machine did not restart"; return 1; }
   wait_up
 }
 wait_up
@@ -61,20 +75,24 @@ run 'cat >/root/commit' <<<"$PACKAGES_COMMIT"
 scp "${opts[@]}" -P 2222 "$package" root@127.0.0.1:/root/new/
 scp "${opts[@]}" -P 2222 "$last" root@127.0.0.1:/root/last/
 scp "${opts[@]}" -P 2222 proof/guest.py root@127.0.0.1:/root/
+# A wrong check doesn't end the run; a machine that can't be used does.
 guest() {
-  echo "== $1"
-  run python3 /root/guest.py "$1" && return 0
-  run journalctl -b --no-pager -o short-monotonic -u 'seed*' -u systemd-networkd -u NetworkManager | grep -v -i 'setup' | tail -150 || true
-  exit 1
+  say "== $1"
+  code=0
+  run python3 /root/guest.py "$1" 2>&1 | tee -a "$work/log" || code=${PIPESTATUS[0]}
+  [ "$code" != 0 ] || return 0
+  run journalctl -b --no-pager -o short-monotonic -u "'seed*'" -u systemd-networkd -u NetworkManager | grep -v -i 'setup' | tail -80 | sed 's/^/  | /' || true
+  [ "$code" = 3 ] || { say "WRONG the run stops here ($code)"; exit 1; }
 }
 if [ "$case" = update ]; then
   guest install-last
+  restart
+  guest restart-last
   guest update
-  echo "== the page"
-  PASSWORD=$password node proof/page.mjs
+  say "== the page"
+  PASSWORD=$password node proof/page.mjs 2>&1 | tee -a "$work/log" || say "WRONG the page's notice about the license"
   restart
   guest after-update
-  echo "every case ok ($kind, $case)"
   exit 0
 fi
 guest install
@@ -90,5 +108,4 @@ guest keep-again
 guest uninstall
 restart
 guest after-uninstall
-if [ "$kind" = deb ]; then guest purge; fi
-echo "every case ok ($kind, $case)"
+if [ "$kind" = deb ]; then guest purge; else echo "skipped: purge, which .rpm packages don't have"; fi

@@ -1,5 +1,8 @@
-"""One step of the acceptance run, as root in the machine. Seed is used as its page uses it."""
-import glob, hashlib, http.cookiejar, json, os, re, sqlite3, ssl, subprocess, sys, time, urllib.error, urllib.request
+"""One step of the acceptance run, as root in the machine. Seed is used as its page uses it.
+
+A wrong check is noted and the step goes on; its exit is 3 then. Exit 2 is a machine that the
+next steps can't use either: no installation, no answer, no sign-in."""
+import glob, hashlib, http.cookiejar, json, os, re, sqlite3, ssl, subprocess, sys, time, traceback, urllib.error, urllib.request
 
 MAC = "52:54:00:77:00:01"
 DHCP = "10.77.0.100/24"
@@ -10,19 +13,32 @@ FOLDERS = ("/run/systemd/network", "/etc/systemd/network", "/run/NetworkManager/
            "/etc/NetworkManager/system-connections")
 
 
+wrong = []
+
+
+class Unusable(Exception):
+    """Nothing after this makes sense."""
+
+
+def note(what):
+    wrong.append(what)
+    print(f"WRONG {what}", flush=True)
+
+
 def out(*cmd, ok=True):
     done = subprocess.run(cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
     if ok and done.returncode:
         # The package prints a link with the one-time setup code.
         said = "\n".join(l for l in done.stdout.splitlines() if "://" not in l)
-        sys.exit(f"WRONG {' '.join(cmd)}: {done.returncode}\n{said[-3000:]}")
+        raise RuntimeError(f"{' '.join(cmd)}: {done.returncode}\n{said[-3000:]}")
     return done.stdout.strip()
 
 
 def check(what, good, seen=""):
-    if not good:
-        sys.exit(f"WRONG {what}: {seen}")
-    print(f"ok    {what}", flush=True)
+    if good:
+        print(f"ok    {what}", flush=True)
+    else:
+        note(f"{what}: {seen}")
 
 
 NAME = next(l["ifname"] for l in json.loads(out("ip", "-j", "link")) if l.get("address") == MAC)
@@ -59,7 +75,7 @@ class Seed:
                 break
             except (urllib.error.URLError, ConnectionError) as e:
                 if time.monotonic() > end:
-                    sys.exit(f"WRONG Seed does not answer: {e}")
+                    raise Unusable(f"Seed does not answer: {e}")
                 time.sleep(1)
 
     def ask(self, method, path, body=None, headers=None):
@@ -70,19 +86,26 @@ class Seed:
             with self.web.open(req, timeout=150) as answer:
                 return json.loads(answer.read() or b"{}")
         except urllib.error.HTTPError as e:
-            sys.exit(f"WRONG {method} {path}: {e.code} {e.read().decode()[:1500]}")
+            raise RuntimeError(f"{method} {path}: {e.code} {e.read().decode()[:1500]}") from e
 
     def sign_in(self):
-        self.ask("POST", "/auth/login", {"username": "accept", "password": PASSWORD})
+        try:
+            self.ask("POST", "/auth/login", {"username": "accept", "password": PASSWORD})
+        except RuntimeError as e:
+            raise Unusable(f"no sign-in: {e}") from e
         return self
 
     def csrf(self):
         return {"X-CSRF-Token": self.ask("GET", "/auth/csrf")["token"]}
 
     def change(self, method, path, body):
-        csrf = self.csrf()
-        token = self.ask("POST", "/auth/step-up", {"password": PASSWORD}, csrf)["token"]
-        return self.ask(method, "/telemetry/ipconfig/settings" + path, body, {**csrf, "X-Seed-Step-Up": token})
+        """A refusal is noted, and what follows shows what the machine has."""
+        try:
+            csrf = self.csrf()
+            token = self.ask("POST", "/auth/step-up", {"password": PASSWORD}, csrf)["token"]
+            self.ask(method, "/telemetry/ipconfig/settings" + path, body, {**csrf, "X-Seed-Step-Up": token})
+        except RuntimeError as e:
+            note(e)
 
     def selected(self):
         return self.ask("GET", "/interface")["interface"]
@@ -95,7 +118,15 @@ class Seed:
         return self
 
     def settings(self):
-        return self.ask("GET", f"/telemetry/ipconfig/settings?interface={NAME}")
+        """Those of the selected interface; the page has no others."""
+        now = self.ask("GET", "/telemetry/ipconfig/settings")
+        check(f"the page's settings are those of {NAME}", now["interface"] == NAME, now)
+        return now
+
+    def shows_dhcp(self):
+        now = self.settings()
+        check("the page shows DHCP and nothing of Seed's",
+              now["mode"] == "dhcp" and not now["seeds"]["onTrial"] and not now["seeds"]["kept"], now)
 
     def fix(self, address):
         self.change("PUT", "", {"interface": NAME, "mode": "static", "address": address,
@@ -105,17 +136,73 @@ class Seed:
         self.change("POST", "/keep", {"interface": NAME, "address": self.settings()["seeds"]["address"]})
 
 
+def ready():
+    """Seed as someone finds it after a start: signed in, and the interface selected before anything is asked."""
+    return Seed().sign_in().select()
+
+
+def reverting():
+    return out("systemctl", "is-active", f"seed-interface-revert@{NAME}.timer", ok=False) == "active"
+
+
+TRACE = "/sys/kernel/tracing"
+
+
+def trace():
+    """Has the kernel note each process and who started it, until the machine restarts."""
+    with open(TRACE + "/buffer_size_kb", "w") as f:
+        f.write("8192")
+    for event in ("fork", "exec"):
+        with open(f"{TRACE}/events/sched/sched_process_{event}/enable", "w") as f:
+            f.write("1")
+
+
+def started_by():
+    """For a process number: its programs and those of the processes above it."""
+    above, names = {}, {}
+    for line in open(TRACE + "/trace", errors="replace"):
+        if m := re.search(r"sched_process_fork: comm=(.*?) pid=(\d+) child_comm=.* child_pid=(\d+)", line):
+            above[m[3]] = m[2]
+            names.setdefault(m[2], [m[1]])
+        elif m := re.search(r"sched_process_exec: filename=(.*?) pid=(\d+)", line):
+            names.setdefault(m[2], []).append(m[1])
+
+    def chain(pid):
+        found, seen = [], set()
+        while pid and pid not in seen:
+            seen.add(pid)
+            found.append("+".join(names.get(pid, ["?"])))
+            pid = above.get(pid)
+        return " < ".join(found)
+    return chain
+
+
 def no_denials():
     if not UBUNTU:
         check("SELinux is enforcing", out("getenforce") == "Enforcing", out("getenforce"))
-    lines = subprocess.run(("journalctl", "-b", "--no-pager"), stdout=subprocess.PIPE, text=True).stdout.splitlines()
+    # Without the machine's name, which has "seed" in it.
+    lines = out("journalctl", "-b", "--no-pager", "-o", "cat", "-k").splitlines()
+    lines += out("journalctl", "-b", "--no-pager", "-o", "cat", "_TRANSPORT=audit", ok=False).splitlines()
     # With auditd the kernel's answers go to its own file.
     if os.path.exists("/var/log/audit/audit.log"):
         lines += open("/var/log/audit/audit.log", errors="replace").read().splitlines()
-    audit = [l for l in lines if re.search(r"\btype=\d+ audit\(|\baudit(\[\d+\])?: |msg=audit\(", l)]
+    audit = [l for l in lines if re.search(r"\btype=\d+ audit\(|\baudit(\[\d+\])?: |msg=audit\(|^AVC ", l)]
     check("the kernel's audit messages can be read", audit, "none found")
-    seen = [l for l in lines if re.search(r"avc: +denied|apparmor=.DENIED", l) and "seed" in l]
-    check("nothing about Seed was denied", not seen, "\n".join(seen[:20]))
+    chain, user = started_by(), out("id", "-u", "seed", ok=False)
+    ours, others = [], {}
+    for line in lines:
+        if not re.search(r"avc: +denied|apparmor=.DENIED", line):
+            continue
+        pid = re.search(r"\bpid=(\d+)", line)
+        by = chain(pid[1]) if pid else "?"
+        if "seed" in line or "seed" in by or re.search(rf"\b(fs|a)?uid={user}\b", line):
+            ours.append(f"{line}\n        started by: {by}")
+        else:
+            what = re.sub(r".*?(apparmor=|avc: )", r"\1", re.sub(r"\b(pid|ino)=\d+ ?", "", line))
+            others.setdefault((what, by), []).append(line)
+    for (what, by), found in others.items():
+        print(f"      denied, not Seed's ({len(found)}x): {what}\n        started by: {by}")
+    check("nothing about Seed was denied", not ours, "\n".join(ours[:20]))
 
 
 def no_failed_units():
@@ -124,6 +211,13 @@ def no_failed_units():
 
 
 def install_package(folder):
+    try:
+        put_package(folder)
+    except RuntimeError as e:
+        raise Unusable(e) from e
+
+
+def put_package(folder):
     package = glob.glob(f"/root/{folder}/*")[0]
     print("      package:", os.path.basename(package), out("dpkg-deb", "-f", package, "Version") if UBUNTU
           else out("rpm", "-qp", "--qf", "%{VERSION}-%{RELEASE}", package))
@@ -169,18 +263,38 @@ def prepare(folder):
 
 
 def install():
-    now = prepare("new").settings()
-    check("the page shows DHCP and nothing of Seed's",
-          now["mode"] == "dhcp" and not now["seeds"]["onTrial"] and not now["seeds"]["kept"], now)
+    prepare("new").shows_dhcp()
+
+
+def content(path):
+    """A file's hash. NetworkManager writes its files in /run anew at each start, with a new uuid."""
+    data = open(path, "rb").read()
+    if path.startswith("/run/NetworkManager/"):
+        data = re.sub(rb"(?m)^(uuid|timestamp)=.*\n", b"", data)
+    return hashlib.sha256(data).hexdigest()
 
 
 def network():
-    """Every address and route, and the system's own network files."""
+    """Every address, how it was given, each route, and the system's own network files."""
     links = json.loads(out("ip", "-j", "-4", "addr"))
-    own = [p for d in ("/etc/netplan", *FOLDERS) for p in glob.glob(d + "/**", recursive=True) if os.path.isfile(p)]
-    return {"addresses": {l["ifname"]: [a["local"] for a in l["addr_info"]] for l in links},
-            "routes": sorted(re.sub(r" expires \S+", "", r) for r in out("ip", "-4", "route").splitlines()),
-            "files": {p: hashlib.sha256(open(p, "rb").read()).hexdigest() for p in sorted(own)}}
+    folders = ("/etc/netplan", "/etc/NetworkManager", *FOLDERS)
+    own = {p for d in folders for p in glob.glob(d + "/**", recursive=True) if os.path.isfile(p)}
+    now = {"addresses": {l["ifname"]: [f"{a['local']}/{a['prefixlen']} {'dhcp' if a.get('dynamic') else 'fixed'}"
+                                       for a in l["addr_info"]] for l in links},
+           "routes": sorted(re.sub(r" expires \S+", "", r).strip() for r in out("ip", "-4", "route").splitlines()),
+           "files": {p: content(p) for p in sorted(own)}}
+    if not UBUNTU:
+        now["profiles"] = {device: [name, out("nmcli", "-g", "ipv4.method", "connection", "show", name)]
+                           for name, device in (l.rsplit(":", 1) for l in out(
+                               "nmcli", "-t", "-f", "NAME,DEVICE", "connection", "show", "--active").splitlines())}
+    return now
+
+
+def show(now):
+    for what in ("addresses", "routes", "profiles"):
+        if what in now:
+            print(f"      {what}: {json.dumps(now[what])}")
+    print("      files:", *now["files"])
 
 
 def rows():
@@ -225,14 +339,23 @@ def install_last():
     while not devices() and time.monotonic() < end:
         time.sleep(3)
     check("a scan has stored a device", devices() > 0, devices())
-    out("systemctl", "restart", "seed")
+    print("      before the machine restarts:")
+    show(network())
+
+
+def restart_last():
+    """What a restart of the machine gives with the last release: the update is measured against it."""
+    want("after a restart with the last release", DHCP)
     seed = Seed().sign_in()
     now = seed.ask("GET", "/license")
     check("Seed runs on its license", now["activated"] and now["canMintTokens"], now)
+    check("the profile kept its new name", any(p["name"] == "Accepted" for p in seed.ask("GET", "/profiles")["profiles"]))
     time.sleep(5)
     with open(BEFORE, "w") as f:
-        json.dump({"version": out("seed", "version"), "settings": settings, "profiles": profiles, "selected": seed.selected(),
-                   "network": network(), "rows": rows()}, f)
+        json.dump({"version": out("seed", "version"), "settings": seed.ask("GET", "/settings"),
+                   "profiles": {p["id"]: p for p in seed.ask("GET", "/profiles")["profiles"]},
+                   "selected": seed.selected(), "network": network(), "rows": rows()}, f)
+    show(network())
     print(f"      {len(rows())} tables")
 
 
@@ -271,25 +394,30 @@ def unchanged():
     print("      tables with fewer rows, or gone:", fewer or "none")
     check("no profile, account, device or audit entry is gone",
           not [t for t in fewer if re.search("profile|user|audit|device", t)], fewer)
-    diff = lost(before["network"], network())
-    check("no address, route or network file changed", not diff, diff)
+    now = network()
+    show(now)
+    diff = sorted(set(lost(before["network"], now) + lost(now, before["network"])))
+    check("addresses, how they were given, routes and network files are those of a restart with the last release",
+          not diff, diff)
     check("the interface is still approved", NAME in out("seed", "interface", "list").split())
     for unit in ("seed-interface-approve.socket", "seed-interface-address.socket"):
         check(f"{unit} listens", out("systemctl", "is-active", unit, ok=False) == "active")
     no_failed_units()
+    # Only now: the selection of the start itself was measured above.
+    seed.select().shows_dhcp()
     return seed
 
 
 def update():
     install_package("new")
     on_free(True)
-    seed = unchanged().select()
+    seed = unchanged()
     seed.fix("10.77.0.70")
     want("an address can be tried after the update", "10.77.0.70/24")
     seed.change("POST", "/end-trial", {"interface": NAME})
     want("and given back at once", DHCP)
     check("no file of Seed is left", not files(), files())
-    no_denials()
+    seed.shows_dhcp()
 
 
 def after_update():
@@ -299,70 +427,75 @@ def after_update():
 
 
 def trial():
-    seed = Seed().sign_in()
+    """The five minutes, waited out."""
+    seed = ready()
     seed.fix("10.77.0.70")
     began = time.monotonic()
     want("on trial", "10.77.0.70/24")
     now = seed.settings()["seeds"]
     check("the page shows the trial, and that it can be kept", now["onTrial"] and now["canKeep"], now)
+    check("the timer that goes back runs", reverting())
     time.sleep(max(0, began + 270 - time.monotonic()))
     check("still there after four and a half minutes", addresses() == ["10.77.0.70/24"], addresses())
     want("back by itself when the five minutes are over", DHCP, 90)
     print(f"      after {time.monotonic() - began:.0f} s")
     check("no file of Seed is left", not files(), files())
+    seed.shows_dhcp()
+    no_failed_units()
+
+
+def is_kept(seed, address):
+    want("kept", address)
     now = seed.settings()
-    check("the page shows DHCP again", now["mode"] == "dhcp" and not now["seeds"]["onTrial"], now)
+    check("the page shows it as kept", now["seeds"]["kept"] and not now["seeds"]["onTrial"]
+          and now["mode"] == "static", now)
+    # Without the timer nothing goes back later; trial() has shown that it is the timer that does.
+    check("no timer goes back", not reverting())
+    check("Seed's file is one that a restart leaves", files() and all(f.startswith("/etc/") for f in files()), files())
+    print("     ", *files())
     no_failed_units()
 
 
 def keep():
-    seed = Seed().sign_in()
+    seed = ready()
     seed.fix("10.77.0.71")
     want("on trial", "10.77.0.71/24")
     seed.keep()
-    now = seed.settings()["seeds"]
-    check("kept", now["kept"] and not now["onTrial"], now)
-    time.sleep(330)
-    want("still there after the five minutes", "10.77.0.71/24")
-    print("     ", *files())
+    is_kept(seed, "10.77.0.71/24")
 
 
 def after_restart():
-    want("after a restart of the machine", "10.77.0.71/24")
-    now = Seed().sign_in().settings()
-    check("the page shows it as kept", now["seeds"]["kept"] and now["mode"] == "static", now)
-    no_failed_units()
-    no_denials()
+    is_kept(ready(), "10.77.0.71/24")
 
 
 def back():
-    seed = Seed().sign_in().select()
+    seed = ready()
     seed.change("POST", "/reset", {"interface": NAME})
     want("back to the system's own settings", DHCP)
     check("no file of Seed is left", not files(), files())
-    now = seed.settings()
-    check("the page shows DHCP", now["mode"] == "dhcp" and not now["seeds"]["kept"], now)
+    seed.shows_dhcp()
 
 
 def cut_trial():
-    Seed().sign_in().select().fix("10.77.0.72")
+    seed = ready()
+    seed.fix("10.77.0.72")
     want("on trial, and the machine restarts", "10.77.0.72/24")
+    check("it is a trial", seed.settings()["seeds"]["onTrial"])
 
 
 def after_cut_trial():
     want("the restart ended the trial", DHCP)
     check("no file of Seed is left", not files(), files())
+    ready().shows_dhcp()
     no_failed_units()
 
 
 def keep_again():
-    seed = Seed().sign_in().select()
+    seed = ready()
     seed.fix("10.77.0.73")
     want("on trial", "10.77.0.73/24")
     seed.keep()
-    want("kept", "10.77.0.73/24")
-    check("Seed has a file for it", files())
-    no_denials()
+    is_kept(seed, "10.77.0.73/24")
 
 
 def uninstall():
@@ -399,4 +532,25 @@ def purge():
     check("no account of Seed", not account, account)
 
 
-globals()[sys.argv[1].replace("-", "_")]()
+def main(step):
+    try:
+        trace()
+    except OSError as e:
+        note(f"processes can't be followed: {e}")
+    try:
+        globals()[step.replace("-", "_")]()
+    except Unusable as e:
+        note(e)
+        return 2
+    except Exception as e:
+        note(f"the step ended before its last check: {e!r}")
+        traceback.print_exc()
+    # Each step, so that one that ended early is looked at too.
+    try:
+        no_denials()
+    except Exception as e:
+        note(f"the denials could not be read: {e!r}")
+    return 3 if wrong else 0
+
+
+sys.exit(main(sys.argv[1]))
