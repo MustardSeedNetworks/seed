@@ -122,6 +122,10 @@ sudo env LC_ALL=C find /var/lib -regextype posix-extended -mindepth 1 -maxdepth 
 sudo userdel seed
 ```
 
+Installing a newer `.deb` or `.rpm` leaves the service as you set it: a running one runs
+the new version, and one you stopped, disabled or masked stays so. The update units you
+disabled stay disabled too. After you remove Seed, the next install starts them all again.
+
 Seed refuses to be removed while an update or a rollback is unfinished, because only
 the installed version can finish it. It names the command that does, and says how to
 remove Seed anyway.
@@ -133,6 +137,10 @@ it. The daemon keeps its config in `/etc/seed`, and its database (`data/`) and
 generated certificates (`certs/`) under `/usr/local/seed`, its working
 directory. None of those are in the package payload, so an upgrade leaves them
 untouched.
+
+Installing a newer `.pkg` leaves the service as you set it: a running one runs the
+new version, and one you stopped or disabled stays so. The update jobs you disabled
+stay disabled too. After you remove Seed, the next install starts them all again.
 
 To remove Seed, run `sudo /usr/local/seed/uninstall.sh`, which the package puts
 there. It keeps your configuration and data; add `--purge` to delete them.

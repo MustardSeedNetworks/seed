@@ -28,9 +28,14 @@ log "Starting pre-install for Seed..."
 log "Stopping the Wi-Fi helper..."
 stop_wifi_helper
 
-log "Stopping existing service for upgrade..."
-launchctl bootout system/com.seed 2>/dev/null || true
-sleep 2
+PRODUCT=seed
+# shellcheck source=deploy/launchd/launchd-jobs.sh
+. "$(dirname "$0")/launchd-jobs.sh"
+note_jobs
+if [ "$(noted_service)" != idle ]; then
+    log "Stopping existing service for upgrade..."
+    stop_service
+fi
 
 # Kill an orphaned daemon. Match its whole command line: an update installs
 # this package from inside "/usr/local/seed/seed update", which a substring

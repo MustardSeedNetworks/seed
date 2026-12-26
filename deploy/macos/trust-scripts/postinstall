@@ -13,8 +13,17 @@ log() {
     echo "$1"
 }
 
-if "$INSTALL_DIR/seed" install-ca --wait 60s; then
+PRODUCT=seed
+# shellcheck source=deploy/launchd/launchd-jobs.sh
+. "$(dirname "$0")/launchd-jobs.sh"
+wait=60s
+# A stopped service writes no certificate. One from before is still trusted.
+service_on || wait=0s
+
+if "$INSTALL_DIR/seed" install-ca --wait "$wait"; then
     log "Trusted Seed's certificate in the System keychain"
+elif ! service_on; then
+    log "Seed's certificate is not trusted yet. After you start the service, run: sudo seed install-ca"
 else
     log "Seed's certificate was not trusted. For your browser, use \"Trust Seed's certificate\" under the sign-in form in the web UI."
 fi

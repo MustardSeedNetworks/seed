@@ -282,6 +282,10 @@ steps stay on the command line, each for a reason:
 | `seed setup --generate-password`                 | For headless installs with no browser: creates the admin, as the wizard does, and prints a random password once.                                                             |
 | `make test-e2e-niac-*`                           | Developer test targets.                                                                                                                                                      |
 
+Stopping or disabling the approval helper on Linux does not last, because Seed's service
+starts it again. To keep it off, also over upgrades, run
+`sudo systemctl mask --now seed-interface-approve.socket`.
+
 ### Operating a running install
 
 These commands read the same config and instance lock as `seed serve`, so

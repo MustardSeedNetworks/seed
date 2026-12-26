@@ -60,37 +60,47 @@ fi
 
 if [ "$start_service" = yes ] && command -v systemctl >/dev/null 2>&1; then
     systemctl daemon-reload || true
+    SERVICE=seed
+    # shellcheck source=deploy/nfpm/service-units.sh
+    . /usr/share/seed/service-units.sh
+    # Missing on dpkg only, if it finishes an upgrade after a restart.
+    [ -z "${2:-}" ] || note_again seed.service seed-update.timer seed-update.path seed-update-boot.timer \
+        seed-interface-approve.socket seed-interface-address.socket seed-interface-check.service
     # The update triggers do nothing until updates are turned on. Never start
     # or stop seed-update.service here: when an update installs this package,
     # this script runs inside it.
-    systemctl enable --now seed-update.timer >/dev/null 2>&1 || true
+    keep_unit seed-update.timer enable --now || true
     # The service starts this one. enable only adds links; reenable makes them match
     # the [Install] section of the unit installed now.
-    systemctl reenable seed-update.path >/dev/null 2>&1 || true
+    keep_unit seed-update.path reenable || true
     # Enabled, not started: its time since the boot has passed, so it would run
     # at once, in the middle of this installation.
-    systemctl enable seed-update-boot.timer >/dev/null 2>&1 || true
+    keep_unit seed-update-boot.timer enable || true
     # The root helper that records interface approvals for the seed account
     # (ADR 0036): socket-activated, so nothing runs until one is asked for.
-    systemctl enable --now seed-interface-approve.socket >/dev/null 2>&1 || true
-    # The one that sets interface addresses, and its check at each start. The
+    keep_unit seed-interface-approve.socket enable --now || true
+    # The one that sets interface addresses, and its check at each start. A new
     # check runs now too: it starts the regular one again if an address is kept.
-    systemctl enable --now seed-interface-address.socket seed-interface-check.service >/dev/null 2>&1 || true
-    systemctl enable seed.service >/dev/null 2>&1 || true
-    if systemctl is-active --quiet seed.service 2>/dev/null; then
+    # An upgrade does not stop the regular one.
+    keep_unit seed-interface-address.socket enable --now || true
+    keep_unit seed-interface-check.service enable --now || true
+    keep_unit seed.service enable || true
+    state=$(service_state)
+    if [ "$state" = start ] && systemctl is-active --quiet seed.service 2>/dev/null; then
         systemctl stop seed.service || true
     fi
     # The service creates its setup-code directory afresh, under its own
     # account, when it starts: this repairs one an earlier manual run left
     # with the wrong owner.
-    "$BINARY" setup reset >/dev/null || true
-    systemctl start seed.service || true
+    [ "$state" = masked ] || "$BINARY" setup reset >/dev/null || true
+    [ "$state" != start ] || systemctl start seed.service || true
 
     # `systemctl start` returns before the service can refuse to run, so watch it for a
     # moment before saying that it is there.
     running=yes
+    [ "$state" = start ] || running="$state"
     i=0
-    while [ "$i" -lt 5 ]; do
+    while [ "$running" = yes ] && [ "$i" -lt 5 ]; do
         if ! systemctl is-active --quiet seed.service 2>/dev/null; then
             running=no
             break
@@ -115,6 +125,8 @@ EOF
 if [ "$start_service" = yes ] && [ "${running:-}" = no ]; then
     echo "Seed is installed, but its service is not running. The end of its log:"
     journalctl --unit=seed.service --lines=4 --output=cat --no-pager 2>/dev/null || true
+elif [ "$start_service" = yes ] && [ "${running:-yes}" != yes ]; then
+    say_state "$running"
 elif [ "$start_service" = yes ]; then
     status=0
     link=$("$BINARY" setup link --wait 30s 2>/dev/null) || status=$?
@@ -131,6 +143,8 @@ elif [ "$start_service" = yes ]; then
             ;;
     esac
 fi
+
+[ "$start_service" = no ] || rm -f /run/seed.before-install
 
 cat <<'EOF'
 
