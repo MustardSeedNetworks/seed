@@ -14,6 +14,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -38,6 +39,9 @@ const (
 // the files as the managers do: systemd-networkd prefers those under /etc,
 // NetworkManager those under /run.
 type computer struct {
+	// mu is around what two requests at once change. The helper's own lock is on a
+	// file, which the race detector does not know.
+	mu        sync.Mutex
 	t         *testing.T
 	dir       string
 	manager   string
@@ -93,6 +97,8 @@ func newComputer(t *testing.T, manager string) (*computer, Helper) {
 		Index:    func(iface string) (int, bool) { return 7, iface == "eth0" && !c.missing },
 		Hardware: func(string) (string, error) { return c.hardware, nil },
 		HasAddress: func(iface string, a netip.Addr) bool {
+			c.mu.Lock()
+			defer c.mu.Unlock()
 			has := map[string]string{"eth0": c.address, "eth1": c.other}[iface]
 			return has == a.String() || has != "" && !a.IsValid()
 		},
@@ -149,6 +155,8 @@ func (c *computer) restart() {
 }
 
 func (c *computer) run(_ context.Context, name string, args ...string) (string, error) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
 	command := name + " " + strings.Join(args, " ")
 	c.ran = append(c.ran, command)
 	if c.broken != "" && strings.HasPrefix(command, c.broken) {
