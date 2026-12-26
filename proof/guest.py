@@ -359,15 +359,9 @@ def restart_last():
     print(f"      {len(rows())} tables")
 
 
-def on_free(first):
+def licensed():
     now = Seed().sign_in().ask("GET", "/license")
-    check("the stored license no longer opens, so Seed runs on Free",
-          now["tier"] == "Free" and not now["activated"] and now["reason"] == "malformed", now)
-    check("Seed names the file and the command", now["fix"]["file"] and "license activate" in now["fix"]["command"], now)
-    check("it does not offer a second trial", not now.get("trialAvailable"), now)
-    print("     ", json.dumps({k: now.get(k) for k in ("reason", "fix", "previousTier", "historyTier", "historyUntil")}))
-    if first:
-        check("it says on which edition it ran before", now.get("previousTier"), now)
+    check("Seed still runs on its license", now["activated"] and now["canMintTokens"], now)
 
 
 def helpers():
@@ -415,8 +409,14 @@ def unchanged():
 
 
 def update():
+    ready().fix("10.77.0.74")
+    want("on trial with the last release", "10.77.0.74/24")
+    began = uptime()
     install_package("new")
-    on_free(True)
+    print(f"      the update took {uptime() - began:.0f} s")
+    want("a trial of the last release ends", DHCP, 330)
+    print(f"      {uptime() - began:.0f} s after the update began")
+    licensed()
     seed = unchanged()
     seed.fix("10.77.0.70")
     want("an address can be tried after the update", "10.77.0.70/24")
@@ -428,7 +428,7 @@ def update():
 
 def after_update():
     want("after a restart", DHCP)
-    on_free(False)
+    licensed()
     unchanged()
 
 
@@ -452,7 +452,9 @@ def disturb():
     out("rtcwake", "-m", "freeze", "-s", "10")
     slept = uptime() - all_of_it - (time.monotonic() - awake)
     check("the machine slept", slept > 5, f"{slept:.1f} s")
+    print(f"      asleep for {slept:.1f} s")
     check("the trial goes on, and the service still waits", reverting() and addresses() == ["10.77.0.70/24"], addresses())
+    return ready()
 
 
 def update_again():
@@ -467,6 +469,7 @@ def update_again():
     check("an update leaves the trial as it is", now["onTrial"] and reverting()
           and addresses() == ["10.77.0.70/24"], (now, addresses()))
     helpers()
+    return seed
 
 
 def trial():
@@ -483,7 +486,7 @@ def five_minutes(meanwhile):
     now = seed.settings()["seeds"]
     check("the page shows the trial, and that it can be kept", now["onTrial"] and now["canKeep"], now)
     check("the service that goes back waits", reverting())
-    meanwhile()
+    seed = meanwhile()
     time.sleep(max(0, began + 270 - uptime()))
     check("still there after four and a half minutes", addresses() == ["10.77.0.70/24"], addresses())
     want("back by itself when the five minutes are over", DHCP, 90)

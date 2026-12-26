@@ -90,7 +90,7 @@ if [ "$case" = update ]; then
   guest restart-last
   guest update
   say "== the page"
-  PASSWORD=$password node proof/page.mjs 2>&1 | tee -a "$work/log" || say "WRONG the page's notice about the license"
+  PASSWORD=$password node proof/page.mjs 2>&1 | tee -a "$work/log" || say "WRONG the page after the update"
   restart
   guest after-update
   exit 0

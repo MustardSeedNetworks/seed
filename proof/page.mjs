@@ -9,14 +9,10 @@ const answer = await context.request.post('/api/v1/auth/login', {
 if (!answer.ok()) throw new Error(`WRONG sign-in: ${answer.status()}`);
 const page = await context.newPage();
 await page.goto('/');
-const notice = page.getByTestId('license-notice');
-await notice.waitFor({ timeout: 30000 }).catch(() => {
-  throw new Error('WRONG the page has no notice about the license');
-});
-const text = (await notice.innerText()).replace(/\s+/g, ' ');
-console.log(`      ${text}`);
-if (!text.includes('Free') || !text.includes('its features are off') || !text.includes('license activate')) {
-  throw new Error('WRONG the notice does not say what happened and what to do');
+await page.getByTestId('rail-settings').filter({ visible: true }).waitFor({ timeout: 30000 });
+await page.waitForLoadState('networkidle', { timeout: 15000 }).catch(() => {});
+if ((await page.getByTestId('license-notice').count()) !== 0) {
+  throw new Error('WRONG the page says that something is wrong with the license');
 }
-console.log('ok    the page says that the license is off, and how to get it back');
+console.log('ok    the page opens, without a notice about the license');
 await browser.close();
