@@ -172,9 +172,9 @@ func (h *LinkMonitorTestHelper) SetLastCallbackTime(t time.Time) {
 }
 
 // ProcessStateChange exposes processStateChange for testing.
-func (h *LinkMonitorTestHelper) ProcessStateChange(newState LinkState) (bool, bool) {
-	result, changed := h.M.processStateChange(newState)
-	return result.shouldNotify, changed
+func (h *LinkMonitorTestHelper) ProcessStateChange(newState LinkState) bool {
+	_, changed := h.M.processStateChange(newState)
+	return changed
 }
 
 // RecordEvent exposes recordEvent for testing.
