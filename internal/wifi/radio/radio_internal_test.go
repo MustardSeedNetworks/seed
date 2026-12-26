@@ -598,6 +598,7 @@ func TestEnableRefusesACardTheHostNeeds(t *testing.T) {
 func TestSomeoneElsesMonitorInterfaceStays(t *testing.T) {
 	for _, alias := range []string{
 		"lab capture", "seed-wifi-capture-x managed=wlan0 index=2", aliasMark,
+		aliasMark + " managed=wlan0 index=2147483648 wiphy=0 owner=1", // above every interface number
 		"", // also what a Seed killed before it marked its own leaves
 	} {
 		f := newFakeHost()

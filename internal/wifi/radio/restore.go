@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"math"
 	"slices"
 	"strconv"
 	"strings"
@@ -398,7 +399,15 @@ func parseLoan(alias string) (loan, bool) {
 	return l, l.managed != "" && l.index != 0
 }
 
+// parseIndex refuses a number above what the kernel gives an interface or radio:
+// as an int it could name something else.
 func parseIndex(value string) (uint32, error) {
 	n, err := strconv.ParseUint(value, 10, 32)
-	return uint32(n), err
+	if err != nil {
+		return 0, err
+	}
+	if n > math.MaxInt32 {
+		return 0, strconv.ErrRange
+	}
+	return uint32(n), nil
 }
