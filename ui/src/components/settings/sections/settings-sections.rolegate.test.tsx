@@ -15,7 +15,12 @@ import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { type CurrentUser, RoleProvider } from '../../../contexts/RoleContext';
-import { MIXED_SECTIONS, RAW_GET_BODIES, SECTIONS } from './settings-sections.fixtures';
+import {
+  API_GET_BODIES,
+  MIXED_SECTIONS,
+  RAW_GET_BODIES,
+  SECTIONS,
+} from './settings-sections.fixtures';
 
 const READ_ONLY = 'Read-only — operator role required to change these settings.';
 
@@ -28,24 +33,11 @@ vi.mock('../../../api/client', () => ({
     delete: (): Promise<unknown> => Promise.resolve({}),
   },
 }));
-// SsoSettings and InterfacesSettings render their controls only when the
-// licence carries the feature, so the stub grants both: the question here is
-// role, not tier.
+// SsoSettings renders its controls only when the licence carries the feature,
+// so the stub grants it: the question here is role, not tier.
 vi.mock('../../../contexts/LicenseContext', () => ({
   useLicense: (): { status: { features: string[] } } => ({
-    status: { features: ['sso', 'multi_interface'] },
-  }),
-}));
-// InterfacesSettings reads its interface lists from the profile store; the
-// stub gives it one of each so its per-interface controls render.
-vi.mock('../../../contexts/profileContext', () => ({
-  useProfileContext: (): Record<string, () => unknown> => ({
-    getAllEthernetInterfaces: () => [{ name: 'eth0' }, { name: 'eth1' }],
-    getAllWifiInterfaces: () => [{ name: 'wlan0' }],
-    addEthernetInterface: () => undefined,
-    addWifiInterface: () => undefined,
-    removeEthernetInterface: () => undefined,
-    removeWifiInterface: () => undefined,
+    status: { features: ['sso'] },
   }),
 }));
 vi.mock('../../../api', () => ({
@@ -64,6 +56,9 @@ function asUser(role: CurrentUser['role']): void {
     }
     if (path.includes('/sso/settings')) {
       return Promise.resolve({ providers: [] });
+    }
+    if (path.startsWith('/api/v1/interfaces')) {
+      return Promise.resolve(API_GET_BODIES[path]);
     }
 
     return Promise.resolve({});
@@ -105,7 +100,7 @@ describe.each(SECTIONS)('$name — viewer read-only', ({ header, render: renderS
       expect(within(section).getByText(READ_ONLY)).toBeInTheDocument();
     });
 
-    const controls = [
+    const controls = () => [
       ...within(section).queryAllByRole('textbox'),
       ...within(section).queryAllByRole('checkbox'),
       ...within(section).queryAllByRole('switch'),
@@ -116,8 +111,8 @@ describe.each(SECTIONS)('$name — viewer read-only', ({ header, render: renderS
         .queryAllByRole('button')
         .filter((el) => el !== section.querySelector('button')),
     ];
-    expect(controls.length).toBeGreaterThan(0);
-    for (const control of controls) {
+    await waitFor(() => expect(controls().length).toBeGreaterThan(0));
+    for (const control of controls()) {
       expect(control).toBeDisabled();
     }
   });

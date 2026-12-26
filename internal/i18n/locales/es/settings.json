@@ -497,16 +497,27 @@
   },
   "interfaces": {
     "title": "Interfaces de red",
-    "description": "Configure qué interfaces ethernet y Wi-Fi monitorea Seed.",
+    "description": "Seed vigila el enlace de estas interfaces y registra cuándo se activa o se cae.",
     "ethernet": "Ethernet",
     "wifi": "Wi-Fi",
-    "addEthernet": "Agregar ethernet",
-    "addWifi": "Agregar Wi-Fi",
-    "removeInterface": "Eliminar",
-    "removeConfirm": "¿Eliminar {{name}} de este perfil?",
-    "removeConfirmPrompt": "El monitoreo en segundo plano de esta interfaz se detendrá. La interfaz del sistema no se ve afectada.",
-    "noInterfaces": "No hay interfaces {{kind}} configuradas.",
-    "limitReachedFreeStarter": "Las licencias Free y Starter permiten 1 interfaz ethernet + 1 Wi-Fi. Actualice a Pro para interfaces concurrentes ilimitadas."
+    "none": {
+      "ethernet": "Este equipo no tiene ninguna interfaz Ethernet.",
+      "wifi": "Este equipo no tiene ninguna interfaz Wi-Fi."
+    },
+    "loadFailed": "No se pudieron leer las interfaces.",
+    "inUse": "En uso ahora.",
+    "absent": "Este equipo no la tiene ahora.",
+    "state": {
+      "up": "Activa.",
+      "down": "Caída."
+    },
+    "stateSince": {
+      "up": "Activa, vista así desde el {{time}}.",
+      "down": "Caída, vista así desde el {{time}}."
+    },
+    "needsLicense": "No se vigila: su licencia permite una interfaz Ethernet y una Wi-Fi. Pro permite más.",
+    "changes_one": "{{count}} cambio desde el {{time}}.",
+    "changes_other": "{{count}} cambios desde el {{time}}."
   },
   "users": {
     "title": "Usuarios",

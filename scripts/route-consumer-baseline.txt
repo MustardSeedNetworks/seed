@@ -29,7 +29,6 @@
 /api/v1/health                            # non-UI: tests/smoke/run_smoke_tests.sh asserts it is authenticated
 /api/v1/history/anomalies                 # scheduled: S6-2 #325 is the UI half of #175; the backend read surface landed first
 /api/v1/history/probes/{probeId}          # scheduled: S6-2 #325, see /history/anomalies
-/api/v1/interfaces/monitored              # scheduled: the page follows in the next change (#4754)
 /api/v1/metrics                           # PAT-only: Prometheus scrape target, the scraper is the consumer (owner 2026-12-14)
 /api/v1/path/traceroute                   # scheduled: Wave 4 path cluster (#165 #395 #435), one traceroute engine
 /api/v1/reporting/logs/query              # PAT-only allow-list (owner 2026-09-04)

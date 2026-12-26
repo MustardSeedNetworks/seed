@@ -33,11 +33,8 @@ vi.mock('../../contexts/RoleContext', async (importOriginal) => ({
   useRole: () => ({ isAdmin, canWrite: true, loading: false }),
 }));
 
-vi.mock('../../contexts/useProfileInterfaces', () => ({
-  useProfileInterfaces: () => ({
-    getAllEthernetInterfaces: () => [{ name: 'eth0', enabled: true }],
-    getAllWifiInterfaces: () => [],
-  }),
+vi.mock('../../hooks/useMonitoredInterfaces', () => ({
+  useInterfaceList: () => ({ data: { ethernet: [{ name: 'eth0' }], wifi: [{ name: 'wlan0' }] } }),
 }));
 
 vi.mock('../../hooks/useInterfaceSelection', () => ({
@@ -87,11 +84,13 @@ describe('TftpSession', () => {
     calls.length = 0;
   });
 
-  it('starts on the profile interface with uploads off by default', async () => {
+  it('starts on the interface in use with uploads off by default', async () => {
     const user = userEvent.setup();
     render(<TftpSession />);
 
-    expect(await screen.findByTestId('tftp-interface')).toHaveValue('eth0');
+    const field = await screen.findByTestId<HTMLInputElement>('tftp-interface');
+    expect(field).toHaveValue('eth0');
+    expect([...(field.list?.options ?? [])].map((o) => o.value)).toEqual(['eth0', 'wlan0']);
     expect(screen.getByRole('checkbox', { name: 'Allow uploads' })).not.toBeChecked();
     expect(screen.getByText('Any host on that segment can then write files.')).toBeVisible();
 

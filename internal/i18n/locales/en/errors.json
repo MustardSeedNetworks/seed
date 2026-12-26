@@ -406,7 +406,6 @@
     "invalidConfig": "The profile configuration is not valid JSON.",
     "listFailed": "Failed to list profiles.",
     "multiClientRequired": "Free and Starter licenses allow 1 profile. Upgrade to Pro to manage configurations for multiple clients from a single Seed instance.",
-    "multiInterfaceRequired": "Free and Starter licenses allow at most 1 ethernet + 1 Wi-Fi interface per profile. Upgrade to Pro for unlimited concurrent interfaces.",
     "nameExists": "A profile with that name already exists.",
     "nameRequired": "A profile name is required.",
     "noActiveOrDefault": "No profile is active and none is marked as the default.",

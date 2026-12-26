@@ -497,16 +497,27 @@
   },
   "interfaces": {
     "title": "Network Interfaces",
-    "description": "Configure which ethernet and Wi-Fi interfaces Seed monitors.",
+    "description": "Seed watches the link of these interfaces and records when it goes up or down.",
     "ethernet": "Ethernet",
     "wifi": "Wi-Fi",
-    "addEthernet": "Add ethernet",
-    "addWifi": "Add Wi-Fi",
-    "removeInterface": "Remove",
-    "removeConfirm": "Remove {{name}} from this profile?",
-    "removeConfirmPrompt": "Background monitoring for this interface will stop. The system interface itself is not affected.",
-    "noInterfaces": "No {{kind}} interfaces configured.",
-    "limitReachedFreeStarter": "Free and Starter tiers support 1 ethernet + 1 Wi-Fi interface. Upgrade to Pro for unlimited concurrent interfaces."
+    "none": {
+      "ethernet": "This computer has no Ethernet interface.",
+      "wifi": "This computer has no Wi-Fi interface."
+    },
+    "loadFailed": "The interfaces could not be read.",
+    "inUse": "In use now.",
+    "absent": "This computer does not have it now.",
+    "state": {
+      "up": "Up.",
+      "down": "Down."
+    },
+    "stateSince": {
+      "up": "Up, seen since {{time}}.",
+      "down": "Down, seen since {{time}}."
+    },
+    "needsLicense": "Not watched: your license allows one Ethernet and one Wi-Fi interface. Pro allows more.",
+    "changes_one": "{{count}} change since {{time}}.",
+    "changes_other": "{{count}} changes since {{time}}."
   },
   "users": {
     "title": "Users",

@@ -16,8 +16,6 @@
  *                            queries / mutations (refresh / CRUD / import / export)
  *  - useProfileSettingsUpdates.ts — auto-save settings updaters that target
  *                            the active profile via the saveSettings mutation
- *  - useProfileInterfaces.ts — ethernet / wifi multi-interface helpers
- *                            (get / set / add / remove / setActive)
  */
 
 import { createContext, type ReactNode, useContext } from 'react';
@@ -48,7 +46,6 @@ import type {
   IperfConfig,
   NetworkDiscoveryConfig,
   Profile,
-  ProfileInterfaceSelection,
   ProfileSettings,
   ProfileThresholdsConfig,
   SnmpConfig,
@@ -58,7 +55,6 @@ import type {
   WiFiSettingsConfig,
 } from '../types/profile';
 import { type ProfileApi, useProfileApi } from './useProfileApi';
-import { useProfileInterfaces } from './useProfileInterfaces';
 import { useProfileSettingsUpdates } from './useProfileSettingsUpdates';
 
 // Re-export for consumers
@@ -132,20 +128,6 @@ export interface ProfileContextValue {
   updateSettings: (updates: Partial<ProfileSettings>) => void;
   /** Force refresh settings from backend */
   refreshSettings: () => Promise<void>;
-
-  // Interface selection helpers (multi-interface support)
-  /** Get all ethernet interfaces from the active profile */
-  getAllEthernetInterfaces: () => ProfileInterfaceSelection[];
-  /** Get all Wifi interfaces from the active profile */
-  getAllWifiInterfaces: () => ProfileInterfaceSelection[];
-  /** Add an ethernet interface */
-  addEthernetInterface: (name: string, enabled?: boolean) => Promise<boolean>;
-  /** Add a Wifi interface */
-  addWifiInterface: (name: string, enabled?: boolean) => Promise<boolean>;
-  /** Remove an ethernet interface */
-  removeEthernetInterface: (name: string) => Promise<boolean>;
-  /** Remove a Wifi interface */
-  removeWifiInterface: (name: string) => Promise<boolean>;
 }
 
 // Create context with undefined default to enforce provider requirement
@@ -194,10 +176,9 @@ export function ProfileProvider({ children }: ProfileProviderProps): React.JSX.E
   // Trigger backend defaults query (state synced via effect inside the hook)
   useBackendDefaultsQuery();
 
-  // Extracted hooks: API wrappers, settings updaters, interface helpers
+  // Extracted hooks: API wrappers, settings updaters
   const apiOps = useProfileApi();
   const settingsUpdaters = useProfileSettingsUpdates(activeProfile);
-  const interfaceOps = useProfileInterfaces();
 
   const contextValue: ProfileContextValue = {
     // Profile state (from Zustand)
@@ -229,9 +210,6 @@ export function ProfileProvider({ children }: ProfileProviderProps): React.JSX.E
     // Settings auto-save
     ...settingsUpdaters,
     refreshSettings: apiOps.refreshActiveProfile,
-
-    // Interface helpers
-    ...interfaceOps,
   };
 
   return <PROFILE_CONTEXT.Provider value={contextValue}>{children}</PROFILE_CONTEXT.Provider>;

@@ -1,66 +1,132 @@
-/**
- * An interface added in Settings shows in the list at once (UI-SEED-41, #3066).
- *
- * The section reads its lists through getters it calls while rendering. They
- * used to read a ref and never change identity, so the React Compiler cached
- * their first result and the list stayed as it was until the drawer remounted.
- * The real interface helpers run here over the profile store; only the PUT is
- * stubbed.
- */
-import { act, render, screen } from '@testing-library/react';
+import { QueryClientProvider } from '@tanstack/react-query';
+import { act, render, renderHook, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { useProfileStore } from '../../../stores/profileStore';
-import type { ProfileRequest } from '../../../types/generated/profile-request';
-import type { Profile } from '../../../types/profile';
+import { ApiError } from '../../../api/client';
+import { useCardState } from '../../../hooks/useCardState';
+import { getQueryClient } from '../../../lib/queryClient';
+import type { MonitoredInterface } from '../../../types/generated/monitored-interfaces-response';
 import { InterfacesSettings } from './InterfacesSettings';
 
-const { mockPut } = vi.hoisted(() => ({
-  mockPut: vi.fn<(path: string, body: ProfileRequest) => Promise<unknown>>(),
+const { mockGet, mockPut } = vi.hoisted(() => ({
+  mockGet: vi.fn<(path: string) => Promise<unknown>>(),
+  mockPut: vi.fn<(path: string, body: { interfaces: string[] }) => Promise<unknown>>(),
 }));
-vi.mock('../../../api', () => ({ api: { put: mockPut } }));
+vi.mock('../../../api', () => ({ api: { get: mockGet, put: mockPut } }));
 vi.mock('../../../contexts/RoleContext', () => ({ useRole: () => ({ canWrite: true }) }));
-vi.mock('../../../contexts/LicenseContext', () => ({
-  useLicense: () => ({ status: { features: ['multi_interface'] } }),
-}));
-vi.mock('../../../contexts/profileContext', async () => ({
-  useProfileContext: (await import('../../../contexts/useProfileInterfaces')).useProfileInterfaces,
-}));
 
-const EMPTY_PROFILE: Profile = {
-  id: 'default',
-  name: 'Default',
-  description: '',
-  config: { interfaces: { ethernet: [], wifi: [] } },
-  isDefault: true,
-  createdAt: '2026-12-21T00:00:00Z',
-  updatedAt: '2026-12-21T00:00:00Z',
-};
+const PATH = '/api/v1/interfaces/monitored';
+const COUNTED = '2026-12-26T08:00:00Z';
+
+const entry = (name: string, more: Partial<MonitoredInterface> = {}): MonitoredInterface => ({
+  name,
+  wireless: false,
+  present: true,
+  inUse: false,
+  needsLicense: false,
+  ...more,
+});
+
+let stored: MonitoredInterface[];
+
+async function openSection(): Promise<void> {
+  render(
+    <QueryClientProvider client={getQueryClient()}>
+      <InterfacesSettings />
+    </QueryClientProvider>,
+  );
+  await userEvent.click(screen.getByRole('button', { expanded: false }));
+  await screen.findByTestId('interface-group-ethernet');
+}
+
+const box = (name: string): HTMLElement =>
+  within(screen.getByTestId(`interface-row-${name}`)).getByRole('checkbox');
 
 describe('InterfacesSettings', () => {
   beforeEach(() => {
-    // The daemon answers a save with the profile it stored.
-    mockPut
-      .mockReset()
-      .mockImplementation((_path, sent) => Promise.resolve({ ...EMPTY_PROFILE, ...sent }));
-    act(() => useProfileStore.getState().setActiveProfile(EMPTY_PROFILE));
+    getQueryClient().clear();
+    stored = [];
+    mockGet.mockReset().mockImplementation((path) =>
+      Promise.resolve(
+        path === PATH
+          ? { interfaces: stored }
+          : {
+              ethernet: [{ name: 'eth0' }, { name: 'eth1', friendlyName: 'Dock' }],
+              wifi: [{ name: 'wlan0', friendlyName: 'Wi-Fi (wlan0)' }],
+            },
+      ),
+    );
+    mockPut.mockReset().mockImplementation((_path, { interfaces }) => {
+      stored = interfaces.map((name) => stored.find((e) => e.name === name) ?? entry(name));
+      return Promise.resolve({ interfaces: stored });
+    });
   });
 
-  it('lists an added interface without reopening Settings, and clears the field', async () => {
-    render(<InterfacesSettings />);
-    await userEvent.click(screen.getByRole('button', { expanded: false }));
-    expect(screen.getByTestId('interface-group-ethernet').querySelectorAll('li')).toHaveLength(0);
+  it('offers the interfaces of this computer and adds the chosen one to the stored list', async () => {
+    await openSection();
+    expect(box('eth1')).toHaveAccessibleName('Dock (eth1)');
+    expect(box('wlan0')).toHaveAccessibleName('Wi-Fi (wlan0)');
+    expect(box('eth1')).not.toBeChecked();
 
-    await userEvent.type(screen.getByTestId('add-ethernet-input'), 'e2e-eth9');
-    await userEvent.click(screen.getByTestId('add-ethernet-button'));
+    // Someone else put one on the list after this page read it.
+    stored = [entry('eth0')];
+    await userEvent.click(box('eth1'));
 
-    expect(await screen.findByTestId('interface-row-ethernet-e2e-eth9')).toBeInTheDocument();
-    expect(screen.getByTestId('add-ethernet-input')).toHaveValue('');
-    expect(mockPut).toHaveBeenCalledExactlyOnceWith(
-      '/api/v1/profiles/default',
-      expect.objectContaining({
-        config: { interfaces: { ethernet: [{ name: 'e2e-eth9', enabled: true }], wifi: [] } },
-      }),
+    await waitFor(() => expect(box('eth1')).toBeChecked());
+    expect(box('eth0')).toBeChecked();
+    expect(mockPut).toHaveBeenCalledExactlyOnceWith(PATH, { interfaces: ['eth0', 'eth1'] });
+  });
+
+  it('keeps an unplugged interface on the list until it is taken off', async () => {
+    stored = [entry('usb0', { present: false, changes: 1, countedSince: COUNTED })];
+    await openSection();
+    expect(screen.getByTestId('link-usb0')).toHaveTextContent(
+      /^This computer does not have it now\. 1 change since /,
     );
+
+    await userEvent.click(box('usb0'));
+
+    await waitFor(() => expect(screen.queryByTestId('interface-row-usb0')).toBeNull());
+    expect(mockPut).toHaveBeenCalledExactlyOnceWith(PATH, { interfaces: [] });
+  });
+
+  it('says what Seed saw, and which one the license leaves out', async () => {
+    stored = [
+      entry('eth0', { inUse: true, state: 'up', since: COUNTED, countedSince: COUNTED }),
+      entry('eth1', { needsLicense: true }),
+    ];
+    await openSection();
+    expect(screen.getByTestId('link-eth0')).toHaveTextContent(
+      /^In use now\. Up, seen since .+ 0 changes since /,
+    );
+    expect(screen.getByTestId('link-eth1')).toHaveTextContent(/^Not watched: your license allows/);
+  });
+
+  it("shows the server's refusal and leaves the choice as it was", async () => {
+    mockPut.mockRejectedValue(
+      new ApiError(
+        409,
+        { code: 'precondition', message: 'Seed Pro watches more than one.', hint: 'Get Pro.' },
+        null,
+      ),
+    );
+    await openSection();
+    await userEvent.click(box('eth1'));
+    expect(await screen.findByTestId('interfaces-error')).toHaveTextContent(
+      'Seed Pro watches more than one.',
+    );
+    expect(box('eth1')).not.toBeChecked();
+    expect(box('eth1')).toBeEnabled();
+  });
+
+  it('shows a link change when the live stream reports it', async () => {
+    stored = [entry('eth1', { state: 'up', since: COUNTED })];
+    await openSection();
+    const { result } = renderHook(() => useCardState());
+    stored = [entry('eth1', { state: 'down', since: COUNTED })];
+
+    act(() => result.current.handleMessage({ type: 'linkState', payload: { interface: 'eth1' } }));
+
+    await waitFor(() => expect(screen.getByTestId('link-eth1')).toHaveTextContent(/^Down/));
   });
 });

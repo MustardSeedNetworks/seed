@@ -1,0 +1,6 @@
+- **If you added interfaces in Settings > Network Interfaces:** choose them there again after upgrading. Seed kept that list for each profile but never watched the interfaces on it. It now has one list for the whole computer, watches the link of each interface on it, and shows when it went up or down and how often. Watching sends nothing on the interface, so it needs no approval.
+- **Going back to 0.311.0 or an earlier version:** if you chose interfaces in **Settings > Network Interfaces**, first take the check mark off each of them, then go back. An earlier version does not start with a settings file that names them. If you never chose one there, there is nothing to do.
+- **If you already went back and Seed does not start:** open the settings file as administrator and delete the `"monitored"` entry under `"interface"`, with its brackets and the comma after them. Then start Seed.
+  - Linux: `/etc/seed/seed.json`, then `sudo systemctl restart seed`
+  - macOS: `/etc/seed/seed.json`, then `sudo launchctl kickstart -k system/com.seed`
+  - Windows: `%ProgramData%\Seed\config\seed.json`, then `Start-Service SeedNetworkDiagnostics` in PowerShell as administrator

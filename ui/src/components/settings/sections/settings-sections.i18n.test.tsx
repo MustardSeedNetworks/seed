@@ -60,18 +60,8 @@ vi.mock('../../../contexts/LicenseContext', () => ({
     status: { features: string[]; tier: string; canMintTokens: boolean };
     refresh: () => Promise<void>;
   } => ({
-    status: { features: ['sso', 'multi_interface'], tier: 'Pro', canMintTokens: true },
+    status: { features: ['sso'], tier: 'Pro', canMintTokens: true },
     refresh: () => Promise.resolve(),
-  }),
-}));
-vi.mock('../../../contexts/profileContext', () => ({
-  useProfileContext: (): Record<string, () => unknown> => ({
-    getAllEthernetInterfaces: () => [{ name: 'eth0' }, { name: 'eth1' }],
-    getAllWifiInterfaces: () => [{ name: 'wlan0' }],
-    addEthernetInterface: () => undefined,
-    addWifiInterface: () => undefined,
-    removeEthernetInterface: () => undefined,
-    removeWifiInterface: () => undefined,
   }),
 }));
 

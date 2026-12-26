@@ -157,7 +157,15 @@ export const SECTIONS: SectionFixture[] = [
     header: /configuration backups/i,
     render: () => <ConfigBackupsSection />,
   },
-  { name: 'InterfacesSettings', header: /interface/i, render: () => <InterfacesSettings /> },
+  {
+    name: 'InterfacesSettings',
+    header: /interface/i,
+    render: () => (
+      <QueryClientProvider client={new QueryClient()}>
+        <InterfacesSettings />
+      </QueryClientProvider>
+    ),
+  },
   {
     name: 'ThresholdsSettings',
     header: /thresholds/i,
@@ -354,6 +362,18 @@ export const COPY_ONLY_SECTIONS: SectionFixture[] = [
  * than only the empty one, whose copy is a fraction of the section's.
  */
 export const API_GET_BODIES: Record<string, unknown> = {
+  '/api/v1/interfaces/monitored': {
+    interfaces: [
+      {
+        name: 'eth0',
+        wireless: false,
+        present: false,
+        inUse: false,
+        needsLicense: true,
+      },
+    ],
+  },
+  '/api/v1/interfaces': { ethernet: [{ name: 'eth1' }], wifi: [] },
   '/api/v1/audit': {
     entries: [
       {
