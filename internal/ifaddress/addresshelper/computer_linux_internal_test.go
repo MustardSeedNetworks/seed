@@ -64,8 +64,7 @@ type computer struct {
 	active    string   // NetworkManager's profile
 	fit       []string // the profiles that it could start
 	uptime    time.Duration
-	meanwhile func()        // happens between the two looks
-	started   time.Duration // when the timer started, zero without one
+	meanwhile func() // happens between the two looks
 }
 
 func managers(t *testing.T, test func(t *testing.T, c *computer, h Helper)) {
@@ -151,7 +150,13 @@ func (c *computer) restart() {
 			c.t.Fatal(err)
 		}
 	}
-	c.started = 0
+}
+
+// over is the service that goes back, once the time of a trial is over.
+func (c *computer) over(h Helper) error {
+	c.uptime += ifaddress.Trial
+	_, err := h.Back(c.t.Context(), "eth0")
+	return err
 }
 
 func (c *computer) run(_ context.Context, name string, args ...string) (string, error) {
@@ -296,25 +301,13 @@ func (c *computer) profiles() string {
 }
 
 func (c *computer) systemctl(command string) string {
-	switch strings.Replace(command, "--no-block ", "", 1) {
-	case "systemctl restart " + revertTimer("eth0"):
-		c.started = c.uptime
-	case "systemctl stop " + revertTimer("eth0"):
-		c.started = 0
-	}
 	if strings.HasSuffix(command, c.manager+".service") {
 		if c.stopped {
 			return "inactive\n"
 		}
 		return "active\n"
 	}
-	if !strings.HasPrefix(command, "systemctl show") {
-		return ""
-	}
-	if c.started == 0 {
-		return "0\ninactive\n"
-	}
-	return fmt.Sprintf("%d\nactive\n", c.started.Microseconds())
+	return ""
 }
 
 func set(address string) ifaddress.Request {

@@ -15,6 +15,7 @@ import (
 	"strings"
 	"testing"
 	"testing/synctest"
+	"time"
 
 	"github.com/MustardSeedNetworks/seed/internal/ifaddress"
 )
@@ -27,8 +28,12 @@ func (c *computer) hasRun(part string) bool {
 func TestTheManagerHearsOfAnInterfaceThatIsGone(t *testing.T) {
 	t.Parallel()
 	for name, end := range map[string]func(ctx context.Context, h Helper) error{
-		"the end of a trial": func(ctx context.Context, h Helper) error { return h.Back(ctx, "eth0") },
-		"reset":              func(ctx context.Context, h Helper) error { return h.Reset(ctx, "eth0") },
+		"the end of a trial": func(ctx context.Context, h Helper) error {
+			h.Uptime = func() (time.Duration, error) { return 24 * time.Hour, nil }
+			_, err := h.Back(ctx, "eth0")
+			return err
+		},
+		"reset": func(ctx context.Context, h Helper) error { return h.Reset(ctx, "eth0") },
 		"going back": func(ctx context.Context, h Helper) error {
 			_, err := h.Do(ctx, ask(ifaddress.End))
 			return err
@@ -51,18 +56,82 @@ func TestTheManagerHearsOfAnInterfaceThatIsGone(t *testing.T) {
 	}
 }
 
-// systemctl soft-reboot keeps /run and stops the timer.
-func TestATrialWithoutItsTimer(t *testing.T) {
+// systemctl soft-reboot keeps /run and stops the service.
+func TestATrialWithoutItsService(t *testing.T) {
 	t.Parallel()
 	managers(t, func(t *testing.T, c *computer, h Helper) {
-		const way = "start seed-interface-revert@eth0.service"
 		must(t, h, set("10.0.0.5/24"), done)
-		if _, _, err := h.Check(t.Context()); err != nil || c.hasRun(way) {
-			t.Fatalf("ended early: %v, ran %q", err, c.ran)
-		}
-		c.started = 0
-		if _, _, err := h.Check(t.Context()); err != nil || !c.hasRun(way) {
+		c.ran = nil
+		if _, _, err := h.Check(t.Context()); err != nil || !c.hasRun("restart "+revertService("eth0")) {
 			t.Errorf("nothing ends the trial: %v, ran %q", err, c.ran)
+		}
+	})
+}
+
+// The service runs for the whole trial. What happens after a minute must not
+// change when the trial ends.
+func TestTheServiceWaitsForTheEnd(t *testing.T) {
+	t.Parallel()
+	for name, test := range map[string]struct {
+		after func(t *testing.T, c *computer, h Helper)
+		want  time.Duration
+		went  bool
+	}{
+		"nothing happens": {want: ifaddress.Trial, went: true},
+		// The program's timers stand still meanwhile.
+		"the computer sleeps for two minutes": {
+			after: func(_ *testing.T, c *computer, _ Helper) { c.uptime += 2 * time.Minute },
+			want:  3 * time.Minute, went: true,
+		},
+		"the computer sleeps past the end": {
+			after: func(_ *testing.T, c *computer, _ Helper) { c.uptime += time.Hour },
+			want:  time.Minute, went: true,
+		},
+		"somebody keeps the address": {
+			after: func(t *testing.T, _ *computer, h Helper) { must(t, h, keep("10.0.0.5/24"), done) },
+			want:  time.Minute,
+		},
+		"somebody ends the trial": {
+			after: func(t *testing.T, _ *computer, h Helper) { must(t, h, ask(ifaddress.End), done) },
+			want:  time.Minute,
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			c, h := newComputer(t, "NetworkManager")
+			synctest.Test(t, func(t *testing.T) {
+				start := time.Now()
+				h.Uptime = func() (time.Duration, error) { return c.uptime + time.Since(start), nil }
+				must(t, h, set("10.0.0.5/24"), done)
+
+				// systemd ends the service, and starts it again.
+				ctx, cancel := context.WithTimeout(t.Context(), time.Minute)
+				defer cancel()
+				if went, err := h.Back(ctx, "eth0"); went || !errors.Is(err, context.DeadlineExceeded) {
+					t.Fatalf("after a minute: %v, %v", went, err)
+				}
+				if test.after != nil {
+					test.after(t, c, h)
+				}
+				went, err := h.Back(t.Context(), "eth0")
+				if took := time.Since(start); went != test.went || err != nil || took != test.want {
+					t.Errorf("%v, %v after %s; want %v after %s", went, err, took, test.went, test.want)
+				}
+			})
+		})
+	}
+}
+
+func TestAKeptAddressHasNoEnd(t *testing.T) {
+	t.Parallel()
+	managers(t, func(t *testing.T, c *computer, h Helper) {
+		must(t, h, set("10.0.0.5/24"), done)
+		if at := c.places(h); !strings.Contains(c.text(at.trial), markPrefix+markEnds+"=1h5m0s\n") {
+			t.Errorf("the trial's file does not say when it ends:\n%s", c.text(at.trial))
+		}
+		must(t, h, keep("10.0.0.5/24"), done)
+		if at := c.places(h); strings.Contains(c.text(at.kept), markEnds) {
+			t.Errorf("the kept file has the end of the trial:\n%s", c.text(at.kept))
 		}
 	})
 }
@@ -112,7 +181,7 @@ func TestAResetThatWasCutOff(t *testing.T) {
 	if err = errors.Join(h.note("eth0", noteBack, note, kept.path), h.remove(at.trial)); err != nil {
 		t.Fatal(err)
 	}
-	if err = h.Back(t.Context(), "eth0"); err != nil {
+	if err = c.over(h); err != nil {
 		t.Fatal(err)
 	}
 	state := must(t, h, ask(ifaddress.Status), done)
@@ -148,7 +217,7 @@ func TestAResetWithoutANoteThatWasCutOff(t *testing.T) {
 		}
 		h.Run = plain
 		modes(0o755)
-		if err := h.Back(t.Context(), "eth0"); err != nil {
+		if err := c.over(h); err != nil {
 			t.Fatal(err)
 		}
 		state := must(t, h, ask(ifaddress.Status), done)
@@ -166,7 +235,7 @@ func TestOnlyANoteIsLeft(t *testing.T) {
 		if c.networkd() {
 			c.broken = "networkctl reload"
 		}
-		if err := h.Back(t.Context(), "eth0"); err == nil {
+		if err := c.over(h); err == nil {
 			t.Fatal("going back worked without the manager")
 		}
 		c.broken = ""
@@ -186,7 +255,7 @@ func TestGoingBackWithoutANote(t *testing.T) {
 	managers(t, func(t *testing.T, c *computer, h Helper) {
 		must(t, h, set("10.0.0.5/24"), done)
 		c.put(notesDir+"/eth0.back/x", "")
-		_ = h.Back(t.Context(), "eth0")
+		_ = c.over(h)
 		if c.address != "10.0.0.100" || c.text(c.places(h).trial) != "" {
 			t.Errorf("address %s, file %q", c.address, c.text(c.places(h).trial))
 		}
@@ -225,10 +294,10 @@ func TestAfterNetworkManagerGaveUp(t *testing.T) {
 	if text := c.text(c.places(h).trial); !strings.Contains(text, systemProfile) {
 		t.Errorf("not from the profile that NetworkManager would start:\n%s", text)
 	}
-	if err := h.Back(t.Context(), "eth0"); !errors.Is(err, ifaddress.ErrNoAddress) || c.text(c.places(h).trial) != "" {
+	if err := c.over(h); !errors.Is(err, ifaddress.ErrNoAddress) || c.text(c.places(h).trial) != "" {
 		t.Errorf("going back: %v", err)
 	}
-	if err := h.Back(t.Context(), "eth0"); err != nil {
+	if err := c.over(h); err != nil {
 		t.Errorf("it is tried for ever: %v", err)
 	}
 	must(t, h, set("10.0.0.5/24"), done)

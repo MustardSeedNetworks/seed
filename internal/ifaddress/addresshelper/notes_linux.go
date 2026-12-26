@@ -3,7 +3,6 @@
 package addresshelper
 
 import (
-	"context"
 	"errors"
 	"fmt"
 	"io/fs"
@@ -11,14 +10,11 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
-	"strconv"
 	"strings"
 	"syscall"
 	"time"
 
 	"golang.org/x/sys/unix"
-
-	"github.com/MustardSeedNetworks/seed/internal/ifaddress"
 )
 
 const markPath = "path"
@@ -94,22 +90,23 @@ func (h Helper) rename(from, to string) error {
 	return opened.Sync()
 }
 
-// secondsLeft is zero when the timer has run out, or cannot be asked.
-func (h Helper) secondsLeft(ctx context.Context, iface string) (int, error) {
-	out, err := h.Run(ctx, "systemctl", "show", "--value", "-p", "ActiveState", "-p", "ActiveEnterTimestampMonotonic",
-		revertTimer(iface))
-	if err != nil {
-		return 0, err
+// left is how long the trial still runs: not at all without an end that can be read.
+func (h Helper) left(trial file) time.Duration {
+	end, err := time.ParseDuration(trial.marks[markEnds])
+	now, uptimeErr := h.Uptime()
+	if err != nil || uptimeErr != nil {
+		return 0
 	}
-	uptime, err := h.Uptime()
-	if err != nil || !strings.Contains(out, "active\n") || strings.Contains(out, "inactive\n") {
-		return 0, err
-	}
-	for line := range strings.Lines(out) {
-		if started, parseErr := strconv.ParseInt(strings.TrimSpace(line), 10, 64); parseErr == nil {
-			left := time.Duration(started)*time.Microsecond + ifaddress.Trial - uptime
-			return max(0, int(left/time.Second)), nil
+	return max(0, end-now)
+}
+
+// withoutEnd is the text of a trial's file for the kept one.
+func withoutEnd(text string) string {
+	var kept strings.Builder
+	for line := range strings.Lines(text) {
+		if !strings.HasPrefix(strings.TrimPrefix(line, "# "), markPrefix+markEnds+"=") {
+			kept.WriteString(line)
 		}
 	}
-	return 0, nil
+	return kept.String()
 }
