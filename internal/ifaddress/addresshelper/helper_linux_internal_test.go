@@ -14,6 +14,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"strings"
+	"sync"
 	"testing"
 	"testing/synctest"
 	"time"
@@ -89,6 +90,57 @@ func TestAKeptAddressStays(t *testing.T) {
 	})
 }
 
+// Going back a moment too late must not cost the kept address.
+func TestEndingATrial(t *testing.T) {
+	t.Parallel()
+	managers(t, func(t *testing.T, c *computer, h Helper) {
+		must(t, h, ask(ifaddress.End), ifaddress.ErrNoTrial)
+		must(t, h, set("10.0.0.5/24"), done)
+		must(t, h, ask(ifaddress.End), done)
+		if state := must(t, h, ask(ifaddress.Status), done); c.address != "10.0.0.100" || state.OnTrial || state.Kept {
+			t.Errorf("nothing kept before: %s, %+v; want the system's own", c.address, state)
+		}
+		if !c.hasRun("stop " + revertTimer("eth0")) {
+			t.Errorf("the timer still runs: %q", c.ran)
+		}
+
+		must(t, h, set("10.0.0.5/24"), done)
+		must(t, h, keep("10.0.0.5/24"), done)
+		must(t, h, set("10.0.0.6/24"), done)
+		if err := h.Back(t.Context(), "eth0"); err != nil {
+			t.Fatal(err)
+		}
+		must(t, h, ask(ifaddress.End), ifaddress.ErrNoTrial)
+		if state := must(t, h, ask(ifaddress.Status), done); c.address != "10.0.0.5" || !state.Kept {
+			t.Errorf("just after the end: %s, %+v; want the kept address", c.address, state)
+		}
+	})
+}
+
+func TestKeepingAndEndingAtOnce(t *testing.T) {
+	t.Parallel()
+	managers(t, func(t *testing.T, c *computer, h Helper) {
+		for range 20 {
+			must(t, h, set("10.0.0.5/24"), done)
+			var kept, ended ifaddress.Reply
+			var both sync.WaitGroup
+			both.Go(func() { kept, _ = h.Do(t.Context(), keep("10.0.0.5/24")) })
+			both.Go(func() { ended, _ = h.Do(t.Context(), ask(ifaddress.End)) })
+			both.Wait()
+			want, loser := "10.0.0.5", ended
+			if kept.Code != "" {
+				want, loser = "10.0.0.100", kept
+			}
+			if (kept.Code == "") == (ended.Code == "") || loser.Code != ifaddress.ErrNoTrial || c.address != want {
+				t.Fatalf("keep %q, end %q, address %s", kept.Code, ended.Code, c.address)
+			}
+			if kept.Code == "" {
+				must(t, h, ask(ifaddress.Reset), done)
+			}
+		}
+	})
+}
+
 func TestATrialOverAKeptAddress(t *testing.T) {
 	t.Parallel()
 	for name, end := range map[string]func(t *testing.T, c *computer, h Helper){
@@ -96,6 +148,9 @@ func TestATrialOverAKeptAddress(t *testing.T) {
 			if err := h.Back(t.Context(), "eth0"); err != nil {
 				t.Fatal(err)
 			}
+		},
+		"someone goes back": func(t *testing.T, _ *computer, h Helper) {
+			must(t, h, ask(ifaddress.End), done)
 		},
 		"the computer restarts": func(t *testing.T, c *computer, h Helper) {
 			c.restart()

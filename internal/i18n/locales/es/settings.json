@@ -109,7 +109,7 @@
       "cannotKeep": "Esta interfaz no tiene una dirección de hardware permanente, así que el cambio se puede probar pero no conservar. Para conservarlo, hágalo en la configuración de red del propio sistema.",
       "kept": "Seed configuró {{address}} en {{interface}}. Se mantiene tras un reinicio, hasta que usted lo deshaga o la configuración del propio sistema cambie.",
       "removed": "La configuración de red del propio sistema para {{interface}} ha cambiado, así que lo que Seed configuró ya no se aplica.",
-      "afterwards": "Si deshace el cambio, es posible que Seed tenga otra dirección. En el propio equipo, <command>sudo seed interface reset {{interface}}</command> hace lo mismo. Con NetworkManager, puede quedar guardada en el equipo una conexión DHCP simple.",
+      "afterwards": "Si deshace el cambio, es posible que Seed tenga otra dirección. En el propio equipo, <command>sudo seed interface reset {{interface}}</command> deshace todo lo que Seed configuró en esta interfaz. Con NetworkManager, puede quedar guardada en el equipo una conexión DHCP simple.",
       "keep": "Conservar",
       "goBack": "Deshacer ahora",
       "reset": "Volver a la configuración del sistema",

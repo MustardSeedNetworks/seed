@@ -17,7 +17,12 @@ func (m *Manager) Keep(iface string, address netip.Prefix) error {
 	return m.askHelper(ifaddress.Request{Op: ifaddress.Keep, Interface: iface, Address: address})
 }
 
-// Reset takes away what Seed has set on the interface, on trial or kept.
+// EndTrial ends the trial. An address that was kept before it applies again.
+func (m *Manager) EndTrial(iface string) error {
+	return m.askHelper(ifaddress.Request{Op: ifaddress.End, Interface: iface})
+}
+
+// Reset takes away what Seed has set on the interface, on trial and kept.
 func (m *Manager) Reset(iface string) error {
 	return m.askHelper(ifaddress.Request{Op: ifaddress.Reset, Interface: iface})
 }

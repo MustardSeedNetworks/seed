@@ -29,6 +29,10 @@ func TestTheManagerHearsOfAnInterfaceThatIsGone(t *testing.T) {
 	for name, end := range map[string]func(ctx context.Context, h Helper) error{
 		"the end of a trial": func(ctx context.Context, h Helper) error { return h.Back(ctx, "eth0") },
 		"reset":              func(ctx context.Context, h Helper) error { return h.Reset(ctx, "eth0") },
+		"going back": func(ctx context.Context, h Helper) error {
+			_, err := h.Do(ctx, ask(ifaddress.End))
+			return err
+		},
 	} {
 		managers(t, func(t *testing.T, c *computer, h Helper) {
 			must(t, h, set("10.0.0.5/24"), done)

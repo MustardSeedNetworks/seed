@@ -176,6 +176,17 @@ describe('SettingsDrawer network changes', () => {
     expect(mockPost).toHaveBeenLastCalledWith(`${ADDRESS_PATH}/reset`, { interface: 'eth0' });
   });
 
+  it('goes back from a trial without touching what was kept before', async () => {
+    addressSettings.load = (): unknown => ({ ...ON_TRIAL });
+    render(drawer('eth0'));
+    const section = await openNetwork();
+    fireEvent.click(section.getByRole('button', { name: 'Go back now' }));
+    await tick(0);
+    expect(mockPost).toHaveBeenCalledExactlyOnceWith(`${ADDRESS_PATH}/end-trial`, {
+      interface: 'eth0',
+    });
+  });
+
   it('looks again when the time is up, until the earlier settings are back', async () => {
     addressSettings.load = (): unknown => ({ ...ON_TRIAL });
     render(drawer('eth0'));

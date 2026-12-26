@@ -299,7 +299,10 @@ helper `internal/ifaddress/addresshelper`.
   success.
 - **`keep` makes the trial permanent.** It writes what the trial file holds. The
   request names the address only to be compared.
-- **`reset`** takes away what Seed set, and so does
+- **`end`** ends the trial at once, as the timer would: an address that was kept before
+  applies again, otherwise the system's own settings. When nothing is on trial any more
+  it changes nothing and says so.
+- **`reset`** takes away what Seed set, on trial and kept, and so does
   `sudo seed interface reset NAME` on the computer itself. The command also works for
   an interface that is gone, and for one whose approval was withdrawn, where the
   service can change nothing any more. Removing the package does it for every

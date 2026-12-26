@@ -109,7 +109,7 @@
       "cannotKeep": "This interface has no permanent hardware address, so the change can be tried but not kept. To keep it, make it in the system's own network settings.",
       "kept": "Seed set {{address}} on {{interface}}. It stays after a restart, until you go back or the system's own settings change.",
       "removed": "The system's own network settings for {{interface}} have changed, so what Seed set there no longer applies.",
-      "afterwards": "If you go back, Seed may have another address. On the computer itself, <command>sudo seed interface reset {{interface}}</command> does the same. With NetworkManager, a plain DHCP connection can stay stored there.",
+      "afterwards": "If you go back, Seed may have another address. On the computer itself, <command>sudo seed interface reset {{interface}}</command> undoes everything that Seed set on this interface. With NetworkManager, a plain DHCP connection can stay stored there.",
       "keep": "Keep it",
       "goBack": "Go back now",
       "reset": "Back to the system's own settings",

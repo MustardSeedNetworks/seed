@@ -30,6 +30,7 @@ func auditedViews() map[string]any {
 	addView(views, auditInterfaceUpdated)
 	addView(views, auditIPKept)
 	addView(views, auditIPReset)
+	addView(views, auditIPTrialEnded)
 	addView(views, auditIPUpdated)
 	addView(views, auditLifecycleFeedUpdated)
 	addView(views, auditMerakiUpdated)
@@ -66,6 +67,9 @@ func plainAuditFields() map[string][]string {
 		},
 		"config.ip.kept": {".address", ".interface"},
 		"config.ip.reset": {
+			".address", ".dns", ".gateway", ".interface", ".mode", ".netmask",
+		},
+		"config.ip.trial_ended": {
 			".address", ".dns", ".gateway", ".interface", ".mode", ".netmask",
 		},
 		"config.ip.updated": {

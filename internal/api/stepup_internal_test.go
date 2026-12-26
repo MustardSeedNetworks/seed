@@ -210,6 +210,7 @@ func TestStepUpGuardsEveryHostAction(t *testing.T) {
 		{http.MethodDelete, "/api/v1/telemetry/vlan/interface"},
 		{http.MethodPut, "/api/v1/telemetry/ipconfig/settings"},
 		{http.MethodPost, "/api/v1/telemetry/ipconfig/settings/keep"},
+		{http.MethodPost, "/api/v1/telemetry/ipconfig/settings/end-trial"},
 		{http.MethodPost, "/api/v1/telemetry/ipconfig/settings/reset"},
 		{http.MethodPost, "/api/v1/wifi/wifi/connect"},
 		{http.MethodPost, "/api/v1/wifi/wifi/disconnect"},

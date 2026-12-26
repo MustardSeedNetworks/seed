@@ -2638,6 +2638,20 @@ operations:
           application/json:
             schema:
               $ref: '#/components/schemas/StatusMessageResponse'
+  POST /api/v1/telemetry/ipconfig/settings/end-trial:
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/IPResetRequest'
+    responses:
+      "200":
+        description: The change on trial on the named interface is gone. An address that was kept before applies again, otherwise the system's own settings. Linux only.
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/StatusMessageResponse'
   POST /api/v1/telemetry/ipconfig/settings/reset:
     requestBody:
       required: true
@@ -2647,7 +2661,7 @@ operations:
             $ref: '#/components/schemas/IPResetRequest'
     responses:
       "200":
-        description: What Seed has set on the named interface, on trial or kept, is gone, and the system's own settings apply. Linux only.
+        description: What Seed has set on the named interface, on trial and kept, is gone, and the system's own settings apply. Linux only.
         content:
           application/json:
             schema:

@@ -9,7 +9,7 @@ import { sidebarSettingsButton } from './helpers/auth';
  * a made-up one: the daemon under test may change none.
  */
 
-const SETTINGS = /\/api\/v1\/telemetry\/ipconfig\/settings(\/keep|\/reset)?$/;
+const SETTINGS = /\/api\/v1\/telemetry\/ipconfig\/settings(\/keep|\/end-trial|\/reset)?$/;
 const NOTHING = { onTrial: false, kept: false, secondsLeft: 0, canKeep: true, removed: false };
 const ON_DHCP = { interface: 'eth0', mode: 'dhcp', address: '192.0.2.40', seeds: NOTHING };
 const FIXED = { ...ON_DHCP, mode: 'static', address: '192.0.2.10', netmask: '255.255.255.0' };
@@ -18,6 +18,7 @@ const SET = { ...NOTHING, address: '192.0.2.10/24' };
 async function simulate(page: Page, cut: () => boolean = () => false): Promise<string[]> {
   const requests: string[] = [];
   let state: object = ON_DHCP;
+  let before = state;
   await page.route(SETTINGS, async (route) => {
     const request = route.request();
     const verb = SETTINGS.exec(request.url())?.[1] ?? '';
@@ -32,9 +33,12 @@ async function simulate(page: Page, cut: () => boolean = () => false): Promise<s
     requests.push(`${request.method()}${verb}`);
     if (verb === '/keep') {
       state = { ...FIXED, seeds: { ...SET, kept: true } };
+    } else if (verb === '/end-trial') {
+      state = before;
     } else if (verb === '/reset') {
       state = ON_DHCP;
     } else {
+      before = state;
       state = { ...FIXED, seeds: { ...SET, onTrial: true, secondsLeft: 300 } };
     }
     await route.fulfill({ json: { status: 'ok', message: '' } });
@@ -53,6 +57,7 @@ const TEXTS = {
     address: /^IP Address/,
     apply: 'Apply IP Settings',
     keep: 'Keep it',
+    end: 'Go back now',
     back: "Back to the system's own settings",
   },
   es: {
@@ -61,6 +66,7 @@ const TEXTS = {
     address: /^Dirección IP/,
     apply: 'Aplicar configuración IP',
     keep: 'Conservar',
+    end: 'Deshacer ahora',
     back: 'Volver a la configuración del sistema',
   },
 } as const;
@@ -96,9 +102,14 @@ for (const language of ['en', 'es'] as const) {
       await expect(section.getByTestId('address-trial-time')).toHaveCount(0);
       await fits(section);
       await section.screenshot({ path: test.info().outputPath('kept.png') });
+
+      await section.getByLabel(text.address).fill('192.0.2.11');
+      await section.getByRole('button', { name: text.apply }).click();
+      await section.getByRole('button', { name: text.end }).click();
+      await expect(section.getByRole('button', { name: text.end })).toHaveCount(0);
       await section.getByRole('button', { name: text.back }).click();
       await expect(section.getByTestId('address-trial')).toHaveCount(0);
-      expect(requests).toEqual(['PUT', 'POST/keep', 'POST/reset']);
+      expect(requests).toEqual(['PUT', 'POST/keep', 'PUT', 'POST/end-trial', 'POST/reset']);
     });
   }
 }

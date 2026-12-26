@@ -365,7 +365,9 @@ func TestKeepingAndGoingBack(t *testing.T) {
 		i18n.Middleware()(handler).ServeHTTP(w, httptest.NewRequest(http.MethodPost, "/", strings.NewReader(body)))
 		return w
 	}
-	for _, handler := range []http.HandlerFunc{s.handleIPSettingsKeep, s.handleIPSettingsReset} {
+	for _, handler := range []http.HandlerFunc{
+		s.handleIPSettingsKeep, s.handleIPSettingsEndTrial, s.handleIPSettingsReset,
+	} {
 		if w := post(handler, `{"interface":"eth0"}`); w.Code < http.StatusBadRequest || len(hardware.writes) > 0 {
 			t.Errorf("not approved: %d, %q", w.Code, hardware.writes)
 		}
@@ -383,10 +385,13 @@ func TestKeepingAndGoingBack(t *testing.T) {
 	if w := post(s.handleIPSettingsKeep, `{"interface":"eth0","address":""}`); w.Code != http.StatusOK {
 		t.Errorf("keep DHCP: %d %s", w.Code, w.Body)
 	}
+	if w := post(s.handleIPSettingsEndTrial, `{"interface":"eth0"}`); w.Code != http.StatusOK {
+		t.Errorf("end the trial: %d %s", w.Code, w.Body)
+	}
 	if w := post(s.handleIPSettingsReset, `{"interface":"eth0"}`); w.Code != http.StatusOK {
 		t.Errorf("reset: %d %s", w.Code, w.Body)
 	}
-	if want := []string{"192.0.2.10/24", "DHCP", "back"}; !slices.Equal(hardware.writes, want) {
+	if want := []string{"192.0.2.10/24", "DHCP", "end", "back"}; !slices.Equal(hardware.writes, want) {
 		t.Errorf("the helper was asked for %q, want %q", hardware.writes, want)
 	}
 	for refusal, text := range map[error]string{
@@ -395,7 +400,9 @@ func TestKeepingAndGoingBack(t *testing.T) {
 		ifaddress.ErrNoHardware: "can be tried but not kept",
 	} {
 		hardware.refusal = refusal
-		for _, handler := range []http.HandlerFunc{s.handleIPSettingsKeep, s.handleIPSettingsReset} {
+		for _, handler := range []http.HandlerFunc{
+			s.handleIPSettingsKeep, s.handleIPSettingsEndTrial, s.handleIPSettingsReset,
+		} {
 			w := post(handler, `{"interface":"eth0"}`)
 			if w.Code != http.StatusUnprocessableEntity || !strings.Contains(w.Body.String(), text) {
 				t.Errorf("%v: %d %s", refusal, w.Code, w.Body)
@@ -421,6 +428,11 @@ func (h *setHardware) Keep(_ string, address netip.Prefix) error {
 	return h.refusal
 }
 
+func (h *setHardware) EndTrial(string) error {
+	h.writes = append(h.writes, "end")
+	return h.refusal
+}
+
 func (h *setHardware) Reset(string) error {
 	h.writes = append(h.writes, "back")
 	return h.refusal
@@ -440,6 +452,11 @@ func (h *recordingHardware) ConfigureStaticIP(iface string, _ ipconfig.StaticIP)
 }
 
 func (h *recordingHardware) Keep(iface string, _ netip.Prefix) error {
+	h.writes = append(h.writes, iface)
+	return nil
+}
+
+func (h *recordingHardware) EndTrial(iface string) error {
 	h.writes = append(h.writes, iface)
 	return nil
 }

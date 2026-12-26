@@ -40,7 +40,9 @@ const (
 	DHCP Op = "dhcp"
 	// Keep makes the trial permanent.
 	Keep Op = "keep"
-	// Reset ends a trial or removes a kept address.
+	// End ends a trial. An address that was kept before it applies again.
+	End Op = "end"
+	// Reset takes away what Seed set, on trial and kept.
 	Reset Op = "reset"
 	// Renew asks the DHCP server for the lease again.
 	Renew Op = "renew"
@@ -81,7 +83,7 @@ func ParseRequest(line []byte) (Request, error) {
 		if r.Gateway.IsValid() || r.DNS != nil {
 			return Request{}, errors.New("keep names only the address")
 		}
-	case DHCP, Reset, Renew, Status:
+	case DHCP, End, Reset, Renew, Status:
 		if r.Address.IsValid() || r.Gateway.IsValid() || r.DNS != nil {
 			return Request{}, fmt.Errorf("%s names only the interface", r.Op)
 		}
@@ -158,7 +160,7 @@ const (
 	ErrSecretElsewhere CodeError = "secret_elsewhere"
 	// ErrTrialRunning is a change during a trial.
 	ErrTrialRunning CodeError = "trial_running"
-	// ErrNoTrial is Keep without a trial, or for another one.
+	// ErrNoTrial is Keep or End without a trial, or Keep for another one.
 	ErrNoTrial CodeError = "no_trial"
 	// ErrNoHardware is Keep for an interface without a hardware address of its own.
 	ErrNoHardware CodeError = "no_hardware"

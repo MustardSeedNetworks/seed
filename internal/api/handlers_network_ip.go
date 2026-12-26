@@ -163,7 +163,8 @@ type IPKeepRequest struct {
 	Address   string `json:"address"`
 }
 
-// IPResetRequest takes away what Seed has set on the interface.
+// IPResetRequest names the interface whose trial ends, or that goes back to the
+// system's own settings.
 type IPResetRequest struct {
 	Interface string `json:"interface"`
 }
@@ -372,8 +373,20 @@ func (s *Server) handleIPSettingsKeep(w http.ResponseWriter, r *http.Request) {
 	})
 }
 
+// handleIPSettingsEndTrial handles POST /api/v1/telemetry/ipconfig/settings/end-trial.
+func (s *Server) handleIPSettingsEndTrial(w http.ResponseWriter, r *http.Request) {
+	s.ipSettingsBack(w, r, s.networkIP.EndTrial, auditIPTrialEnded)
+}
+
 // handleIPSettingsReset handles POST /api/v1/telemetry/ipconfig/settings/reset.
 func (s *Server) handleIPSettingsReset(w http.ResponseWriter, r *http.Request) {
+	s.ipSettingsBack(w, r, s.networkIP.Reset, auditIPReset)
+}
+
+// ipSettingsBack answers both ways back, which differ in what stays.
+func (s *Server) ipSettingsBack(
+	w http.ResponseWriter, r *http.Request, back func(iface string) error, action settingsAction[IPSettingsRequest],
+) {
 	logger, localizer := logging.FromContext(r.Context()), i18n.FromRequest(r)
 	var req IPResetRequest
 	if !decodeJSONStrictLocalized(w, r, &req, MaxBodySizeJSON, logger, localizer) ||
@@ -382,11 +395,11 @@ func (s *Server) handleIPSettingsReset(w http.ResponseWriter, r *http.Request) {
 	}
 	waitForAddressChange(w, r)
 	before, _ := s.ipSettings(r, req.Interface)
-	err := s.networkIP.Reset(req.Interface)
-	// Without an address Seed's settings are gone all the same.
+	err := back(req.Interface)
+	// Without an address what was to go is gone all the same.
 	if err == nil || errors.Is(err, ifaddress.ErrNoAddress) {
 		after, _ := s.ipSettings(r, req.Interface)
-		recordSettingsAudit(s, r, auditIPReset, "ip", before.audited(), after.audited())
+		recordSettingsAudit(s, r, action, "ip", before.audited(), after.audited())
 	}
 	if err != nil {
 		if refused := ipRefusal(r, err); refused != nil {

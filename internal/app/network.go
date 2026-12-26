@@ -61,6 +61,10 @@ func (a networkHardware) Keep(iface string, address netip.Prefix) error {
 	return outcomeOf(a.mgr().Keep(iface, address))
 }
 
+func (a networkHardware) EndTrial(iface string) error {
+	return outcomeOf(a.mgr().EndTrial(iface))
+}
+
 func (a networkHardware) Reset(iface string) error { return outcomeOf(a.mgr().Reset(iface)) }
 
 // outcomeOf translates what the driver says became of the interface.

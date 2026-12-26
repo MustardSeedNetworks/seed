@@ -4,6 +4,7 @@ package addresshelper
 
 import (
 	"bufio"
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -218,7 +219,7 @@ func (h Helper) before(ctx context.Context, r ifaddress.Request) (bool, error) {
 	} else if !approved {
 		return false, ifaddress.ErrNotApproved
 	}
-	if r.Op == ifaddress.Reset {
+	if r.Op == ifaddress.End || r.Op == ifaddress.Reset {
 		return false, nil
 	}
 	removed, err := h.check(ctx, []string{r.Interface})
@@ -245,6 +246,8 @@ func (h Helper) do(ctx context.Context, r ifaddress.Request) error {
 		return h.useDHCP(ctx, r)
 	case ifaddress.Keep:
 		return h.keep(ctx, r)
+	case ifaddress.End:
+		return h.end(ctx, r.Interface)
 	case ifaddress.Reset:
 		return h.reset(ctx, r.Interface)
 	case ifaddress.Renew:
@@ -441,6 +444,24 @@ func (h Helper) back(ctx context.Context, iface string) error {
 		return errors.Join(h.finish(ctx, iface), unread)
 	}
 	return h.takeAway(ctx, *trial, []file{*trial}, trial.marks)
+}
+
+// end is back for someone who does not wait for the timer. With nothing on trial any
+// more it refuses, so a kept address stays. Only a reset that was cut off it finishes.
+func (h Helper) end(ctx context.Context, iface string) error {
+	trial, unread := h.trial(iface)
+	if trial == nil {
+		if _, err := h.readNote(iface, noteBack); errors.Is(err, fs.ErrNotExist) {
+			return cmp.Or(unread, error(ifaddress.ErrNoTrial))
+		}
+	}
+	err := h.back(ctx, iface)
+	if err != nil && !errors.Is(err, ifaddress.ErrNoAddress) {
+		h.again(ctx, iface)
+		return err
+	}
+	_, stopErr := h.Run(ctx, "systemctl", "--no-block", "stop", revertTimer(iface))
+	return errors.Join(err, stopErr)
 }
 
 // takeAway removes files of the helper and applies the rest. was is the one

@@ -53,6 +53,7 @@ const (
 	auditInterfaceUpdated       settingsAction[InterfaceSelectionResponse]       = "config.interface.updated"
 	auditIPKept                 settingsAction[IPKeepRequest]                    = "config.ip.kept"
 	auditIPReset                settingsAction[IPSettingsRequest]                = "config.ip.reset"
+	auditIPTrialEnded           settingsAction[IPSettingsRequest]                = "config.ip.trial_ended"
 	auditIPUpdated              settingsAction[IPSettingsRequest]                = "config.ip.updated"
 	auditLifecycleFeedUpdated   settingsAction[LifecycleFeedResponse]            = "lifecycle.feed.updated"
 	auditMerakiUpdated          settingsAction[IntegrationSettingsResponse]      = "integrations.meraki.updated"

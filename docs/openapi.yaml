@@ -22356,6 +22356,56 @@ paths:
             security:
                 - BearerAuth: []
                   CsrfToken: []
+    /api/v1/telemetry/ipconfig/settings/end-trial:
+        post:
+            description: Requires an operator-scoped token.
+            operationId: postApiV1TelemetryIpconfigSettingsEndTrial
+            requestBody:
+                content:
+                    application/json:
+                        schema:
+                            $ref: '#/components/schemas/IPResetRequest'
+                required: true
+            responses:
+                "200":
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/StatusMessageResponse'
+                    description: The change on trial on the named interface is gone. An address that was kept before applies again, otherwise the system's own settings. Linux only.
+                "401":
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Error'
+                    description: Missing or invalid bearer token.
+                "403":
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Error'
+                    description: Operator scope required, or CSRF token missing or invalid.
+                "405":
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Error'
+                    description: Method not allowed; the Allow header lists the accepted set.
+                "413":
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Error'
+                    description: Request body larger than 262144 bytes.
+                "500":
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Error'
+                    description: Internal error.
+            security:
+                - BearerAuth: []
+                  CsrfToken: []
     /api/v1/telemetry/ipconfig/settings/keep:
         post:
             description: Requires an operator-scoped token.
@@ -22422,7 +22472,7 @@ paths:
                         application/json:
                             schema:
                                 $ref: '#/components/schemas/StatusMessageResponse'
-                    description: What Seed has set on the named interface, on trial or kept, is gone, and the system's own settings apply. Linux only.
+                    description: What Seed has set on the named interface, on trial and kept, is gone, and the system's own settings apply. Linux only.
                 "401":
                     content:
                         application/json:

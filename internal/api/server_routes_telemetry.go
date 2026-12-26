@@ -222,6 +222,14 @@ func (s *Server) setupTelemetryRoutes() {
 			CSRF:    true,
 		},
 		{
+			Path:    APIVersionPrefix + "/telemetry/ipconfig/settings/end-trial",
+			Handler: s.requireStepUp(s.handleIPSettingsEndTrial),
+			Methods: post,
+			Scope:   op,
+			Auth:    true,
+			CSRF:    true,
+		},
+		{
 			Path:    APIVersionPrefix + "/telemetry/ipconfig/settings/reset",
 			Handler: s.requireStepUp(s.handleIPSettingsReset),
 			Methods: post,

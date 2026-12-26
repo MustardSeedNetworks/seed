@@ -39,7 +39,7 @@ export function AddressTrial({ interfaceName, seeds, onReload }: AddressTrialPro
     return (): void => clearInterval(timer);
   }, [overdue, onReload]);
 
-  const run = async (verb: 'keep' | 'reset'): Promise<void> => {
+  const run = async (verb: 'keep' | 'end-trial' | 'reset'): Promise<void> => {
     setBusy(true);
     const address = seeds.address ?? '';
     const result = await action.run(() =>
@@ -99,7 +99,7 @@ export function AddressTrial({ interfaceName, seeds, onReload }: AddressTrialPro
                 variant="secondary"
                 size="sm"
                 disabled={busy}
-                onClick={(): Promise<void> => run('reset')}
+                onClick={(): Promise<void> => run(seeds.onTrial ? 'end-trial' : 'reset')}
               >
                 {t(seeds.onTrial ? 'network.trial.goBack' : 'network.trial.reset')}
               </Button>
