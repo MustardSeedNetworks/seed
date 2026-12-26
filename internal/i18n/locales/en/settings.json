@@ -818,7 +818,8 @@
       "failed": "The part of Seed that installs updates did not start ({{name}}). Nothing was changed.",
       "log": "To see why:",
       "again": "Then start it again:",
-      "retry": "Once that is solved, install the update or roll back here again."
+      "retry": "Once that is solved, install the update or roll back here again.",
+      "unavailable": "An administrator can see the reason here."
     },
     "changelog": {
       "title": "What's new up to {{target}}",

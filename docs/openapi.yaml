@@ -11940,10 +11940,10 @@ components:
                         - missing
                         - "off"
                         - failed
+                        - unavailable
                     type: string
             required:
                 - state
-                - name
             type: object
         UserResponse:
             additionalProperties: false

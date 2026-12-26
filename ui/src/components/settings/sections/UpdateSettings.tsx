@@ -210,7 +210,7 @@ export function UpdateSettings(): JSX.Element {
           <UpdateChangelog target={latest} notesUrl={state.availability?.notesUrl} />
         ) : null}
 
-        {isAdmin && state?.rollback && state.updater ? (
+        {state?.rollback && state.updater ? (
           <UpdaterDown down={state.updater} testId="update-rollback-updater" />
         ) : null}
 

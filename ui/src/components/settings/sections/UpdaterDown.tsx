@@ -1,7 +1,8 @@
 /**
  * Why the updater on this host would not take an install or a rollback, and what
  * helps: the package again, the command that switches it on, or its log and the
- * command that starts it again. Shared by the settings section and the
+ * command that starts it again. Who may not install learns only that an
+ * administrator can see the reason. Shared by the settings section and the
  * update-available notice, each beside its own button.
  */
 
@@ -23,6 +24,7 @@ export function UpdaterDown({ down, testId }: UpdaterDownProps): JSX.Element {
     missing: t('update.updater.missing', { name }),
     off: t('update.updater.off', { name }),
     failed: t('update.updater.failed', { name }),
+    unavailable: t('update.updater.unavailable'),
   }[down.state];
   return (
     <Alert tone="error" title={t('update.updater.title')} data-testid={testId}>
@@ -42,7 +44,7 @@ export function UpdaterDown({ down, testId }: UpdaterDownProps): JSX.Element {
             testId={`${testId}-fix`}
           />
         ) : null}
-        <p>{t('update.updater.retry')}</p>
+        {down.state === 'unavailable' ? null : <p>{t('update.updater.retry')}</p>}
       </div>
     </Alert>
   );

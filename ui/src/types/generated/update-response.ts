@@ -62,8 +62,8 @@ export interface UpdateRollback {
   at: string;
 }
 export interface UpdaterDown {
-  state: 'missing' | 'off' | 'failed';
-  name: string;
+  state: 'missing' | 'off' | 'failed' | 'unavailable';
+  name?: string;
   fix?: string;
   log?: string;
   shell?: 'posix' | 'powershell-admin';

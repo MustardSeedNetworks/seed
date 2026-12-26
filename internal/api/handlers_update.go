@@ -144,13 +144,17 @@ type UpdateResponse struct {
 	Updater *UpdaterDown `json:"updater" jsonschema:"nullable"`
 }
 
+// updaterUnavailable is the UpdaterDown.State for a caller who may not install.
+const updaterUnavailable = "unavailable"
+
 // UpdaterDown is why what runs the updater on this host takes no request, and
 // what helps. Name is the systemd unit, launchd job or scheduled task. Fix is the
 // command that switches it on or starts it again, empty where only the package
-// helps; Log shows why it failed. Both run in Shell.
+// helps; Log shows why it failed. Both run in Shell. Who may not install gets the
+// State unavailable and nothing else.
 type UpdaterDown struct {
-	State string `json:"state"           jsonschema:"enum=missing,enum=off,enum=failed"`
-	Name  string `json:"name"`
+	State string `json:"state"           jsonschema:"enum=missing,enum=off,enum=failed,enum=unavailable"`
+	Name  string `json:"name,omitempty"`
 	Fix   string `json:"fix,omitempty"`
 	Log   string `json:"log,omitempty"`
 	Shell string `json:"shell,omitempty" jsonschema:"enum=posix,enum=powershell-admin"`
@@ -583,6 +587,9 @@ func (resp UpdateResponse) withoutDetails() UpdateResponse {
 			At: a.At, Outcome: a.Outcome, From: a.From, To: a.To, Cause: a.Cause, CutShort: a.CutShort,
 			DetailsHidden: a.Error != "" || a.Process != 0,
 		}
+	}
+	if resp.Updater != nil {
+		short.Updater = &UpdaterDown{State: updaterUnavailable}
 	}
 	return short
 }

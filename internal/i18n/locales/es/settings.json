@@ -818,7 +818,8 @@
       "failed": "El componente de Seed que instala las actualizaciones no se inició ({{name}}). No se cambió nada.",
       "log": "Para ver el motivo:",
       "again": "Después, inicie de nuevo ese componente:",
-      "retry": "Cuando esté resuelto, repita aquí la instalación o la vuelta a la versión anterior."
+      "retry": "Cuando esté resuelto, repita aquí la instalación o la vuelta a la versión anterior.",
+      "unavailable": "Un administrador puede ver el motivo aquí."
     },
     "changelog": {
       "title": "Novedades hasta {{target}}",

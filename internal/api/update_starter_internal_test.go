@@ -14,6 +14,9 @@ import (
 	"time"
 
 	"github.com/MustardSeedNetworks/roots/pkg/update"
+
+	"github.com/MustardSeedNetworks/seed/internal/auth"
+	"github.com/MustardSeedNetworks/seed/internal/identity/roles"
 )
 
 // fakeStarter is the updater's starter on the host. down is why it would not take
@@ -159,6 +162,48 @@ func TestUpdateRollbackExpires(t *testing.T) {
 	rec, _ := updateCall(t, s, http.MethodPost, "/rollback", "admin", rollbackBody)
 	if rec.Code != http.StatusAccepted {
 		t.Fatalf("asked again: %d %s", rec.Code, rec.Body)
+	}
+}
+
+// Every role may read the update state, but only who may install gets the
+// updater's name and the commands for the host. An API token counts as the lower
+// of its own role and its owner's.
+func TestUpdaterDetailsAreForAnAdministrator(t *testing.T) {
+	t.Parallel()
+
+	s := newUpdateTestServer(t, newReleaseMirror(t, "v0.301.0", false), update.Settings{Mode: update.ModeCheck})
+	s.updates.useStarter(&fakeStarter{down: &update.StarterError{
+		State: update.StarterFailed, Name: "seed-update.path",
+		Fix: "sudo restart-it", Log: "sudo show-log", Shell: "posix",
+	}})
+	const short = `"updater":{"state":"unavailable"}`
+	for _, tc := range []struct {
+		user, tokenScope string
+		details          bool
+	}{
+		{"admin", "", true},
+		{"admin", roles.Admin, true},
+		{"operator1", "", false},
+		{"viewer1", "", false},
+		{"admin", roles.Operator, false},
+		{"admin", roles.Viewer, false},
+		{"viewer1", roles.Admin, false},
+	} {
+		req := authedRequest(t, s, http.MethodGet, updatePath, tc.user, "")
+		if tc.tokenScope != "" {
+			req = req.WithContext(auth.WithTokenScope(req.Context(), tc.tokenScope))
+		}
+		rec := httptest.NewRecorder()
+		s.routes.Handler().ServeHTTP(rec, fromNewPeer(req))
+		body := rec.Body.String()
+		if rec.Code != http.StatusOK || strings.Contains(body, short) == tc.details {
+			t.Errorf("read by %q with token scope %q: %d %s", tc.user, tc.tokenScope, rec.Code, body)
+		}
+		for _, detail := range []string{"seed-update.path", "restart-it", "show-log", `"state":"failed"`} {
+			if strings.Contains(body, detail) != tc.details {
+				t.Errorf("read by %q with token scope %q: %q shown = %t", tc.user, tc.tokenScope, detail, !tc.details)
+			}
+		}
 	}
 }
 

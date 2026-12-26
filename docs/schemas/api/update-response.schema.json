@@ -259,7 +259,8 @@
           "enum": [
             "missing",
             "off",
-            "failed"
+            "failed",
+            "unavailable"
           ]
         },
         "name": {
@@ -282,8 +283,7 @@
       "additionalProperties": false,
       "type": "object",
       "required": [
-        "state",
-        "name"
+        "state"
       ]
     }
   },

@@ -256,6 +256,17 @@ describe('UpdateSettings', () => {
     expect(screen.getByTestId('update-rollback-open')).toBeEnabled();
   });
 
+  it('sends who may not roll back to an administrator', async () => {
+    role = 'viewer';
+    state = makeState({ rollback: rollbackPoint, updater: { state: 'unavailable' } });
+    renderSection();
+
+    expect(await screen.findByTestId('update-rollback-updater')).toHaveTextContent(
+      /An administrator can see the reason here\.$/,
+    );
+    expect(screen.queryByTestId('update-rollback-open')).not.toBeInTheDocument();
+  });
+
   it('offers no Roll back without a point to return to', async () => {
     state = makeState({ updater: { state: 'missing', name: 'seed-update.path' } });
     renderSection();

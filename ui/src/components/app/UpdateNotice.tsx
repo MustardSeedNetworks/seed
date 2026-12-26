@@ -96,9 +96,7 @@ export function UpdateNotice(): JSX.Element | null {
         undone={state.undone}
         data-testid="update-notice-last-attempt"
       />
-      {isAdmin && state.updater ? (
-        <UpdaterDown down={state.updater} testId="update-notice-updater" />
-      ) : null}
+      {state.updater ? <UpdaterDown down={state.updater} testId="update-notice-updater" /> : null}
       <ApiActionError error={action.error} data-testid="update-install-error" />
     </div>
   );

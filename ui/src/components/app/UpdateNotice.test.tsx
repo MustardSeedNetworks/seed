@@ -160,13 +160,14 @@ describe('UpdateNotice', () => {
     expect(screen.getByTestId('update-install')).toBeEnabled();
   });
 
-  it('does not bother anyone who may not install', async () => {
+  it('sends who may not install to an administrator', async () => {
     role = 'viewer';
-    state = makeState({ updater: { state: 'missing', name: 'seed-update.path' } });
+    state = makeState({ updater: { state: 'unavailable' } });
     renderWith(<UpdateNotice />);
 
-    await screen.findByTestId('update-notice');
-    expect(screen.queryByTestId('update-notice-updater')).not.toBeInTheDocument();
+    const notice = await screen.findByTestId('update-notice-updater');
+    expect(notice).toHaveTextContent('Updates cannot be installed from this page at the moment');
+    expect(notice).toHaveTextContent(/An administrator can see the reason here\.$/);
   });
 
   it.each([
