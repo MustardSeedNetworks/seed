@@ -10,6 +10,7 @@ import (
 	"encoding/pem"
 	"errors"
 	"fmt"
+	"io"
 	"io/fs"
 	"math/big"
 	"os"
@@ -23,6 +24,7 @@ import (
 	"github.com/MustardSeedNetworks/roots/pkg/truststore"
 
 	api "github.com/MustardSeedNetworks/seed/internal/api"
+	"github.com/MustardSeedNetworks/seed/internal/config"
 )
 
 // writeFixtureCert generates a self-signed PEM cert in a tempdir and
@@ -114,6 +116,79 @@ func TestInstallCAPrintFingerprintFromAnyDirectory(t *testing.T) {
 	if got := strings.TrimSpace(out.String()); got != want {
 		t.Errorf("fingerprint = %s, want %s", got, want)
 	}
+}
+
+func TestInstallCAWithACertificateOfTheOperators(t *testing.T) {
+	inConfig, want := writeFixtureCert(t)
+	inEnv, wantEnv := writeFixtureCert(t)
+	inService, wantService := writeFixtureCert(t)
+	configPath := filepath.Join(t.TempDir(), "seed.json")
+	cfg := config.DefaultConfig()
+	cfg.Server.CertFile, cfg.Server.KeyFile = inConfig, filepath.Join(filepath.Dir(inConfig), "server.key")
+	if err := cfg.Save(configPath); err != nil {
+		t.Fatal(err)
+	}
+	for name, tc := range map[string]struct {
+		flag, env   string
+		service     []string
+		served, sum string
+	}{
+		"in the configuration":           {configPath, "", nil, inConfig, want},
+		"the variables win":              {configPath, inEnv, nil, inEnv, wantEnv},
+		"in the service's configuration": {"", "", []string{configPathEnv + "=" + configPath}, inConfig, want},
+		"in the service's own settings": {
+			"", "", []string{configPathEnv + "=" + configPath, certFileEnv + "=" + inService, keyFileEnv + "=/k"}, inService, wantService,
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			ask := func(string) ([]string, error) { return tc.service, nil }
+			run := func(flags truststore.Flags) (string, error) {
+				t.Setenv(configPathEnv, "")
+				t.Setenv(httpsPortEnv, "")
+				t.Setenv(certFileEnv, tc.env)
+				t.Setenv(keyFileEnv, tc.env)
+				var out bytes.Buffer
+				err := installCA(t.Context(), &out, &cliState{cfgFile: tc.flag}, flags, ask)
+				return strings.TrimSpace(out.String()), err
+			}
+			if got, err := run(truststore.Flags{PrintFingerprint: true}); err != nil || got != tc.sum {
+				t.Errorf("fingerprint = %q (%v), want the served certificate's %s", got, err, tc.sum)
+			}
+			for _, flags := range []truststore.Flags{{}, {NewCertificate: true}} {
+				if _, err := run(flags); err == nil || !strings.Contains(err.Error(), "Seed serves "+tc.served) {
+					t.Errorf("%+v: %v; want it refused, naming %s", flags, err, tc.served)
+				}
+			}
+		})
+	}
+}
+
+// What cannot be read is not taken for a Seed that serves its generated certificate.
+func TestInstallCAThatCannotTellTheCertificate(t *testing.T) {
+	t.Setenv(configPathEnv, "")
+	path, want := writeFixtureCert(t)
+	ask := func(string) ([]string, error) { return nil, fs.ErrPermission }
+	var out bytes.Buffer
+	for _, flags := range []truststore.Flags{{}, {NewCertificate: true}, {PrintFingerprint: true}} {
+		err := installCA(t.Context(), &out, &cliState{}, flags, ask)
+		if !isTruststoreError(err) || !strings.Contains(err.Error(), "Next: run the command") || out.Len() != 0 {
+			t.Errorf("%+v: %v, printed %q; want it refused with a next step", flags, err, &out)
+		}
+	}
+	err := installCA(t.Context(), &out, &cliState{}, truststore.Flags{Cert: path, PrintFingerprint: true}, ask)
+	if err != nil || strings.TrimSpace(out.String()) != want {
+		t.Errorf("--cert: printed %q (%v), want %s", &out, err, want)
+	}
+
+	t.Setenv(configPathEnv, t.TempDir()) // a directory is no configuration file
+	if err = installCA(t.Context(), io.Discard, &cliState{}, truststore.Flags{}, ask); !isTruststoreError(err) {
+		t.Errorf("a configuration that does not load: %v, want it refused", err)
+	}
+}
+
+func isTruststoreError(err error) bool {
+	refusal, ok := errors.AsType[*truststore.Error](err)
+	return ok && strings.Contains(refusal.What, "cannot tell")
 }
 
 // Asking for two actions at once is a usage error, refused before the trust

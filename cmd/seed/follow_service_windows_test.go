@@ -9,11 +9,14 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"golang.org/x/sys/windows/registry"
 
 	"github.com/MustardSeedNetworks/roots/pkg/securedir"
+	"github.com/MustardSeedNetworks/roots/pkg/truststore"
+	"github.com/MustardSeedNetworks/roots/pkg/winservice"
 
 	"github.com/MustardSeedNetworks/seed/internal/config"
 	"github.com/MustardSeedNetworks/seed/internal/database"
@@ -49,8 +52,20 @@ func TestCommandsReadTheConfigTheServiceDoes(t *testing.T) {
 	if err = db.Close(); err != nil {
 		t.Fatal(err)
 	}
-	moveService(t, configPath)
-	t.Setenv(configPathEnv, "")
+	cert, fingerprint := writeFixtureCert(t)
+	moveService(t, configPathEnv+"="+configPath, certFileEnv+"="+cert, keyFileEnv+"="+filepath.Join(moved, "site.key"))
+	for _, name := range []string{configPathEnv, httpsPortEnv, certFileEnv, keyFileEnv} {
+		t.Setenv(name, "")
+	}
+	var printed bytes.Buffer
+	show := truststore.Flags{PrintFingerprint: true}
+	err = installCA(t.Context(), &printed, newCLIState(), show, winservice.InstalledEnvironment)
+	if err != nil || strings.TrimSpace(printed.String()) != fingerprint {
+		t.Errorf("install-ca printed %q (%v), want the served certificate's %s", &printed, err, fingerprint)
+	}
+	for _, name := range []string{configPathEnv, certFileEnv, keyFileEnv} {
+		t.Setenv(name, "") // setup finds them on its own, as another process would
+	}
 
 	var out, errOut bytes.Buffer
 	if code := runCLI([]string{"setup", "--generate-password", "--json"}, &out, &errOut); code != 0 {
@@ -83,8 +98,8 @@ func logDatabases(t *testing.T, folders ...string) {
 	}
 }
 
-// moveService registers a service whose own settings name configPath.
-func moveService(t *testing.T, configPath string) {
+// moveService registers a service whose own settings are env.
+func moveService(t *testing.T, env ...string) {
 	t.Helper()
 	path := `SYSTEM\CurrentControlSet\Services\` + paths.WindowsServiceName
 	key, existed, err := registry.CreateKey(registry.LOCAL_MACHINE, path, registry.SET_VALUE)
@@ -100,7 +115,7 @@ func moveService(t *testing.T, configPath string) {
 			t.Error(deleteErr)
 		}
 	})
-	err = errors.Join(key.SetStringsValue("Environment", []string{configPathEnv + "=" + configPath}), key.Close())
+	err = errors.Join(key.SetStringsValue("Environment", env), key.Close())
 	if err != nil {
 		t.Fatal(err)
 	}
