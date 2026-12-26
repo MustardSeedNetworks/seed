@@ -20,6 +20,7 @@ import (
 
 	"github.com/MustardSeedNetworks/roots/pkg/apierr"
 	"github.com/MustardSeedNetworks/roots/pkg/apierr/classify"
+	"github.com/MustardSeedNetworks/roots/pkg/supervise"
 
 	"github.com/MustardSeedNetworks/seed/internal/config"
 	"github.com/MustardSeedNetworks/seed/internal/logging"
@@ -275,16 +276,8 @@ func (s *GeneratorService) generateReport(ctx context.Context, report *Report) e
 		return err
 	}
 
-	content, err := s.withinTimeLimit(ctx, report, generate)
+	size, err := s.supervised(ctx, report, generate)
 	if err != nil {
-		err = fmt.Errorf("rendering report: %w", err)
-		s.failReport(ctx, report, err)
-		return err
-	}
-
-	// Save to file
-	if err = s.saveReportFile(report, content); err != nil {
-		err = fmt.Errorf("saving report file: %w", err)
 		s.failReport(ctx, report, err)
 		return err
 	}
@@ -298,15 +291,47 @@ func (s *GeneratorService) generateReport(ctx context.Context, report *Report) e
 	report.Status = StatusComplete
 	report.CompletedAt = &now
 	report.ExpiresAt = &expires
-	report.FileSize = int64(len(content))
+	report.FileSize = size
 
 	return s.updateReport(ctx, report)
+}
+
+type generateFunc func(context.Context, *Report) ([]byte, error)
+
+// supervised writes the report's file and returns its size. A panic on the way is
+// this report's failure: nothing above this goroutine would recover it, and it
+// would end Seed. ctx must not be cancellable, because a supervisor that is
+// stopping reports no failure.
+func (s *GeneratorService) supervised(ctx context.Context, report *Report, generate generateFunc) (int64, error) {
+	var size int64
+	var err error
+	group := supervise.New(logging.FromContext(ctx))
+	group.Add("report:"+report.ID, supervise.Fatal, func(ctx context.Context) error {
+		size, err = s.writeReport(ctx, report, generate)
+		return nil // failReport logs err
+	})
+	group.Start(ctx)
+	if panicked := group.Wait(); panicked != nil {
+		return 0, panicked
+	}
+	return size, err
+}
+
+func (s *GeneratorService) writeReport(ctx context.Context, report *Report, generate generateFunc) (int64, error) {
+	content, err := s.withinTimeLimit(ctx, report, generate)
+	if err != nil {
+		return 0, fmt.Errorf("rendering report: %w", err)
+	}
+	if err = s.saveReportFile(report, content); err != nil {
+		return 0, fmt.Errorf("saving report file: %w", err)
+	}
+	return int64(len(content)), nil
 }
 
 // withinTimeLimit runs generate for at most the time limit. The limit's own
 // error replaces the one it caused, which names whichever query was cut off.
 func (s *GeneratorService) withinTimeLimit(
-	ctx context.Context, report *Report, generate func(context.Context, *Report) ([]byte, error),
+	ctx context.Context, report *Report, generate generateFunc,
 ) ([]byte, error) {
 	limited, cancel := context.WithTimeout(ctx, s.timeLimit)
 	defer cancel()
