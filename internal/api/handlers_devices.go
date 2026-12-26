@@ -142,7 +142,7 @@ func (s *Server) postScanVulnerabilityCheck(logger *slog.Logger) {
 		"device_count",
 		s.deviceDiscovery().Count(),
 	)
-	devices := s.deviceDiscovery().GetDevices()
+	devices := inScanOrder(s.deviceDiscovery().GetDevices())
 
 	vulnCtx, vulnCancel := context.WithTimeout(context.Background(), vulnScanTimeoutMin*time.Minute)
 	defer vulnCancel()

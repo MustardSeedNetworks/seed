@@ -15,4 +15,5 @@ export interface VulnStatusChangeResponse {
   actor?: string;
   reason?: string;
   changedAt: string;
+  movedTo?: string;
 }

@@ -49,6 +49,9 @@ type VulnFindingResponse struct {
 	Status            string     `json:"status"`
 	DetectedAt        time.Time  `json:"detectedAt"`
 	ResolvedAt        *time.Time `json:"resolvedAt,omitempty"`
+	// MovedTo is the MAC address of the device's other record, on which a finding
+	// that is resolved here is tracked now.
+	MovedTo string `json:"movedTo,omitempty"`
 }
 
 // VulnFindingsResponse is one page of the finding list.
@@ -65,6 +68,7 @@ type VulnStatusChangeResponse struct {
 	Actor     string    `json:"actor,omitempty"`
 	Reason    string    `json:"reason,omitempty"`
 	ChangedAt time.Time `json:"changedAt"`
+	MovedTo   string    `json:"movedTo,omitempty"`
 }
 
 // VulnFindingStatusResponse acknowledges a triage decision.
@@ -161,7 +165,7 @@ func (s *Server) handleVulnFindings(w http.ResponseWriter, r *http.Request) {
 			CVEID: f.CVEID, Severity: f.Severity, Score: f.CVSSScore,
 			Description: f.Description, AffectedComponent: f.AffectedComponent,
 			AffectedVersion: f.AffectedVersion, Status: string(f.Status),
-			DetectedAt: f.DetectedAt, ResolvedAt: f.ResolvedAt,
+			DetectedAt: f.DetectedAt, ResolvedAt: f.ResolvedAt, MovedTo: f.MovedTo,
 		})
 	}
 	apierr.WriteJSON(w, r, logger, http.StatusOK, VulnFindingsResponse{Count: len(out), Findings: out})
@@ -308,7 +312,7 @@ func (s *Server) handleVulnFindingHistory(w http.ResponseWriter, r *http.Request
 	for _, c := range changes {
 		out = append(out, VulnStatusChangeResponse{
 			From: string(c.From), To: string(c.To), Actor: c.Actor,
-			Reason: c.Reason, ChangedAt: c.ChangedAt,
+			Reason: c.Reason, ChangedAt: c.ChangedAt, MovedTo: c.MovedTo,
 		})
 	}
 	apierr.WriteJSON(w, r, logger, http.StatusOK, VulnFindingHistoryResponse{ID: id, History: out})

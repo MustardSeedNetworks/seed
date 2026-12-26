@@ -29,17 +29,19 @@ func NewReportMetricsRepository(db *DB) *ReportMetricsRepository {
 var _ reporting.MetricsRepo = (*ReportMetricsRepository)(nil)
 
 // withHeardDevices names the devices heard since its one parameter. A device
-// known both with and without its MAC address has two records at one IP address;
-// both name the one with the MAC as the device.
+// known both with and without its MAC address has two records at one IP address in
+// one network; both name the one with the MAC as the device. Records whose network
+// is not known count as in one.
 const withHeardDevices = `
 	WITH with_mac AS (
-		SELECT ip_address, MAX(id) AS id FROM devices
+		SELECT ip_address, network_id, MAX(id) AS id FROM devices
 		WHERE last_seen >= ?1 AND COALESCE(mac_address, '') != ''
-		GROUP BY ip_address
+		GROUP BY ip_address, network_id
 	), heard AS (
 		SELECT d.id, CASE WHEN COALESCE(d.mac_address, '') = ''
 			THEN COALESCE(m.id, d.id) ELSE d.id END AS device
-		FROM devices d LEFT JOIN with_mac m ON m.ip_address = d.ip_address
+		FROM devices d LEFT JOIN with_mac m
+			ON m.ip_address = d.ip_address AND m.network_id IS d.network_id
 		WHERE d.last_seen >= ?1
 	)`
 

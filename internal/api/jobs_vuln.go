@@ -13,6 +13,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"slices"
 
 	"github.com/MustardSeedNetworks/roots/pkg/apierr"
 	"github.com/MustardSeedNetworks/roots/pkg/apierr/classify"
@@ -91,6 +92,15 @@ func newVulnScanHandler(newSvc func() vulnScanService) jobs.Handler {
 		result.Count = len(result.Results)
 		return result, nil
 	}
+}
+
+// inScanOrder puts the records without a MAC address first. A device can have one of
+// each, and the scan of the one with it closes the findings of the other.
+func inScanOrder(devices []*discovery.DiscoveredDevice) []*discovery.DiscoveredDevice {
+	slices.SortStableFunc(devices, func(a, b *discovery.DiscoveredDevice) int {
+		return min(len(a.MAC), 1) - min(len(b.MAC), 1)
+	})
+	return devices
 }
 
 // scanVulnDevices scans each device in turn, counting per-device failures and
@@ -181,7 +191,7 @@ func (a serverVulnScanService) Devices(targetIP string) []*discovery.DiscoveredD
 		}
 		return nil
 	}
-	return a.devices.GetDevices()
+	return inScanOrder(a.devices.GetDevices())
 }
 
 func (a serverVulnScanService) ScanDevice(

@@ -499,13 +499,15 @@
         "new": "New",
         "acknowledged": "Acknowledged",
         "ignored": "Ignored",
-        "resolved": "Resolved"
+        "resolved": "Resolved",
+        "moved": "Moved to another record"
       },
       "meaning": {
         "new": "Not triaged yet. Acknowledge it once someone owns the fix, or ignore it with a reason.",
         "acknowledged": "Owned, still counted as open. A scan that no longer finds it resolves it.",
         "ignored": "Left out of report counts. Reopen it if the reason stops holding.",
-        "resolved": "The last scan of this device no longer reports it."
+        "resolved": "The last scan of this device no longer reports it.",
+        "moved": "This device also has a record with the MAC address {{mac}}. Its findings are tracked there."
       },
       "action": {
         "acknowledged": "Acknowledge",
@@ -521,6 +523,7 @@
       "historyLoading": "Loading history...",
       "historyEmpty": "No status changes yet.",
       "historyEntry": "{{date}}: {{from}} to {{to}} by {{actor}}.",
+      "historyMoved": "MAC address: {{mac}}.",
       "historyReason": "Reason: {{reason}}",
       "scanner": "the scanner"
     }
