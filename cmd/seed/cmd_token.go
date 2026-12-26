@@ -142,15 +142,15 @@ func withTokenStore(cmd *cobra.Command, state *cliState, fn func(*cobra.Command,
 	if err != nil {
 		return err
 	}
+	if err = l.checkSettled(); err != nil {
+		return err
+	}
 	exists, err := fileExists(l.DBPath)
 	if err != nil {
 		return err
 	}
 	if !exists {
 		return fmt.Errorf("no database at %s: start seed serve once, then run this again", l.DBPath)
-	}
-	if err = l.checkSettled(); err != nil {
-		return err
 	}
 	daemon, err := l.queryDaemon(cmd.Context())
 	if err != nil {
