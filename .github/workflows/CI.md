@@ -30,7 +30,8 @@ sooner and the full suite still runs once, on the exact commit that lands.
 - In the merge queue `CI Complete` requires them to have succeeded. A skip there
   fails it, so a broken `if:` cannot let code land untested.
 - A PR that changes the CI definition or the E2E setup (`full_ci` in `ci.yml`)
-  runs the full suite, because nothing else tests those before the queue.
+  runs the full suite, because nothing else tests those before the queue. A
+  changed spec alone does not.
 - For any other PR, run the browser and race tests your change touches yourself.
   Add the `full-ci` label only after the queue has ejected the PR once. The label
   is read from the event, so close and reopen the PR after adding it.
@@ -39,9 +40,13 @@ sooner and the full suite still runs once, on the exact commit that lands.
 
 ## The nightly full suite
 
-`ci.yml` runs every job on main at 08:13 UTC, whatever changed. A failure opens
+The first merge after 08:00 UTC starts `ci.yml` on main with every job, whatever
+changed (`nightly-start.yml`). GitHub starts scheduled runs hours late, so the
+schedule there is only the backup for a night without a merge. A failure opens
 the issue "Nightly full suite failed on main", and no release goes out on its own
-while it is open. The next pass closes it.
+while it is open. The first merge or scheduled start after 14:00 UTC opens it for
+a night without a run. The next nightly run that passes closes it; a run started
+by hand does not.
 
 - Every fully tested commit carries a `Full Suite` status, from the nightly run or
   from the merge queue. `release.yml` refuses a tag whose commit has no passing one.

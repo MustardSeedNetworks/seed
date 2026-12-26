@@ -27,6 +27,9 @@
 
 name: CI
 
+# nightly-start.yml finds the night's run by this name.
+run-name: ${{ inputs.nightly == true && 'Nightly full suite' || '' }}
+
 on:
   # No push trigger. A push to main is the commit the merge queue just
   # tested, and re-running this suite there doubled the bill. See
@@ -37,14 +40,14 @@ on:
   # it must report on merge_group events too. Without this the queue would
   # accept PRs and then wait forever for a check that never fires.
   merge_group:
-  # The full suite on main, every night, on every system. A failure opens an
-  # issue and holds releases until it is fixed (msn-plans DELIVERY.md).
-  schedule:
-    - cron: '13 8 * * *'
   workflow_dispatch:
     inputs:
       full:
         description: Run every job, as the nightly run does, instead of what the last commit changed.
+        type: boolean
+        default: false
+      nightly:
+        description: Set by nightly-start.yml only. Runs every job, and a failure holds releases.
         type: boolean
         default: false
       update-snapshots:
@@ -82,8 +85,8 @@ jobs:
   # Path filter — classifies which areas changed so downstream jobs can skip
   # ===========================================================================
   # The matcher is scripts/ci-changes.py in the pinned .github commit. On
-  # merge_group and schedule every declared filter is true: those runs are the
-  # full suite. pull_request and a plain workflow_dispatch still filter. id-token:
+  # merge_group, `full` and `nightly` every declared filter is true: those runs are
+  # the full suite. pull_request and a plain dispatch still filter. id-token:
   # write is how that workflow reads its own commit; without it the job fails
   # closed rather than classifying paths with whatever main currently says.
   # CI Complete needs this job, so branch protection can require that one
@@ -99,13 +102,15 @@ jobs:
       filters: |
         # Paths that run the PR-skipped jobs (race, every E2E shard) without the
         # full-ci label: the CI definition and the E2E setup, which only a full
-        # run tests. Product code waits for the merge queue, which runs the same
-        # jobs (owner decision 2026-12-22). A label added after the PR opens does
-        # not trigger a run, so the path decides at open (support plan G-26).
+        # run tests. A changed spec and product code wait for the merge queue,
+        # which runs the same jobs (owner decision 2026-12-22); run the spec you
+        # change yourself. A label added after the PR opens does not trigger a
+        # run, so the path decides at open (support plan G-26).
         full_ci:
           - '.github/workflows/ci.yml'
           - '.github/actions/**'
           - 'ui/e2e/**'
+          - '!ui/e2e/**/*.spec.ts'
           - 'ui/playwright*.config.ts'
         windows_go:
           - '**/*_windows.go'
@@ -116,23 +121,25 @@ jobs:
           - 'go.sum'
           - 'Makefile'
           - 'mk/**'
-          # Embedded migration baseline + its schema-gate golden are Go test
-          # inputs (//go:embed in internal/database); a change here must run
-          # the Go suite even when no .go file moves.
-          - 'internal/database/migrations/**'
-          - 'internal/database/testdata/**'
+          # The Go tests read every other file in these folders too: embedded
+          # data such as the migrations and the locale catalogue, and testdata.
+          - 'cmd/**'
+          - 'internal/**'
           # cmd/seed-openapi renders docs/openapi.yaml from this source and
           # the route registry; editing either alone must run the drift gate.
           - 'docs/openapi-source.yaml'
           - 'docs/openapi.yaml'
-          # The locale catalogue is //go:embed'ed by internal/i18n and
-          # imported by the UI through the @locales alias, so a
-          # translation-only change is an input of both test suites and
-          # of the i18n job that the frontend filter gates.
-          - 'internal/i18n/locales/**'
+          # The schema and type drift gates compare these with the Go types.
+          - 'docs/schemas/api/**'
+          # A test reads the interface units the packages install.
+          - 'deploy/systemd/**'
         frontend:
           - 'ui/**'
+          # Imported by the UI through the @locales alias, and an input of the
+          # i18n job this filter gates.
           - 'internal/i18n/locales/**'
+          # A help-coverage test reads one of them.
+          - 'docs/schemas/api/**'
         darwin_bridge:
           - 'internal/**/*_darwin.h'
           - '.clang-format'
@@ -1535,7 +1542,6 @@ jobs:
     permissions:
       contents: read
       statuses: write # the Full Suite status
-      issues: write # the issue a failed nightly run opens
     steps:
       - name: Verify upstream results
         env:
@@ -1567,9 +1573,23 @@ jobs:
           echo "All required CI jobs passed (or were intentionally skipped)."
 
       # release.yml ships only a commit that carries this as a success. A nightly
-      # run counts even when the changes job failed and reported nothing.
+      # run counts even when the changes job failed and reported nothing. A run
+      # that rewrites the screenshots does not compare them, so it never counts.
       - name: Mark the full suite's result
-        if: ${{ !cancelled() && (needs.changes.outputs.full == 'true' || github.event_name == 'schedule') }}
+        if: ${{ !cancelled() && inputs.update-snapshots != true && (needs.changes.outputs.full == 'true' || inputs.nightly == true) }}
         uses: MustardSeedNetworks/.github/.github/actions/full-suite@6f5bdc6946a16439c7b0636255857c6c3efc0880 # v1.42.0
         with:
           result: ${{ job.status }}
+
+  # Opens the issue that holds releases when the nightly run fails, and closes it
+  # when one passes. A person's own run changes nothing here.
+  nightly-issue:
+    needs: [changes, ci-complete]
+    if: ${{ !cancelled() && inputs.nightly == true }}
+    permissions:
+      contents: read
+      issues: write
+    uses: MustardSeedNetworks/.github/.github/workflows/nightly-issue.yml@6f5bdc6946a16439c7b0636255857c6c3efc0880 # v1.42.0
+    with:
+      result: ${{ needs.ci-complete.result }}
+      full: ${{ needs.changes.outputs.full == 'true' }}
