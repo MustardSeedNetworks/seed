@@ -304,6 +304,45 @@ func (s *sweepTest) overIPv6(mac string, addresses ...string) {
 	}))
 }
 
+// The MAC address tells who it is, so the device does not wait for its network.
+func TestADeviceHeardOverIPv6OnlyHasOneRecord(t *testing.T) {
+	t.Parallel()
+	for name, known := range map[string]bool{"new": false, "known at another site": true} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			s := newSweepTest(t)
+			networks := func() []string {
+				t.Helper()
+				var stored []string
+				rows, err := s.db.Query(t.Context(), `SELECT d.id || ' ' || COALESCE(n.gateway_mac, 'none')
+					FROM devices d LEFT JOIN device_networks n ON n.id = d.network_id`)
+				require.NoError(t, err)
+				defer func() { require.NoError(t, rows.Close()) }()
+				for rows.Next() {
+					var record string
+					require.NoError(t, rows.Scan(&record))
+					stored = append(stored, record)
+				}
+				require.NoError(t, rows.Err())
+				return stored
+			}
+			before := "none"
+			if known {
+				require.NoError(t, s.sweep(siteA(), true, nil, quietMAC))
+				before = siteA().GatewayMAC
+			}
+			s.now = s.now.Add(time.Hour)
+			s.overIPv6(quietMAC, "fe80::2")
+			require.Equal(t, []string{quietMAC + " " + before}, networks())
+
+			siteB := discovery.DeviceNetwork{Prefix: "192.0.2.0/24", GatewayMAC: "02:00:00:00:00:BB"}
+			s.now = s.now.Add(time.Hour)
+			require.NoError(t, s.sweep(siteB, true, nil, quietMAC))
+			require.Equal(t, []string{quietMAC + " " + siteB.GatewayMAC}, networks(), "heard over IPv4 there")
+		})
+	}
+}
+
 func (s *sweepTest) remembered(mac string) []string {
 	s.Helper()
 	all, err := s.db.Devices().IPv6Addresses(s.Context(), "")

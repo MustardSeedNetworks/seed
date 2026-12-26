@@ -94,6 +94,58 @@ func TestARecordOfAnUnknownNetwork(t *testing.T) {
 	}
 }
 
+// Seed starts, and its first sweep misses the gateway.
+func TestAMissedGatewayMakesNoSecondRecord(t *testing.T) {
+	t.Parallel()
+	s := newAddressTest(t)
+	known := discovery.Place{Network: behindRouter("02:00:00:00:00:AA"), Since: s.now}
+	id := s.sweep("printer", known, true)
+
+	s.now = s.now.Add(time.Minute)
+	known.Since = s.now
+	s.sweep("printer", discovery.Place{Since: s.now, Missed: true}, true)
+	require.Equal(t, map[string]string{id: "printer"}, s.names())
+	require.Equal(t, id, s.sweep("printer", known, true))
+	require.Len(t, s.names(), 1)
+
+	s.sweep("camera", discovery.Place{Since: s.now}, true)
+	require.Len(t, s.names(), 2, "the network cannot be known, so no sweep would tell")
+}
+
+func TestAMissedGatewayStoresAnAddressThatIsNew(t *testing.T) {
+	t.Parallel()
+	s := newAddressTest(t)
+	since := s.now.Add(-time.Second)
+	id := s.sweep("printer", discovery.Place{Since: since, Missed: true}, true)
+	known := discovery.Place{Network: behindRouter("02:00:00:00:00:AA"), Since: since}
+	require.Equal(t, id, s.sweep("printer", known, true))
+}
+
+// The clock of a computer without a battery starts in the past.
+func TestARecordFromTheFutureMayBeOfAnotherSite(t *testing.T) {
+	t.Parallel()
+	s := newAddressTest(t)
+	before := s.sweep("printer", discovery.Place{}, true)
+	s.now = s.now.AddDate(-1, 0, 0)
+	here := discovery.Place{Network: behindRouter("02:00:00:00:00:AA"), Since: s.now.Add(-time.Minute)}
+	require.NotEqual(t, before, s.sweep("camera", here, true))
+}
+
+func TestADeviceThatWasNotHeardLeavesTheRecordsOfOthers(t *testing.T) {
+	t.Parallel()
+	s := newAddressTest(t)
+	atA := discovery.Place{Network: behindRouter("02:00:00:00:00:AA"), Since: s.now.Add(-time.Hour)}
+	s.sweep("printer", atA, true)
+	_, err := s.db.Exec(t.Context(), `DELETE FROM devices`)
+	require.NoError(t, err)
+	atB := s.sweep("camera", discovery.Place{Since: s.now}, true)
+	s.sweep("printer", atA, false)
+	require.Equal(t, map[string]string{atB: "camera"}, s.names())
+	var network *int
+	require.NoError(t, s.db.QueryRow(t.Context(), `SELECT network_id FROM devices`).Scan(&network))
+	require.Nil(t, network)
+}
+
 func TestADeviceThatWasNotHeardGetsNoRecord(t *testing.T) {
 	t.Parallel()
 	s := newAddressTest(t)

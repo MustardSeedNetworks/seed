@@ -280,6 +280,10 @@ func (d *DeviceDiscovery) judgeNetwork(networks sweepNetworks, gateway string, b
 	d.place = d.place.With(now)
 	d.undecided = false
 	d.setHere(d.here.With(here))
+	d.gatewayMissed++
+	if here.GatewayMAC != "" {
+		d.gatewayMissed = 0
+	}
 	d.sweptHere = d.here
 }
 
@@ -353,7 +357,7 @@ func (d *DeviceDiscovery) aggregateResults(began time.Time, ndp ndpSweep) bool {
 	}
 	d.judgeNetwork(networks, gateway, began)
 	if networks.gatewayMAC == "" || d.contested(gateway) {
-		if mac := d.gatewayHere(networks.own, began); mac != networks.gatewayMAC {
+		if mac := d.gatewayHere(networks, gateway, began); mac != networks.gatewayMAC {
 			networks.gatewayMAC, networks.covered = mac, nil
 		}
 	}
@@ -375,25 +379,20 @@ func (d *DeviceDiscovery) aggregateResults(began time.Time, ndp ndpSweep) bool {
 
 	// Copy devices for persistence (must be done under lock)
 	sweep := discovery.DeviceSweep{
-		At: time.Now(), Heard: make(map[*DiscoveredDevice]discovery.Hearing, len(heard)),
+		At: time.Now(), Heard: hearings(heard, overIPv6),
 		Covered: networks.covered, NotAsked: append(d.arpScanner.addressesNotAsked(), ndp.notAsked...),
 		LinkLocalGone: ndp.linkLocalGone, AskedIPv6: ndp.asked,
 		NoSNMP: d.arpScanner.noSNMP(),
 	}
+	// Counted back from now: the clock may have been set since.
+	place := discovery.Place{Since: sweep.At.Add(-time.Since(d.hereSince)), Missed: d.missedGateway(networks)}
 	for device := range heard {
-		device.Place = discovery.Place{Network: networks.of(device.IP), Since: d.hereSince}
+		place.Network = networks.of(device.IP)
+		device.Place = place
 	}
 	dbWriter := d.dbWriter
 	if dbWriter != nil {
 		sweep.Devices = slices.Collect(maps.Values(d.devices))
-		for device, snmpOnly := range heard {
-			sweep.Heard[device] = discovery.Hearing{SNMPOnly: snmpOnly, IPv6: overIPv6[device]}
-		}
-		for device, addresses := range overIPv6 {
-			if _, alsoOverIPv4 := heard[device]; !alsoOverIPv4 {
-				sweep.Heard[device] = discovery.Hearing{IPv6Only: true, IPv6: addresses}
-			}
-		}
 	}
 	d.mu.Unlock()
 
@@ -407,6 +406,23 @@ func (d *DeviceDiscovery) aggregateResults(began time.Time, ndp ndpSweep) bool {
 		}
 	}
 	return true
+}
+
+// hearings says how each device was heard. overIPv4 is true for one that answered SNMP only,
+// overIPv6 has the IPv6 addresses of a device.
+func hearings(
+	overIPv4 map[*DiscoveredDevice]bool, overIPv6 map[*DiscoveredDevice][]string,
+) map[*DiscoveredDevice]discovery.Hearing {
+	heard := make(map[*DiscoveredDevice]discovery.Hearing, len(overIPv4))
+	for device, snmpOnly := range overIPv4 {
+		heard[device] = discovery.Hearing{SNMPOnly: snmpOnly, IPv6: overIPv6[device]}
+	}
+	for device, addresses := range overIPv6 {
+		if _, alsoOverIPv4 := overIPv4[device]; !alsoOverIPv4 {
+			heard[device] = discovery.Hearing{IPv6Only: true, IPv6: addresses}
+		}
+	}
+	return heard
 }
 
 // expireStaleDevices removes devices that haven't been seen within deviceTTL.

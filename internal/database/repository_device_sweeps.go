@@ -80,7 +80,7 @@ func (r *DeviceRepository) RecordSweep(ctx context.Context, sweep DeviceSweep) e
 func (r *DeviceRepository) recordSwept(ctx context.Context, tx *sql.Tx, swept *SweptDevice, at time.Time) error {
 	err := r.upsertByMAC(ctx, tx, &swept.Device, swept.Heard)
 	if errors.Is(err, ErrDeviceNotFound) {
-		return nil // deleted while discovery still knows it
+		return nil // deleted while discovery still knows it, or the network is not known yet
 	}
 	if err != nil || !swept.Heard {
 		return err

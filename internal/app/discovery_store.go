@@ -7,6 +7,7 @@ package app
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"strings"
 
@@ -15,6 +16,7 @@ import (
 	discoveryanomaly "github.com/MustardSeedNetworks/seed/internal/discovery/anomaly"
 	"github.com/MustardSeedNetworks/seed/internal/discovery/enumerate"
 	"github.com/MustardSeedNetworks/seed/internal/discovery/vuln"
+	"github.com/MustardSeedNetworks/seed/internal/logging"
 )
 
 // NewDeviceWriter returns discovery's database writer.
@@ -106,6 +108,11 @@ func (s vulnStore) SaveScan(
 	result *discovery.DeviceVulnerabilities,
 ) error {
 	deviceID, err := s.devices.persist(ctx, device)
+	if errors.Is(err, database.ErrDeviceNotFound) {
+		logging.FromContext(ctx).InfoContext(ctx,
+			"The findings are not stored: it is not known yet in which network the device is", "ip", device.IP)
+		return nil
+	}
 	if err != nil {
 		return fmt.Errorf("persisting device %s: %w", device.IP, err)
 	}

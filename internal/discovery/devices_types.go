@@ -185,6 +185,9 @@ type IPv6Address struct {
 type Place struct {
 	Network DeviceNetwork
 	Since   time.Time
+	// Missed is set if the network is not known only because the sweep did not hear the
+	// gateway for sure. The next one may.
+	Missed bool
 }
 
 // Hearing says how a sweep heard a device.

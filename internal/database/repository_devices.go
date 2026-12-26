@@ -108,17 +108,20 @@ func (r *DeviceRepository) upsertByMAC(ctx context.Context, tx *sql.Tx, device *
 
 // upsertByAddress stores a device without a MAC address. Where its network is known, its
 // record is the one of the address there; a record of an unknown network may be another
-// site's, unless it is from the time that this computer has been here.
+// site's, unless it is from the time that this computer has been here. If the sweep only
+// missed the gateway, a device whose address has a record in some network gets no second
+// one, but ErrDeviceNotFound: the next sweep tells whether it is that one. A device that is
+// not present updates the record of its own network only.
 func (r *DeviceRepository) upsertByAddress(ctx context.Context, tx *sql.Tx, device *Device, present bool) error {
 	network, err := networkID(ctx, tx, device.Place.Network)
 	if err != nil {
 		return err
 	}
-	since := device.Place.Since.UTC().Format(time.RFC3339)
-	existing, err := r.scanDevice(tx.QueryRowContext(ctx, deviceWithoutMAC, device.IPAddress, network, since))
+	existing, err := r.scanDevice(tx.QueryRowContext(ctx, deviceWithoutMAC, device.IPAddress, network,
+		device.Place.Since.UTC().Format(time.RFC3339), device.LastSeen.UTC().Format(time.RFC3339), present))
 	switch {
 	case errors.Is(err, ErrDeviceNotFound) && present:
-		err = createDevice(ctx, tx, device)
+		err = createByAddress(ctx, tx, device)
 	case err == nil:
 		err = replaceDevice(ctx, tx, device, existing)
 	}
@@ -127,6 +130,22 @@ func (r *DeviceRepository) upsertByAddress(ctx context.Context, tx *sql.Tx, devi
 	}
 	_, err = tx.ExecContext(ctx, `UPDATE devices SET network_id = ? WHERE id = ?`, network, device.ID)
 	return err
+}
+
+func createByAddress(ctx context.Context, tx *sql.Tx, device *Device) error {
+	if device.Place.Missed {
+		var known bool
+		row := tx.QueryRowContext(ctx, `SELECT EXISTS (
+			SELECT 1 FROM devices WHERE ip_address = ? AND COALESCE(mac_address, '') = '' AND network_id IS NOT NULL
+		)`, device.IPAddress)
+		if err := row.Scan(&known); err != nil {
+			return fmt.Errorf("failed to look for the device in other networks: %w", err)
+		}
+		if known {
+			return ErrDeviceNotFound
+		}
+	}
+	return createDevice(ctx, tx, device)
 }
 
 func replaceDevice(ctx context.Context, tx *sql.Tx, device, existing *Device) error {
@@ -166,13 +185,14 @@ const (
 		ORDER BY COALESCE(mac_address, '') = '', last_seen DESC, id LIMIT 1`
 
 	// deviceWithoutMAC leaves out the records that lost their MAC address. Those of the
-	// second in which this computer came here may be older.
+	// second in which this computer came here may be older, and those of the future are
+	// from before the clock lost its time.
 	deviceWithoutMAC = `
 		SELECT id, ip_address, mac_address, hostname, vendor, device_type, os_family,
 		       first_seen, last_seen, ports_json, metadata_json
 		FROM devices
 		WHERE ip_address = ?1 AND COALESCE(mac_address, '') = '' AND id NOT LIKE '__:__:__:__:__:__'
-		  AND (network_id IS ?2 OR network_id IS NULL AND first_seen > ?3)
+		  AND (network_id IS ?2 OR ?5 AND network_id IS NULL AND first_seen > ?3 AND first_seen <= ?4)
 		ORDER BY network_id IS NULL, last_seen DESC, id LIMIT 1`
 )
 

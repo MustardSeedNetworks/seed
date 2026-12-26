@@ -47,6 +47,7 @@ type DeviceDiscovery struct {
 	here            discovery.DeviceNetwork // See Here
 	hereSince       time.Time               // The interface has not left that network since
 	sweptHere       discovery.DeviceNetwork // here when the last sweep ended
+	gatewayMissed   int                     // Sweeps in a row since the gateway of here was heard
 	gatewaySeen     net.IP                  // The gateway when locate last looked
 	gatewayAsked    time.Time               // When locate last asked it
 	onHere          func()                  // Runs whenever here may have changed; may be nil
