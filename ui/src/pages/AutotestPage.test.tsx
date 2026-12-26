@@ -3,11 +3,12 @@
  * no figures, each finding's fix link opens its help section, a re-test
  * carries the labels and shows the earlier run, and exports keep their gates.
  */
-import { render, screen, within } from '@testing-library/react';
+import { cleanup, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { AppContext, type AppContextValue } from '../contexts/AppContext';
 import type { UseAutotestReturn } from '../hooks/useAutotest';
+import i18n from '../i18n';
 import type { Report } from '../types/generated/autotest-response';
 import { AutotestPage } from './AutotestPage';
 
@@ -170,6 +171,76 @@ describe('AutotestPage', () => {
     }
     if (locked) {
       expect(screen.getByTestId(locked)).toBeTruthy();
+    }
+  });
+
+  it('exports the PDF in the language the product is set to', async () => {
+    features = ['export_csv_json', 'audit_pdf'];
+    await i18n.changeLanguage('es');
+    try {
+      renderPage();
+      expect(screen.getByTestId('autotest-export-pdf').getAttribute('href')).toMatch(
+        /\?format=pdf&language=es$/,
+      );
+      expect(screen.getByTestId('autotest-export-csv').getAttribute('href')).toMatch(
+        /\?format=csv$/,
+      );
+    } finally {
+      await i18n.changeLanguage('en');
+    }
+  });
+
+  it('words what stopped a check, and shows the text of one it has no words for', async () => {
+    const [stage] = unknownRun.stages;
+    if (!stage) {
+      throw new Error('the run has no stage');
+    }
+    hook.records = [
+      { ...unknownRun, stages: [{ ...stage, message: 'ping timeout', cause: 'timeout' }] },
+    ];
+    await i18n.changeLanguage('es');
+    try {
+      renderPage();
+      expect(screen.getByTestId('autotest-stage-link').textContent).toContain(
+        'No hubo respuesta a tiempo',
+      );
+      cleanup();
+      hook.records = [unknownRun];
+      renderPage();
+      expect(screen.getByTestId('autotest-stage-link').textContent).toContain('no such interface');
+    } finally {
+      await i18n.changeLanguage('en');
+    }
+  });
+
+  it('words the values of the readings, and leaves names as they are', async () => {
+    const [stage] = unknownRun.stages;
+    if (!stage) {
+      throw new Error('the run has no stage');
+    }
+    const readings = [
+      { label: 'pair 1-2', value: 'open 14.3 m' },
+      { label: 'duplex', value: 'half' },
+      { label: 'autoNegotiation', value: 'true' },
+      { label: 'band', value: '2.4GHz' },
+      { label: 'ssid', value: 'full 2.4' },
+    ];
+    hook.records = [{ ...unknownRun, stages: [{ ...stage, readings }] }];
+    await i18n.changeLanguage('es');
+    try {
+      renderPage();
+      const text = screen.getByTestId('autotest-stage-link').textContent;
+      for (const want of [
+        'Par 1-2abierto 14,3 m',
+        'Dúplexsemidúplex',
+        'Autonegociaciónactivada',
+        'Banda2,4 GHz',
+        'full 2.4',
+      ]) {
+        expect(text).toContain(want);
+      }
+    } finally {
+      await i18n.changeLanguage('en');
     }
   });
 

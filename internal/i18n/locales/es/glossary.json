@@ -36,7 +36,7 @@
     "channel": {
       "term": "Channel",
       "fullName": "Canal Wi-Fi",
-      "definition": "Un rango de frecuencia específico dentro de la banda de 2.4 GHz o 5 GHz usado para comunicación inalámbrica. La selección adecuada del canal reduce la interferencia.",
+      "definition": "Un rango de frecuencia específico dentro de la banda de 2,4 GHz o 5 GHz usado para comunicación inalámbrica. La selección adecuada del canal reduce la interferencia.",
       "category": "wifi"
     },
     "channelWidth": {

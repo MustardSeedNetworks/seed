@@ -1,7 +1,8 @@
 package autotest
 
-// export.go renders a record as CSV and PDF (P-E2). JSON needs no renderer:
-// the export is the Report, which ParseRecord reads back.
+// export.go renders a record as CSV (P-E2). JSON needs no renderer: the export
+// is the Report, which ParseRecord reads back. Both are for programs, so they
+// carry the codes; export_pdf.go is the one people read.
 
 import (
 	"bytes"
@@ -11,8 +12,6 @@ import (
 	"strconv"
 	"strings"
 	"time"
-
-	"github.com/MustardSeedNetworks/roots/pkg/pdfdoc"
 )
 
 // CSV renders r with one row per stage, each carrying the record's fields so
@@ -86,111 +85,4 @@ func neutralizeFormula(v string) string {
 		return "'" + v
 	}
 	return v
-}
-
-// PDF layout, in millimetres on A4 portrait.
-const (
-	pdfMargin      = 15.0
-	pdfLineH       = 6.0
-	pdfTitleH      = 12.0
-	pdfDetailH     = 4.0
-	pdfLabelW      = 35.0
-	pdfStageW      = 25.0
-	pdfOutcomeW    = 22.0
-	pdfReasonW     = 35.0
-	pdfBeforeW     = 22.0
-	pdfDurationW   = 22.0
-	pdfTitleSize   = 18.0
-	pdfHeadingSize = 12.0
-	pdfBodySize    = 10.0
-	pdfDetailSize  = 8.0
-)
-
-// PDF renders r as a one-page printable result: the labels first, since they
-// are what ties the sheet to a port, then the verdict and every stage. With
-// prev, the run r re-tests, each stage also shows its earlier outcome.
-func PDF(r, prev *Report) ([]byte, error) {
-	pdf, err := pdfdoc.New()
-	if err != nil {
-		return nil, err
-	}
-	pdf.SetMargins(pdfMargin, pdfMargin, pdfMargin)
-	pdf.SetAutoPageBreak(true, pdfMargin)
-	pdf.AddPage()
-
-	pdf.SetFont("B", pdfTitleSize)
-	pdf.CellFormat(0, pdfTitleH, "AutoTest result", "", 1, "L", false, 0, "")
-
-	pdf.SetFont("", pdfBodySize)
-	for _, f := range [][2]string{
-		{"Jack label", r.JackLabel},
-		{"Asset tag", r.AssetTag},
-		{"Interface", r.Interface},
-		{"Started", r.StartedAt.UTC().Format("2006-01-02 15:04:05 UTC")},
-		{"Duration", formatMs(r.DurationMs)},
-		{"Verdict", strings.ToUpper(string(r.Verdict))},
-		{"Record", r.ID},
-	} {
-		pdf.CellFormat(pdfLabelW, pdfLineH, f[0], "", 0, "L", false, 0, "")
-		pdf.MultiCell(0, pdfLineH, f[1], "", "L", false)
-	}
-
-	if prev != nil {
-		pdf.CellFormat(pdfLabelW, pdfLineH, "Re-test of", "", 0, "L", false, 0, "")
-		pdf.CellFormat(0, pdfLineH, prev.ID+" ("+prev.StartedAt.UTC().Format("2006-01-02 15:04:05 UTC")+", "+
-			strings.ToUpper(string(prev.Verdict))+")", "", 1, "L", false, 0, "")
-	}
-
-	pdf.Ln(pdfLineH)
-	pdf.SetFont("B", pdfHeadingSize)
-	pdf.CellFormat(0, pdfLineH, "Stages", "", 1, "L", false, 0, "")
-	pdf.SetFont("B", pdfBodySize)
-	type column struct {
-		w float64
-		s string
-	}
-	header := []column{{pdfStageW, "Stage"}}
-	if prev != nil {
-		header = append(header, column{pdfBeforeW, "Before"})
-	}
-	header = append(header, column{pdfOutcomeW, "Outcome"}, column{pdfReasonW, "Reason"},
-		column{pdfDurationW, "Duration"})
-	for _, h := range header {
-		pdf.CellFormat(h.w, pdfLineH, h.s, "B", 0, "L", false, 0, "")
-	}
-	pdf.Ln(pdfLineH)
-
-	for _, st := range r.Stages {
-		pdf.SetFont("", pdfBodySize)
-		pdf.CellFormat(pdfStageW, pdfLineH, string(st.Stage), "", 0, "L", false, 0, "")
-		if prev != nil {
-			before := string(prev.outcomeOf(st.Stage))
-			if before == "" {
-				before = "-"
-			}
-			pdf.CellFormat(pdfBeforeW, pdfLineH, before, "", 0, "L", false, 0, "")
-		}
-		pdf.CellFormat(pdfOutcomeW, pdfLineH, string(st.Outcome), "", 0, "L", false, 0, "")
-		pdf.CellFormat(pdfReasonW, pdfLineH, string(st.Reason), "", 0, "L", false, 0, "")
-		pdf.CellFormat(pdfDurationW, pdfLineH, formatMs(st.DurationMs), "", 1, "L", false, 0, "")
-		pdf.SetFont("", pdfDetailSize)
-		for _, rd := range st.Readings {
-			pdf.SetX(pdfMargin + pdfStageW)
-			pdf.MultiCell(0, pdfDetailH, rd.Label+": "+rd.Value, "", "L", false)
-		}
-		if st.Message != "" {
-			pdf.SetX(pdfMargin + pdfStageW)
-			pdf.MultiCell(0, pdfDetailH, st.Message, "", "L", false)
-		}
-	}
-
-	var buf bytes.Buffer
-	if err = pdf.Output(&buf); err != nil {
-		return nil, fmt.Errorf("render pdf: %w", err)
-	}
-	return buf.Bytes(), nil
-}
-
-func formatMs(ms int64) string {
-	return (time.Duration(ms) * time.Millisecond).String()
 }

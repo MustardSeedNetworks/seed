@@ -1201,6 +1201,13 @@ operations:
         schema:
           type: string
           enum: [json, csv, pdf]
+      - name: language
+        in: query
+        required: false
+        description: The language of the pdf, that of the user asking for it. A pdf without one is refused with 400. The csv and json carry codes and are the same in both.
+        schema:
+          type: string
+          enum: [en, es]
     responses:
       "200":
         description: The record as an attachment named autotest-<resultId>.<format>.

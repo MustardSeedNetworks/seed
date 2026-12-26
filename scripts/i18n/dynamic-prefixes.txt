@@ -254,15 +254,17 @@ api:narrative.
 
 # AutotestPage: the page registry reads t(`autotest.title`) and
 # t(`autotest.description`) through ${i18nKey}; the page reads its stage,
-# reason, reading and outcome labels and the headline by value:
+# reason, cause, reading (with its values) and outcome labels and the headline by value:
 #   t(`autotest.stage.${stage}`), t(`autotest.reason.${stage.reason}`),
-#   t(`autotest.reading.${label}`), t(`autotest.outcome.${verdict}`),
-#   t(`autotest.headline.${r.verdict}`)
+#   t(`autotest.cause.${stage.cause}`), t(`autotest.reading.${label}`), t(`autotest.outcome.${verdict}`),
+#   t(`autotest.value.${part}`), t(`autotest.headline.${r.verdict}`)
 pages:autotest.title
 pages:autotest.description
 pages:autotest.stage.
 pages:autotest.reason.
+pages:autotest.cause.
 pages:autotest.reading.
+pages:autotest.value.
 pages:autotest.outcome.
 pages:autotest.headline.
 pages:vaultLogin.

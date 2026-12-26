@@ -28,8 +28,9 @@ import { useAppContext } from '../contexts/AppContext';
 import { useLicense } from '../contexts/LicenseContext';
 import { useRole } from '../contexts/RoleContext';
 import { useAutotest } from '../hooks/useAutotest';
+import { reportLanguage } from '../lib/reportLanguage';
 import type { Spec as AutotestSpec } from '../types/generated/autotest-request';
-import type { Reading, Report, StageReport } from '../types/generated/autotest-response';
+import type { Report, StageReport } from '../types/generated/autotest-response';
 import { StatusRollup } from '../ui/StatusRollup';
 import { helpSectionFor } from './autotest/autotestHelp';
 import {
@@ -42,42 +43,10 @@ import {
   previousRecord,
   ROLLUP_STATE,
 } from './autotest/autotestModel';
-
-/** Reading labels the page words; any other (a cable pair, a ping target) is shown as sent. */
-const KNOWN_READINGS = [
-  'speed',
-  'duplex',
-  'autoNegotiation',
-  'server',
-  'address',
-  'subnetMask',
-  'gateway',
-  'dnsServers',
-  'hostname',
-  'resolved',
-  'timeMs',
-  'source',
-  'lossPercent',
-  'avgMs',
-  'nativeVlan',
-  'voiceVlan',
-  'expectedVlan',
-  'ssid',
-  'bssid',
-  'signal',
-  'snr',
-  'band',
-  'channel',
-  'txRate',
-] as const;
-type KnownReading = (typeof KNOWN_READINGS)[number];
-
-function isKnownReading(label: string): label is KnownReading {
-  return KNOWN_READINGS.some((known) => known === label);
-}
+import { readingLabel, readingValue } from './autotest/readings';
 
 const exportPath = (id: string, format: 'csv' | 'json' | 'pdf'): string =>
-  `/api/v1/autotest/results/${encodeURIComponent(id)}/export?format=${format}`;
+  `/api/v1/autotest/results/${encodeURIComponent(id)}/export?format=${format}${format === 'pdf' ? `&language=${reportLanguage()}` : ''}`;
 
 function specOf(report: Report): AutotestSpec {
   const vlan = expectedVlanOf(report);
@@ -130,8 +99,6 @@ export function AutotestPage(): JSX.Element {
 
   const stageName = (stage: StageReport['stage']): string => t(`autotest.stage.${stage}`);
   const reasonText = (stage: StageReport): string => t(`autotest.reason.${stage.reason}`);
-  const readingLabel = (reading: Reading): string =>
-    isKnownReading(reading.label) ? t(`autotest.reading.${reading.label}`) : reading.label;
 
   const rollup = describeRollup(shown);
   function describeRollup(r: Report | undefined): {
@@ -427,14 +394,18 @@ export function AutotestPage(): JSX.Element {
                     )}
                   </div>
                   {stage.message ? (
-                    <p className="mt-1 text-xs text-text-muted">{stage.message}</p>
+                    <p className="mt-1 text-xs text-text-muted">
+                      {stage.cause ? t(`autotest.cause.${stage.cause}`) : stage.message}
+                    </p>
                   ) : null}
                   {stage.readings && stage.readings.length > 0 ? (
                     <dl className="mt-2 grid grid-cols-[max-content_1fr] gap-x-4 gap-y-0.5 text-xs">
                       {stage.readings.map((reading) => (
                         <div key={reading.label} className="contents">
-                          <dt className="text-text-muted">{readingLabel(reading)}</dt>
-                          <dd className="figure text-text-primary">{reading.value}</dd>
+                          <dt className="text-text-muted">{readingLabel(t, reading)}</dt>
+                          <dd className="figure text-text-primary">
+                            {readingValue(t, locale, reading)}
+                          </dd>
                         </div>
                       ))}
                     </dl>

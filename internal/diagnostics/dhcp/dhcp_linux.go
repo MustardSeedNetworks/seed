@@ -217,7 +217,7 @@ func hostInterface(name string) (net.Interface, error) {
 		}
 	}
 
-	return net.Interface{}, &InterfaceError{Message: "interface not found: " + name}
+	return net.Interface{}, &InterfaceError{Message: "interface not found: " + name, Kind: KindMissing}
 }
 
 // findAndParseLeaseFile finds and parses the DHCP lease file for an interface.
@@ -276,7 +276,7 @@ func findLeaseFileIn(networkdDir string, templates []string, requestedName strin
 		}
 	}
 
-	return nil, &InterfaceError{Message: "no lease file found"}
+	return nil, &InterfaceError{Message: "no lease file found", Kind: KindNoLease}
 }
 
 // leaseFilePrefix is what stands before the interface in the name of a lease
@@ -343,7 +343,7 @@ func parseNetworkdLeaseFile(path, interfaceName string) (*LeaseInfo, error) {
 	}
 
 	if lease.IPAddress == "" {
-		return nil, &InterfaceError{Message: "no valid lease found in file"}
+		return nil, &InterfaceError{Message: "no valid lease found in file", Kind: KindNoLease}
 	}
 
 	return lease, nil
@@ -433,7 +433,7 @@ func parseLeaseFile(path, interfaceName string) (*LeaseInfo, error) {
 	}
 
 	if lease.IPAddress == "" {
-		return nil, &InterfaceError{Message: "no valid lease found in file"}
+		return nil, &InterfaceError{Message: "no valid lease found in file", Kind: KindNoLease}
 	}
 
 	return lease, nil
