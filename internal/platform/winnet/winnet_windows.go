@@ -32,6 +32,16 @@ const (
 	flagDHCPv4 = 0x4
 )
 
+// Kind is the sort of an adapter that has hardware of its own.
+type Kind int
+
+// Other is also an adapter without hardware, such as one of Hyper-V or a VPN.
+const (
+	Other Kind = iota
+	Ethernet
+	WiFi
+)
+
 // Adapter is one network adapter with its settings.
 type Adapter struct {
 	// Name is the name net.Interface has, such as "Ethernet 2".
@@ -40,6 +50,8 @@ type Adapter struct {
 	GUID string
 	// Description is what the driver calls it.
 	Description string
+	// Kind is what sort of hardware it is.
+	Kind Kind
 	// LinkSpeed is in bits per second, the largest number when unknown.
 	LinkSpeed uint64
 	// Index is the interface index of IPv4, zero on an adapter without IPv4.
@@ -164,6 +176,7 @@ func adaptersFrom(first *windows.IpAdapterAddresses) []Adapter {
 			Name:        windows.UTF16PtrToString(from.FriendlyName),
 			GUID:        strings.ToUpper(windows.BytePtrToString(from.AdapterName)),
 			Description: windows.UTF16PtrToString(from.Description),
+			Kind:        kindOf(from.IfType, from.Luid),
 			LinkSpeed:   from.TransmitLinkSpeed,
 			Index:       from.IfIndex,
 			Up:          from.OperStatus == windows.IfOperStatusUp,
@@ -193,6 +206,27 @@ func adaptersFrom(first *windows.IpAdapterAddresses) []Adapter {
 		adapters = append(adapters, a)
 	}
 	return adapters
+}
+
+// kindOf goes by Windows' type of the interface: its name is free text, and
+// translated.
+func kindOf(ifType uint32, luid uint64) Kind {
+	row := windows.MibIfRow2{InterfaceLuid: luid}
+	if err := windows.GetIfEntry2Ex(windows.MibIfEntryNormalWithoutStatistics, &row); err != nil {
+		return Other
+	}
+	const hardwareInterface = 0x01
+	if row.InterfaceAndOperStatusFlags&hardwareInterface == 0 {
+		return Other
+	}
+	switch ifType {
+	case windows.IF_TYPE_ETHERNET_CSMACD:
+		return Ethernet
+	case windows.IF_TYPE_IEEE80211:
+		return WiFi
+	default:
+		return Other
+	}
 }
 
 func ipv4Of(first *windows.IpAdapterUnicastAddress) ([]netip.Prefix, []netip.Prefix) {
