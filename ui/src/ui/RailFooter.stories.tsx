@@ -29,19 +29,21 @@ export default meta;
 
 type Story = StoryObj<typeof meta>;
 
-export const AppSwitcherOpen: Story = {
-  args: {
-    apps: {
-      label: 'Mustard Seed apps',
-      load: () =>
-        Promise.resolve({
-          siblings: [
-            { product: 'stem', displayName: 'Stem', port: 8444, version: 'v1.0.0' },
-            { product: 'niac', displayName: 'NIAC', port: 8445, version: 'v1.0.0' },
-          ],
-        }),
+/** The rail draws what an earlier page load heard, so a story starts with that. */
+const heard = (...siblings: { product: string; displayName: string; port: number }[]) => {
+  const answer = { siblings: siblings.map((s) => ({ ...s, version: 'v1.0.0' })) };
+  return {
+    args: { apps: { label: 'Mustard Seed apps', load: () => Promise.resolve(answer) } },
+    beforeEach: () => {
+      localStorage.setItem('msn-fleet-siblings', JSON.stringify(answer));
+      return () => localStorage.removeItem('msn-fleet-siblings');
     },
-  },
+  } satisfies Partial<Story>;
+};
+const STEM = { product: 'stem', displayName: 'Stem', port: 8444 };
+
+export const AppSwitcherOpen: Story = {
+  ...heard(STEM, { product: 'niac', displayName: 'NIAC', port: 8445 }),
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     await userEvent.click(await canvas.findByTestId('rail-apps'));
@@ -51,15 +53,7 @@ export const AppSwitcherOpen: Story = {
 
 /** All five actions in the 224px rail, each at least 40px wide, with the same space on both sides. */
 export const FiveActions: Story = {
-  args: {
-    apps: {
-      label: 'Mustard Seed apps',
-      load: () =>
-        Promise.resolve({
-          siblings: [{ product: 'stem', displayName: 'Stem', port: 8444, version: 'v1.0.0' }],
-        }),
-    },
-  },
+  ...heard(STEM),
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     await canvas.findByTestId('rail-apps');
