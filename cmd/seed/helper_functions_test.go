@@ -3,38 +3,8 @@ package main
 import (
 	"testing"
 
-	"github.com/MustardSeedNetworks/seed/internal/config"
 	"github.com/MustardSeedNetworks/seed/internal/paths"
 )
-
-func TestCheckConfigWarningsAllMissing(t *testing.T) {
-	cfg := &config.Config{
-		Interface: config.InterfaceConfig{
-			Default: "",
-		},
-	}
-
-	warnings := checkConfigWarnings(cfg)
-
-	if len(warnings) != 1 {
-		t.Errorf("Expected 1 warning, got %d: %v", len(warnings), warnings)
-	}
-}
-
-func TestCheckConfigWarningsNoneMissing(t *testing.T) {
-	cfg := &config.Config{
-		Interface: config.InterfaceConfig{
-			Default: "eth0",
-		},
-	}
-
-	warnings := checkConfigWarnings(cfg)
-
-	// Should have 0 warnings
-	if len(warnings) != 0 {
-		t.Errorf("Expected 0 warnings, got %d: %v", len(warnings), warnings)
-	}
-}
 
 func TestDistroParsingEdgeCases(t *testing.T) {
 	tests := []struct {

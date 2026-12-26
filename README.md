@@ -439,7 +439,7 @@ See [docs/EDITIONS.md](docs/EDITIONS.md).
     "cert_file": "",
     "key_file": ""
   },
-  "interface": { "default": "eth0" }
+  "interface": { "chosen": { "name": "eth0" } }
 }
 ```
 

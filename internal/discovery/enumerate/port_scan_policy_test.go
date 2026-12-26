@@ -14,7 +14,7 @@ import (
 // toggle and port list change which ports the profiler probes on every
 // discovered device, at construction and after a settings reload.
 func TestPortScanSettingReachesTheProfiler(t *testing.T) {
-	cfg := testutil.NewConfigBuilder().WithInterface("lo").Build()
+	cfg := testutil.NewConfigBuilder().Build()
 	cfg.NetworkDiscovery.Options.PortScan = config.PortScanConfig{
 		Enabled:  true,
 		Preset:   config.PortPresetCustom,

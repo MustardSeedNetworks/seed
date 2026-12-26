@@ -242,3 +242,36 @@ func TestEveryAdapterHasALine(t *testing.T) {
 		seen = append(seen, guid)
 	}
 }
+
+func TestAnAdapterIsFoundAgainByItsGUID(t *testing.T) {
+	pc := &computer{adapters: []adapter{{"A", guid1}, {"C", guid2}}}
+	store := pc.store(t, "")
+	guid, err := store.Identify("A")
+	if err != nil || guid != guid1 {
+		t.Fatalf("Identify = %q, %v", guid, err)
+	}
+	if _, err = store.Identify("B"); !errors.Is(err, ErrNoAdapter) {
+		t.Errorf("Identify of a missing one: %v", err)
+	}
+
+	pc.adapters = []adapter{{"B", guid1}, {"A", guid2}}
+	if name, nameErr := store.NameNow("A", guid1); nameErr != nil || name != "B" {
+		t.Errorf("NameNow after renaming = %q, %v", name, nameErr)
+	}
+	pc.adapters = []adapter{{"A", guid2}}
+	if _, err = store.NameNow("A", guid1); !errors.Is(err, ErrNoAdapter) {
+		t.Errorf("NameNow of a removed one: %v", err)
+	}
+	pc.adapters = []adapter{{"A", guid1}, {"A", guid2}}
+	if _, err = store.NameNow("A", guid1); !errors.Is(err, ErrSameName) {
+		t.Errorf("NameNow of a shared name: %v", err)
+	}
+	if _, err = store.Identify("A"); !errors.Is(err, ErrSameName) {
+		t.Errorf("Identify of a shared name: %v", err)
+	}
+
+	byName := Store{}
+	if name, nameErr := byName.NameNow("eth1", ""); nameErr != nil || name != "eth1" {
+		t.Errorf("NameNow where names stay = %q, %v", name, nameErr)
+	}
+}

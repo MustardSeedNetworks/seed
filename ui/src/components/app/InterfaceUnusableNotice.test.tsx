@@ -42,6 +42,7 @@ describe('InterfaceUnusableNotice', () => {
       isWireless: false,
       available: false,
       up: true,
+      automatic: false,
       warning: 'The selected interface en1 has no link: no cable, or not joined to a network.',
       warningHint: 'Switch to an active interface: en0, en5.',
       activeInterfaces: ['en0', 'en5'],
@@ -60,7 +61,7 @@ describe('InterfaceUnusableNotice', () => {
   });
 
   it('shows nothing while the selected interface can carry a scan', async () => {
-    selection = { interface: 'en0', isWireless: true, available: true, up: true };
+    selection = { interface: 'en0', isWireless: true, available: true, up: true, automatic: false };
     renderNotice(vi.fn());
 
     await new Promise((resolve) => setTimeout(resolve, 0));

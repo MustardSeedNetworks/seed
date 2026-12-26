@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bytes"
 	"context"
 	"crypto/tls"
 	"crypto/x509"
@@ -20,6 +21,7 @@ import (
 
 	"github.com/MustardSeedNetworks/roots/pkg/instance"
 
+	"github.com/MustardSeedNetworks/seed/internal/api"
 	"github.com/MustardSeedNetworks/seed/internal/database/dbtest"
 )
 
@@ -31,6 +33,7 @@ func startedWork() []string {
 		"Link monitor pool started|Link monitor pool: partial start",
 		"Discovery service started|Discovery service failed to start|Background listener not started",
 		"engine registry started|engine registry start failed",
+		"Removed the settings this version no longer has",
 		"Background components started",
 	}
 }
@@ -62,7 +65,10 @@ func TestNothingIsSavedBeforeSeedMayAnswer(t *testing.T) {
 func checkFirstAnswer(t *testing.T, bin string, port int, mayAnswer bool) {
 	t.Helper()
 	runDir := t.TempDir()
-	writeQuietConfig(t, filepath.Join(runDir, "seed.json"), port)
+	settings := filepath.Join(runDir, "seed.json")
+	writeQuietConfig(t, settings, port)
+	addOldSetting(t, settings)
+	before := readLog(settings)
 	copyDatabase(t, filepath.Join(runDir, "seed.db"), false)
 	cli := updateCLI(layout{
 		DBPath: filepath.Join(runDir, "seed.db"), ConfigPath: filepath.Join(runDir, "seed.json"),
@@ -80,10 +86,30 @@ func checkFirstAnswer(t *testing.T, bin string, port int, mayAnswer bool) {
 	if _, err = os.Stat(filepath.Join(cli.LockDir, instance.LockFileName)); err != nil {
 		t.Errorf("the updater looks for the instance lock elsewhere: %v", err)
 	}
+	if kept := readLog(settings) == before; kept == mayAnswer {
+		t.Errorf("the settings file was kept = %v, want %v", kept, !mayAnswer)
+	}
+	_, err = os.Stat(filepath.Join(cli.DataDir, api.InterfaceInUseFile))
+	if noted := err == nil; noted != mayAnswer {
+		t.Errorf("the interface in use was noted = %v, want %v", noted, mayAnswer)
+	}
 	for _, line := range startedWork() {
 		if logged(run.log, line) != mayAnswer {
 			t.Errorf("%q logged = %v, want %v\n%s", line, !mayAnswer, mayAnswer, run.log)
 		}
+	}
+}
+
+// addOldSetting puts a setting into the file at path that an earlier version had.
+func addOldSetting(t *testing.T, path string) {
+	t.Helper()
+	data, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	data = append([]byte(`{"interface": {"default": "eth0"},`), bytes.TrimPrefix(data, []byte("{"))...)
+	if err = os.WriteFile(path, data, 0o600); err != nil {
+		t.Fatal(err)
 	}
 }
 

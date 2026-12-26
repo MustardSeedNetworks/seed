@@ -6,9 +6,11 @@ package api
 import (
 	"encoding/json"
 	"net/http"
+	"slices"
 
 	"github.com/MustardSeedNetworks/roots/pkg/apierr"
 
+	"github.com/MustardSeedNetworks/seed/internal/config"
 	"github.com/MustardSeedNetworks/seed/internal/i18n"
 	"github.com/MustardSeedNetworks/seed/internal/license"
 	"github.com/MustardSeedNetworks/seed/internal/logging"
@@ -54,20 +56,9 @@ func (s *Server) enforceMultiClientGate(w http.ResponseWriter, r *http.Request) 
 	return false
 }
 
-// profileInterfaceShape is the just-enough projection of a profile's ConfigJSON
-// we need to count interfaces for the multi_interface gate.
-type profileInterfaceShape struct {
-	Interface struct {
-		Default  string   `json:"default"`
-		WiFi     string   `json:"wifi"`
-		Ethernet []string `json:"ethernet"`
-		WiFiList []string `json:"wifiList"`
-	} `json:"interface"`
-}
-
-// enforceMultiInterfaceGate returns true if the request may proceed and writes a
-// 422 + returns false when the profile's interface block exceeds 1 ethernet + 1
-// wifi without the `multi_interface` feature.
+// enforceMultiInterfaceGate returns true if the request may proceed. Without the
+// `multi_interface` feature it writes a 422 and returns false when the profile
+// lists an interface besides the selected one and the one for Wi-Fi.
 func (s *Server) enforceMultiInterfaceGate(w http.ResponseWriter, r *http.Request, rawConfig json.RawMessage) bool {
 	logger := logging.FromContext(r.Context())
 
@@ -75,8 +66,10 @@ func (s *Server) enforceMultiInterfaceGate(w http.ResponseWriter, r *http.Reques
 		return true
 	}
 
-	var shape profileInterfaceShape
-	if err := json.Unmarshal(rawConfig, &shape); err != nil {
+	var profile struct {
+		Interface config.InterfaceConfig `json:"interface"`
+	}
+	if err := json.Unmarshal(rawConfig, &profile); err != nil {
 		// Malformed JSON is the caller's problem to surface; let the downstream
 		// validation reject it. We must not gate on parse failure or we'd lock
 		// operators out of fixing bad configs.
@@ -84,11 +77,10 @@ func (s *Server) enforceMultiInterfaceGate(w http.ResponseWriter, r *http.Reques
 		return true
 	}
 
-	ifc := shape.Interface
-	ethCount := countNonEmpty(ifc.Default, ifc.Ethernet)
-	wifiCount := countNonEmpty(ifc.WiFi, ifc.WiFiList)
-
-	if ethCount <= 1 && wifiCount <= 1 {
+	ifc := profile.Interface
+	// While Seed waits for the chosen interface, that one is selected as well.
+	selected := []string{"", s.currentInterface(), s.chosenInterface().Name}
+	if !namesOther(ifc.Ethernet, selected) && !namesOther(ifc.WiFiList, append(selected, ifc.WiFi)) {
 		return true
 	}
 
@@ -102,18 +94,7 @@ func (s *Server) enforceMultiInterfaceGate(w http.ResponseWriter, r *http.Reques
 	return false
 }
 
-// countNonEmpty counts how many distinct non-empty interface names are present
-// in (primary, extras). Empty strings and duplicates of the primary are skipped.
-func countNonEmpty(primary string, extras []string) int {
-	seen := make(map[string]struct{}, len(extras)+1)
-	if primary != "" {
-		seen[primary] = struct{}{}
-	}
-	for _, name := range extras {
-		if name == "" {
-			continue
-		}
-		seen[name] = struct{}{}
-	}
-	return len(seen)
+// namesOther reports whether names has one that is not in known.
+func namesOther(names, known []string) bool {
+	return slices.ContainsFunc(names, func(name string) bool { return !slices.Contains(known, name) })
 }

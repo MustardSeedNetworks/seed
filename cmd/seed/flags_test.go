@@ -472,7 +472,7 @@ func TestValidateCmdFlagsRegistration(t *testing.T) {
 		t.Fatal("validate-config command not found")
 	}
 
-	expectedFlags := []string{"strict", "json"}
+	expectedFlags := []string{"json"}
 	for _, flag := range expectedFlags {
 		f := validateCmd.Flags().Lookup(flag)
 		if f == nil {

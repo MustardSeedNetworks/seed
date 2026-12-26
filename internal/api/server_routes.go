@@ -500,7 +500,7 @@ func (s *Server) setupCoreRoutes() {
 			Path:    APIVersionPrefix + "/interface",
 			Handler: s.handleInterface,
 			Methods: getPut,
-			Scope:   op, // PUT persists the active NIC to disk (writeGated: operator+)
+			Scope:   op, // PUT saves the choice in the settings file (writeGated: operator+)
 			Auth:    true,
 			CSRF:    true,
 		},

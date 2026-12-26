@@ -92,8 +92,6 @@ func NewMockManager(cfg MockManagerConfig) *Manager {
 		currentInterface: cfg.CurrentInterface,
 		interfaces:       interfaces,
 		detector:         nil, // Not needed for mock
-		callbackMu:       sync.RWMutex{},
-		callbacks:        nil,
 		applier:          host,
 		snapshotter:      host,
 	}

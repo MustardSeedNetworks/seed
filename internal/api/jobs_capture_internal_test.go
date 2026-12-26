@@ -20,9 +20,9 @@ import (
 
 	"github.com/MustardSeedNetworks/seed/internal/auth"
 	"github.com/MustardSeedNetworks/seed/internal/capture"
-	"github.com/MustardSeedNetworks/seed/internal/config"
 	"github.com/MustardSeedNetworks/seed/internal/diagnostics/packetcapture"
 	"github.com/MustardSeedNetworks/seed/internal/identity/roles"
+	"github.com/MustardSeedNetworks/seed/internal/netif"
 	"github.com/MustardSeedNetworks/seed/internal/platform/jobs"
 )
 
@@ -79,10 +79,9 @@ func registerTestCaptureKind(t *testing.T, srv *Server, opener *quietOpener) str
 	return dir
 }
 
-// withDefaultInterface gives srv a config whose default interface is iface.
-func withDefaultInterface(srv *Server, iface string) {
-	srv.config = config.DefaultConfig()
-	srv.config.Interface.Default = iface
+// withCurrentInterface makes iface the interface srv uses.
+func withCurrentInterface(srv *Server, iface string) {
+	srv.netMgr = netif.NewMockManager(netif.MockManagerConfig{CurrentInterface: iface})
 }
 
 func download(t *testing.T, srv *Server, id string) *httptest.ResponseRecorder {
@@ -99,7 +98,7 @@ func download(t *testing.T, srv *Server, id string) *httptest.ResponseRecorder {
 func TestPacketCaptureStopKeepsTheFileAndDownloadsIt(t *testing.T) {
 	t.Parallel()
 	srv, runner := newJobsTestServer(t, jobs.Config{})
-	withDefaultInterface(srv, "eth7")
+	withCurrentInterface(srv, "eth7")
 	ApproveInterfacesForTest(t, srv, "eth7")
 	opener := &quietOpener{}
 	dir := registerTestCaptureKind(t, srv, opener)
@@ -194,7 +193,7 @@ func TestPacketCaptureKindRejectsBadParams(t *testing.T) {
 func TestServerRegistersThePacketCaptureKind(t *testing.T) {
 	t.Parallel()
 	srv, runner := newJobsTestServer(t, jobs.Config{})
-	withDefaultInterface(srv, "eth0")
+	withCurrentInterface(srv, "eth0")
 	ApproveInterfacesForTest(t, srv, "eth0")
 	srv.registerJobKinds()
 	if srv.captures == nil {

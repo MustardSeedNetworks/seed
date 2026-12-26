@@ -284,15 +284,14 @@ func newDevicesTestServer(t *testing.T) *devicesTestServer {
 
 	cfg := testutil.NewConfigBuilder().Build()
 	cfg.NetworkDiscovery.Enabled = true
-	// No host has this interface, so a scan request gets the same refusal on
-	// every machine the test runs on.
-	cfg.Interface.Default = devicesTestInterface
 
 	if err := cfg.Save(configPath); err != nil {
 		t.Fatalf("Failed to save test config: %v", err)
 	}
 
-	netMgr, _ := netif.NewManager("")
+	// No host has this interface, so a scan request gets the same refusal on
+	// every machine the test runs on.
+	netMgr, _ := netif.NewManager(devicesTestInterface)
 	server := api.MustNewServer(t, api.Deps{
 		Config:     cfg,
 		ConfigPath: configPath,

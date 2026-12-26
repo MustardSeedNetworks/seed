@@ -152,7 +152,6 @@ func TestNeighborInfo(t *testing.T) {
 
 func TestDiscoveryService(t *testing.T) {
 	cfg := testutil.NewConfigBuilder().
-		WithInterface("lo").
 		Build()
 
 	service := enumerate.NewService(cfg, enumerate.NewDeviceDiscovery("lo"), nil)

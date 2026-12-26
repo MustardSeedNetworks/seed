@@ -5,14 +5,11 @@ package api
 // handlers_network_link.go and addressing in handlers_network_ip.go.
 
 import (
-	"log/slog"
 	"net/http"
 	"slices"
 	"strings"
 
 	"github.com/MustardSeedNetworks/roots/pkg/apierr"
-	"github.com/MustardSeedNetworks/roots/pkg/apierr/classify"
-	"github.com/MustardSeedNetworks/roots/pkg/logsafe"
 
 	"github.com/MustardSeedNetworks/seed/internal/i18n"
 	"github.com/MustardSeedNetworks/seed/internal/ifapproval"
@@ -23,7 +20,9 @@ import (
 
 // SetInterfaceRequest represents a request to change the current interface.
 type SetInterfaceRequest struct {
-	Interface string `json:"interface"`
+	Interface string `json:"interface,omitempty"`
+	// Automatic lets Seed pick the interface, now and at each start.
+	Automatic bool `json:"automatic,omitempty"`
 }
 
 // InterfaceSelectionResponse is the GET /api/v1/interface body: the selected
@@ -41,6 +40,12 @@ type InterfaceSelectionResponse struct {
 	Warning          string   `json:"warning,omitempty"`
 	WarningHint      string   `json:"warningHint,omitempty"`
 	ActiveInterfaces []string `json:"activeInterfaces,omitempty"`
+	// Automatic is true when nobody chose an interface.
+	Automatic bool `json:"automatic"`
+	// Awaited is the chosen interface while Seed uses another because it is not
+	// there, and AwaitedMessage says so.
+	Awaited        string `json:"awaited,omitempty"`
+	AwaitedMessage string `json:"awaitedMessage,omitempty"`
 }
 
 // SetInterfaceResponse is the PUT /api/v1/interface body. Warning is set when
@@ -361,127 +366,13 @@ func (s *Server) interfaceSelection(r *http.Request) InterfaceSelectionResponse 
 		resp.Up = ifaceInfo.Up
 		resp.FriendlyName = ifaceInfo.FriendlyName
 	}
+	s.describeChoice(&resp, i18n.FromRequest(r))
 	if unusable != nil {
 		resp.Warning = unusable.Message
 		resp.WarningHint = unusable.Hint
 		resp.ActiveInterfaces = s.netManager().ActiveInterfaces()
 	}
 	return resp
-}
-
-// handlePutInterface sets the current interface.
-func (s *Server) handlePutInterface(
-	w http.ResponseWriter,
-	r *http.Request,
-	logger *slog.Logger,
-	localizer *i18n.Localizer,
-) {
-	var req SetInterfaceRequest
-	if !decodeJSONStrictLocalized(w, r, &req, MaxBodySizeJSON, logger, localizer) {
-		return
-	}
-
-	before := s.interfaceSelection(r)
-
-	// #756: Validate interface exists and is available
-	ifaceInfo, err := s.netManager().GetInterface(req.Interface)
-	if err != nil {
-		writeErr(w, r, localErr(r, apierr.InterfaceNotFound, "errors.network.interfaceNotFound",
-			"errors.network.interfaceNotFoundHint").WithField("interface").WithCause(err))
-		return
-	}
-
-	// A down interface may still be selected (the operator may be about to
-	// plug it in), but the response says what that means.
-	var warning, warningHint string
-	if !ifaceInfo.Up {
-		warning = localizer.TWithData("errors.network.interfaceDown", map[string]any{"interface": req.Interface})
-		warningHint = localizer.T("errors.network.interfaceDownHint")
-	}
-
-	if setErr := s.netManager().SetCurrentInterface(req.Interface); setErr != nil {
-		writeErr(w, r, localErr(r, apierr.InvalidInput, "errors.network.invalidInterface",
-			"errors.network.invalidInterfaceHint").WithField("interface").WithCause(setErr))
-		return
-	}
-
-	if s.discoveryService() != nil {
-		if moveWarning, moveHint := s.moveDiscovery(r, logger, localizer, req.Interface); moveWarning != "" {
-			warning, warningHint = moveWarning, moveHint
-		}
-	}
-
-	s.moveRogueDetector(req.Interface)
-
-	// Update WiFi manager interface and check if wireless
-	if s.wifiManager() != nil {
-		s.wifiManager().SetInterface(req.Interface)
-	}
-
-	// Update link monitor interface
-	if s.linkMonitor() != nil {
-		s.linkMonitor().SetInterface(req.Interface)
-	}
-
-	// Re-scope gateway detection. Without this the Network page keeps the
-	// gateway of whichever interface carries the default route and pings it
-	// while reporting the selected one (#2690).
-	if s.gatewayTester() != nil {
-		s.gatewayTester().SetInterface(req.Interface)
-	}
-
-	// Re-scope the resolvers for the same reason: the DNS card would keep
-	// showing, and measuring through, the host-wide resolvers (#2690).
-	if s.dnsTester() != nil {
-		s.dnsTester().SetInterface(req.Interface)
-	}
-
-	// Check if new interface is wireless
-	isWireless := false
-	if s.wifiManager() != nil {
-		isWireless = s.wifiManager().IsWireless()
-	}
-
-	recordSettingsAudit(s, r, auditInterfaceUpdated, "interface", before, s.interfaceSelection(r))
-
-	apierr.WriteJSON(w, r, logging.FromContext(r.Context()), http.StatusOK, SetInterfaceResponse{
-		Status:      "ok",
-		Interface:   req.Interface,
-		IsWireless:  isWireless,
-		Type:        string(ifaceInfo.Type),
-		Warning:     warning,
-		WarningHint: warningHint,
-	})
-}
-
-// moveDiscovery points discovery at the selected interface and returns a
-// warning and its hint when it cannot follow, or two empty strings. The selection stands either way
-// (usually the cause is no raw-socket privilege, or an interface no
-// administrator approved), but the operator is told why discovery stayed
-// where it was.
-func (s *Server) moveDiscovery(
-	r *http.Request, logger *slog.Logger, localizer *i18n.Localizer, iface string,
-) (string, string) {
-	if refusal := s.interfaceRefusal(localizer, iface, actionDiscovery); refusal != nil {
-		return refusal.Message, refusal.Hint
-	}
-	discErr := s.discoveryService().SetInterface(iface)
-	if discErr == nil {
-		if !s.discoveryService().IsRunning() {
-			s.startDiscoveryService()
-		}
-		return "", ""
-	}
-	logger.WarnContext(r.Context(), "Discovery could not move to the selected interface",
-		"event", "network.interface.discovery_failed",
-		"interface", logsafe.String(iface), "error", logsafe.Err(discErr))
-	warning := localizer.TWithData("errors.network.discoveryNotMoved", map[string]any{"interface": iface})
-	hint := localizer.T("errors.network.discoveryNotMovedHint")
-	if e := classify.Cause(discErr); e != nil {
-		warning += " " + e.Message
-		hint = e.Hint
-	}
-	return warning, hint
 }
 
 // handleSetMTU handles POST requests to set interface MTU.

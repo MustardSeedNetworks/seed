@@ -3,11 +3,13 @@ package api
 import (
 	"net/http"
 	"net/http/httptest"
+	"path/filepath"
 	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/require"
 
+	"github.com/MustardSeedNetworks/seed/internal/config"
 	"github.com/MustardSeedNetworks/seed/internal/netif"
 )
 
@@ -20,7 +22,11 @@ func interfaceTestServer(current string, mutate func(map[string]*netif.Interface
 	if mutate != nil {
 		mutate(cfg.Interfaces)
 	}
-	return &Server{netMgr: netif.NewMockManager(cfg), interfaces: noApprovalsForTest()}
+	s := &Server{
+		config: config.DefaultConfig(), netMgr: netif.NewMockManager(cfg), interfaces: noApprovalsForTest(),
+	}
+	s.choice.names = s.interfaces
+	return s
 }
 
 func TestInterfaceSelectionResponseShape(t *testing.T) {
@@ -34,14 +40,14 @@ func TestInterfaceSelectionResponseShape(t *testing.T) {
 		{
 			name:    "selected and up",
 			current: "eth0",
-			want: `{"interface":"eth0","isWireless":false,"available":true,"type":"ethernet",` +
+			want: `{"interface":"eth0","isWireless":false,"available":true,"automatic":true,"type":"ethernet",` +
 				`"up":true,"friendlyName":"Ethernet 0"}`,
 		},
 		{
 			name:    "selected and down",
 			current: "eth0",
 			mutate:  func(m map[string]*netif.InterfaceInfo) { m["eth0"].Up = false },
-			want: `{"interface":"eth0","isWireless":false,"available":false,"type":"ethernet",` +
+			want: `{"interface":"eth0","isWireless":false,"available":false,"automatic":true,"type":"ethernet",` +
 				`"up":false,"friendlyName":"Ethernet 0",` +
 				`"warning":"The selected interface eth0 is down.",` +
 				`"warningHint":"Switch to an active interface: wlan0.","activeInterfaces":["wlan0"]}`,
@@ -49,7 +55,7 @@ func TestInterfaceSelectionResponseShape(t *testing.T) {
 		{
 			name:    "selected interface gone",
 			current: "eth9",
-			want: `{"interface":"eth9","isWireless":false,"available":false,"up":false,` +
+			want: `{"interface":"eth9","isWireless":false,"available":false,"automatic":true,"up":false,` +
 				`"warning":"The selected interface eth9 no longer exists on this host.",` +
 				`"warningHint":"Switch to an active interface: eth0, wlan0.","activeInterfaces":["eth0","wlan0"]}`,
 		},
@@ -61,7 +67,7 @@ func TestInterfaceSelectionResponseShape(t *testing.T) {
 				m["eth0"].Running = false
 				m["eth0"].Addresses = nil
 			},
-			want: `{"interface":"eth0","isWireless":false,"available":false,"type":"ethernet",` +
+			want: `{"interface":"eth0","isWireless":false,"available":false,"automatic":true,"type":"ethernet",` +
 				`"up":true,"friendlyName":"Ethernet 0",` +
 				`"warning":"The selected interface eth0 has no link: no cable, or not joined to a network.",` +
 				`"warningHint":"Switch to an active interface: wlan0.","activeInterfaces":["wlan0"]}`,
@@ -100,6 +106,7 @@ func TestSetInterfaceResponseShape(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
 			s := interfaceTestServer("eth0", tt.mutate)
+			s.configPath = filepath.Join(t.TempDir(), "seed.json")
 			w := httptest.NewRecorder()
 			s.handleInterface(w, httptest.NewRequest(http.MethodPut, "/api/v1/interface",
 				strings.NewReader(`{"interface":"wlan0"}`)))

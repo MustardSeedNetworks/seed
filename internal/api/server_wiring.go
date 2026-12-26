@@ -92,16 +92,16 @@ func (s *Server) initAuthSecurity(cfg *config.Config, trustedProxies ratelimit.T
 // database or on each other; split out of NewServer to keep it under the
 // funlen limit.
 func (s *Server) initTelemetryAndWiFiServices(cfg *config.Config) {
-	s.dnsTest = dns.NewTesterForInterface("", cfg.DNS.TestHostname, dns.DefaultThresholds(), cfg.Interface.Default)
-	s.gatewayTest = gateway.NewTesterForInterface(gateway.DefaultThresholds(), cfg.Interface.Default)
-	s.vlanMgr = vlan.NewManager(cfg.Interface.Default)
+	s.dnsTest = dns.NewTesterForInterface("", cfg.DNS.TestHostname, dns.DefaultThresholds(), s.currentInterface())
+	s.gatewayTest = gateway.NewTesterForInterface(gateway.DefaultThresholds(), s.currentInterface())
+	s.vlanMgr = vlan.NewManager(s.currentInterface())
 	s.speedtestTest = speedtest.NewTesterWithConfig(cfg.Speedtest.ServerID)
 	s.iperf = iperfDeps{mgr: iperf.NewManager(), version: iperf.GetVersion}
-	s.cableTest = cable.NewTester(cfg.Interface.Default)
+	s.cableTest = cable.NewTester(s.currentInterface())
 	s.publicIP = publicip.NewChecker()
 
-	s.wifiMgr = wifi.NewManager(cfg.Interface.ResolvedWiFi())
-	s.wifiScan = wifi.NewScanner(cfg.Interface.ResolvedWiFi())
+	s.wifiMgr = wifi.NewManager(s.currentWiFiInterface())
+	s.wifiScan = wifi.NewScanner(s.currentWiFiInterface())
 	s.startWiFiHelper()
 }
 
@@ -115,16 +115,16 @@ func (s *Server) initCaptureServices(cfg *config.Config) {
 
 	// s.discoverySvc is initialized later, after the shared profiler.
 	s.deviceDisc = enumerate.NewDeviceDiscoveryWithOUI(
-		cfg.Interface.Default,
+		s.currentInterface(),
 		cfg.NetworkDiscovery.OUIFilePath,
 		enumerate.WithCapture(captureOpener),
 	)
 	if cfg.NetworkDiscovery.OUIMaxAge > 0 {
 		go s.deviceDisc.RefreshOUI(cfg.NetworkDiscovery.OUIFilePath, cfg.NetworkDiscovery.OUIMaxAge)
 	}
-	s.dhcpMon = dhcp.NewMonitor(cfg.Interface.Default, dhcp.WithCapture(captureOpener))
+	s.dhcpMon = dhcp.NewMonitor(s.currentInterface(), dhcp.WithCapture(captureOpener))
 	s.rogueDet = dhcp.NewRogueDetector(&dhcp.RogueDetectorConfig{
-		Interface:        cfg.Interface.Default,
+		Interface:        s.currentInterface(),
 		KnownServers:     cfg.DHCP.RogueDetection.KnownServers,
 		AlertOnDetection: cfg.DHCP.RogueDetection.AlertOnDetection,
 	}, dhcp.WithCapture(captureOpener))

@@ -41,7 +41,7 @@ func (s *Server) handleDriverStats(w http.ResponseWriter, r *http.Request) {
 
 	name := r.URL.Query().Get("interface")
 	if name == "" {
-		name = s.defaultInterface()
+		name = s.currentInterface()
 	}
 	// The query string is not a source of interface names; the kernel is. The
 	// request's name is resolved against the host's own interface list and

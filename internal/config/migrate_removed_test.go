@@ -114,6 +114,10 @@ func TestRemovedKeysAreStripped(t *testing.T) {
 			}},
 		},
 		{
+			name:     "the interface Seed picked and wrote down itself",
+			document: map[string]any{"interface": map[string]any{"default": "eth0"}},
+		},
+		{
 			name:     "link speed, never applied (#4456)",
 			document: map[string]any{"link": map[string]any{"mode": "100/full", "available_modes": []any{"100/full"}}},
 		},

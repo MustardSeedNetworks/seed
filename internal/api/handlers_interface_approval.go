@@ -218,7 +218,7 @@ func (s *Server) jobInterfaceRefusal(r *http.Request, req CreateJobRequest) *api
 		}
 		// Malformed params are the handler's to refuse, with its own error.
 		_ = json.Unmarshal(req.Params, &params)
-		return s.interfaceRefusal(loc, cmp.Or(params.Interface, s.defaultInterface()), actionCapture)
+		return s.interfaceRefusal(loc, cmp.Or(params.Interface, s.currentInterface()), actionCapture)
 	case autotestJobKind:
 		return s.interfaceRefusal(loc, s.netManager().GetCurrentInterface(), actionAutotest)
 	case multicastObserveJobKind, multicastListenJobKind:
@@ -227,7 +227,7 @@ func (s *Server) jobInterfaceRefusal(r *http.Request, req CreateJobRequest) *api
 		}
 		_ = json.Unmarshal(req.Params, &params)
 		// No interface at all is the job's own error to report.
-		if name := cmp.Or(params.Interface, s.defaultInterface()); name != "" {
+		if name := cmp.Or(params.Interface, s.currentInterface()); name != "" {
 			return s.interfaceRefusal(loc, name, actionMulticast)
 		}
 	case qosSingleHostJobKind:

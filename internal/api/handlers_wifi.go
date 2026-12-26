@@ -85,7 +85,7 @@ type WiFiSettingsResponse struct {
 }
 
 // WiFiSettingsRequest selects the Wi-Fi interface. An empty interface clears
-// the selection, falling back to the default interface.
+// the selection, falling back to the current interface.
 type WiFiSettingsRequest struct {
 	Interface string `json:"interface"`
 }

@@ -402,7 +402,7 @@ func TestConfigLoad(t *testing.T) {
 
     // Create test config file
     configPath := filepath.Join(tmpDir, "test-config.json")
-    testConfig := []byte(`{"interface":{"default":"eth0"},"server":{"port":8080}}`)
+    testConfig := []byte(`{"interface":{"chosen":{"name":"eth0"}},"server":{"port":8080}}`)
     if err := os.WriteFile(configPath, testConfig, 0644); err != nil {
         t.Fatal(err)
     }

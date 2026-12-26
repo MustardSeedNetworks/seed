@@ -174,6 +174,11 @@ func (s *Server) drainHTTP(ctx context.Context) error {
 func (s *Server) stopServices(ctx context.Context) {
 	stopPart(ctx, "Wi-Fi helper", s.stopWiFiHelper)
 
+	// Before what it could start again.
+	if s.choice.stop != nil {
+		stopPart(ctx, "watch for the chosen interface", noError(s.choice.stop))
+	}
+
 	if s.tftp.sessions != nil {
 		stopPart(ctx, "TFTP sessions", noError(s.tftp.sessions.Close))
 	}

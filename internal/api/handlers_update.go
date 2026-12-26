@@ -670,7 +670,7 @@ func (l *runLock) hold(kind string) (func(), error) {
 		// cost more than the run it protects.
 		logging.GetLogger().Warn("run lock unavailable; the run is not protected from an update",
 			"event", "update.run_lock_unavailable", "kind", kind, "error", err)
-		return func() {}, nil
+		release = func() {}
 	}
 	l.mu.Lock()
 	l.active++
@@ -695,6 +695,15 @@ func (l *runLock) Active() bool {
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	return l.active > 0
+}
+
+// whileIdle runs f if no run holds the lock, and no run starts until f is done.
+func (l *runLock) whileIdle(f func()) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	if l.active == 0 {
+		f()
+	}
 }
 
 // runClass is how a job kind stands with the run lock.

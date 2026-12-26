@@ -215,6 +215,21 @@
         "critical"
       ]
     },
+    "ChosenInterface": {
+      "properties": {
+        "name": {
+          "type": "string"
+        },
+        "guid": {
+          "type": "string"
+        }
+      },
+      "additionalProperties": false,
+      "type": "object",
+      "required": [
+        "name"
+      ]
+    },
     "Config": {
       "properties": {
         "version": {
@@ -1032,8 +1047,8 @@
     },
     "InterfaceConfig": {
       "properties": {
-        "default": {
-          "type": "string"
+        "chosen": {
+          "$ref": "#/$defs/ChosenInterface"
         },
         "fallbacks": {
           "items": {
@@ -1066,7 +1081,7 @@
       "additionalProperties": false,
       "type": "object",
       "required": [
-        "default",
+        "chosen",
         "fallbacks",
         "startup_retries",
         "startup_retry_wait"

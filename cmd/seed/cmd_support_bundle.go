@@ -170,6 +170,14 @@ func collectBundle(cmd *cobra.Command, in foundInstall, now time.Time) ([]suppor
 	}
 	files = append(files, support.File{Name: "daemon.json", Text: string(daemonDoc) + "\n"})
 
+	// Its time is in it: it can be old when Seed does not run.
+	noted, err := os.ReadFile(filepath.Join(filepath.Dir(l.DBPath), api.InterfaceInUseFile))
+	if err == nil {
+		files = append(files, support.File{Name: api.InterfaceInUseFile, Text: string(noted) + "\n"})
+	} else if !errors.Is(err, os.ErrNotExist) {
+		_, _ = fmt.Fprintf(cmd.ErrOrStderr(), "The bundle does not say which interface Seed uses: %v\n", err)
+	}
+
 	var platform bytes.Buffer
 	runPlatform(&platform)
 	files = append(files, support.File{Name: "platform.txt", Text: platform.String()})

@@ -284,7 +284,7 @@ func TestAutotestJobThroughNewServerKeepsItsRecord(t *testing.T) {
 		t.Fatalf("approve %s: %v", iface, err)
 	}
 	s := MustNewServer(t, Deps{
-		Config:     testutil.NewConfigBuilder().WithInterface(iface).Build(),
+		Config:     testutil.NewConfigBuilder().Build(),
 		ConfigPath: filepath.Join(t.TempDir(), "seed.json"),
 		NetManager: netif.NewMockManager(netif.MockManagerConfig{
 			CurrentInterface: iface,

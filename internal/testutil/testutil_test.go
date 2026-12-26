@@ -79,8 +79,8 @@ func assertPort(t *testing.T, cfg *config.Config, expected int) {
 func assertInterface(t *testing.T, cfg *config.Config, expected string) {
 	t.Helper()
 
-	if cfg.Interface.Default != expected {
-		t.Errorf("expected interface %q, got %q", expected, cfg.Interface.Default)
+	if cfg.Interface.Chosen.Name != expected {
+		t.Errorf("expected interface %q, got %q", expected, cfg.Interface.Chosen.Name)
 	}
 }
 
@@ -154,7 +154,7 @@ func TestConfigBuilder(t *testing.T) {
 	t.Run("creates valid config with defaults", func(t *testing.T) {
 		cfg := testutil.NewConfigBuilder().Build()
 		assertConfigNotNil(t, cfg)
-		assertInterface(t, cfg, "lo")
+		assertInterface(t, cfg, "")
 
 		defaults := testutil.GetTestDefaults()
 		if cfg.Auth.DefaultPasswordHash != defaults.Auth.PasswordHash {
@@ -219,14 +219,6 @@ func TestMustBuild(t *testing.T) {
 			t.Error("expected validation error for invalid port")
 		}
 	})
-
-	t.Run("rejects empty interface", func(t *testing.T) {
-		builder := testutil.NewConfigBuilder().WithInterface("")
-
-		if err := builder.Validate(); err == nil {
-			t.Error("expected validation error for empty interface")
-		}
-	})
 }
 
 // fixtureTestCase defines a test case for fixture functions.
@@ -245,7 +237,7 @@ func TestFixtures(t *testing.T) {
 				t.Helper()
 				assertConfigValid(t, cfg)
 				assertPort(t, cfg, 8080)
-				assertInterface(t, cfg, "lo")
+				assertInterface(t, cfg, "")
 			},
 		},
 		{

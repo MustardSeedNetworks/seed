@@ -51,11 +51,6 @@ func ExportParseOSRelease(content string) *Distro {
 	return parseOSRelease(content)
 }
 
-// ExportCheckConfigWarnings exposes checkConfigWarnings for testing.
-func ExportCheckConfigWarnings(cfg *config.Config) []string {
-	return checkConfigWarnings(cfg)
-}
-
 // ExportPreserveExistingCredentials exposes preserveExistingCredentials for testing.
 func ExportPreserveExistingCredentials(newCfg, existingCfg *config.Config, flags resetFlags) {
 	preserveExistingCredentials(newCfg, existingCfg, flags)

@@ -9,6 +9,8 @@ import (
 	"testing"
 
 	"github.com/MustardSeedNetworks/roots/pkg/redact"
+
+	"github.com/MustardSeedNetworks/seed/internal/api"
 )
 
 const (
@@ -41,6 +43,10 @@ func TestSupportBundleNeverCarriesSecrets(t *testing.T) {
 	in.writeFile(in.keyFile, "-----BEGIN PRIVATE KEY-----\n"+secretTLSKey+"\n-----END PRIVATE KEY-----\n")
 	in.writeFile(in.dbPath, secretDB)
 	in.plantUndoneLog()
+	in.writeFile(
+		filepath.Join(filepath.Dir(in.dbPath), api.InterfaceInUseFile),
+		`{"at":"2026-11-21T08:00:00Z","interface":"eth7"}`,
+	)
 	in.writeFile(in.logFile, strings.Join([]string{
 		"time=2026-11-21 level=INFO msg=\"Seed starting\" port=8443",
 		"time=2026-11-21 level=WARN msg=\"auth failed\" jwt=" + secretJWT,
@@ -61,10 +67,17 @@ func TestSupportBundleNeverCarriesSecrets(t *testing.T) {
 	}
 	files := readTarGz(t, out)
 
-	for _, want := range []string{"manifest.json", "config.json", "daemon.json", "platform.txt", "logs/seed.log"} {
+	for _, want := range []string{
+		"manifest.json", "config.json", "daemon.json", "platform.txt", "logs/seed.log",
+		api.InterfaceInUseFile,
+	} {
 		if _, ok := files[want]; !ok {
 			t.Errorf("bundle lacks %s; has %v", want, keys(files))
 		}
+	}
+	if noted := files[api.InterfaceInUseFile]; !strings.Contains(noted, "eth7") ||
+		!strings.Contains(noted, "2026-11-21") {
+		t.Errorf("%s = %q, want the interface and its time", api.InterfaceInUseFile, noted)
 	}
 	everything := files.all()
 	for name, secret := range map[string]string{

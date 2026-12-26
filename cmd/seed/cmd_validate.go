@@ -23,34 +23,24 @@ func initValidateCmd(state *cliState) {
   # Validate a specific config file
   seed validate-config --config /etc/seed/seed.json
 
-  # Treat warnings as errors (CI-safe)
-  seed validate-config --strict
-
   # Machine-readable output
   seed validate-config --json`,
 		Run: func(cmd *cobra.Command, args []string) {
 			runValidate(cmd, args, state)
 		},
 	}
-	validateCmd.Flags().Bool("strict", false, "Treat warnings as errors")
 	validateCmd.Flags().Bool("json", false, "Output results as JSON")
 	state.rootCmd.AddCommand(validateCmd)
 }
 
 // ValidationResult holds the validation output.
 type ValidationResult struct {
-	Valid    bool     `json:"valid"`
-	Errors   []string `json:"errors,omitempty"`
-	Warnings []string `json:"warnings,omitempty"`
-	Path     string   `json:"path"`
+	Valid  bool     `json:"valid"`
+	Errors []string `json:"errors,omitempty"`
+	Path   string   `json:"path"`
 }
 
 func runValidate(cmd *cobra.Command, _ []string, state *cliState) {
-	strict, err := cmd.Flags().GetBool("strict")
-	if err != nil {
-		fmt.Fprintf(os.Stderr, "Error getting strict flag: %v\n", err)
-		os.Exit(1)
-	}
 	outputAsJSON, err := cmd.Flags().GetBool("json")
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "Error getting json flag: %v\n", err)
@@ -88,24 +78,11 @@ func runValidate(cmd *cobra.Command, _ []string, state *cliState) {
 		result.Errors = append(result.Errors, validateErr.Error())
 	}
 
-	// Add warnings for missing optional configs
-	result.Warnings = checkConfigWarnings(cfg)
-
 	outputResult(result, outputAsJSON)
 
-	if !result.Valid || (strict && len(result.Warnings) > 0) {
+	if !result.Valid {
 		os.Exit(1)
 	}
-}
-
-func checkConfigWarnings(cfg *config.Config) []string {
-	var warnings []string
-
-	if cfg.Interface.Default == "" {
-		warnings = append(warnings, "no default interface configured (will use auto-detection)")
-	}
-
-	return warnings
 }
 
 func outputResult(result ValidationResult, asJSON bool) {
@@ -129,8 +106,5 @@ func outputResult(result ValidationResult, asJSON bool) {
 
 	for _, e := range result.Errors {
 		fmt.Fprintf(os.Stdout, "  ERROR: %s\n", e)
-	}
-	for _, w := range result.Warnings {
-		fmt.Fprintf(os.Stdout, "  WARNING: %s\n", w)
 	}
 }

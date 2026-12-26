@@ -22,8 +22,8 @@ import (
 	api "github.com/MustardSeedNetworks/seed/internal/api"
 	"github.com/MustardSeedNetworks/seed/internal/app"
 	"github.com/MustardSeedNetworks/seed/internal/config"
+	"github.com/MustardSeedNetworks/seed/internal/ifapproval"
 	"github.com/MustardSeedNetworks/seed/internal/logging"
-	"github.com/MustardSeedNetworks/seed/internal/netif"
 	"github.com/MustardSeedNetworks/seed/internal/paths"
 )
 
@@ -162,7 +162,12 @@ func (p *seedProgram) runOnce(ctx context.Context) (bool, error) {
 		return false, err
 	}
 
-	netMgr := setupNetworkInterfaceForService(cfg, configPath)
+	writeFirstSettings(configPath, func() error { return savePrivateConfig(cfg, configPath, securedir.Options{}) })
+
+	netMgr, err := startNetwork(cfg, ifapproval.Installed())
+	if err != nil {
+		return false, err
+	}
 
 	proxies, err := ratelimit.ParseTrustedProxies(p.state.trustedProxies)
 	if err != nil {
@@ -269,39 +274,6 @@ func setupLoggingForService(cfg *config.Config) string {
 	_ = logging.InitLoggerWithBroadcaster(logCfg, broadcaster)
 
 	return logPath
-}
-
-// setupNetworkInterfaceForService initializes network interface without console output.
-func setupNetworkInterfaceForService(cfg *config.Config, configPath string) *netif.Manager {
-	initialInterface := cfg.Interface.Default
-	if initialInterface == "" {
-		detected, _ := cfg.GetActiveInterface()
-		if detected != "" {
-			initialInterface = detected
-		}
-	}
-
-	if initialInterface == "" {
-		logging.GetLogger().Error("No network interface found")
-		return nil
-	}
-
-	netMgr, err := netif.NewManager(initialInterface)
-	if err != nil {
-		logging.GetLogger().Error("Failed to initialize network manager", "error", err)
-		return nil
-	}
-
-	preferred := append([]string{initialInterface}, cfg.Interface.Fallbacks...)
-	activeInterface := netMgr.FindFirstAvailable(preferred)
-
-	if activeInterface != "" && activeInterface != cfg.Interface.Default {
-		cfg.Interface.Default = activeInterface
-		_ = savePrivateConfig(cfg, configPath, securedir.Options{})
-		_ = netMgr.SetCurrentInterface(activeInterface)
-	}
-
-	return netMgr
 }
 
 // initializeBackgroundComponentsForService creates all application components.

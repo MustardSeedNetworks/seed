@@ -5,6 +5,7 @@ package api
 // to as method values.
 
 import (
+	"cmp"
 	"net/http"
 	"time"
 
@@ -122,7 +123,6 @@ func (s *Server) csrfManager() *csrf.Manager                  { return s.csrf }
 func (s *Server) loginRateLimiter() *ratelimit.Limiter        { return s.loginLimiter }
 func (s *Server) endpointRateLimiter() *ratelimit.Limiter     { return s.endpointLimiter }
 func (s *Server) netManager() *netif.Manager                  { return s.netMgr }
-func (s *Server) defaultInterface() string                    { return s.config.Interface.Default }
 func (s *Server) discoveryScanTimeout() time.Duration         { return s.config.NetworkDiscovery.ScanTimeout }
 func (s *Server) linkMonitor() *netif.LinkMonitor             { return s.linkMon }
 func (s *Server) deviceDiscovery() *enumerate.DeviceDiscovery { return s.deviceDisc }
@@ -130,16 +130,30 @@ func (s *Server) discoveryService() *enumerate.Service        { return s.discove
 func (s *Server) discoveryEngine() *discovery.Engine          { return s.discoveryEng }
 func (s *Server) problemDetector() *discovery.ProblemDetector { return s.problemDet }
 
+// currentInterface is the interface Seed uses now, or "" without an interface
+// manager.
+func (s *Server) currentInterface() string {
+	if s.netMgr == nil {
+		return ""
+	}
+	return s.netMgr.GetCurrentInterface()
+}
+
+// currentWiFiInterface is the configured Wi-Fi interface, else the current one.
+func (s *Server) currentWiFiInterface() string {
+	s.config.RLock()
+	name := s.config.Interface.WiFi
+	s.config.RUnlock()
+	return cmp.Or(name, s.currentInterface())
+}
+
 // resolveWiFiInterface picks the Wi-Fi interface for a request: an explicit query
-// override, else the configured Wi-Fi interface, else the default interface.
+// override, else the configured Wi-Fi interface, else the current interface.
 func (s *Server) resolveWiFiInterface(r *http.Request) string {
 	if iface := s.getInterfaceFromRequest(r); iface != "" {
 		return iface
 	}
-	if wifi := s.config.Interface.WiFi; wifi != "" {
-		return wifi
-	}
-	return s.config.Interface.Default
+	return s.currentWiFiInterface()
 }
 
 // anomalyEngine is the shared, server-owned anomaly engine (ADR-0029), exposed so

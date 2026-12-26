@@ -3,7 +3,7 @@ body:
 {
   "capabilities": "\u003cvolatile\u003e",
   "icmpAvailable": false,
-  "interface": "lo",
+  "interface": "",
   "isWireless": false,
   "status": "ok",
   "uptime": "\u003cvolatile\u003e",

@@ -188,7 +188,7 @@ func (f *fakeMulticastObserve) observe(
 func submitMulticastObserve(t *testing.T, fake *fakeMulticastObserve, params string) (*jobs.Runner, string) {
 	t.Helper()
 	srv, runner := newJobsTestServer(t, jobs.Config{})
-	withDefaultInterface(srv, "eth7")
+	withCurrentInterface(srv, "eth7")
 	srv.registerMulticastObserveKind(fake.observe)
 	id, err := runner.Submit(multicastObserveJobKind, json.RawMessage(params))
 	if err != nil {
@@ -278,7 +278,7 @@ func TestServerRegistersTheMulticastObserveKind(t *testing.T) {
 	t.Parallel()
 
 	srv, runner := newJobsTestServer(t, jobs.Config{})
-	withDefaultInterface(srv, "")
+	withCurrentInterface(srv, "")
 	srv.registerJobKinds()
 	id, err := runner.Submit(multicastObserveJobKind, json.RawMessage(`{}`))
 	if err != nil {

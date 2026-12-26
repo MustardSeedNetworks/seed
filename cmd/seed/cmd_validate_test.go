@@ -5,8 +5,6 @@ import (
 	"encoding/json"
 	"strings"
 	"testing"
-
-	"github.com/MustardSeedNetworks/seed/internal/config"
 )
 
 func TestValidationResultMarshalJSON(t *testing.T) {
@@ -16,7 +14,7 @@ func TestValidationResultMarshalJSON(t *testing.T) {
 		wantJSON map[string]any
 	}{
 		{
-			name: "valid result with no errors or warnings",
+			name: "valid result with no errors",
 			result: ValidationResult{
 				Valid: true,
 				Path:  "/etc/seed/config.json",
@@ -39,34 +37,6 @@ func TestValidationResultMarshalJSON(t *testing.T) {
 				"errors": []any{"missing required field: server.port", "invalid interface name"},
 			},
 		},
-		{
-			name: "valid result with warnings",
-			result: ValidationResult{
-				Valid:    true,
-				Path:     "/home/user/.config/seed/seed.json",
-				Warnings: []string{"no default interface configured"},
-			},
-			wantJSON: map[string]any{
-				"valid":    true,
-				"path":     "/home/user/.config/seed/seed.json",
-				"warnings": []any{"no default interface configured"},
-			},
-		},
-		{
-			name: "invalid result with both errors and warnings",
-			result: ValidationResult{
-				Valid:    false,
-				Path:     "/var/lib/seed/config.json",
-				Errors:   []string{"parse error: invalid json"},
-				Warnings: []string{"deprecated field used"},
-			},
-			wantJSON: map[string]any{
-				"valid":    false,
-				"path":     "/var/lib/seed/config.json",
-				"errors":   []any{"parse error: invalid json"},
-				"warnings": []any{"deprecated field used"},
-			},
-		},
 	}
 
 	for _, tc := range tests {
@@ -84,35 +54,6 @@ func TestValidationResultMarshalJSON(t *testing.T) {
 			assertJSONField(t, got, tc.wantJSON, "valid")
 			assertJSONField(t, got, tc.wantJSON, "path")
 			assertOmitempty(t, got, "errors", len(tc.result.Errors) == 0)
-			assertOmitempty(t, got, "warnings", len(tc.result.Warnings) == 0)
-		})
-	}
-}
-
-func TestCheckConfigWarnings(t *testing.T) {
-	tests := []struct {
-		name          string
-		cfg           *config.Config
-		wantWarnings  []string
-		wantNoWarning []string
-	}{
-		{
-			name:         "no default interface",
-			cfg:          &config.Config{},
-			wantWarnings: []string{"no default interface configured"},
-		},
-		{
-			name:          "default interface configured",
-			cfg:           &config.Config{Interface: config.InterfaceConfig{Default: "eth0"}},
-			wantNoWarning: []string{"no default interface configured"},
-		},
-	}
-
-	for _, tc := range tests {
-		t.Run(tc.name, func(t *testing.T) {
-			warnings := checkConfigWarnings(tc.cfg)
-			assertWarningsContain(t, warnings, tc.wantWarnings)
-			assertWarningsMissing(t, warnings, tc.wantNoWarning)
 		})
 	}
 }
@@ -130,33 +71,6 @@ func assertOmitempty(t *testing.T, got map[string]any, key string, shouldOmit bo
 	if shouldOmit && present {
 		t.Errorf("%s field should be omitted when empty", key)
 	}
-}
-
-func assertWarningsContain(t *testing.T, got []string, want []string) {
-	t.Helper()
-	for _, expected := range want {
-		if !sliceContainsSubstring(got, expected) {
-			t.Errorf("expected warning containing %q, but it was not found", expected)
-		}
-	}
-}
-
-func assertWarningsMissing(t *testing.T, got []string, wantMissing []string) {
-	t.Helper()
-	for _, unexpected := range wantMissing {
-		if sliceContainsSubstring(got, unexpected) {
-			t.Errorf("unexpected warning containing %q found", unexpected)
-		}
-	}
-}
-
-func sliceContainsSubstring(values []string, needle string) bool {
-	for _, value := range values {
-		if strings.Contains(value, needle) {
-			return true
-		}
-	}
-	return false
 }
 
 func TestOutputResultJSON(t *testing.T) {
@@ -177,14 +91,6 @@ func TestOutputResultJSON(t *testing.T) {
 				Valid:  false,
 				Path:   "/etc/seed/config.json",
 				Errors: []string{"config error 1", "config error 2"},
-			},
-		},
-		{
-			name: "result with warnings",
-			result: ValidationResult{
-				Valid:    true,
-				Path:     "/home/user/.config/seed/seed.json",
-				Warnings: []string{"warning 1"},
 			},
 		},
 	}
@@ -243,18 +149,6 @@ func TestOutputResultHumanReadable(t *testing.T) {
 				"ERROR: test error",
 			},
 		},
-		{
-			name: "result with warnings",
-			result: ValidationResult{
-				Valid:    true,
-				Path:     "/home/user/.config/seed/seed.json",
-				Warnings: []string{"test warning"},
-			},
-			wantSubstrings: []string{
-				"Status: VALID",
-				"WARNING: test warning",
-			},
-		},
 	}
 
 	for _, tc := range tests {
@@ -279,10 +173,9 @@ func TestOutputResultHumanReadable(t *testing.T) {
 func TestValidationResultFields(t *testing.T) {
 	// Test that all fields are properly set and accessible
 	result := ValidationResult{
-		Valid:    true,
-		Errors:   []string{"error1", "error2"},
-		Warnings: []string{"warning1"},
-		Path:     "/test/path",
+		Valid:  true,
+		Errors: []string{"error1", "error2"},
+		Path:   "/test/path",
 	}
 
 	if !result.Valid {
@@ -293,10 +186,6 @@ func TestValidationResultFields(t *testing.T) {
 		t.Errorf("Expected 2 errors, got %d", len(result.Errors))
 	}
 
-	if len(result.Warnings) != 1 {
-		t.Errorf("Expected 1 warning, got %d", len(result.Warnings))
-	}
-
 	if result.Path != "/test/path" {
 		t.Errorf("Expected path '/test/path', got %q", result.Path)
 	}
@@ -304,10 +193,9 @@ func TestValidationResultFields(t *testing.T) {
 
 func TestValidationResultJSONRoundTrip(t *testing.T) {
 	original := ValidationResult{
-		Valid:    false,
-		Errors:   []string{"error 1", "error 2"},
-		Warnings: []string{"warning 1", "warning 2", "warning 3"},
-		Path:     "/var/lib/seed/config.json",
+		Valid:  false,
+		Errors: []string{"error 1", "error 2"},
+		Path:   "/var/lib/seed/config.json",
 	}
 
 	// Marshal to JSON
@@ -332,17 +220,13 @@ func TestValidationResultJSONRoundTrip(t *testing.T) {
 	if len(decoded.Errors) != len(original.Errors) {
 		t.Errorf("Errors length mismatch: got %d, want %d", len(decoded.Errors), len(original.Errors))
 	}
-	if len(decoded.Warnings) != len(original.Warnings) {
-		t.Errorf("Warnings length mismatch: got %d, want %d", len(decoded.Warnings), len(original.Warnings))
-	}
 }
 
 func TestValidationResultJSONOutput(t *testing.T) {
 	result := ValidationResult{
-		Valid:    true,
-		Path:     "/test/config.json",
-		Errors:   nil,
-		Warnings: []string{"test warning"},
+		Valid:  true,
+		Path:   "/test/config.json",
+		Errors: nil,
 	}
 
 	// Marshal with indentation (as outputResult does)
@@ -360,9 +244,6 @@ func TestValidationResultJSONOutput(t *testing.T) {
 	if !strings.Contains(output, `"path": "/test/config.json"`) {
 		t.Error("JSON output should contain path field")
 	}
-	if !strings.Contains(output, `"warnings"`) {
-		t.Error("JSON output should contain warnings field")
-	}
 	// errors should be omitted when nil
 	if strings.Contains(output, `"errors"`) {
 		t.Error("JSON output should not contain errors field when nil")
@@ -374,10 +255,9 @@ func TestOutputResultFunction(t *testing.T) {
 	// We're not capturing stdout here, just ensuring no panics
 
 	result := ValidationResult{
-		Valid:    true,
-		Path:     "/test/path",
-		Errors:   []string{"test error"},
-		Warnings: []string{"test warning"},
+		Valid:  true,
+		Path:   "/test/path",
+		Errors: []string{"test error"},
 	}
 
 	// Create a buffer to capture output (though outputResult writes to os.Stdout)
