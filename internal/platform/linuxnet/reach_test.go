@@ -21,6 +21,8 @@ func TestWhatAsksANetworkManager(t *testing.T) {
 	const root = "../../.."
 	want := []string{
 		"internal/diagnostics/dhcp/renew_linux.go",
+		"internal/ifaddress/addresshelper/networkd_linux.go",
+		"internal/ifaddress/addresshelper/networkmanager_linux.go",
 		"internal/netif/current_linux.go",
 		"internal/netif/settings_linux.go",
 		"internal/platform/linuxnet/linuxnet_linux.go",

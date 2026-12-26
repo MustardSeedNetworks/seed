@@ -253,6 +253,35 @@ nfpms:
         dst: /usr/lib/systemd/system/seed-interface-approve@.service
         file_info:
           mode: 0o644
+      # The root helper that sets addresses for the seed account (ADR 0036).
+      - src: ./deploy/systemd/seed-interface-address.socket
+        dst: /usr/lib/systemd/system/seed-interface-address.socket
+        file_info:
+          mode: 0o644
+      - src: ./deploy/systemd/seed-interface-address@.service
+        dst: /usr/lib/systemd/system/seed-interface-address@.service
+        file_info:
+          mode: 0o644
+      - src: ./deploy/systemd/seed-interface-revert@.timer
+        dst: /usr/lib/systemd/system/seed-interface-revert@.timer
+        file_info:
+          mode: 0o644
+      - src: ./deploy/systemd/seed-interface-revert@.service
+        dst: /usr/lib/systemd/system/seed-interface-revert@.service
+        file_info:
+          mode: 0o644
+      - src: ./deploy/systemd/seed-interface-check.service
+        dst: /usr/lib/systemd/system/seed-interface-check.service
+        file_info:
+          mode: 0o644
+      - src: ./deploy/systemd/seed-interface-check.path
+        dst: /usr/lib/systemd/system/seed-interface-check.path
+        file_info:
+          mode: 0o644
+      - src: ./deploy/systemd/seed-interface-check.timer
+        dst: /usr/lib/systemd/system/seed-interface-check.timer
+        file_info:
+          mode: 0o644
       # What polkit allows the seed account at the network managers (ADR 0036).
       # Package-owned: it goes with the package and an upgrade replaces it.
       - src: ./deploy/polkit/50-seed.rules

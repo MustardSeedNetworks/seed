@@ -64,7 +64,8 @@ if [ "$start_service" = yes ] && command -v systemctl >/dev/null 2>&1; then
     # shellcheck source=deploy/nfpm/service-units.sh
     . /usr/share/seed/service-units.sh
     # Missing on dpkg only, if it finishes an upgrade after a restart.
-    [ -z "${2:-}" ] || note_again seed.service seed-update.timer seed-update.path seed-update-boot.timer seed-interface-approve.socket
+    [ -z "${2:-}" ] || note_again seed.service seed-update.timer seed-update.path seed-update-boot.timer \
+        seed-interface-approve.socket seed-interface-address.socket seed-interface-check.service
     # The update triggers do nothing until updates are turned on. Never start
     # or stop seed-update.service here: when an update installs this package,
     # this script runs inside it.
@@ -78,6 +79,11 @@ if [ "$start_service" = yes ] && command -v systemctl >/dev/null 2>&1; then
     # The root helper that records interface approvals for the seed account
     # (ADR 0036): socket-activated, so nothing runs until one is asked for.
     keep_unit seed-interface-approve.socket enable --now || true
+    # The one that sets interface addresses, and its check at each start. A new
+    # check runs now too: it starts the regular one again if an address is kept.
+    # An upgrade does not stop the regular one.
+    keep_unit seed-interface-address.socket enable --now || true
+    keep_unit seed-interface-check.service enable --now || true
     keep_unit seed.service enable || true
     state=$(service_state)
     if [ "$state" = start ] && systemctl is-active --quiet seed.service 2>/dev/null; then

@@ -15,7 +15,9 @@ SERVICE=seed.service
 TIMER=seed-update.timer
 TRIGGER=seed-update.path
 BOOT=seed-update-boot.timer
-UNITS=("$SERVICE" "$TIMER" "$TRIGGER" "$BOOT" seed-interface-approve.socket)
+ADDRESS=seed-interface-address.socket
+CHECK=seed-interface-check.service
+UNITS=("$SERVICE" "$TIMER" "$TRIGGER" "$BOOT" seed-interface-approve.socket "$ADDRESS" "$CHECK")
 UNIT_DIR="$TEST_ROOT/usr/lib/systemd/system"
 
 # Copies the scripts with every path of the host moved under TEST_ROOT. One that is
@@ -67,6 +69,8 @@ start() {
   [ ! -e "$state/masked/$1" ] || { echo "Unit $1 is masked." >&2; exit 1; }
   [ -e "$TEST_ROOT/usr/lib/systemd/system/$1" ] || exit 5
   grep -qsx active "$state/active/$1" || echo "$1" >>"$state/starts"
+  # It checks once and ends.
+  [ "$1" != seed-interface-check.service ] || return 0
   echo active >"$state/active/$1"
 }
 [ "$verb" != daemon-reload ] || exit 0
@@ -99,6 +103,8 @@ for unit in "${units[@]}"; do
 done
 EOF
 printf '#!/usr/bin/env bash\nexit 0\n' >"$TEST_ROOT/bin/true-stub"
+# shellcheck disable=SC2016
+printf '#!/usr/bin/env bash\necho "$*" >>"$TEST_ROOT/systemd/program"\n' >"$TEST_ROOT/bin/seed-stub"
 printf '#!/usr/bin/env bash\nexit 1\n' >"$TEST_ROOT/bin/firewall-cmd"
 cp "$TEST_ROOT/bin/firewall-cmd" "$TEST_ROOT/bin/ufw"
 for command in capsh chown getent groupadd journalctl ldd setcap sleep useradd; do
@@ -110,7 +116,7 @@ chmod +x "$TEST_ROOT/bin/"*
 unpack() {
   mkdir -p "$UNIT_DIR" "$TEST_ROOT/usr/bin" "$TEST_ROOT/usr/share/seed" "$TEST_ROOT/etc/seed" \
     "$TEST_ROOT/var/lib/seed"
-  cp "$TEST_ROOT/bin/true-stub" "$TEST_ROOT/usr/bin/seed"
+  cp "$TEST_ROOT/bin/seed-stub" "$TEST_ROOT/usr/bin/seed"
   cp "$TEST_ROOT/scripts/"*.sh "$TEST_ROOT/usr/share/seed/"
   local unit
   for unit in "${UNITS[@]}"; do echo "$1" >"$UNIT_DIR/$unit"; done
@@ -147,6 +153,8 @@ rpm_again() { rpm_first; }
 rpm_upgrade() {
   run preinstall 2 && unpack new && run postinstall 2 && run preremove 1 && run posttrans
 }
+deb_remove() { run preremove remove && run postremove remove; }
+rpm_remove() { run preremove 0 && run postremove 0; }
 # Up to the first releases that leave an upgrade alone, every removal script did this.
 rpm_from_an_old_release() {
   run preinstall 2 && unpack new && run postinstall 2 &&
@@ -167,6 +175,7 @@ installed() {
     echo old >"$TEST_ROOT/systemd/enabled/$unit"
     echo active >"$TEST_ROOT/systemd/active/$unit"
   done
+  state "$CHECK" inactive
 }
 state() {
   rm -f "${TEST_ROOT:?}/systemd/active/${1:?}"
@@ -188,10 +197,11 @@ expect() {
   [ ! -e "$TEST_ROOT/systemd/active/$1" ] || active=$(cat "$TEST_ROOT/systemd/active/$1")
   [ "$enabled $active" = "$2 $3" ] || fail "$1 is $enabled and $active, want $2 and $3"
 }
+# expect_starts TIMES [UNIT]
 expect_starts() {
-  local starts
-  starts=$(grep -csx "$SERVICE" "$TEST_ROOT/systemd/starts" || true)
-  [ "${starts:-0}" = "$1" ] || fail "the service was started ${starts:-0} times, want $1"
+  local unit=${2:-$SERVICE} starts
+  starts=$(grep -csx "$unit" "$TEST_ROOT/systemd/starts" || true)
+  [ "${starts:-0}" = "$1" ] || fail "$unit was started ${starts:-0} times, want $1"
 }
 do_it() { "$1" || fail "a package script failed"; }
 
@@ -203,6 +213,9 @@ for way in deb rpm; do
   expect "$TIMER" new active
   expect "$TRIGGER" new inactive
   expect "$BOOT" new inactive
+  expect "$ADDRESS" new active
+  expect "$CHECK" new inactive
+  expect_starts 1 "$CHECK"
 
   name="$way: installing again after a removal is a first install"
   empty
@@ -217,6 +230,16 @@ for way in deb rpm; do
   expect_starts 1
   expect "$TIMER" old active
   expect "$TRIGGER" new active
+  expect "$ADDRESS" old active
+  expect_starts 0 "$ADDRESS"
+  expect "$CHECK" old inactive
+  expect_starts 0 "$CHECK"
+
+  name="$way: a stopped address helper stays stopped"
+  installed
+  state "$ADDRESS" inactive
+  do_it "${way}_upgrade"
+  expect "$ADDRESS" old inactive
 
   name="$way: a stopped service stays stopped"
   installed
@@ -307,6 +330,35 @@ for way in deb rpm; do
   expect "$TIMER" new active
   expect "$TRIGGER" new inactive
   expect "$BOOT" new inactive
+
+  name="$way: an upgrade from a release without the address helper starts it"
+  installed
+  for unit in "$ADDRESS" "$CHECK"; do
+    state "$unit" inactive
+    disable "$unit"
+    rm "${UNIT_DIR:?}/${unit:?}"
+  done
+  do_it "${way}_upgrade"
+  expect "$ADDRESS" new active
+  expect "$CHECK" new inactive
+  expect_starts 1 "$CHECK"
+
+  # Going back to such a release leaves systemd's links, and the socket until a restart.
+  name="$way: the upgrade after going back to a release without the address helper"
+  installed
+  rm "${UNIT_DIR:?}/$ADDRESS" "${UNIT_DIR:?}/$CHECK"
+  do_it "${way}_upgrade"
+  expect "$ADDRESS" old active
+  expect_starts 1 "$CHECK"
+
+  name="$way: a removal takes back the addresses and leaves no unit on"
+  installed
+  for unit in seed-interface-check.path seed-interface-check.timer; do state "$unit" active; done
+  do_it "${way}_remove"
+  grep -qx "interface reset --all" "$TEST_ROOT/systemd/program" || fail "the addresses were not taken back"
+  for unit in "${UNITS[@]}" seed-interface-check.path seed-interface-check.timer; do
+    expect "$unit" disabled inactive
+  done
 
   name="$way: an upgrade that was cut off is finished as the first one began"
   installed

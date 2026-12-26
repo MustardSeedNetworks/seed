@@ -16,6 +16,11 @@ if command -v systemctl >/dev/null 2>&1; then
     # The root helper that records interface approvals for the seed account
     # (ADR 0036): socket-activated, so nothing runs until one is asked for.
     keep_unit seed-interface-approve.socket enable --now || true
+    # The one that sets interface addresses, and its check at each start. A new
+    # check runs now too: it starts the regular one again if an address is kept.
+    # An upgrade does not stop the regular one.
+    keep_unit seed-interface-address.socket enable --now || true
+    keep_unit seed-interface-check.service enable --now || true
     keep_unit seed.service enable || true
     state=$(service_state)
     if [ "$state" = start ] && systemctl is-active --quiet seed.service 2>/dev/null; then

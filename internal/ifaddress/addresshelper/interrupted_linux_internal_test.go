@@ -1,0 +1,342 @@
+// SPDX-License-Identifier: BUSL-1.1
+
+//go:build linux
+
+package addresshelper
+
+import (
+	"context"
+	"errors"
+	"maps"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"slices"
+	"strings"
+	"testing"
+	"testing/synctest"
+
+	"github.com/MustardSeedNetworks/seed/internal/ifaddress"
+)
+
+func (c *computer) hasRun(part string) bool {
+	return slices.ContainsFunc(c.ran, func(command string) bool { return strings.Contains(command, part) })
+}
+
+// Otherwise the manager has the address again once the adapter is back.
+func TestTheManagerHearsOfAnInterfaceThatIsGone(t *testing.T) {
+	t.Parallel()
+	for name, end := range map[string]func(ctx context.Context, h Helper) error{
+		"the end of a trial": func(ctx context.Context, h Helper) error { return h.Back(ctx, "eth0") },
+		"reset":              func(ctx context.Context, h Helper) error { return h.Reset(ctx, "eth0") },
+	} {
+		managers(t, func(t *testing.T, c *computer, h Helper) {
+			must(t, h, set("10.0.0.5/24"), done)
+			c.missing, c.ran, c.broken = true, nil, "nmcli"
+			if c.networkd() {
+				c.broken = "networkctl"
+			}
+			if err := end(t.Context(), h); err == nil || c.text(notesDir+"/eth0.back") == "" {
+				t.Errorf("%s: %v, and nothing tries it again", name, err)
+			}
+			c.broken, c.ran = "", nil
+			if err := end(t.Context(), h); err != nil || !c.hasRun(" reload") || c.text(notesDir+"/eth0.back") != "" {
+				t.Errorf("%s: %v, ran %q", name, err, c.ran)
+			}
+		})
+	}
+}
+
+// systemctl soft-reboot keeps /run and stops the timer.
+func TestATrialWithoutItsTimer(t *testing.T) {
+	t.Parallel()
+	managers(t, func(t *testing.T, c *computer, h Helper) {
+		const way = "start seed-interface-revert@eth0.service"
+		must(t, h, set("10.0.0.5/24"), done)
+		if _, _, err := h.Check(t.Context()); err != nil || c.hasRun(way) {
+			t.Fatalf("ended early: %v, ran %q", err, c.ran)
+		}
+		c.started = 0
+		if _, _, err := h.Check(t.Context()); err != nil || !c.hasRun(way) {
+			t.Errorf("nothing ends the trial: %v, ran %q", err, c.ran)
+		}
+	})
+}
+
+// netplan and cloud-init remove their files before they write them again.
+func TestTheSystemsFileIsAwayForAMoment(t *testing.T) {
+	t.Parallel()
+	managers(t, func(t *testing.T, c *computer, h Helper) {
+		must(t, h, set("10.0.0.5/24"), done)
+		must(t, h, keep("10.0.0.5/24"), done)
+		path := systemProfile
+		if c.networkd() {
+			path = systemFile
+		}
+		text := c.text(path)
+		if err := os.Remove(filepath.Join(c.dir, path)); err != nil {
+			t.Fatal(err)
+		}
+		c.meanwhile = func() {
+			unlock, err := h.lock() // would hang if the check still had it
+			if err != nil {
+				t.Error(err)
+				return
+			}
+			c.put(path, text)
+			unlock()
+		}
+		if removed, _, err := h.Check(t.Context()); err != nil || len(removed) > 0 || c.text(c.places(h).kept) == "" {
+			t.Errorf("the kept address went: %v, %v", removed, err)
+		}
+	})
+}
+
+func TestAResetThatWasCutOff(t *testing.T) {
+	t.Parallel()
+	c, h := newComputer(t, "NetworkManager")
+	must(t, h, set("10.0.0.5/24"), done)
+	must(t, h, keep("10.0.0.5/24"), done)
+	must(t, h, set("10.0.0.6/24"), done)
+	at := c.places(h)
+	kept, err := h.read(at.kept)
+	if err != nil {
+		t.Fatal(err)
+	}
+	note := maps.Clone(kept.marks)
+	note[markReset] = "yes"
+	if err = errors.Join(h.note("eth0", noteBack, note, kept.path), h.remove(at.trial)); err != nil {
+		t.Fatal(err)
+	}
+	if err = h.Back(t.Context(), "eth0"); err != nil {
+		t.Fatal(err)
+	}
+	state := must(t, h, ask(ifaddress.Status), done)
+	if c.text(at.kept) != "" || state.Kept || state.OnTrial || c.address != "10.0.0.100" {
+		t.Errorf("address %s, %+v", c.address, state)
+	}
+}
+
+// With /run full there is no note, and the reset is cut off after one file.
+func TestAResetWithoutANoteThatWasCutOff(t *testing.T) {
+	t.Parallel()
+	managers(t, func(t *testing.T, c *computer, h Helper) {
+		must(t, h, set("10.0.0.5/24"), done)
+		must(t, h, keep("10.0.0.5/24"), done)
+		must(t, h, set("10.0.0.6/24"), done)
+		at := c.places(h)
+		modes := func(mode os.FileMode) {
+			for _, dir := range []string{notesDir, filepath.Dir(at.trial)} {
+				if err := os.Chmod(filepath.Join(c.dir, dir), mode); err != nil {
+					t.Fatal(err)
+				}
+			}
+		}
+		plain := h.Run
+		h.Run = func(ctx context.Context, name string, args ...string) (string, error) {
+			if name == "systemctl" && slices.Contains(args, "restart") {
+				modes(0o777) // nothing can be written or removed there
+			}
+			return plain(ctx, name, args...)
+		}
+		if err := h.Reset(t.Context(), "eth0"); err == nil {
+			t.Fatal("the reset was not cut off")
+		}
+		h.Run = plain
+		modes(0o755)
+		if err := h.Back(t.Context(), "eth0"); err != nil {
+			t.Fatal(err)
+		}
+		state := must(t, h, ask(ifaddress.Status), done)
+		if state.Kept || state.OnTrial || c.address != "10.0.0.100" {
+			t.Errorf("address %s, %+v", c.address, state)
+		}
+	})
+}
+
+func TestOnlyANoteIsLeft(t *testing.T) {
+	t.Parallel()
+	managers(t, func(t *testing.T, c *computer, h Helper) {
+		must(t, h, set("10.0.0.5/24"), done)
+		c.broken = "nmcli connection reload"
+		if c.networkd() {
+			c.broken = "networkctl reload"
+		}
+		if err := h.Back(t.Context(), "eth0"); err == nil {
+			t.Fatal("going back worked without the manager")
+		}
+		c.broken = ""
+		names, err := h.Interfaces()
+		if err != nil || !slices.Equal(names, []string{"eth0"}) {
+			t.Fatalf("interfaces %v, %v", names, err)
+		}
+		if err = h.Reset(t.Context(), "eth0"); err != nil || c.address != "10.0.0.100" {
+			t.Errorf("%v, address %s", err, c.address)
+		}
+	})
+}
+
+// As with /run full.
+func TestGoingBackWithoutANote(t *testing.T) {
+	t.Parallel()
+	managers(t, func(t *testing.T, c *computer, h Helper) {
+		must(t, h, set("10.0.0.5/24"), done)
+		c.put(notesDir+"/eth0.back/x", "")
+		_ = h.Back(t.Context(), "eth0")
+		if c.address != "10.0.0.100" || c.text(c.places(h).trial) != "" {
+			t.Errorf("address %s, file %q", c.address, c.text(c.places(h).trial))
+		}
+	})
+}
+
+func TestAKeptFileAsideWithoutATrial(t *testing.T) {
+	t.Parallel()
+	c, h := newComputer(t, "systemd-networkd")
+	must(t, h, set("10.0.0.5/24"), done)
+	must(t, h, keep("10.0.0.5/24"), done)
+	at := c.places(h)
+	if err := h.rename(at.kept, at.aside); err != nil {
+		t.Fatal(err)
+	}
+	c.address, c.ran = "10.0.0.100", nil
+	if _, _, err := h.Check(t.Context()); err != nil || c.address != "10.0.0.5" || c.text(at.kept) == "" {
+		t.Errorf("%v, address %s, ran %q", err, c.address, c.ran)
+	}
+}
+
+// NetworkManager gives up after some minutes without a DHCP server. That is
+// where somebody wants to set an address.
+func TestAfterNetworkManagerGaveUp(t *testing.T) {
+	t.Parallel()
+	c, h := newComputer(t, "NetworkManager")
+	const other = "[connection]\nuuid=%\ntype=ethernet\n+\n[ipv4]\nmethod=auto\ndns=%;\n"
+	for uuid, line := range map[string]string{
+		"a": "timestamp=99\nautoconnect-priority=-5", "b": "timestamp=16", "c": "timestamp=98\nautoconnect=no",
+	} {
+		c.put(nmEtc+"/"+uuid+nmSuffix, strings.NewReplacer("%", uuid, "+", line).Replace(other))
+	}
+	c.active, c.address, c.noDHCP = "", "", true
+	c.fit = []string{"a", "b", officeUUID, "c"}
+	must(t, h, set("10.0.0.5/24"), done)
+	if text := c.text(c.places(h).trial); !strings.Contains(text, systemProfile) {
+		t.Errorf("not from the profile that NetworkManager would start:\n%s", text)
+	}
+	if err := h.Back(t.Context(), "eth0"); !errors.Is(err, ifaddress.ErrNoAddress) || c.text(c.places(h).trial) != "" {
+		t.Errorf("going back: %v", err)
+	}
+	if err := h.Back(t.Context(), "eth0"); err != nil {
+		t.Errorf("it is tried for ever: %v", err)
+	}
+	must(t, h, set("10.0.0.5/24"), done)
+	must(t, h, keep("10.0.0.5/24"), done)
+	must(t, h, ask(ifaddress.Reset), ifaddress.ErrNoAddress)
+
+	c.deaf = true
+	synctest.Test(t, func(t *testing.T) { must(t, h, set("10.0.0.5/24"), ifaddress.ErrUndone) })
+
+	c.fit = nil
+	must(t, h, set("10.0.0.5/24"), ifaddress.ErrNoProfile)
+}
+
+func TestWhetherItStartsByItselfStays(t *testing.T) {
+	t.Parallel()
+	c, h := newComputer(t, "NetworkManager")
+	c.put(systemProfile, strings.Replace(dhcpProfile, "timestamp=17", "autoconnect=false", 1))
+	must(t, h, set("10.0.0.5/24"), done)
+	if own := parseKeyfile(c.text(c.places(h).trial)); own.get("connection", "autoconnect") != "false" {
+		t.Errorf("the profile on trial is\n%s", own)
+	}
+}
+
+// Names from a file become parts of paths and commands.
+func TestMarksThatTheHelperDoesNotWrite(t *testing.T) {
+	t.Parallel()
+	c, h := newComputer(t, "systemd-networkd")
+	must(t, h, set("10.0.0.5/24"), done)
+	at := c.places(h)
+	good := c.text(at.trial)
+	for _, bad := range []string{
+		strings.Replace(good, "interface=eth0", "interface=../eth0", 1),
+		strings.Replace(good, "interface=eth0", "interface=-x", 1),
+		strings.Replace(good, "source=10-", "source=../10-", 1),
+		strings.Replace(good, "source=10-", "source=11-", 1),
+	} {
+		c.put(at.trial, bad)
+		if _, err := h.read(at.trial); !errors.Is(err, errNotOurs) {
+			t.Errorf("%v for\n%s", err, bad)
+		}
+	}
+	c.put(at.trial, good)
+	if own, err := h.read(at.trial); err != nil {
+		t.Error(err)
+	} else if err = h.note("eth0", noteBack, own.marks, "/etc/passwd"); err != nil {
+		t.Error(err)
+	}
+	if _, err := h.readNote("eth0", noteBack); !errors.Is(err, errNotOurs) {
+		t.Errorf("a note about a file that is not the helper's: %v", err)
+	}
+
+	c, h = newComputer(t, "NetworkManager")
+	must(t, h, set("10.0.0.5/24"), done)
+	at = c.places(h)
+	for _, text := range []string{
+		strings.Replace(c.text(at.trial), "interface=eth0", "interface=eth1", 1),
+		strings.Replace(c.text(at.trial), "source="+nmEtc, "source=/tmp", 1),
+	} {
+		c.put(at.trial, text)
+		if _, err := h.read(at.trial); !errors.Is(err, errNotOurs) {
+			t.Errorf("%v for\n%s", err, text)
+		}
+	}
+}
+
+// One folder that others can write to does not stop the rest, and nothing says
+// that all went well.
+func TestAFolderOfSomebodyElse(t *testing.T) {
+	t.Parallel()
+	c, h := newComputer(t, "systemd-networkd")
+	must(t, h, set("10.0.0.5/24"), done)
+	must(t, h, keep("10.0.0.5/24"), done)
+	const foreign = "/etc/systemd/network/99-other.network.d"
+	c.put(foreign+"/"+networkdName, "# seed.interface=eth0\n")
+	if err := os.Chmod(filepath.Join(c.dir, foreign), 0o777); err != nil {
+		t.Fatal(err)
+	}
+	if removed, unread, err := h.Check(t.Context()); err != nil || !errors.Is(unread, errUnread) || len(removed) > 0 {
+		t.Errorf("the check: %v, %v, %v", removed, unread, err)
+	}
+	if err := h.Reset(t.Context(), "eth0"); !errors.Is(err, errUnread) {
+		t.Errorf("reset does not say what it left: %v", err)
+	}
+	if c.text(c.places(h).kept) != "" || c.address != "10.0.0.100" {
+		t.Errorf("the good folder was not reset: address %s", c.address)
+	}
+}
+
+func TestATrialThatCannotBeRead(t *testing.T) {
+	t.Parallel()
+	managers(t, func(t *testing.T, c *computer, h Helper) {
+		must(t, h, set("10.0.0.5/24"), done)
+		trial := c.places(h).trial
+		text := c.text(trial)
+		if err := os.Chmod(filepath.Join(c.dir, filepath.Dir(trial)), 0o777); err != nil {
+			t.Fatal(err)
+		}
+		c.ran = nil
+		must(t, h, set("10.0.0.6/24"), ifaddress.ErrFailed)
+		if find(c.ran, "systemctl restart") >= 0 || c.text(trial) != text || c.address != "10.0.0.5" {
+			t.Errorf("the running trial was touched: address %s, ran %q", c.address, c.ran)
+		}
+	})
+}
+
+func TestTheOutputOfAProgramStaysOutOfTheError(t *testing.T) {
+	t.Parallel()
+	_, err := run(t.Context(), "sh", "-c", "echo password=SENTINEL; echo password=SENTINEL >&2; exit 4")
+	if ended, ok := errors.AsType[*exec.ExitError](err); !ok || len(ended.Stderr) > 0 {
+		t.Errorf("the error carries the output: %v", ok)
+	}
+	if err == nil || strings.Contains(err.Error(), "SENTINEL") || err.Error() != "sh: exit status 4" {
+		t.Errorf("the error is %v", err)
+	}
+}

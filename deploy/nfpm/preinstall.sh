@@ -23,7 +23,8 @@ case "${1:-}" in
     1 | install) : >"$NOTE" ;;
     *)
         if [ ! -e "$NOTE" ]; then
-            for unit in seed.service seed-update.timer seed-update.path seed-update-boot.timer seed-interface-approve.socket; do
+            for unit in seed.service seed-update.timer seed-update.path seed-update-boot.timer \
+                seed-interface-approve.socket seed-interface-address.socket seed-interface-check.service; do
                 [ -e "/usr/lib/systemd/system/$unit" ] || continue
                 enabled=$(systemctl is-enabled "$unit" 2>/dev/null) || true
                 active=$(systemctl is-active "$unit" 2>/dev/null) || true
