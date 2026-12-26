@@ -134,30 +134,18 @@ export interface ProfileContextValue {
   refreshSettings: () => Promise<void>;
 
   // Interface selection helpers (multi-interface support)
-  /** Get the active ethernet interface from the active profile */
-  getEthernetInterface: () => ProfileInterfaceSelection | null;
-  /** Get the active Wifi interface from the active profile */
-  getWifiInterface: () => ProfileInterfaceSelection | null;
   /** Get all ethernet interfaces from the active profile */
   getAllEthernetInterfaces: () => ProfileInterfaceSelection[];
   /** Get all Wifi interfaces from the active profile */
   getAllWifiInterfaces: () => ProfileInterfaceSelection[];
-  /** Add or update an ethernet interface and set it as active */
-  setEthernetInterface: (name: string, enabled?: boolean) => Promise<boolean>;
-  /** Add or update a Wifi interface and set it as active */
-  setWifiInterface: (name: string, enabled?: boolean) => Promise<boolean>;
-  /** Add an ethernet interface without changing the active one */
+  /** Add an ethernet interface */
   addEthernetInterface: (name: string, enabled?: boolean) => Promise<boolean>;
-  /** Add a Wifi interface without changing the active one */
+  /** Add a Wifi interface */
   addWifiInterface: (name: string, enabled?: boolean) => Promise<boolean>;
   /** Remove an ethernet interface */
   removeEthernetInterface: (name: string) => Promise<boolean>;
   /** Remove a Wifi interface */
   removeWifiInterface: (name: string) => Promise<boolean>;
-  /** Set the active ethernet interface (must already be in the list) */
-  setActiveEthernetInterface: (name: string) => Promise<boolean>;
-  /** Set the active Wifi interface (must already be in the list) */
-  setActiveWifiInterface: (name: string) => Promise<boolean>;
 }
 
 // Create context with undefined default to enforce provider requirement

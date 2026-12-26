@@ -13,11 +13,8 @@
  * return value. Gating (setup wizard / loading / login) stays in `App`.
  */
 
-import type { ActionErrorValue } from '@mustardseednetworks/ui-shared/ActionError';
 import { useEffect, useRef, useState } from 'react';
-import { api } from '../api';
 import type { NetworkDiscoveryData } from '../components/cards/NetworkDiscoveryCard';
-import { useApiActionError } from '../components/ui/ApiActionError';
 import { useProfileContext } from '../contexts/profileContext';
 import { useSettings } from '../contexts/useSettings';
 import { useAppDrawers } from '../hooks/useAppDrawers';
@@ -33,13 +30,7 @@ import { useTheme } from '../hooks/useTheme';
 import { LogComponents, logger } from '../lib/logger';
 import { useTestRunSignal, useTestRunStore } from '../stores/testRunStore';
 import type { InterfaceInfo } from '../types/generated/categorized-interfaces-response';
-import type { SetInterfaceResponse } from '../types/generated/set-interface-response';
-import {
-  applyInterfaceRestoration,
-  findBestInterface,
-  type ProfileInterfacesConfig,
-  parseProfileInterfaces,
-} from './appInterfaceHelpers';
+import { useInterfaceSwitch } from './useInterfaceSwitch';
 
 interface UseAppOrchestrationArgs {
   isAuthenticated: boolean;
@@ -65,8 +56,6 @@ export function useAppOrchestration({ isAuthenticated, liveStream }: UseAppOrche
     activeProfile,
     isLoading: profilesLoading,
     switchProfile,
-    setEthernetInterface,
-    setWifiInterface,
   } = useProfileContext();
 
   // App drawers state (extracted to hook #889)
@@ -116,26 +105,9 @@ export function useAppOrchestration({ isAuthenticated, liveStream }: UseAppOrche
     prevActiveProfileRef.current = currentProfileId;
   }, [activeProfile?.id, refreshSettings]);
 
-  // Initialize interface state hook (provides interface switching logic)
-  const {
-    currentInterface,
-    isWifi,
-    setCurrentInterface,
-    setIsWifi,
-    userSetWifiModeRef,
-    currentInterfaceRef,
-    hasWifiInterface,
-    setEthernetInterfaceState,
-    setWifiInterfaceState,
-    setActiveMode,
-    ethernetInterface,
-    wifiInterface,
-  } = useInterfaceState({
-    interfaces,
-    activeProfile,
-    setEthernetInterface,
-    setWifiInterface,
-  });
+  const interfaceState = useInterfaceState();
+  const { currentInterface, isWifi, currentInterfaceRef } = interfaceState;
+  const hasWifiInterface = interfaces.some((iface) => iface.type === 'wifi');
 
   // Initialize card state hook
   const {
@@ -148,11 +120,7 @@ export function useAppOrchestration({ isAuthenticated, liveStream }: UseAppOrche
     prevLinkUpRef,
     registerTraceHopHandler,
     registerPathMonitorHandler,
-  } = useCardState({
-    setCurrentInterface,
-    setIsWifi,
-    userSetWifiModeRef,
-  });
+  } = useCardState();
 
   // Initialize network fetchers hook
   const {
@@ -170,11 +138,8 @@ export function useAppOrchestration({ isAuthenticated, liveStream }: UseAppOrche
   } = useNetworkFetchers({
     currentInterfaceRef,
     setCards,
-    setCurrentInterface,
     setInterfaces,
     setNetworkDiscovery,
-    setIsWifi,
-    userSetWifiModeRef,
     networkDiscoveryAbortRef,
     prevLinkUpRef,
     setRecommendedEthernet, // #756
@@ -201,146 +166,28 @@ export function useAppOrchestration({ isAuthenticated, liveStream }: UseAppOrche
     setNetworkDiscovery,
   });
 
-  // Change interface on backend
-  const [interfaceWarning, setInterfaceWarning] = useState<ActionErrorValue | null>(null);
-  const interfaceAction = useApiActionError([currentInterface]);
-  const changeInterface = async (interfaceName: string) => {
-    setInterfaceWarning(null);
-    // Use api.put() which handles CSRF tokens automatically
-    const result = await interfaceAction.run(() =>
-      api.put<SetInterfaceResponse>('/api/v1/interface', { interface: interfaceName }),
-    );
-    if (!result.ok) {
-      logger.error(LogComponents.NETWORK, 'Failed to change interface', result.error);
-      return;
-    }
-    const data = result.value;
-    if (data) {
-      if (data.warning) {
-        setInterfaceWarning({
-          message: data.warning,
-          ...(data.warningHint ? { hint: data.warningHint } : {}),
-        });
-      }
-      setCurrentInterface(interfaceName);
-      // Update ref immediately so fetch functions use the new interface (#754)
-      // React state updates are async, but fetch functions read from ref synchronously
-      currentInterfaceRef.current = interfaceName;
-      // Only auto-set WiFi mode if user hasn't manually selected via Ethernet/WiFi buttons
-      if (!userSetWifiModeRef.current) {
-        setIsWifi(data.isWireless);
-      }
-      // Refresh data for new interface
-      fetchLinkData().catch((): void => {
-        /* handled */
-      });
-      fetchIpConfig().catch((): void => {
-        /* handled */
-      });
-      fetchDiscoveryData().catch((): void => {
-        /* handled */
-      });
-      fetchDnsData().catch((): void => {
-        /* handled */
-      });
-      fetchGatewayData().catch((): void => {
-        /* handled */
-      });
-      fetchVlanData().catch((): void => {
-        /* handled */
-      });
-      fetchWifiData().catch((): void => {
-        /* handled */
-      });
-      fetchCableData().catch((): void => {
-        /* handled */
-      });
-    }
-  };
-
-  // Fast switching between Ethernet/Wi-Fi views
-  const switchToInterfaceType = async (type: 'ethernet' | 'wifi') => {
-    // Mark that user explicitly selected this mode - prevents API responses from flipping back
-    userSetWifiModeRef.current = true;
-    setActiveMode(type);
-
-    // Check if we already have a stored interface for this mode
-    const storedInterface = type === 'wifi' ? wifiInterface : ethernetInterface;
-    if (storedInterface) {
-      await changeInterface(storedInterface);
-      return;
-    }
-
-    // No stored interface - find one from available interfaces using helper
-    const target = findBestInterface(interfaces, type);
-    if (!target) {
-      // No interfaces of this type available, just show the view anyway
-      return;
-    }
-
-    // Update state and persist selection
-    const setInterfaceState = type === 'wifi' ? setWifiInterfaceState : setEthernetInterfaceState;
-    setInterfaceState(target.name);
-    await changeInterface(target.name);
-    // Persist interface selection - use Promise.resolve to satisfy linter
-    if (type === 'wifi') {
-      await Promise.resolve(setWifiInterface(target.name, true));
-    } else {
-      await Promise.resolve(setEthernetInterface(target.name, true));
-    }
-  };
-
-  // Load interface selections from active profile (#754 multi-interface support)
-  const profileInterfaceLoadedRef = useRef<string | null>(null);
-  useEffect(() => {
-    // Only load once per profile change, and only if interfaces are available
-    if (
-      !activeProfile ||
-      interfaces.length === 0 ||
-      profileInterfaceLoadedRef.current === activeProfile.id
-    ) {
-      return;
-    }
-
-    // Use helper function to parse profile interfaces
-    const profileInterfaces = activeProfile.config?.interfaces as
-      | ProfileInterfacesConfig
-      | undefined;
-    const restoration = parseProfileInterfaces(profileInterfaces, interfaces);
-
-    // Log restoration if applicable
-    if (restoration.restoredEthernet) {
-      logger.info(LogComponents.CONFIG, 'Restoring ethernet interface from profile', {
-        interface: restoration.savedEthernetName,
-      });
-    }
-    if (restoration.restoredWifi) {
-      logger.info(LogComponents.CONFIG, 'Restoring WiFi interface from profile', {
-        interface: restoration.savedWifiName,
-      });
-    }
-
-    // Apply restoration in batched update using helper function
-    if (restoration.restoredEthernet || restoration.restoredWifi) {
-      setTimeout(() => {
-        applyInterfaceRestoration(
-          restoration,
-          setEthernetInterfaceState,
-          setWifiInterfaceState,
-          changeInterface,
-          setActiveMode,
-        );
-      }, 0);
-    }
-    profileInterfaceLoadedRef.current = activeProfile.id;
-  }, [
-    activeProfile,
-    interfaces,
+  const {
+    selection: interfaceSelection,
     changeInterface,
-    setActiveMode,
-    setEthernetInterfaceState,
-    setWifiInterfaceState,
-  ]);
+    selectAutomatically,
+    switchToInterfaceType,
+    warning: interfaceWarning,
+    error: interfaceError,
+  } = useInterfaceSwitch({
+    isAuthenticated,
+    interfaces,
+    state: interfaceState,
+    refresh: [
+      fetchLinkData,
+      fetchIpConfig,
+      fetchDiscoveryData,
+      fetchDnsData,
+      fetchGatewayData,
+      fetchVlanData,
+      fetchWifiData,
+      fetchCableData,
+    ],
+  });
 
   // The compiler keeps runOpts stable while cardSettings is unchanged (#671).
   const runOpts = {
@@ -585,8 +432,10 @@ export function useAppOrchestration({ isAuthenticated, liveStream }: UseAppOrche
     isWifi,
     hasWifiInterface,
     changeInterface,
+    selectAutomatically,
+    interfaceSelection,
     interfaceWarning,
-    interfaceError: interfaceAction.error,
+    interfaceError,
     switchToInterfaceType,
     // cards
     cards,

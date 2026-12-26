@@ -42,14 +42,10 @@ vi.mock('../../../contexts/profileContext', () => ({
   useProfileContext: (): Record<string, () => unknown> => ({
     getAllEthernetInterfaces: () => [{ name: 'eth0' }, { name: 'eth1' }],
     getAllWifiInterfaces: () => [{ name: 'wlan0' }],
-    getEthernetInterface: () => ({ name: 'eth0' }),
-    getWifiInterface: () => ({ name: 'wlan0' }),
     addEthernetInterface: () => undefined,
     addWifiInterface: () => undefined,
     removeEthernetInterface: () => undefined,
     removeWifiInterface: () => undefined,
-    setActiveEthernetInterface: () => undefined,
-    setActiveWifiInterface: () => undefined,
   }),
 }));
 vi.mock('../../../api', () => ({

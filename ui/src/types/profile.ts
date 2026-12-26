@@ -362,7 +362,7 @@ export interface ProfileConfig {
 // ============================================================================
 
 /**
- * ProfileInterfaceConfigs stores the selected interfaces for a profile.
+ * ProfileInterfaceConfigs stores the interfaces listed for a profile.
  * Each profile can have multiple ethernet and WiFi interfaces, each with independent settings.
  */
 export interface ProfileInterfaceConfigs {
@@ -370,10 +370,6 @@ export interface ProfileInterfaceConfigs {
   ethernet?: ProfileInterfaceSelection[];
   /** All configured WiFi interfaces for this profile */
   wifi?: ProfileInterfaceSelection[];
-  /** Name of the currently active ethernet interface */
-  activeEthernet?: string;
-  /** Name of the currently active WiFi interface */
-  activeWifi?: string;
 }
 
 /**

@@ -37,8 +37,11 @@ vi.mock('../../contexts/useProfileInterfaces', () => ({
   useProfileInterfaces: () => ({
     getAllEthernetInterfaces: () => [{ name: 'eth0', enabled: true }],
     getAllWifiInterfaces: () => [],
-    getEthernetInterface: () => ({ name: 'eth0', enabled: true }),
   }),
+}));
+
+vi.mock('../../hooks/useInterfaceSelection', () => ({
+  useInterfaceSelection: () => ({ data: { interface: 'eth0' } }),
 }));
 
 vi.mock('../../api/client', async (importOriginal) => {

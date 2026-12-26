@@ -61,7 +61,6 @@ it.each<{ response: WiFiResponse; expected: WiFiData }>([
   'preserves $response.status from the API through the card state',
   async ({ response, expected }) => {
     let cards = { wifi: null } as CardState;
-    const setIsWifi = vi.fn();
     vi.stubGlobal(
       'fetch',
       vi.fn().mockResolvedValue({ ok: true, json: () => Promise.resolve(response) }),
@@ -72,11 +71,8 @@ it.each<{ response: WiFiResponse; expected: WiFiData }>([
         setCards: (update) => {
           cards = typeof update === 'function' ? update(cards) : update;
         },
-        setCurrentInterface: vi.fn(),
         setInterfaces: vi.fn(),
         setNetworkDiscovery: vi.fn(),
-        setIsWifi,
-        userSetWifiModeRef: { current: false },
         networkDiscoveryAbortRef: { current: null },
         prevLinkUpRef: { current: null },
         cableSupported: true,
@@ -84,6 +80,5 @@ it.each<{ response: WiFiResponse; expected: WiFiData }>([
     );
     await result.current.fetchWifiData();
     expect(cards.wifi).toEqual(expected);
-    expect(setIsWifi).toHaveBeenCalledWith(true);
   },
 );

@@ -29,11 +29,8 @@ describe.each([
       useNetworkFetchers({
         currentInterfaceRef: { current: 'eth0' },
         setCards: vi.fn(),
-        setCurrentInterface: vi.fn(),
         setInterfaces: vi.fn(),
         setNetworkDiscovery: vi.fn(),
-        setIsWifi: vi.fn(),
-        userSetWifiModeRef: { current: false },
         networkDiscoveryAbortRef: { current: null },
         prevLinkUpRef: { current: null },
         cableSupported,

@@ -65,20 +65,7 @@ function isCardId(value: unknown): value is CardId {
   return typeof value === 'string' && (CARD_IDS as readonly string[]).includes(value);
 }
 
-interface UseCardStateProps {
-  setCurrentInterface: (name: string) => void;
-  setIsWifi: (wifi: boolean) => void;
-  userSetWifiModeRef: React.MutableRefObject<boolean>;
-}
-
-/**
- *
- */
-export function useCardState({
-  setCurrentInterface,
-  setIsWifi,
-  userSetWifiModeRef,
-}: UseCardStateProps): {
+export function useCardState(): {
   cards: CardState;
   loading: boolean;
   setCards: React.Dispatch<React.SetStateAction<CardState>>;
@@ -149,16 +136,7 @@ export function useCardState({
         return;
       }
 
-      const { interface: iface, isWireless, cards: payloadCards } = message.payload;
-      if (typeof iface === 'string' && iface) {
-        setCurrentInterface(iface);
-      }
-
-      // Only auto-set WiFi mode if user hasn't manually selected
-      if (typeof isWireless === 'boolean' && !userSetWifiModeRef.current) {
-        setIsWifi(isWireless);
-      }
-
+      const { cards: payloadCards } = message.payload;
       if (isPlainObject(payloadCards)) {
         const updates: Partial<CardState> = {};
         for (const [key, value] of Object.entries(payloadCards)) {

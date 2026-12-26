@@ -47,11 +47,8 @@ async function switchCardFor(body: unknown): Promise<SwitchData | null> {
       setCards: (update) => {
         cards = typeof update === 'function' ? update(cards) : update;
       },
-      setCurrentInterface: vi.fn(),
       setInterfaces: vi.fn(),
       setNetworkDiscovery: vi.fn(),
-      setIsWifi: vi.fn(),
-      userSetWifiModeRef: ref(false),
       networkDiscoveryAbortRef: ref<AbortController | null>(null),
       prevLinkUpRef: ref<boolean | null>(null),
       cableSupported: true,

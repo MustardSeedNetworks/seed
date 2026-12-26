@@ -1,6 +1,6 @@
 /**
  * useProfileInterfaces — get/set/add/remove helpers for the multi-interface
- * config (ethernet / wifi lists + active selection) embedded in each
+ * config (ethernet / wifi lists) embedded in each
  * profile. Extracted from ProfileContext.
  */
 
@@ -13,18 +13,12 @@ import type { ProfileRequest } from '../types/generated/profile-request';
 import type { Profile, ProfileInterfaceSelection } from '../types/profile';
 
 export interface ProfileInterfaceHelpers {
-  getEthernetInterface: () => ProfileInterfaceSelection | null;
-  getWifiInterface: () => ProfileInterfaceSelection | null;
   getAllEthernetInterfaces: () => ProfileInterfaceSelection[];
   getAllWifiInterfaces: () => ProfileInterfaceSelection[];
-  setEthernetInterface: (name: string, enabled?: boolean) => Promise<boolean>;
-  setWifiInterface: (name: string, enabled?: boolean) => Promise<boolean>;
   addEthernetInterface: (name: string, enabled?: boolean) => Promise<boolean>;
   addWifiInterface: (name: string, enabled?: boolean) => Promise<boolean>;
   removeEthernetInterface: (name: string) => Promise<boolean>;
   removeWifiInterface: (name: string) => Promise<boolean>;
-  setActiveEthernetInterface: (name: string) => Promise<boolean>;
-  setActiveWifiInterface: (name: string) => Promise<boolean>;
 }
 
 /**
@@ -37,22 +31,6 @@ export interface ProfileInterfaceHelpers {
  */
 export function useProfileInterfaces(): ProfileInterfaceHelpers {
   const activeProfile = useProfileStore((s) => s.activeProfile);
-
-  const getEthernetInterface = (): ProfileInterfaceSelection | null => {
-    const interfaces = activeProfile?.config?.interfaces;
-    if (!(interfaces?.activeEthernet && interfaces.ethernet)) {
-      return null;
-    }
-    return interfaces.ethernet.find((i) => i.name === interfaces.activeEthernet) ?? null;
-  };
-
-  const getWifiInterface = (): ProfileInterfaceSelection | null => {
-    const interfaces = activeProfile?.config?.interfaces;
-    if (!(interfaces?.activeWifi && interfaces.wifi)) {
-      return null;
-    }
-    return interfaces.wifi.find((i) => i.name === interfaces.activeWifi) ?? null;
-  };
 
   const getAllEthernetInterfaces = (): ProfileInterfaceSelection[] =>
     activeProfile?.config?.interfaces?.ethernet ?? [];
@@ -103,48 +81,6 @@ export function useProfileInterfaces(): ProfileInterfaceHelpers {
     }
   };
 
-  const setEthernetInterface = async (name: string, enabled = true): Promise<boolean> => {
-    const result = await updateInterfaceConfig((interfaces) => {
-      const ethernet = [...(interfaces.ethernet ?? [])];
-      const existingIdx = ethernet.findIndex((i) => i.name === name);
-      const existing = ethernet.at(existingIdx);
-      if (existing) {
-        ethernet[existingIdx] = { ...existing, enabled };
-      } else {
-        ethernet.push({ name, enabled });
-      }
-      return { ...interfaces, ethernet, activeEthernet: name };
-    });
-    if (result) {
-      logger.info(LogComponents.PROFILES, 'Ethernet interface set as active', {
-        profileId: useProfileStore.getState().activeProfile?.id,
-        interface: name,
-      });
-    }
-    return result;
-  };
-
-  const setWifiInterface = async (name: string, enabled = true): Promise<boolean> => {
-    const result = await updateInterfaceConfig((interfaces) => {
-      const wifi = [...(interfaces.wifi ?? [])];
-      const existingIdx = wifi.findIndex((i) => i.name === name);
-      const existing = wifi.at(existingIdx);
-      if (existing) {
-        wifi[existingIdx] = { ...existing, enabled };
-      } else {
-        wifi.push({ name, enabled });
-      }
-      return { ...interfaces, wifi, activeWifi: name };
-    });
-    if (result) {
-      logger.info(LogComponents.PROFILES, 'Wifi interface set as active', {
-        profileId: useProfileStore.getState().activeProfile?.id,
-        interface: name,
-      });
-    }
-    return result;
-  };
-
   const addEthernetInterface = async (name: string, enabled = true): Promise<boolean> => {
     const result = await updateInterfaceConfig((interfaces) => {
       const ethernet = [...(interfaces.ethernet ?? [])];
@@ -190,8 +126,7 @@ export function useProfileInterfaces(): ProfileInterfaceHelpers {
   const removeEthernetInterface = async (name: string): Promise<boolean> => {
     const result = await updateInterfaceConfig((interfaces) => {
       const ethernet = (interfaces.ethernet ?? []).filter((i) => i.name !== name);
-      const activeEthernetVal = interfaces.activeEthernet === name ? '' : interfaces.activeEthernet;
-      return { ...interfaces, ethernet, activeEthernet: activeEthernetVal };
+      return { ...interfaces, ethernet };
     });
     if (result) {
       logger.info(LogComponents.PROFILES, 'Ethernet interface removed', {
@@ -205,8 +140,7 @@ export function useProfileInterfaces(): ProfileInterfaceHelpers {
   const removeWifiInterface = async (name: string): Promise<boolean> => {
     const result = await updateInterfaceConfig((interfaces) => {
       const wifi = (interfaces.wifi ?? []).filter((i) => i.name !== name);
-      const activeWifiVal = interfaces.activeWifi === name ? '' : interfaces.activeWifi;
-      return { ...interfaces, wifi, activeWifi: activeWifiVal };
+      return { ...interfaces, wifi };
     });
     if (result) {
       logger.info(LogComponents.PROFILES, 'Wifi interface removed', {
@@ -217,70 +151,12 @@ export function useProfileInterfaces(): ProfileInterfaceHelpers {
     return result;
   };
 
-  const setActiveEthernetInterface = async (name: string): Promise<boolean> => {
-    const currentProfile = useProfileStore.getState().activeProfile;
-    const exists = (currentProfile?.config?.interfaces?.ethernet ?? []).some(
-      (i) => i.name === name,
-    );
-    if (!exists) {
-      logger.warn(
-        LogComponents.PROFILES,
-        'Cannot set active ethernet interface: interface not in list',
-        { interface: name },
-      );
-      return false;
-    }
-
-    const result = await updateInterfaceConfig((interfaces) => ({
-      ...interfaces,
-      activeEthernet: name,
-    }));
-    if (result) {
-      logger.info(LogComponents.PROFILES, 'Active ethernet interface changed', {
-        profileId: useProfileStore.getState().activeProfile?.id,
-        interface: name,
-      });
-    }
-    return result;
-  };
-
-  const setActiveWifiInterface = async (name: string): Promise<boolean> => {
-    const currentProfile = useProfileStore.getState().activeProfile;
-    const exists = (currentProfile?.config?.interfaces?.wifi ?? []).some((i) => i.name === name);
-    if (!exists) {
-      logger.warn(
-        LogComponents.PROFILES,
-        'Cannot set active Wifi interface: interface not in list',
-        { interface: name },
-      );
-      return false;
-    }
-
-    const result = await updateInterfaceConfig((interfaces) => ({
-      ...interfaces,
-      activeWifi: name,
-    }));
-    if (result) {
-      logger.info(LogComponents.PROFILES, 'Active Wifi interface changed', {
-        profileId: useProfileStore.getState().activeProfile?.id,
-        interface: name,
-      });
-    }
-    return result;
-  };
-
   return {
-    getEthernetInterface,
-    getWifiInterface,
     getAllEthernetInterfaces,
     getAllWifiInterfaces,
-    setEthernetInterface,
-    setWifiInterface,
     addEthernetInterface,
     addWifiInterface,
     removeEthernetInterface,
     removeWifiInterface,
-    setActiveEthernetInterface,
-    setActiveWifiInterface,
   };
 }

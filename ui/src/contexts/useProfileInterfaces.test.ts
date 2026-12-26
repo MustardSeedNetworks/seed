@@ -1,5 +1,5 @@
 /**
- * Choosing an interface rewrites the active profile with PUT, which replaces
+ * Listing an interface rewrites the active profile with PUT, which replaces
  * the whole profile. Leaving isDefault out demoted the only profile on a fresh
  * install, so every page then read "no profile is active".
  */
@@ -32,13 +32,13 @@ describe('useProfileInterfaces', () => {
     mockPut.mockResolvedValue({});
   });
 
-  it.each([true, false])('keeps isDefault %s when it selects an interface', async (isDefault) => {
+  it.each([true, false])('keeps isDefault %s when it lists an interface', async (isDefault) => {
     useProfileStore.getState().setActiveProfile({ ...PROFILE, isDefault });
     const { result } = renderHook(() => useProfileInterfaces());
 
     let saved = false;
     await act(async () => {
-      saved = await result.current.setEthernetInterface('eth1');
+      saved = await result.current.addEthernetInterface('eth1');
     });
 
     expect(saved).toBe(true);

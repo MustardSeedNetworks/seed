@@ -310,6 +310,7 @@
     "rtsp": "RTSP"
   },
   "interface": {
+    "automatic": "Automática",
     "ethernet": "Ethernet",
     "ethernetInterfaces": "Interfaces Ethernet",
     "needsApproval": "requiere la aprobación de un administrador",
