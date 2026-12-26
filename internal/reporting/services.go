@@ -300,8 +300,7 @@ type generateFunc func(context.Context, *Report) ([]byte, error)
 
 // supervised writes the report's file and returns its size. A panic on the way is
 // this report's failure: nothing above this goroutine would recover it, and it
-// would end Seed. ctx must not be cancellable, because a supervisor that is
-// stopping reports no failure.
+// would end Seed.
 func (s *GeneratorService) supervised(ctx context.Context, report *Report, generate generateFunc) (int64, error) {
 	var size int64
 	var err error
@@ -310,7 +309,9 @@ func (s *GeneratorService) supervised(ctx context.Context, report *Report, gener
 		size, err = s.writeReport(ctx, report, generate)
 		return nil // failReport logs err
 	})
-	group.Start(ctx)
+	// A supervisor whose context is cancelled takes a panic for part of the stop
+	// and reports none, so it gets one that cannot be.
+	group.Start(context.WithoutCancel(ctx))
 	if panicked := group.Wait(); panicked != nil {
 		return 0, panicked
 	}
