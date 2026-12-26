@@ -22,12 +22,12 @@ jobs:
       - uses: MustardSeedNetworks/.github/.github/actions/setup-go@c9e753a35c3b23facbd437c4254d2376d61ab961
       - run: Get-NetAdapter | Format-List Name,InterfaceDescription,InterfaceType,HardwareInterface,Status
       - name: Without the service
-        run: go test -count=1 -v -run 'ThisComputer|PowerShell|Observation|Scan|Connect|Profile|Saved|Network' ./internal/wifi ./internal/platform/winnet
+        run: go test -count=1 -v -run 'TheirAge|WithoutANewScan|ThisComputer|PowerShell|Observation|Scan|Connect|Profile|Saved|Network' ./internal/wifi ./internal/platform/winnet
       - name: All of it
         run: |
           go test -count=1 ./internal/wifi/... ./internal/netif/... ./internal/platform/winnet
           if ($LASTEXITCODE) { exit 1 }
-          go test -count=1 -run 'TestWiFiObservationResponse' ./internal/api
+          go test -count=1 -run 'TestWiFiObservationResponse|TestWiFiScanResponseShape' ./internal/api
       - name: With the service
         run: |
           if (Get-Command Install-WindowsFeature -ErrorAction SilentlyContinue) { Install-WindowsFeature Wireless-Networking }

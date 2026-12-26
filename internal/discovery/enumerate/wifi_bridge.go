@@ -11,6 +11,7 @@ package enumerate
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"sync"
 	"time"
@@ -28,11 +29,16 @@ const (
 	maxUtilizationPct = 100 // Maximum utilization percentage
 )
 
+// networkScanner is what the bridge needs of [wifi.Scanner].
+type networkScanner interface {
+	Scan() ([]*wifi.ScannedNetwork, error)
+}
+
 // WiFiBridge connects the canopy/wifi scanner to unified discovery.
 // It converts wifi.ScannedNetwork results into extended WiFi types.
 type WiFiBridge struct {
 	mu              sync.RWMutex
-	scanner         *wifi.Scanner
+	scanner         networkScanner // nil without one
 	manager         *wifi.Manager
 	oui             *resolve.OUIDatabase
 	config          *WiFiBridgeConfig
@@ -92,8 +98,7 @@ func NewWiFiBridge(
 		authorizedMACs[normalizeMAC(mac)] = true
 	}
 
-	return &WiFiBridge{
-		scanner:         scanner,
+	b := &WiFiBridge{
 		manager:         manager,
 		oui:             oui,
 		config:          config,
@@ -102,13 +107,18 @@ func NewWiFiBridge(
 		authorizedSSIDs: authorizedSSIDs,
 		authorizedMACs:  authorizedMACs,
 	}
+	b.SetScanner(scanner)
+	return b
 }
 
 // SetScanner updates the underlying WiFi scanner.
 func (b *WiFiBridge) SetScanner(scanner *wifi.Scanner) {
 	b.mu.Lock()
 	defer b.mu.Unlock()
-	b.scanner = scanner
+	b.scanner = nil
+	if scanner != nil { // a nil pointer in the interface would not be nil
+		b.scanner = scanner
+	}
 }
 
 // SetManager updates the underlying WiFi manager.
@@ -145,6 +155,7 @@ func (b *WiFiBridge) Scan(ctx context.Context) (*WiFiScanResult, error) {
 	b.mu.RLock()
 	scanner := b.scanner
 	config := b.config
+	scanned := b.lastScanTime
 	b.mu.RUnlock()
 
 	if scanner == nil {
@@ -158,7 +169,10 @@ func (b *WiFiBridge) Scan(ctx context.Context) (*WiFiScanResult, error) {
 
 	// Perform scan using existing canopy/wifi scanner
 	scannedNetworks, err := scanner.Scan()
-	if err != nil {
+	switch {
+	case err == nil:
+		scanned = start
+	case !errors.Is(err, wifi.ErrNotScanned): // that one brings earlier results
 		return nil, err
 	}
 
@@ -184,14 +198,14 @@ func (b *WiFiBridge) Scan(ctx context.Context) (*WiFiScanResult, error) {
 		APs:         aps,
 		Clients:     []WiFiClient{}, // Clients require monitor mode
 		Utilization: utilization,
-		ScanTime:    start,
+		ScanTime:    scanned,
 		Interface:   interfaceName,
 	}
 
 	// Update cached state
 	b.mu.Lock()
 	b.lastScan = result
-	b.lastScanTime = start
+	b.lastScanTime = scanned
 
 	// Update persistent AP/network tracking
 	for i := range aps {
@@ -296,7 +310,6 @@ func (b *WiFiBridge) convertScannedNetworks(scanned []*wifi.ScannedNetwork, minS
 	authorizedSSIDs := b.authorizedSSIDs
 	b.mu.RUnlock()
 
-	now := time.Now()
 	aps := make([]WiFiAccessPoint, 0, len(scanned))
 
 	for _, sn := range scanned {
@@ -321,8 +334,8 @@ func (b *WiFiBridge) convertScannedNetworks(scanned []*wifi.ScannedNetwork, minS
 			SignalDBm:    sn.Signal,
 			NoiseDBm:     sn.NoiseFloor,
 			WiFiStandard: standards,
-			FirstSeen:    now,
-			LastSeen:     now,
+			FirstSeen:    sn.LastSeen,
+			LastSeen:     sn.LastSeen,
 			Metadata: map[string]any{
 				"security": sn.Security,
 				"ht_mode":  sn.HTMode,
@@ -355,7 +368,6 @@ func (b *WiFiBridge) groupAPsToNetworks(aps []WiFiAccessPoint) []WiFiNetwork {
 	b.mu.RUnlock()
 
 	ssidMap := make(map[string]*WiFiNetwork)
-	now := time.Now()
 
 	for _, ap := range aps {
 		ssid := ap.SSIDName
@@ -369,8 +381,8 @@ func (b *WiFiBridge) groupAPsToNetworks(aps []WiFiAccessPoint) []WiFiNetwork {
 				ID:        uuid.New().String(),
 				SSID:      ssid,
 				IsHidden:  ssid == "(Hidden)",
-				FirstSeen: now,
-				LastSeen:  now,
+				FirstSeen: ap.FirstSeen,
+				LastSeen:  ap.LastSeen,
 				Metadata:  make(map[string]any),
 			}
 			ssidMap[ssid] = network
@@ -378,6 +390,9 @@ func (b *WiFiBridge) groupAPsToNetworks(aps []WiFiAccessPoint) []WiFiNetwork {
 
 		// Update network stats
 		network.APCount++
+		if ap.LastSeen.After(network.LastSeen) {
+			network.LastSeen = ap.LastSeen
+		}
 		if ap.SignalDBm > network.BestSignal || network.BestSignal == 0 {
 			network.BestSignal = ap.SignalDBm
 		}

@@ -44,7 +44,7 @@ type BSSView struct {
 	// RecentDeauths is the number of deauth/disassoc frames seen for this BSSID
 	// within the current retention window; a spike feeds the deauth-flood rule.
 	RecentDeauths int           `json:"recentDeauths"`
-	LastSeen      time.Time     `json:"lastSeen"`
+	LastSeen      time.Time     `json:"lastSeen,omitzero"`
 	Stations      []StationView `json:"stations"`
 }
 

@@ -44,7 +44,7 @@ export interface BSSView {
   signalDbm: number;
   beacons: number;
   recentDeauths: number;
-  lastSeen: string;
+  lastSeen?: string;
   stations: StationView[];
 }
 export interface StationView {

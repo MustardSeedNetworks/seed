@@ -82,8 +82,6 @@
     "ipSettingsApplied": "IP settings applied",
     "applying": "Applying...",
     "modeUnknown": "This interface is set to neither DHCP nor a static address, or the system does not say. Choose the mode you want to use.",
-    "staticIsTemporary": "This address is temporary. If the connection is lost for more than a few seconds or the computer restarts, the system's own settings return, usually DHCP, and Seed may then have another address.",
-    "requiresRoot": "Note: Requires root/admin privileges to apply",
     "vlan": {
       "placeholder": "VLAN ID (1-4094)",
       "add": "Add",
@@ -103,7 +101,25 @@
       "description": "Standard: 1500, Jumbo frames: up to 9000. Requires root."
     },
     "closeSettings": "Close settings",
-    "cidrRequired": "CIDR is required"
+    "cidrRequired": "CIDR is required",
+    "trial": {
+      "running": "{{address}} is on trial on {{interface}}.",
+      "left": "Keep it within {{time}} minutes. Otherwise the earlier settings come back by themselves.",
+      "goingBack": "The time is up. The earlier settings are coming back.",
+      "cannotKeep": "This interface has no permanent hardware address, so the change can be tried but not kept. To keep it, make it in the system's own network settings.",
+      "kept": "Seed set {{address}} on {{interface}}. It stays after a restart, until you go back or the system's own settings change.",
+      "removed": "The system's own network settings for {{interface}} have changed, so what Seed set there no longer applies.",
+      "afterwards": "If you go back, Seed may have another address. On the computer itself, <command>sudo seed interface reset {{interface}}</command> undoes everything that Seed set on this interface. With NetworkManager, a plain DHCP connection can stay stored there.",
+      "keep": "Keep it",
+      "goBack": "Go back now",
+      "reset": "Back to the system's own settings",
+      "hint": "Seed tries a change for five minutes. If nobody keeps it, the earlier settings come back by themselves, even if you can't reach Seed any more.",
+      "hintCannotKeep": "Seed tries a change for five minutes, then the earlier settings come back. It cannot be kept: this interface has no permanent hardware address.",
+      "moved": "If this page stops answering, open Seed at its new address, sign in there and keep the change. The browser may warn about the certificate again:",
+      "leftCannotKeep": "The earlier settings come back by themselves in {{time}} minutes.",
+      "movedCannotKeep": "If this page stops answering, open Seed at its new address and sign in there. The browser may warn about the certificate again:"
+    },
+    "loading": "Reading the settings of the interface..."
   },
   "discovery": {
     "title": "Network Discovery",
@@ -301,6 +317,7 @@
     "signalThreshold": "Signal Threshold",
     "scanning": "Scanning for networks...",
     "noNetworks": "No networks found",
+    "oldNetworks": "No new scan could be made. These networks are from an earlier one.",
     "savedNetworks": "Saved Networks",
     "password": "Password",
     "show": "Show",

@@ -4,6 +4,7 @@ package wifi
 
 import (
 	"fmt"
+	"time"
 
 	"github.com/MustardSeedNetworks/roots/pkg/corewlan"
 )
@@ -31,7 +32,18 @@ const (
 // [corewlan.ErrLocationDenied] and it is surfaced here rather than looking like
 // an empty airspace.
 func scanPlatform(_ string, h Helper) ([]*ScannedNetwork, error) {
-	return scanCurrent(corewlan.Scan, h)
+	networks, err := scanCurrent(corewlan.Scan, h)
+	return seenNow(networks), err
+}
+
+// seenNow marks networks as heard now: CoreWLAN gives only what the scan that it
+// just made found.
+func seenNow(networks []*ScannedNetwork) []*ScannedNetwork {
+	now := time.Now()
+	for _, n := range networks {
+		n.LastSeen = now
+	}
+	return networks
 }
 
 func scanCurrent(scan func() ([]corewlan.Network, error), h Helper) ([]*ScannedNetwork, error) {

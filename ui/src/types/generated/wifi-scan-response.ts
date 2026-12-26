@@ -11,6 +11,7 @@ export interface WiFiScanResponse {
   networks: ScannedNetwork[];
   remediation?: string;
   error?: string;
+  old?: boolean;
 }
 export interface ScannedNetwork {
   ssid: string;
@@ -24,7 +25,7 @@ export interface ScannedNetwork {
   snr: number;
   htMode: string;
   isDFS: boolean;
-  lastSeen: string;
+  lastSeen?: string;
   hidden: boolean;
   standard?: string;
   countryCode?: string;

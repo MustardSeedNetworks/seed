@@ -302,7 +302,7 @@
       },
       "windows": {
         "reason": "Windows withheld the network details from Seed, because its location setting is off or still undecided. The Wi-Fi connection may still be active.",
-        "remediation": "On the computer that runs Seed, open Settings > Privacy & security > Location. Turn on Location services, and the access for apps and for desktop apps. Seed runs as a service, so you do not see a question from Windows about it."
+        "remediation": "On the computer that runs Seed, open Settings > Privacy & security > Location. Turn on location services, and let both apps and desktop apps use the location. Seed runs as a service, so you do not see a question from Windows about it."
       }
     }
   },

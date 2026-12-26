@@ -21,7 +21,7 @@ const (
 	withheldReason = "Windows withheld the network details from Seed, because its location setting is off " +
 		"or still undecided. The Wi-Fi connection may still be active."
 	withheldRemediation = "On the computer that runs Seed, open Settings > Privacy & security > Location. " +
-		"Turn on Location services, and the access for apps and for desktop apps. " +
+		"Turn on location services, and let both apps and desktop apps use the location. " +
 		"Seed runs as a service, so you do not see a question from Windows about it."
 )
 
@@ -157,28 +157,45 @@ func securityOf(c wlanapi.Connection) string {
 	return ""
 }
 
-// scanPlatform has the adapter scan, and reads what it heard.
+// scanPlatform has the adapter scan, and reads what it heard. When the radio gave the
+// scan up, what Windows still has from earlier comes with [ErrNotScanned].
 func scanPlatform(iface string, _ Helper) ([]*ScannedNetwork, error) {
 	var networks []*ScannedNetwork
 	err := withAdapter(iface, func(client *wlanapi.Client, adapter wlanapi.Interface) error {
-		if err := client.Scan(context.Background(), adapter.GUID); err != nil {
-			return err
+		scanErr := client.Scan(context.Background(), adapter.GUID)
+		if scanErr != nil && !gaveUp(scanErr) {
+			return scanErr
 		}
 		table, err := client.ScanResults(adapter.GUID)
 		if err != nil {
 			return err
 		}
-		now := time.Now()
-		for _, b := range table {
-			var seen time.Time
-			if b.HasSeenAgo {
-				seen = now.Add(-b.SeenAgo)
-			}
-			networks = append(networks, networkFromBSS(b, seen))
+		networks = networksFrom(table, time.Now())
+		if scanErr != nil {
+			return fmt.Errorf("%w: %w", ErrNotScanned, scanErr)
 		}
 		return nil
 	})
 	return networks, scanError(iface, err)
+}
+
+// gaveUp reports whether only the scan failed, not the way to Windows.
+func gaveUp(err error) bool {
+	return errors.Is(err, wlanapi.ErrScanFailed) || errors.Is(err, context.DeadlineExceeded)
+}
+
+// networksFrom is Windows' scan table at now, each network with when it was last
+// heard, or no time if Windows does not say.
+func networksFrom(table []wlanapi.BSS, now time.Time) []*ScannedNetwork {
+	networks := make([]*ScannedNetwork, 0, len(table))
+	for _, b := range table {
+		var seen time.Time
+		if b.HasSeenAgo {
+			seen = now.Add(-b.SeenAgo)
+		}
+		networks = append(networks, networkFromBSS(b, seen))
+	}
+	return networks
 }
 
 func scanError(iface string, err error) error {

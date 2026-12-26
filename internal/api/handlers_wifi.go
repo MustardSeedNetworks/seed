@@ -107,6 +107,9 @@ type WiFiScanResponse struct {
 	Networks    []*wifi.ScannedNetwork `json:"networks"`
 	Remediation string                 `json:"remediation,omitempty"`
 	Error       string                 `json:"error,omitempty"`
+	// Old means that no new scan could be made: Networks are what the operating
+	// system still has from earlier ones, each with the time it was heard.
+	Old bool `json:"old,omitempty"`
 }
 
 // WiFiChannelGraphResponse is the last neighbor scan grouped by band for the
@@ -259,6 +262,7 @@ func (s *Server) handleWiFiScan(w http.ResponseWriter, r *http.Request) {
 		Networks:    res.Networks,
 		Remediation: res.Remediation,
 		Error:       res.Error,
+		Old:         res.Old,
 	})
 }
 

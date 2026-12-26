@@ -2,6 +2,7 @@ package troubleshooting_test
 
 import (
 	"errors"
+	"fmt"
 	"slices"
 	"strings"
 	"testing"
@@ -144,6 +145,22 @@ func TestScanResolvesAndSucceeds(t *testing.T) {
 	}
 	if len(got.Networks) != 1 {
 		t.Errorf("networks = %v, want 1", got.Networks)
+	}
+}
+
+// Without a new scan the earlier results come through, and are named as such.
+func TestScanGivesOldResultsAsOld(t *testing.T) {
+	hw := &fakeHardware{
+		scannerAvail: true, radios: []string{"wlan0"}, scanNets: []*wifi.ScannedNetwork{{SSID: "office"}},
+		scanErr: fmt.Errorf("%w on wlan0: not permitted", wifi.ErrNotScanned),
+	}
+	m := troubleshooting.NewManagement(hw, fakeLister{}, &fakeStore{resolved: "wlan0"})
+	if got := m.Scan(""); !got.Old || !got.Available || got.Error != "" || len(got.Networks) != 1 {
+		t.Errorf("got %+v, want the one network, marked as old", got)
+	}
+	hw.scanErr = nil
+	if got := m.Scan(""); got.Old {
+		t.Error("a new scan is marked as old")
 	}
 }
 

@@ -120,7 +120,6 @@
         "signalDbm",
         "beacons",
         "recentDeauths",
-        "lastSeen",
         "stations"
       ]
     },

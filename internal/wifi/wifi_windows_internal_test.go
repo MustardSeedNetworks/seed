@@ -125,6 +125,31 @@ func TestANetworkFromWindowsTable(t *testing.T) {
 	}
 }
 
+// TestNetworksKeepTheirAge: what Windows still has from earlier is not passed off as
+// heard now, and only a scan that the radio gave up falls back to it.
+func TestNetworksKeepTheirAge(t *testing.T) {
+	t.Parallel()
+	now := time.Now()
+	got := networksFrom([]wlanapi.BSS{
+		{BSSID: accessPoint(1), FreqMHz: 2412, SeenAgo: time.Minute, HasSeenAgo: true},
+		{BSSID: accessPoint(2), FreqMHz: 2412},
+	}, now)
+	if len(got) != 2 || !got[0].LastSeen.Equal(now.Add(-time.Minute)) || !got[1].LastSeen.IsZero() {
+		t.Errorf("got %s", asJSON(got))
+	}
+	for err, want := range map[error]bool{
+		wlanapi.ErrScanFailed: true, context.DeadlineExceeded: true,
+		wlanapi.ErrNoAnswer: false, wlanapi.ErrLocationDenied: false, wlanapi.ErrServiceOff: false,
+	} {
+		if gaveUp(fmt.Errorf("wlanapi: scan: %w", err)) != want {
+			t.Errorf("%v: want earlier results: %v", err, want)
+		}
+	}
+	if err := scanError("Wi-Fi", fmt.Errorf("%w: %w", ErrNotScanned, wlanapi.ErrScanFailed)); !errors.Is(err, ErrNotScanned) {
+		t.Errorf("scan error = %v, want ErrNotScanned", err)
+	}
+}
+
 func TestConnectResult(t *testing.T) {
 	t.Parallel()
 	for name, tt := range map[string]struct {

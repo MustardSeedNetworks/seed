@@ -32,7 +32,10 @@ vi.mock('../../../api', () => ({
   },
 }));
 
+let oldScan = false;
+
 beforeEach(async () => {
+  oldScan = false;
   mockGet.mockImplementation((path: string) => {
     if (path.includes('/users/me')) {
       return Promise.resolve({ username: 'u', role: 'operator', isActive: true });
@@ -42,6 +45,7 @@ beforeEach(async () => {
     }
     if (path.includes('/wifi/scan')) {
       return Promise.resolve({
+        old: oldScan,
         networks: [
           {
             ssid: 'lab-ap',
@@ -65,25 +69,37 @@ afterEach(async () => {
   await i18n.changeLanguage('en');
 });
 
+async function openSettings(): Promise<void> {
+  render(
+    <RoleProvider isAuthenticated={true}>
+      <WiFiSettings
+        wifiSettings={{
+          interface: 'wlan0',
+          savedInterface: 'wlan0',
+          availableWifi: ['wlan0'],
+          isWireless: true,
+        }}
+        setWifiSettings={(): void => undefined}
+        wifiStatus="idle"
+      />
+    </RoleProvider>,
+  );
+  await userEvent.click(await screen.findByRole('button', { name: /wi-?fi/i }));
+}
+
+it('says when the list is from an earlier scan, and only then', async () => {
+  oldScan = true;
+  await openSettings();
+  expect(await screen.findByText(/Estas redes son de uno anterior/)).toBeInTheDocument();
+  expect(screen.getByText('lab-ap')).toBeInTheDocument();
+});
+
 describe('WiFiSettings — Spanish, with no English left behind', () => {
   it('labels the scan list, the connect dialog and the saved networks', async () => {
-    render(
-      <RoleProvider isAuthenticated={true}>
-        <WiFiSettings
-          wifiSettings={{
-            interface: 'wlan0',
-            savedInterface: 'wlan0',
-            availableWifi: ['wlan0'],
-            isWireless: true,
-          }}
-          setWifiSettings={(): void => undefined}
-          wifiStatus="idle"
-        />
-      </RoleProvider>,
-    );
-    await userEvent.click(await screen.findByRole('button', { name: /wi-?fi/i }));
+    await openSettings();
 
     expect(await screen.findByText('Can. 36')).toBeInTheDocument();
+    expect(screen.queryByTestId('wifi-old-networks')).not.toBeInTheDocument();
     expect(screen.getByText(/Redes disponibles/)).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Olvidar' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Desconectar' })).toBeInTheDocument();
