@@ -10,6 +10,7 @@ import (
 
 	"github.com/MustardSeedNetworks/roots/pkg/apierr"
 
+	"github.com/MustardSeedNetworks/seed/internal/config"
 	"github.com/MustardSeedNetworks/seed/internal/i18n"
 	"github.com/MustardSeedNetworks/seed/internal/license"
 	"github.com/MustardSeedNetworks/seed/internal/logging"
@@ -55,16 +56,6 @@ func (s *Server) enforceMultiClientGate(w http.ResponseWriter, r *http.Request) 
 	return false
 }
 
-// profileInterfaceShape is the part of a profile's ConfigJSON that names
-// interfaces to use besides the selected one.
-type profileInterfaceShape struct {
-	Interface struct {
-		WiFi     string   `json:"wifi"`
-		Ethernet []string `json:"ethernet"`
-		WiFiList []string `json:"wifi_list"`
-	} `json:"interface"`
-}
-
 // enforceMultiInterfaceGate returns true if the request may proceed. Without the
 // `multi_interface` feature it writes a 422 and returns false when the profile
 // lists an interface besides the selected one and the one for Wi-Fi.
@@ -75,8 +66,10 @@ func (s *Server) enforceMultiInterfaceGate(w http.ResponseWriter, r *http.Reques
 		return true
 	}
 
-	var shape profileInterfaceShape
-	if err := json.Unmarshal(rawConfig, &shape); err != nil {
+	var profile struct {
+		Interface config.InterfaceConfig `json:"interface"`
+	}
+	if err := json.Unmarshal(rawConfig, &profile); err != nil {
 		// Malformed JSON is the caller's problem to surface; let the downstream
 		// validation reject it. We must not gate on parse failure or we'd lock
 		// operators out of fixing bad configs.
@@ -84,7 +77,7 @@ func (s *Server) enforceMultiInterfaceGate(w http.ResponseWriter, r *http.Reques
 		return true
 	}
 
-	ifc := shape.Interface
+	ifc := profile.Interface
 	// While Seed waits for the chosen interface, that one is selected as well.
 	selected := []string{"", s.currentInterface(), s.chosenInterface().Name}
 	if !namesOther(ifc.Ethernet, selected) && !namesOther(ifc.WiFiList, append(selected, ifc.WiFi)) {

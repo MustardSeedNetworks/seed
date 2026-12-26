@@ -296,7 +296,7 @@ done
 
 port=$(free_port)
 printf '%s\n' \
-  "{\"server\":{\"port\":$port},\"interface\":{\"default\":\"$seed_link\",\"fallbacks\":[],\"startup_retries\":0,\"startup_retry_wait\":0},\"database\":{\"path\":\"$run_dir/seed.db\"},\"logging\":{\"file\":\"$run_dir/seed.log\"}}" \
+  "{\"server\":{\"port\":$port},\"interface\":{\"chosen\":{\"name\":\"$seed_link\"},\"fallbacks\":[],\"startup_retries\":0,\"startup_retry_wait\":0},\"database\":{\"path\":\"$run_dir/seed.db\"},\"logging\":{\"file\":\"$run_dir/seed.log\"}}" \
   >"$run_dir/config.json"
 
 # Root for the raw sockets the sweep uses; HOME repointed so the host's own
