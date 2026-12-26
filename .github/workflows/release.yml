@@ -447,6 +447,16 @@ jobs:
           checks: release-go
           args: dist
 
+      - name: Assert Seed runs the iperf3 in its archive
+        run: ./scripts/test-archive-iperf3.sh dist/seed-*-linux-amd64.tar.gz
+
+      - name: See what an install from the archive takes along (proof only)
+        run: |
+          mkdir -p "$RUNNER_TEMP/x/home" && tar -xzf dist/seed-*-linux-amd64.tar.gz -C "$RUNNER_TEMP/x"
+          HOME="$RUNNER_TEMP/x/home" "$RUNNER_TEMP/x/seed" install --user --no-service || echo "install ended with $?"
+          find "$RUNNER_TEMP/x/home" -type f | sort
+          find "$RUNNER_TEMP/x/home" -name 'iperf3*' | grep . || echo "no iperf3 was installed"
+
       - name: Verify release asset coverage
         run: go run ./cmd/verify-release-assets
 
