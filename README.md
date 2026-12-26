@@ -380,8 +380,8 @@ guarantee a reservation. The update then goes on without one and logs
 `update.room_not_held`.
 
 After a new version has filled the disk, there may be no room to read the current
-accounts. Seed then signs everyone out and revokes every API token, and Settings >
-About says so. Sign in again and create new tokens.
+accounts. Seed then signs everyone out and ends every API token, and says so in
+Settings > About. Make room, sign in again and create new tokens.
 
 If the change fails part of the way and the previous version runs again before
 the next try, Seed makes a second copy with what was written in between. It keeps
