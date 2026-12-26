@@ -811,6 +811,15 @@
     "requestPending": "Instalación solicitada. Seed se reinicia cuando se aplica la actualización.",
     "runActive": "Hay una prueba, captura o escaneo en curso. La actualización espera a que termine.",
     "loadFailed": "No se pudo cargar el estado de actualización: {{reason}}",
+    "updater": {
+      "title": "En este momento no se pueden instalar actualizaciones desde esta página",
+      "missing": "Falta el componente de Seed que instala las actualizaciones ({{name}}). Vuelva a instalar el paquete más reciente de Seed en el equipo de Seed.",
+      "off": "El componente de Seed que instala las actualizaciones está desactivado ({{name}}). Para activarlo:",
+      "failed": "El componente de Seed que instala las actualizaciones no se inició ({{name}}). No se cambió nada.",
+      "log": "Para ver el motivo:",
+      "again": "Después, inicie de nuevo ese componente:",
+      "retry": "Cuando esté resuelto, repita aquí la instalación o la vuelta a la versión anterior."
+    },
     "changelog": {
       "title": "Novedades hasta {{target}}",
       "loading": "Cargando las notas de la versión...",

@@ -17,6 +17,7 @@ test('Escape and Tab still work in Settings after Check now', async ({ page }) =
     requestPending: false,
     runActive: false,
     rollback: null,
+    updater: null,
   };
   let checks = 0;
   await skipSetupWizard(page);

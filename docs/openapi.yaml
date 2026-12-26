@@ -11839,6 +11839,10 @@ components:
                     oneOf:
                         - $ref: '#/components/schemas/UndoneUpdate'
                         - type: "null"
+                updater:
+                    oneOf:
+                        - $ref: '#/components/schemas/UpdaterDown'
+                        - type: "null"
             required:
                 - settings
                 - availability
@@ -11847,6 +11851,7 @@ components:
                 - requestPending
                 - runActive
                 - rollback
+                - updater
             type: object
         UpdateRollback:
             additionalProperties: false
@@ -11915,6 +11920,30 @@ components:
                     type: boolean
                 role:
                     type: string
+            type: object
+        UpdaterDown:
+            additionalProperties: false
+            properties:
+                fix:
+                    type: string
+                log:
+                    type: string
+                name:
+                    type: string
+                shell:
+                    enum:
+                        - posix
+                        - powershell-admin
+                    type: string
+                state:
+                    enum:
+                        - missing
+                        - "off"
+                        - failed
+                    type: string
+            required:
+                - state
+                - name
             type: object
         UserResponse:
             additionalProperties: false

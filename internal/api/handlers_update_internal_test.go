@@ -1,7 +1,6 @@
 package api
 
 import (
-	"context"
 	"crypto/rand"
 	"encoding/json"
 	"errors"
@@ -72,11 +71,11 @@ func newUpdateTestServer(t *testing.T, mirror *releaseMirror, settings update.Se
 		t.Fatal(err)
 	}
 	s.updates = &updater{
-		dir:       dir,
-		running:   "0.300.0",
-		checker:   newMirrorChecker(t, mirror, dir, func() (bool, error) { return true, nil }),
-		runs:      newRunLock(dir),
-		startTask: func(context.Context) error { return nil },
+		dir:     dir,
+		running: "0.300.0",
+		checker: newMirrorChecker(t, mirror, dir, func() (bool, error) { return true, nil }),
+		runs:    newRunLock(dir),
+		starter: &fakeStarter{},
 	}
 	s.routes = s.newRegistrar()
 	s.routes.RegisterAll(s.updateRoutes())
@@ -379,49 +378,23 @@ func TestUpdateInstall(t *testing.T) {
 	}
 }
 
-// Windows watches no request file, so Install starts the update task. A task
-// that does not start leaves the request for the daily run.
-func TestUpdateInstallStartsTheWindowsTask(t *testing.T) {
-	t.Parallel()
-
-	s := newUpdateTestServer(t, newReleaseMirror(t, "v0.301.0", false), update.Settings{Mode: update.ModeCheck})
-	started := 0
-	s.updates.startTask = func(context.Context) error {
-		if _, pending, err := update.PendingRequest(s.updates.dir); err != nil || !pending {
-			t.Errorf("the task started before the request was saved (%v)", err)
-		}
-		started++
-		return errors.New("schtasks: access denied")
-	}
-	if rec, _ := updateCall(t, s, http.MethodPost, "/check", "admin", ""); rec.Code != http.StatusOK {
-		t.Fatalf("check: %d", rec.Code)
-	}
-	rec, resp := updateCall(t, s, http.MethodPost, "/install", "admin", "")
-	if rec.Code != http.StatusAccepted || !resp.RequestPending || started != 1 {
-		t.Fatalf("install: %d, pending %v, started %d times", rec.Code, resp.RequestPending, started)
-	}
-}
-
 // raiseFixture is an updater with an install waiting and two runs holding the
 // lock.
 type raiseFixture struct {
 	*updater
 
 	waiting update.Request
-	started int
+	starter *fakeStarter
 	ends    []func()
 }
 
 func newRaiseFixture(t *testing.T) *raiseFixture {
 	t.Helper()
-	f := &raiseFixture{waiting: update.Request{
+	f := &raiseFixture{starter: &fakeStarter{}, waiting: update.Request{
 		Action: update.ActionInstall, Trigger: update.TriggerRequest,
 		RequestedAt: time.Date(2026, time.December, 1, 3, 0, 0, 0, time.UTC), By: "admin",
 	}}
-	f.updater = &updater{dir: t.TempDir(), startTask: func(context.Context) error {
-		f.started++
-		return nil
-	}}
+	f.updater = &updater{dir: t.TempDir(), starter: f.starter}
 	f.runs = newRunLock(f.dir)
 	f.runs.onIdle(f.reraiseRequest)
 	for _, kind := range []string{speedtestJobKind, iperfJobKind} {
@@ -453,13 +426,14 @@ func TestLastRunEndRaisesTheWaitingRequest(t *testing.T) {
 
 	f := newRaiseFixture(t)
 	f.ends[0]()
-	if req := f.request(t); f.started != 0 || req != f.waiting {
-		t.Fatalf("raised with a run active: %+v, task started %d times", req, f.started)
+	if req := f.request(t); f.starter.started != 0 || req != f.waiting {
+		t.Fatalf("raised with a run active: %+v, task started %d times", req, f.starter.started)
 	}
 	f.ends[1]()
 	raised := f.request(t)
-	if f.started != 1 || !raised.RequestedAt.After(f.waiting.RequestedAt) {
-		t.Fatalf("request after the last run = %+v, task started %d times; want it raised once", raised, f.started)
+	if f.starter.started != 1 || !raised.RequestedAt.After(f.waiting.RequestedAt) {
+		t.Fatalf("request after the last run = %+v, task started %d times; want it raised once",
+			raised, f.starter.started)
 	}
 	if raised.RequestedAt = f.waiting.RequestedAt; raised != f.waiting {
 		t.Fatalf("request raised as %+v, want %+v", raised, f.waiting)
@@ -480,8 +454,8 @@ func TestLastRunEndDropsAWaitingRollback(t *testing.T) {
 	}
 	f.ends[0]()
 	f.ends[1]()
-	if _, pending, err := update.PendingRequest(f.dir); f.started != 0 || pending || err != nil {
-		t.Fatalf("task started %d times, request pending %v, %v", f.started, pending, err)
+	if _, pending, err := update.PendingRequest(f.dir); f.starter.started != 0 || pending || err != nil {
+		t.Fatalf("task started %d times, request pending %v, %v", f.starter.started, pending, err)
 	}
 	st, found, err := update.LoadStatus(f.dir)
 	if err != nil || !found || st.Outcome != update.OutcomeRollbackRefused || st.Error == "" {
@@ -498,8 +472,8 @@ func TestRunEndWithNothingWaitingStartsNothing(t *testing.T) {
 	}
 	f.ends[0]()
 	f.ends[1]()
-	if _, pending, err := update.PendingRequest(f.dir); f.started != 0 || pending || err != nil {
-		t.Fatalf("task started %d times, request pending %v, %v", f.started, pending, err)
+	if _, pending, err := update.PendingRequest(f.dir); f.starter.started != 0 || pending || err != nil {
+		t.Fatalf("task started %d times, request pending %v, %v", f.starter.started, pending, err)
 	}
 }
 
@@ -514,8 +488,8 @@ func TestStoppingDaemonRaisesNothing(t *testing.T) {
 	}
 	f.ends[0]()
 	f.ends[1]()
-	if req := f.request(t); f.started != 0 || req != f.waiting {
-		t.Fatalf("raised while stopping: %+v, task started %d times", req, f.started)
+	if req := f.request(t); f.starter.started != 0 || req != f.waiting {
+		t.Fatalf("raised while stopping: %+v, task started %d times", req, f.starter.started)
 	}
 }
 

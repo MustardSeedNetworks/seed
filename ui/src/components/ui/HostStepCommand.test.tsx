@@ -37,7 +37,7 @@ describe('HostStepCommand', () => {
     render(<HostStepCommand step={step} reason="Why this is on the host." testId="step" />);
 
     expect(screen.getByTestId('step')).toHaveTextContent('Why this is on the host.');
-    expect(screen.getByTestId('step-shell')).toHaveTextContent(shell);
+    expect(screen.getByTestId('step-command-where')).toHaveTextContent(shell);
     expect(screen.getByTestId('step-command')).toHaveTextContent(step.command);
   });
 
@@ -46,9 +46,11 @@ describe('HostStepCommand', () => {
     Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true });
     render(<HostStepCommand step={POSIX} reason="r" testId="step" />);
 
-    fireEvent.click(screen.getByTestId('step-copy'));
+    fireEvent.click(screen.getByTestId('step-command-copy'));
 
-    await waitFor(() => expect(screen.getByTestId('step-copy')).toHaveTextContent('Copied'));
+    await waitFor(() =>
+      expect(screen.getByTestId('step-command-copy')).toHaveTextContent('Copied'),
+    );
     expect(writeText).toHaveBeenCalledWith(POSIX.command);
   });
 });

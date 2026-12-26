@@ -28,6 +28,7 @@ function makeState(over: Partial<UpdateResponse> = {}): UpdateResponse {
     requestPending: false,
     runActive: false,
     rollback: null,
+    updater: null,
     ...over,
   };
 }
@@ -242,11 +243,25 @@ describe('UpdateSettings', () => {
     await waitFor(() => expect(screen.getByTestId('update-rollback-open')).toBeDisabled());
   });
 
+  it('says beside Roll back why nothing would start it', async () => {
+    state = makeState({
+      rollback: rollbackPoint,
+      updater: { state: 'off', name: 'seed-update.path', fix: 'sudo enable-it', shell: 'posix' },
+    });
+    renderSection();
+
+    expect(await screen.findByTestId('update-rollback-updater')).toHaveTextContent(
+      'sudo enable-it',
+    );
+    expect(screen.getByTestId('update-rollback-open')).toBeEnabled();
+  });
+
   it('offers no Roll back without a point to return to', async () => {
-    state = makeState();
+    state = makeState({ updater: { state: 'missing', name: 'seed-update.path' } });
     renderSection();
 
     await waitFor(() => expect(screen.getByTestId('update-mode-off')).toBeEnabled());
+    expect(screen.queryByTestId('update-rollback-updater')).not.toBeInTheDocument();
     expect(screen.queryByTestId('update-rollback')).not.toBeInTheDocument();
   });
 

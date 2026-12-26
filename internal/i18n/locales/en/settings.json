@@ -811,6 +811,15 @@
     "requestPending": "Install requested. Seed restarts when the update is applied.",
     "runActive": "A test, capture or scan is running. The update waits until it ends.",
     "loadFailed": "Could not load the update state: {{reason}}",
+    "updater": {
+      "title": "Updates cannot be installed from this page at the moment",
+      "missing": "The part of Seed that installs updates is missing ({{name}}). Install the newest Seed package again on the Seed host.",
+      "off": "The part of Seed that installs updates is switched off ({{name}}). Switch it on:",
+      "failed": "The part of Seed that installs updates did not start ({{name}}). Nothing was changed.",
+      "log": "To see why:",
+      "again": "Then start it again:",
+      "retry": "Once that is solved, install the update or roll back here again."
+    },
     "changelog": {
       "title": "What's new up to {{target}}",
       "loading": "Loading the release notes...",

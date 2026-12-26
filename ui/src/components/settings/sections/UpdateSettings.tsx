@@ -24,6 +24,7 @@ import { RefreshCw } from '../../ui/Icons';
 import { UpdateChangelog } from './UpdateChangelog';
 import { UpdateLastAttempt } from './UpdateLastAttempt';
 import { UpdateRollback } from './UpdateRollback';
+import { UpdaterDown } from './UpdaterDown';
 import { UpdateUndone } from './UpdateUndone';
 
 function isUpdateMode(value: string): value is UpdateMode {
@@ -207,6 +208,10 @@ export function UpdateSettings(): JSX.Element {
 
         {callsOut && latest ? (
           <UpdateChangelog target={latest} notesUrl={state.availability?.notesUrl} />
+        ) : null}
+
+        {isAdmin && state?.rollback && state.updater ? (
+          <UpdaterDown down={state.updater} testId="update-rollback-updater" />
         ) : null}
 
         {isAdmin && state?.rollback ? (

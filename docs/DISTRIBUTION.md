@@ -322,6 +322,13 @@ The root-owned job that installs:
 | macOS | `com.seed.update` (`/usr/local/seed/logs/update.log`) | Starts within seconds |
 | Windows | Scheduled task `Seed Update` | Starts within seconds |
 
+When Settings or the update notice says that updates cannot be installed from the
+page, that job is missing, switched off or failed, so nothing would take the
+request. Seed leaves none behind, and refuses to roll back the same way. If the job
+is missing, install the newest package again. Otherwise the page shows the command
+for this host, such as `sudo systemctl enable --now seed-update.path`.
+`sudo seed update` works either way.
+
 A power failure can cut an update off. A second job (`seed-update-boot.timer`, on
 macOS `com.seed.update-boot`) finishes or undoes it. It runs shortly after a boot
 and every five minutes from then on. While another program is installing packages on

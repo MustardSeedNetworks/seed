@@ -13,6 +13,7 @@ export interface UpdateResponse {
   requestPending: boolean;
   runActive: boolean;
   rollback: UpdateRollback | null;
+  updater: UpdaterDown | null;
 }
 export interface UpdateSettings {
   mode: 'off' | 'check' | 'automatic';
@@ -59,4 +60,11 @@ export interface UpdateRollback {
   version: string;
   replacedBy: string;
   at: string;
+}
+export interface UpdaterDown {
+  state: 'missing' | 'off' | 'failed';
+  name: string;
+  fix?: string;
+  log?: string;
+  shell?: 'posix' | 'powershell-admin';
 }

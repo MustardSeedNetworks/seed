@@ -295,6 +295,7 @@ jobs:
       darwin-test-command: |
         go test -race ./internal/netif/ ./internal/system/ ./internal/wifi/...
         SEED_NEIGHBOURS_VISIBLE=1 go test ./internal/discovery/enumerate/ -run 'StatesMatch|ReadARPTablePlatform|SenderIsTold' -v
+        SEED_TEST_UPDATER=missing go test ./internal/api/ -run '^TestTheUpdaterOnThisHost$' -count=1 -v
         ./scripts/test-macos-untrust.sh
         go test ./internal/api/ -run GoingBackAVersion -v
       # The second run adds network adapters, which other packages' tests would
