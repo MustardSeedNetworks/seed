@@ -1,0 +1,37 @@
+name: Proof, the macOS package leaves the service as it was
+on:
+  push:
+    branches: [proof/service-mac]
+permissions:
+  contents: read
+jobs:
+  mac:
+    runs-on: macos-latest
+    timeout-minutes: 95
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: MustardSeedNetworks/.github/.github/actions/setup-node@6f5bdc6946a16439c7b0636255857c6c3efc0880 # v1.42.0
+      - uses: MustardSeedNetworks/.github/.github/actions/setup-go@6f5bdc6946a16439c7b0636255857c6c3efc0880 # v1.42.0
+      - name: Build the packages
+        timeout-minutes: 35
+        run: bash proof/build.sh seed 0.309.0 > "$RUNNER_TEMP/build.log" 2>&1 || { tail -80 "$RUNNER_TEMP/build.log"; exit 1; }
+      - name: Install them over each other
+        timeout-minutes: 55
+        run: |
+          sw_vers -productVersion
+          set -o pipefail
+          sudo bash proof/mac.sh seed 8443 0.309.0 "$HOME/releases" 2>&1 | tee "$RUNNER_TEMP/round.log"
+      - name: The installer's log
+        if: always()
+        run: grep -iE 'seed' /var/log/install.log | tail -400 > "$RUNNER_TEMP/install.log" || true
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: proof
+          path: ${{ runner.temp }}/*.log
+          retention-days: 3
