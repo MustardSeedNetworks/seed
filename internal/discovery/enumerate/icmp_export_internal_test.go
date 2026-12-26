@@ -2,7 +2,10 @@
 
 package enumerate
 
-import "time"
+import (
+	"net/netip"
+	"time"
+)
 
 // ICMPPingerTestAccessor exposes the ICMP pinger's socket-free logic.
 //
@@ -62,12 +65,12 @@ func (a *ICMPPingerTestAccessor) ExtractEchoReplySeq(data []byte) (int, bool) {
 func (a *ICMPPingerTestAccessor) AddPending(seq int, ip string) {
 	a.Pinger.pendingMu.Lock()
 	defer a.Pinger.pendingMu.Unlock()
-	a.Pinger.pending[seq] = &pendingPing{ip: ip, seq: seq, start: time.Now()}
+	a.Pinger.pending[seq] = &pendingPing{ip: ip, to: netip.MustParseAddr(ip), seq: seq, start: time.Now()}
 }
 
 // CompletePendingPing exposes completePendingPing, returning the IP it held.
-func (a *ICMPPingerTestAccessor) CompletePendingPing(seq int) (string, bool) {
-	pp, found := a.Pinger.completePendingPing(seq)
+func (a *ICMPPingerTestAccessor) CompletePendingPing(seq int, from string) (string, bool) {
+	pp, found := a.Pinger.completePendingPing(seq, netip.MustParseAddr(from))
 	if !found {
 		return "", false
 	}
