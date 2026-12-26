@@ -1,9 +1,9 @@
 import {
   expectNoClippedText,
   expectNoHorizontalScroll,
-  setLanguage,
 } from '@mustardseednetworks/ui-shared/e2e/languageLayout';
 import { test } from './fixtures';
+import { setLanguage } from './helpers/language';
 
 /**
  * Language layout sanity (ES overflow detection)
@@ -20,17 +20,14 @@ import { test } from './fixtures';
  * Full pixel-diff visual regression is intentionally NOT in this
  * spec — see the cross-repo discussion in niac-go#733 for rationale.
  *
- * Mirrors niac-go#733 for cross-product coverage. Uses seed's bare
- * `language` localStorage key.
+ * Mirrors niac-go#733 for cross-product coverage.
  */
-
-const LOCAL_STORAGE_KEY = 'language';
 
 test.describe('Language layout sanity', () => {
   for (const lang of ['en', 'es'] as const) {
     test.describe(`${lang.toUpperCase()} dashboard`, () => {
       test.beforeEach(async ({ page }) => {
-        await setLanguage(page, LOCAL_STORAGE_KEY, lang);
+        await setLanguage(page, lang);
         await page.goto('/');
         await page.waitForLoadState('domcontentloaded');
       });

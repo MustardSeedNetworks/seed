@@ -1,6 +1,6 @@
-import { setLanguage } from '@mustardseednetworks/ui-shared/e2e/languageLayout';
 import { expect, type Locator, type Page } from '@playwright/test';
 import { test } from './fixtures';
+import { setLanguage } from './helpers/language';
 
 /**
  * The page header and the rail footer fit their space, in English and Spanish.
@@ -11,7 +11,6 @@ import { test } from './fixtures';
  * checks hold Seed to them in a browser, which jsdom cannot measure.
  */
 
-const LANGUAGE_KEY = 'language';
 const PAGES = ['security', 'autotest', 'polling-targets', 'ip-sla'];
 
 async function box(locator: Locator) {
@@ -28,7 +27,7 @@ async function openPage(page: Page, path: string): Promise<void> {
 for (const lang of ['en', 'es'] as const) {
   test.describe(`header and rail fit, ${lang}`, () => {
     test.beforeEach(async ({ page }) => {
-      await setLanguage(page, LANGUAGE_KEY, lang);
+      await setLanguage(page, lang);
     });
 
     for (const width of [390, 1280]) {

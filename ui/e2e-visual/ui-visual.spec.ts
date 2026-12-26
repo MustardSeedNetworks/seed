@@ -8,6 +8,7 @@ import {
   findOffScaleTitles,
 } from '@mustardseednetworks/ui-shared/e2e/controlScale';
 import { expect, type Page, test } from '@playwright/test';
+import { setLanguage } from '../e2e/helpers/language';
 
 interface StoryIndex {
   entries: Record<string, { id: string; title: string; type: string }>;
@@ -73,7 +74,7 @@ for (const { lang, name, width, height, scale } of VARIANTS) {
       // A story that never settles should fail by name, not time the test out.
       page.setDefaultTimeout(30_000);
       await page.clock.install({ time: NOW });
-      await page.addInitScript((lng) => localStorage.setItem('language', lng), lang);
+      await setLanguage(page, lang);
     });
 
     test('every story keeps its controls and titles on the shared scale', async ({
