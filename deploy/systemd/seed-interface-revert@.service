@@ -11,6 +11,8 @@ StartLimitIntervalSec=0
 Type=exec
 ExecStart=/usr/bin/seed interface revert-address %i
 Restart=on-failure
+# systemd takes this for a proper end. A stop still ends the service.
+RestartForceExitStatus=SIGTERM
 RestartSec=10
 RuntimeMaxSec=9min
 UMask=0077
