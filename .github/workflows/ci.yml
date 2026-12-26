@@ -1061,7 +1061,7 @@ jobs:
         run: |
           SENSITIVE=".env credentials.json secrets.yaml *.pem *.key"
           for file in $SENSITIVE; do
-            if find . -name "$file" -not -path "./node_modules/*" -not -path "./.git/*" | grep -q .; then
+            if [ -n "$(find . -name "$file" -not -path "./node_modules/*" -not -path "./.git/*" -print -quit)" ]; then
               echo "ERROR: Sensitive file pattern '$file' found"
               exit 1
             fi
@@ -1357,7 +1357,7 @@ jobs:
           fi
           echo "Expected UIBuildHash: $EXPECTED"
           for bin in seed-linux-amd64 seed-linux-arm64; do
-            if strings "$bin" | grep -qF "$EXPECTED"; then
+            if strings "$bin" | grep -F "$EXPECTED" >/dev/null; then
               echo "  ✓ $bin: UIBuildHash embedded correctly"
             else
               echo "::error::$bin does not contain UIBuildHash $EXPECTED"
