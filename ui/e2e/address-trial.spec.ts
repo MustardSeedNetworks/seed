@@ -1,8 +1,8 @@
 import { skipSetupWizard } from '@mustardseednetworks/ui-shared/e2e/auth';
-import { setLanguage } from '@mustardseednetworks/ui-shared/e2e/languageLayout';
 import { expect, type Locator, type Page } from '@playwright/test';
 import { test } from './fixtures';
 import { sidebarSettingsButton } from './helpers/auth';
+import { setLanguage } from './helpers/language';
 
 /**
  * A fixed address on Linux is on trial until someone keeps it. The interface is
@@ -79,7 +79,7 @@ for (const language of ['en', 'es'] as const) {
       const text = TEXTS[language];
       await skipSetupWizard(page);
       const requests = await simulate(page);
-      await setLanguage(page, 'language', language);
+      await setLanguage(page, language);
       await page.goto('/');
       await sidebarSettingsButton(page).click();
       await page.setViewportSize({ width, height: 900 });

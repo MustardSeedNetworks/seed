@@ -1,7 +1,7 @@
 import { AUTH_STORAGE_STATE } from '@mustardseednetworks/ui-shared/e2e/auth';
-import { setLanguage } from '@mustardseednetworks/ui-shared/e2e/languageLayout';
 import { expect, type Page } from '@playwright/test';
 import { test } from './fixtures';
+import { setLanguage } from './helpers/language';
 
 /**
  * The phone menu, and the rail beside the page. Both are ui-shared's; these
@@ -118,7 +118,7 @@ for (const [width, height, rail] of [
   test(`Spanish names fit and every control is in reach at ${width}x${height}`, async ({
     page,
   }) => {
-    await setLanguage(page, 'language', 'es');
+    await setLanguage(page, 'es');
     await page.setViewportSize({ width, height });
     if (rail) await page.goto('/link');
     else await openMenu(page);
