@@ -143,7 +143,7 @@ def ready():
 
 
 def reverting():
-    return out("systemctl", "is-active", f"seed-interface-revert@{NAME}.timer", ok=False) == "active"
+    return out("systemctl", "is-active", f"seed-interface-revert@{NAME}.service", ok=False) == "active"
 
 
 TRACE = "/sys/kernel/tracing"
@@ -432,15 +432,30 @@ def after_update():
     unchanged()
 
 
-def trial():
-    """The five minutes, waited out."""
-    seed = ready()
-    seed.fix("10.77.0.70")
-    began = time.monotonic()
-    want("on trial", "10.77.0.70/24")
-    now = seed.settings()["seeds"]
-    check("the page shows the trial, and that it can be kept", now["onTrial"] and now["canKeep"], now)
-    check("the timer that goes back runs", reverting())
+def uptime():
+    return time.clock_gettime(time.CLOCK_BOOTTIME)
+
+
+def disturb():
+    """What must not move the end of a trial."""
+    for _ in range(2):
+        out("systemctl", "daemon-reload")
+        time.sleep(5)
+    for way in ("+1 hour", "-2 hours", "+1 hour"):
+        out("date", "-s", way)
+        time.sleep(3)
+    for signal in ("KILL", "TERM"):
+        out("systemctl", "kill", "-s", signal, f"seed-interface-revert@{NAME}.service")
+        time.sleep(12)
+        check(f"the service waits again after {signal}", reverting())
+    awake, all_of_it = time.monotonic(), uptime()
+    out("rtcwake", "-m", "freeze", "-s", "10")
+    slept = uptime() - all_of_it - (time.monotonic() - awake)
+    check("the machine slept", slept > 5, f"{slept:.1f} s")
+    check("the trial goes on, and the service still waits", reverting() and addresses() == ["10.77.0.70/24"], addresses())
+
+
+def update_again():
     # The same package once more goes through the scripts of an update.
     again = glob.glob("/root/new/*")[0]
     if UBUNTU:
@@ -452,10 +467,29 @@ def trial():
     check("an update leaves the trial as it is", now["onTrial"] and reverting()
           and addresses() == ["10.77.0.70/24"], (now, addresses()))
     helpers()
-    time.sleep(max(0, began + 270 - time.monotonic()))
+
+
+def trial():
+    """The five minutes, waited out: with an update in the middle, then with all that must not move the end."""
+    five_minutes(update_again)
+    five_minutes(disturb)
+
+
+def five_minutes(meanwhile):
+    seed = ready()
+    seed.fix("10.77.0.70")
+    began = uptime()
+    want("on trial", "10.77.0.70/24")
+    now = seed.settings()["seeds"]
+    check("the page shows the trial, and that it can be kept", now["onTrial"] and now["canKeep"], now)
+    check("the service that goes back waits", reverting())
+    meanwhile()
+    time.sleep(max(0, began + 270 - uptime()))
     check("still there after four and a half minutes", addresses() == ["10.77.0.70/24"], addresses())
     want("back by itself when the five minutes are over", DHCP, 90)
-    print(f"      after {time.monotonic() - began:.0f} s")
+    took = uptime() - began
+    check("after five minutes, neither earlier nor later", 298 <= took <= 312, f"{took:.0f} s")
+    print(f"      after {took:.0f} s")
     check("no file of Seed is left", not files(), files())
     seed.shows_dhcp()
     no_failed_units()
@@ -466,8 +500,9 @@ def is_kept(seed, address):
     now = seed.settings()
     check("the page shows it as kept", now["seeds"]["kept"] and not now["seeds"]["onTrial"]
           and now["mode"] == "static", now)
-    # Without the timer nothing goes back later; trial() has shown that it is the timer that does.
-    check("no timer goes back", not reverting())
+    # Without the service nothing goes back later; trial() has shown that it is the one that does.
+    time.sleep(3)  # it looks each second whether there is still a trial
+    check("no service goes back", not reverting())
     check("Seed's file is one that a restart leaves", files() and all(f.startswith("/etc/") for f in files()), files())
     print("     ", *files())
     no_failed_units()
