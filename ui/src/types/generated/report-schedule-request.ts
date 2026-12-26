@@ -12,6 +12,7 @@ export interface ReportScheduleRequest {
   schedule: Schedule;
   enabled: boolean;
   groupId?: string;
+  language: 'en' | 'es';
 }
 export interface Schedule {
   frequency: string;

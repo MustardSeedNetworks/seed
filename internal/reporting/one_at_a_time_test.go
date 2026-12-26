@@ -9,6 +9,8 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/MustardSeedNetworks/roots/pkg/reporttext"
+
 	"github.com/MustardSeedNetworks/seed/internal/database"
 	"github.com/MustardSeedNetworks/seed/internal/database/dbtest"
 	"github.com/MustardSeedNetworks/seed/internal/reporting"
@@ -58,7 +60,12 @@ func newMetricsGenerator(
 
 func generateJSON(t *testing.T, gen *reporting.GeneratorService) string {
 	t.Helper()
-	report, err := gen.Generate(t.Context(), reporting.ReportTypeExecutive, reporting.FormatJSON, nil)
+	report, err := gen.Generate(
+		t.Context(),
+		reporting.ReportTypeExecutive,
+		reporting.FormatJSON,
+		reporting.ReportParams{Language: reporttext.English},
+	)
 	require.NoError(t, err)
 	return report.ID
 }
@@ -138,7 +145,8 @@ func TestLoadFailsReportsTheLastRunLeftUnfinished(t *testing.T) {
 	}
 	for _, status := range left {
 		require.NoError(t, reports.SaveReport(t.Context(), &reporting.Report{
-			ID: string(status), Name: "r", Type: reporting.ReportTypeExecutive,
+			Parameters: reporting.ReportParams{Language: reporttext.English},
+			ID:         string(status), Name: "r", Type: reporting.ReportTypeExecutive,
 			Format: reporting.FormatJSON, Status: status, CreatedAt: time.Now(),
 		}))
 	}

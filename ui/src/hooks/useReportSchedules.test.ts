@@ -1,6 +1,24 @@
-import { describe, expect, it } from 'vitest';
+import { act, renderHook, waitFor } from '@testing-library/react';
+import { describe, expect, it, vi } from 'vitest';
+import i18n from '../i18n';
 import type { ReportScheduleInfo } from '../types/generated/report-schedule-info';
-import { draftFromSchedule, newScheduleDraft, scheduleRequest } from './useReportSchedules';
+import {
+  draftFromSchedule,
+  newScheduleDraft,
+  scheduleRequest,
+  useReportSchedules,
+} from './useReportSchedules';
+
+const mockPost = vi.fn<(path: string, body: unknown) => Promise<unknown>>();
+const mockPut = vi.fn<(path: string, body: unknown) => Promise<unknown>>();
+
+vi.mock('../api', () => ({
+  api: {
+    get: (): Promise<unknown> => Promise.resolve({ schedules: [] }),
+    post: (path: string, body: unknown): Promise<unknown> => mockPost(path, body),
+    put: (path: string, body: unknown): Promise<unknown> => mockPut(path, body),
+  },
+}));
 
 function info(schedule: ReportScheduleInfo['schedule']): ReportScheduleInfo {
   return {
@@ -10,6 +28,7 @@ function info(schedule: ReportScheduleInfo['schedule']): ReportScheduleInfo {
     format: 'csv',
     schedule,
     enabled: false,
+    language: 'en',
     createdAt: '2026-10-08T00:00:00Z',
     updatedAt: '2026-10-08T00:00:00Z',
   };
@@ -38,6 +57,7 @@ describe('scheduleRequest', () => {
       format: 'pdf',
       schedule: { frequency, ...days, hour: 23, minute: 5, timezone: 'Europe/Berlin' },
       enabled: true,
+      language: 'en',
     });
   });
 });
@@ -77,7 +97,20 @@ describe('draftFromSchedule', () => {
       format: 'csv',
       schedule: stored.schedule,
       enabled: false,
+      language: 'en',
     });
+  });
+
+  // Stored before schedules had a language; the generated type cannot say so.
+  it('gives a schedule without a language the one in use, so that a save repairs it', async () => {
+    const stored = info({ frequency: 'daily', hour: 6, minute: 0, timezone: 'UTC' });
+    Object.assign(stored, { language: '' });
+    await i18n.changeLanguage('es');
+    try {
+      expect(scheduleRequest(draftFromSchedule(stored)).language).toBe('es');
+    } finally {
+      await i18n.changeLanguage('en');
+    }
   });
 
   it('falls back to a format the template produces', () => {
@@ -86,5 +119,32 @@ describe('draftFromSchedule', () => {
       format: 'xlsx',
     });
     expect(draft.format).toBe('pdf');
+  });
+});
+
+describe('useReportSchedules', () => {
+  it('sets a new schedule up in the language in use, and leaves it alone on an edit', async () => {
+    mockPost.mockResolvedValue({});
+    mockPut.mockResolvedValue({});
+    await i18n.changeLanguage('es');
+    try {
+      const { result } = renderHook(() => useReportSchedules());
+      await waitFor(() => expect(result.current.loading).toBe(false));
+      const draft = { ...newScheduleDraft(), name: 'Nightly' };
+      await act(async () => {
+        await result.current.save(null, draft);
+        await result.current.save(
+          's1',
+          draftFromSchedule(info({ frequency: 'daily', hour: 6, minute: 0, timezone: 'UTC' })),
+        );
+      });
+      expect(mockPost).toHaveBeenCalledWith(
+        '/api/v1/report-schedules',
+        expect.objectContaining({ language: 'es' }),
+      );
+      expect(mockPut.mock.calls[0]?.[1]).toHaveProperty('language', 'en');
+    } finally {
+      await i18n.changeLanguage('en');
+    }
   });
 });

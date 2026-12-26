@@ -13,6 +13,7 @@ import type { ActionErrorValue } from '@mustardseednetworks/ui-shared/ActionErro
 import { useEffect, useState } from 'react';
 import { api } from '../api';
 import { LogComponents, logger } from '../lib/logger';
+import { reportLanguage } from '../lib/reportLanguage';
 import type { ReportScheduleInfo } from '../types/generated/report-schedule-info';
 import type { ReportScheduleRequest } from '../types/generated/report-schedule-request';
 import type { ReportSchedulesResponse } from '../types/generated/report-schedules-response';
@@ -75,6 +76,11 @@ export interface ScheduleDraft {
    * field for it, and sends it back so that a save does not widen the report.
    */
   groupId?: string;
+  /**
+   * The language the reports are written in. Nobody is there to ask when a
+   * schedule runs, so it is that of the user who set it up; an edit keeps it.
+   */
+  language: ReportScheduleRequest['language'];
 }
 
 /** The templates a schedule can limit to a device group. */
@@ -95,6 +101,7 @@ export function newScheduleDraft(): ScheduleDraft {
     time: '06:00',
     timezone: browserTimezone(),
     enabled: true,
+    language: reportLanguage(),
   };
 }
 
@@ -129,6 +136,7 @@ export function draftFromSchedule(info: ReportScheduleInfo): ScheduleDraft {
     time: scheduleTime(info.schedule.hour, info.schedule.minute),
     timezone: info.schedule.timezone,
     enabled: info.enabled,
+    language: info.language || defaults.language,
     ...(info.groupId ? { groupId: info.groupId } : {}),
   };
 }
@@ -148,6 +156,7 @@ export function scheduleRequest(draft: ScheduleDraft): ReportScheduleRequest {
       timezone: draft.timezone.trim(),
     },
     enabled: draft.enabled,
+    language: draft.language,
     ...(draft.groupId && GROUP_TEMPLATES.includes(draft.template)
       ? { groupId: draft.groupId }
       : {}),

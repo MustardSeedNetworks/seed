@@ -421,6 +421,8 @@
     "unavailableHint": "El registro del servicio desde el arranque indica por qué no se iniciaron los informes. Corríjalo y reinicie el servicio.",
     "invalidRequestHint": "Elija un tipo y formato de informe de la lista de la página Informes.",
     "groupUnsupportedHint": "Quite el grupo de dispositivos, o elija el informe de capacidad o de resumen.",
+    "languageUnsupported": "No se puede generar un informe en este idioma",
+    "languageUnsupportedHint": "Elija `en` (inglés) o `es` (español).",
     "invalidIDHint": "Abra el informe desde la lista de la página Informes.",
     "notFoundHint": "Actualice la lista de informes; puede haber caducado o haberse eliminado. Vuelva a generarlo si aún lo necesita."
   },

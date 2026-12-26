@@ -10,6 +10,7 @@ import { useEffect, useState } from 'react';
 import { api } from '../api';
 import { useApiActionError } from '../components/ui/ApiActionError';
 import { LogComponents, logger } from '../lib/logger';
+import { reportLanguage } from '../lib/reportLanguage';
 import type { ReportInfo, ReportsResponse } from '../types/generated/reports-response';
 import { isReportFinished } from '../utils/reportStatus';
 
@@ -71,7 +72,7 @@ export function useReports(): UseReportsResult {
     // Through the api client, not a raw fetch: the client attaches the
     // X-CSRF-Token this route requires.
     const result = await action.run(() =>
-      api.post(`${reportsEndpoint}/generate`, { type, format }),
+      api.post(`${reportsEndpoint}/generate`, { type, format, language: reportLanguage() }),
     );
     if (result.ok) {
       // 202: the record exists, the file does not yet. Re-read rather than

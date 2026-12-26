@@ -68,7 +68,7 @@ const (
 	pdfCellHeightBody     = 8  // Height for body text cells
 	pdfCellHeightMetric   = 7  // Height for metric rows
 	pdfCellHeightSeverity = 6  // Height for severity list items
-	pdfLabelColumnWidth   = 60 // Width for label columns in metric tables
+	pdfLabelColumnWidth   = 80 // Width for label columns in metric tables
 	pdfSeverityLabelWidth = 30 // Width for severity labels
 
 	// pdfSubsectionStart is a subsection's heading with the first lines below
@@ -172,26 +172,32 @@ func (s *GeneratorService) Generate(
 	ctx context.Context,
 	reportType ReportType,
 	format ExportFormat,
-	params *ReportParams,
+	params ReportParams,
 ) (*Report, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
+	words, err := params.texts()
+	if err != nil {
+		return nil, err
+	}
+
 	// Create report record
 	report := &Report{
-		ID:        uuid.New().String(),
-		Name:      fmt.Sprintf("%s Report - %s", reportType, time.Now().Format("2006-01-02")),
-		Type:      reportType,
-		Format:    format,
-		Status:    StatusPending,
-		CreatedAt: time.Now(),
+		ID:         uuid.New().String(),
+		Name:       reportName(words, reportType, time.Now()),
+		Parameters: params,
+		Type:       reportType,
+		Format:     format,
+		Status:     StatusPending,
+		CreatedAt:  time.Now(),
 	}
-	if params != nil {
-		report.Parameters = *params
+	if err = words.Err(); err != nil {
+		return nil, err
 	}
 
 	// Save initial report record
-	if err := s.saveReport(ctx, report); err != nil {
+	if err = s.saveReport(ctx, report); err != nil {
 		return nil, fmt.Errorf("saving report: %w", err)
 	}
 

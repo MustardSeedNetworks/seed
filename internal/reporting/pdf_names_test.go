@@ -10,6 +10,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/MustardSeedNetworks/roots/pkg/pdfdoc/pdfdoctest"
+	"github.com/MustardSeedNetworks/roots/pkg/reporttext"
 
 	"github.com/MustardSeedNetworks/seed/internal/reporting"
 	"github.com/MustardSeedNetworks/seed/internal/timeseries/forecast"
@@ -18,9 +19,16 @@ import (
 // namedPDFs is the text of each kind of PDF, whose names are all name.
 func namedPDFs(t *testing.T, name string) map[string][]string {
 	t.Helper()
+	return namedPDFsIn(t, reporttext.English, name)
+}
+
+func namedPDFsIn(t *testing.T, language reporttext.Language, name string) map[string][]string {
+	t.Helper()
 	at := time.Date(2026, time.December, 1, 9, 0, 0, 0, time.UTC)
 	window := reporting.DateRange{Start: at.AddDate(0, 0, -30), End: at}
-	report := &reporting.Report{Name: name, Type: reporting.ReportTypeDetailed}
+	report := &reporting.Report{
+		Name: name, Type: reporting.ReportTypeDetailed, Parameters: reporting.ReportParams{Language: language},
+	}
 	gen := &reporting.GeneratorService{}
 
 	network, err := gen.ExportGeneratePDF(report, &reporting.AggregatedData{
@@ -126,10 +134,11 @@ func TestPDFsPrintALongNameWhole(t *testing.T) {
 func TestPDFsSurviveAnEmojiInEveryText(t *testing.T) {
 	t.Parallel()
 	const emoji = "📶"
-	report := &reporting.Report{ID: emoji, Name: emoji, Type: emoji}
+	params := reporting.ReportParams{Language: reporttext.English}
+	report := &reporting.Report{ID: emoji, Name: emoji, Type: emoji, Parameters: params}
 	gen := &reporting.GeneratorService{}
 	network, err := gen.ExportGeneratePDF(
-		&reporting.Report{Name: emoji, Type: reporting.ReportTypeDetailed},
+		&reporting.Report{Name: emoji, Type: reporting.ReportTypeDetailed, Parameters: params},
 		&reporting.AggregatedData{
 			TopIssues: []reporting.IssueSummary{{Category: emoji, Description: emoji, Severity: emoji}},
 		},
@@ -167,35 +176,54 @@ func TestPDFsSurviveAnEmojiInEveryText(t *testing.T) {
 // it ends.
 func TestSummaryLeavesNoHeadingAlone(t *testing.T) {
 	t.Parallel()
-	headings := []string{
-		"Network Summary", "Interface Health", "Alerts", "Topology Changes", "Probe Results",
-		"Busiest interfaces (utilization of line rate)", "Interfaces with errors or discards (mean per second)",
-		"New devices", "New links",
-		// The last cell of each table's header.
-		"Mean out", "Out discards", "First seen", "Mean latency",
-	}
 	at := time.Date(2026, 12, 1, 9, 0, 0, 0, time.UTC)
 	name := strings.Repeat("Conmutador del Edificio Núñez, planta 1, ", 3)
-	moved := map[string]bool{}
-	for rows := range 40 {
-		health := slices.Repeat([]reporting.InterfaceHealth{{Target: "switch", IfName: "Gi1/0/1", InErrors: 1}}, rows)
-		sum := &reporting.NetworkSummary{
-			Window:     reporting.DateRange{Start: at, End: at},
-			Interfaces: reporting.InterfaceSummary{Busiest: health, Faulted: health[:min(rows, 1)]},
-			Topology: reporting.TopologyChanges{
-				NewNodes: []reporting.TopologyNode{{Name: name, Address: "192.0.2.1", FirstSeen: at}},
-				NewLinks: []reporting.TopologyLink{{Source: name, Target: "switch", Type: "lldp", FirstSeen: at}},
-			},
-			Probes: reporting.ProbeSummary{Outcomes: []reporting.ProbeOutcome{{Name: name, Kind: "http", Checks: 1}}},
-		}
-		pdf, err := (&reporting.GeneratorService{}).ExportGenerateSummaryPDF(&reporting.Report{Name: "Pages"}, sum)
-		require.NoError(t, err)
-		for _, page := range pdfdoctest.Pages(t, pdf) {
-			assert.NotContains(t, headings, page[len(page)-1], "with %d rows a page ends with a heading", rows)
-			moved[page[0]] = true
-		}
-	}
-	for _, heading := range []string{"Topology Changes", "New links", "Probe Results"} {
-		assert.True(t, moved[heading], "%q never had to move, so this proves nothing for it", heading)
+	for language, headings := range map[reporttext.Language][]string{
+		reporttext.English: {
+			"Topology Changes", "New links", "Probe Results",
+			"Network Summary", "Interface Health", "Alerts", "New devices",
+			"Busiest interfaces (utilization of line rate)", "Interfaces with errors or discards (mean per second)",
+			// The last cell of each table's header.
+			"Mean out", "Out discards", "First seen", "Mean latency",
+		},
+		reporttext.Spanish: {
+			"Cambios en la topología", "Enlaces nuevos", "Resultados de las sondas",
+			"Resumen de la red", "Estado de las interfaces", "Alertas", "Dispositivos nuevos",
+			"Interfaces más ocupadas (uso de la velocidad de línea)",
+			"Interfaces con errores o descartes (media por segundo)",
+			"Media de salida", "salida", "Visto por primera vez", "vez", "Latencia media",
+		},
+	} {
+		t.Run(string(language), func(t *testing.T) {
+			t.Parallel()
+			report := &reporting.Report{Name: "Pages", Parameters: reporting.ReportParams{Language: language}}
+			moved := map[string]bool{}
+			for rows := range 40 {
+				health := slices.Repeat(
+					[]reporting.InterfaceHealth{{Target: "switch", IfName: "Gi1/0/1", InErrors: 1}}, rows)
+				sum := &reporting.NetworkSummary{
+					Window:     reporting.DateRange{Start: at, End: at},
+					Interfaces: reporting.InterfaceSummary{Busiest: health, Faulted: health[:min(rows, 1)]},
+					Topology: reporting.TopologyChanges{
+						NewNodes: []reporting.TopologyNode{{Name: name, Address: "192.0.2.1", FirstSeen: at}},
+						NewLinks: []reporting.TopologyLink{
+							{Source: name, Target: "switch", Type: "lldp", FirstSeen: at},
+						},
+					},
+					Probes: reporting.ProbeSummary{
+						Outcomes: []reporting.ProbeOutcome{{Name: name, Kind: "http", Checks: 1}},
+					},
+				}
+				pdf, err := (&reporting.GeneratorService{}).ExportGenerateSummaryPDF(report, sum)
+				require.NoError(t, err)
+				for _, page := range pdfdoctest.Pages(t, pdf) {
+					assert.NotContains(t, headings, page[len(page)-1], "with %d rows a page ends with a heading", rows)
+					moved[page[0]] = true
+				}
+			}
+			for _, heading := range headings[:3] {
+				assert.True(t, moved[heading], "%q never had to move, so this proves nothing for it", heading)
+			}
+		})
 	}
 }

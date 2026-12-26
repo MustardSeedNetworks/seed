@@ -1,0 +1,1 @@
+- **Scheduled reports:** report schedules set up before this version no longer run until you open each one under Reports and save it. Reports are now written in the language of whoever set the schedule up, and an older schedule has none.

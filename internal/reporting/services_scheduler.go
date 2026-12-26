@@ -13,6 +13,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/MustardSeedNetworks/roots/pkg/reporttext"
 	"github.com/MustardSeedNetworks/roots/pkg/supervise"
 	"github.com/google/uuid"
 
@@ -241,6 +242,9 @@ func (s *SchedulerService) runScheduledReport(ctx context.Context, schedule *Sch
 // the run fails, and is never widened to every device.
 func (s *SchedulerService) generateScheduled(ctx context.Context, schedule *ScheduledReport) error {
 	params := schedule.Parameters
+	if params.Language == "" {
+		return fmt.Errorf("the schedule has no language, edit and save it: %w", reporttext.ErrLanguage)
+	}
 	if schedule.GroupID != "" {
 		s.mu.RLock()
 		resolve := s.resolve
@@ -254,7 +258,7 @@ func (s *SchedulerService) generateScheduled(ctx context.Context, schedule *Sche
 		}
 		params.Group = group
 	}
-	_, err := s.generator.GenerateFromTemplate(ctx, schedule.Template, schedule.Format, &params)
+	_, err := s.generator.GenerateFromTemplate(ctx, schedule.Template, schedule.Format, params)
 	return err
 }
 
