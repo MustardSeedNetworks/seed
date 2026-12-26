@@ -90,11 +90,10 @@ func (s *Server) rescanAfterLinkUp() {
 	logging.GetLogger().Info("Link up - rescanning; passive capture was never stopped")
 
 	go func() {
-		if err := s.discoveryService().Scan(context.Background()); err != nil {
-			// A scan already in flight is the expected outcome of a link that
-			// flaps, not a failure worth warning about.
+		if err := s.discoveryService().Rescan(context.Background()); err != nil {
+			// One that has started since the link came up is on the right network.
 			if errors.Is(err, enumerate.ErrScanInProgress) {
-				logging.GetLogger().Debug("Link up - a scan was already running")
+				logging.GetLogger().Debug("Link up - another scan has just started")
 				return
 			}
 			logging.GetLogger().Warn("Link up - rescan failed", "error", err)

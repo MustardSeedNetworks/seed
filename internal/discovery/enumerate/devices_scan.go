@@ -16,47 +16,112 @@ import (
 	"github.com/MustardSeedNetworks/seed/internal/logging"
 )
 
-// Scan performs an active network scan and aggregates results.
+// Scan performs an active network scan and aggregates results. If StartOver is called
+// meanwhile, what was found is dropped and the scan begins again.
 // Returns ErrScanInProgress if a scan is already running.
 func (d *DeviceDiscovery) Scan(ctx context.Context) error {
+	return d.scan(ctx, false)
+}
+
+// ScanAfterLinkUp is Scan for an interface that may still be waiting for its address.
+func (d *DeviceDiscovery) ScanAfterLinkUp(ctx context.Context) error {
+	return d.scan(ctx, true)
+}
+
+func (d *DeviceDiscovery) scan(ctx context.Context, awaitAddress bool) error {
 	d.mu.Lock()
 	if d.scanning {
 		d.mu.Unlock()
 		return ErrScanInProgress
 	}
-	gate, iface := d.scanGate, d.interfaceName
-	if gate != nil {
-		if err := gate(iface); err != nil {
-			d.mu.Unlock()
-			return err
-		}
+	if err := d.mayScan(); err != nil {
+		d.mu.Unlock()
+		return err
 	}
 	d.scanning = true
 	life := d.life
 	d.mu.Unlock()
 
-	defer func() {
-		d.mu.Lock()
-		d.scanning = false
-		d.lastScan = time.Now()
-		d.mu.Unlock()
-	}()
+	for ; ; awaitAddress = true {
+		err := d.scanRound(ctx, life, awaitAddress)
 
-	// Perform ARP scan
-	sweepCtx, endSweep := untilStopped(ctx, life)
-	defer endSweep()
-	if err := d.arpScanner.Scan(sweepCtx); err != nil {
+		d.mu.Lock()
+		startOver := d.startOver && ctx.Err() == nil && life.Err() == nil
+		d.startOver = false
+		if startOver {
+			err = d.mayScan()
+		}
+		if !startOver || err != nil {
+			d.scanning = false
+			d.lastScan = time.Now()
+			d.mu.Unlock()
+			return err
+		}
+		d.mu.Unlock()
+		logging.GetLogger().InfoContext(ctx, "The network may have changed: the scan starts over")
+	}
+}
+
+// StartOver makes the scan that is running drop what it has found and begin again, as
+// the interface may lead to another network now. It reports false if no scan is running.
+func (d *DeviceDiscovery) StartOver() bool {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	if !d.scanning {
+		return false
+	}
+	d.startOver = true
+	if d.endRound != nil {
+		d.endRound()
+	}
+	return true
+}
+
+func (d *DeviceDiscovery) startsOver() bool {
+	d.mu.RLock()
+	defer d.mu.RUnlock()
+	return d.startOver
+}
+
+// mayScan asks the scan gate. Must be called with d.mu held.
+func (d *DeviceDiscovery) mayScan() error {
+	if d.scanGate == nil {
+		return nil
+	}
+	return d.scanGate(d.interfaceName)
+}
+
+// scanRound sweeps the networks and keeps what it found, unless the scan starts over.
+func (d *DeviceDiscovery) scanRound(ctx, life context.Context, awaitAddress bool) error {
+	ctx, endRound := untilStopped(ctx, life)
+	defer endRound()
+	d.mu.Lock()
+	d.endRound = endRound
+	d.mu.Unlock()
+	if d.startsOver() { // asked for before there was a round to end
+		return nil
+	}
+
+	if awaitAddress {
+		d.arpScanner.awaitAddress(ctx)
+	}
+	if err := d.arpScanner.Scan(ctx); err != nil {
 		return err
 	}
-	d.probeConflicts(sweepCtx)
+	if d.startsOver() {
+		return nil // the duplicate addresses would be those of the network before
+	}
+	d.probeConflicts(ctx)
 	if err := life.Err(); err != nil {
 		return err // half a sweep, and nobody is left to read it
 	}
+	if d.startsOver() {
+		return nil
+	}
 
-	// Aggregate results
 	d.aggregateResults()
 
-	// Trigger name resolution in background (NetBIOS for Windows, mDNS for Apple/Linux)
+	// NetBIOS for Windows, mDNS for Apple/Linux
 	d.startNameLookups(life)
 
 	return nil

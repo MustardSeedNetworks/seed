@@ -140,6 +140,8 @@ type ARPScanner struct {
 	notAsked          []string        // The silent addresses its SNMP probe did not get to
 	neighbourProblem  string          // Why the last sweep could not use the ARP table
 	readNeighbours    func() ([]*ARPEntry, error)
+	ownSubnet         func() (*net.IPNet, net.IP, error)
+	lookupAddr        func(context.Context, string) ([]string, error)
 	echo              func(context.Context, []net.IP) ([]PingResult, error)
 	scanLimit         func() time.Duration // What the operator allows for a scan; nil or 0 is no limit
 	turns             []string             // The target networks in the order the next sweep takes them
@@ -154,8 +156,10 @@ func NewARPScanner(interfaceName string, oui *resolve.OUIDatabase) *ARPScanner {
 		maxHostsPerSubnet: DefaultMaxHostsPerSubnet,
 		swept:             make(map[string]bool),
 		readNeighbours:    readARPTablePlatform,
+		lookupAddr:        net.DefaultResolver.LookupAddr,
 	}
 	s.echo = s.echoAll
+	s.ownSubnet = s.getSubnet
 	return s
 }
 
@@ -283,9 +287,12 @@ func (s *ARPScanner) GetTargetNetworks() []string {
 
 // getSubnet determines the subnet for the interface.
 func (s *ARPScanner) getSubnet() (*net.IPNet, net.IP, error) {
-	iface, err := net.InterfaceByName(s.interfaceName)
+	s.mu.RLock()
+	name := s.interfaceName
+	s.mu.RUnlock()
+	iface, err := net.InterfaceByName(name)
 	if err != nil {
-		return nil, nil, fmt.Errorf("interface %s not found: %w", s.interfaceName, err)
+		return nil, nil, fmt.Errorf("interface %s not found: %w", name, err)
 	}
 
 	addrs, err := iface.Addrs()
@@ -315,7 +322,7 @@ func (s *ARPScanner) getSubnet() (*net.IPNet, net.IP, error) {
 		}
 	}
 
-	return nil, nil, fmt.Errorf("no IPv4 address found on interface %s", s.interfaceName)
+	return nil, nil, fmt.Errorf("no IPv4 address found on interface %s", name)
 }
 
 // incrementIP adds n to an IP address.

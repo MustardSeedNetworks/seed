@@ -34,13 +34,35 @@ func (s *ARPScanner) Scan(ctx context.Context) error {
 	}()
 
 	// Get subnet info
-	subnet, localIP, err := s.getSubnet()
+	subnet, localIP, err := s.ownSubnet()
 	if err != nil {
 		return err
 	}
 	ctx, cancel := context.WithTimeout(ctx, s.scanTime(subnet, targetNetworks))
 	defer cancel()
 	return s.scanNetworks(ctx, subnet, localIP, targetNetworks)
+}
+
+const (
+	addressTime = 30 * time.Second
+	addressPoll = 500 * time.Millisecond
+)
+
+// awaitAddress waits until the interface has an address, for as long as DHCP usually
+// takes after the link has come up. Without one, the sweep that follows says so.
+func (s *ARPScanner) awaitAddress(ctx context.Context) {
+	ctx, cancel := context.WithTimeout(ctx, addressTime)
+	defer cancel()
+	for {
+		if _, _, err := s.ownSubnet(); err == nil {
+			return
+		}
+		select {
+		case <-ctx.Done():
+			return
+		case <-time.After(addressPoll):
+		}
+	}
 }
 
 // scanNetworks sweeps subnet, in which this computer has localIP, and the target
@@ -52,6 +74,7 @@ func (s *ARPScanner) scanNetworks(
 	s.mu.Lock()
 	s.subnet = subnet
 	s.localIP = localIP
+	iface := s.interfaceName
 	s.mu.Unlock()
 
 	var targetSwept []PingResult
@@ -67,7 +90,7 @@ func (s *ARPScanner) scanNetworks(
 
 	// Read ARP table (will include entries from all scanned subnets)
 	entries, readErr := s.settledNeighbours(ctx)
-	if resolvesNeighbours(s.interfaceName) {
+	if resolvesNeighbours(iface) {
 		s.noteNeighbourTable(ctx, entries, readErr, ownAddresses())
 	}
 	s.markHeard(entries, time.Now())
@@ -154,6 +177,10 @@ func (s *ARPScanner) sweepNetworks(
 		} else {
 			finished = append(finished, target)
 		}
+	}
+
+	if errors.Is(ctx.Err(), context.Canceled) {
+		return targetSwept, nil // it says nothing about the networks
 	}
 
 	coverage := []SweepCoverage{covered[subnet]}
