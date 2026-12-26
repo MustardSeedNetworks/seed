@@ -453,6 +453,9 @@ jobs:
           checks: glibc
           args: dist bin
 
+      - name: Assert Seed runs the iperf3 in its archive
+        run: ./scripts/test-archive-iperf3.sh dist/seed-*-linux-amd64.tar.gz
+
       - name: Verify release asset coverage
         run: go run ./cmd/verify-release-assets
 
