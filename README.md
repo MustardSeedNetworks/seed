@@ -115,6 +115,10 @@ Or grab an artifact from the [releases page](https://github.com/MustardSeedNetwo
 `.zip` for Windows, or on macOS the `.pkg`. Packages are built only by `release.yml` on a tag — there is
 no local packaging target.
 
+Supported Linux systems: Ubuntu 24.04 LTS or later, Debian 13 or later, RHEL 10
+and its rebuilds (Rocky, AlmaLinux), and the Fedora releases that Fedora still
+supports; x86_64 and ARM64.
+
 On macOS, Seed supports **Apple silicon (arm64) only**; there is no Intel build.
 Install the `.pkg`, which puts Seed in `/usr/local/seed` and starts it as a
 launchd daemon. Upgrading keeps your config (`/etc/seed`), data and certificates

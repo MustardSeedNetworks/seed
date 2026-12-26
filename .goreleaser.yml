@@ -213,10 +213,12 @@ nfpms:
       deb:
         dependencies:
           - systemd
+          - libc6 (>= 2.39)
           - libcap2-bin
       rpm:
         dependencies:
           - systemd
+          - glibc >= 2.39
           - libcap
     contents:
       - src: ./deploy/deb/seed.service

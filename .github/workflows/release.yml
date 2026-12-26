@@ -428,6 +428,12 @@ jobs:
           checks: release-go
           args: dist
 
+      - name: Assert the programs run on the oldest supported Linux
+        uses: MustardSeedNetworks/.github/.github/actions/repo-checks@ad1d898be85e55d36804f3a31345306b09fbe518 # v2.0.0
+        with:
+          checks: glibc
+          args: dist bin
+
       - name: Verify release asset coverage
         run: go run ./cmd/verify-release-assets
 
