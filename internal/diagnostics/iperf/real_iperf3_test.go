@@ -132,6 +132,44 @@ func TestReal_ServerAndClientMoveBytesOverLoopback(t *testing.T) {
 	}
 }
 
+// Every way a test can run gives figures for each direction it has.
+func TestReal_EveryDirectionHasItsFigures(t *testing.T) {
+	requireIperf3(t)
+
+	for _, protocol := range []string{"tcp", "udp"} {
+		for _, direction := range []string{"upload", "download", "bidirectional"} {
+			t.Run(protocol+" "+direction, func(t *testing.T) {
+				// A server of its own: iperf3 closes its port after each test and
+				// opens it again, and refuses a client that comes in between.
+				manager := iperf.NewManager()
+				port := freeLoopbackPort(t)
+				if err := manager.StartServer(port); err != nil {
+					t.Fatalf("StartServer(%d): %v", port, err)
+				}
+				t.Cleanup(func() { _ = manager.StopServer() })
+
+				ctx, cancel := context.WithTimeout(t.Context(), 60*time.Second)
+				defer cancel()
+
+				result, err := manager.RunClient(ctx, &iperf.ClientConfig{
+					Server: "127.0.0.1", Port: port,
+					Protocol: protocol, Direction: direction, Duration: 1, Parallel: 2,
+				})
+				if err != nil {
+					t.Fatal(err)
+				}
+				if result.Bandwidth <= 0 || result.Transfer <= 0 || result.Duration <= 0 {
+					t.Errorf("no figures: %+v", result)
+				}
+				both := result.UploadBandwidth > 0 && result.DownloadBandwidth > 0
+				if both != (direction == "bidirectional") {
+					t.Errorf("figures for both directions: %t in %+v", both, result)
+				}
+			})
+		}
+	}
+}
+
 func TestReal_ClientFailsAgainstNoServer(t *testing.T) {
 	requireIperf3(t)
 

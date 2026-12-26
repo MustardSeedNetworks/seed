@@ -104,6 +104,9 @@ const (
 	// progressMaxPercent is the maximum progress percentage (100%).
 	progressMaxPercent = 100
 
+	// wholePercent turns a share into a percentage.
+	wholePercent = 100
+
 	// bytesToMegabits is the conversion factor from bytes per second to megabits per second.
 	// 1 megabit = 1,000,000 bits, and 8 bits = 1 byte.
 	// So bytes/sec * 8 / 1,000,000 = Mbps, which simplifies to bytes/sec / 1,000,000 for bits/sec.
@@ -195,7 +198,9 @@ type ClientConfig struct {
 	Parallel  int    `json:"parallel"`            // number of streams
 }
 
-// Result contains the iperf3 test results.
+// Result contains the iperf3 test results. Every rate and amount is what arrived
+// at the receiving end. A test in both directions has its download in the plain
+// fields, and its retransmits and losses cover both directions.
 type Result struct {
 	BitsPerSecond         float64   `json:"bitsPerSecond"`
 	Bandwidth             float64   `json:"bandwidth"`   // Mbps
@@ -205,7 +210,7 @@ type Result struct {
 	LostPackets           int       `json:"lostPackets"` // UDP only
 	LostPercent           float64   `json:"lostPercent"` // UDP only
 	Protocol              string    `json:"protocol"`
-	Direction             string    `json:"direction"` // "upload" or "download"
+	Direction             string    `json:"direction"` // "upload", "download" or "bidirectional"
 	Duration              float64   `json:"duration"`  // seconds
 	Server                string    `json:"server"`
 	Port                  int       `json:"port"`
@@ -233,6 +238,17 @@ type ClientStatus struct {
 	Progress float64 `json:"progress"`
 }
 
+// iperfSum is one summary of a run in iperf3's output.
+type iperfSum struct {
+	Seconds       float64 `json:"seconds"`
+	Bytes         float64 `json:"bytes"`
+	BitsPerSecond float64 `json:"bits_per_second"`
+	Retransmits   int     `json:"retransmits"`
+	JitterMs      float64 `json:"jitter_ms"`
+	LostPackets   int     `json:"lost_packets"`
+	Packets       int     `json:"packets"`
+}
+
 // iperfJSON is the structure of iperf3 -J output.
 type iperfJSON struct {
 	Start struct {
@@ -250,27 +266,17 @@ type iperfJSON struct {
 			Reverse    int    `json:"reverse"`
 		} `json:"test_start"`
 	} `json:"start"`
+	// End holds one summary per direction. The plain ones are the run's first
+	// direction, whichever way that went; a test in both directions reports the
+	// server's sending in the bidir_reverse ones.
 	End struct {
-		SumSent struct {
-			Seconds       float64 `json:"seconds"`
-			Bytes         float64 `json:"bytes"`
-			BitsPerSecond float64 `json:"bits_per_second"`
-			Retransmits   int     `json:"retransmits"`
-		} `json:"sum_sent"`
-		SumReceived struct {
-			Seconds       float64 `json:"seconds"`
-			Bytes         float64 `json:"bytes"`
-			BitsPerSecond float64 `json:"bits_per_second"`
-		} `json:"sum_received"`
-		Sum struct {
-			Seconds       float64 `json:"seconds"`
-			Bytes         float64 `json:"bytes"`
-			BitsPerSecond float64 `json:"bits_per_second"`
-			JitterMs      float64 `json:"jitter_ms"`
-			LostPackets   int     `json:"lost_packets"`
-			Packets       int     `json:"packets"`
-			LostPercent   float64 `json:"lost_percent"`
-		} `json:"sum"`
+		SumSent            iperfSum `json:"sum_sent"`
+		SumReceived        iperfSum `json:"sum_received"`
+		SumSentReverse     iperfSum `json:"sum_sent_bidir_reverse"`
+		SumReceivedReverse iperfSum `json:"sum_received_bidir_reverse"`
+		// Sum and SumReverse are UDP's, the only ones with loss and jitter.
+		Sum        iperfSum `json:"sum"`
+		SumReverse iperfSum `json:"sum_bidir_reverse"`
 	} `json:"end"`
 	Error string `json:"error"`
 }

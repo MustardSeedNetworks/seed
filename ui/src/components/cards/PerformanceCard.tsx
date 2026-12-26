@@ -166,13 +166,13 @@ function IperfResultView({ result }: { result: IperfResultResponse }): React.Rea
         <div className={cn('grid grid-cols-1 sm:grid-cols-2', spacing.gap.default)}>
           <CardValue
             label={t('performance.download')}
-            value={formatSpeed(result.downloadBandwidth ?? result.bandwidth, locale)}
+            value={formatSpeed(result.downloadBandwidth ?? 0, locale)}
             size="md"
             status="success"
           />
           <CardValue
             label={t('performance.upload')}
-            value={formatSpeed(result.uploadBandwidth ?? result.bandwidth, locale)}
+            value={formatSpeed(result.uploadBandwidth ?? 0, locale)}
             size="md"
             status="success"
           />

@@ -1,0 +1,40 @@
+{
+  "end": {
+    "sum": {
+      "start": 0,
+      "end": 2.001602,
+      "seconds": 2.001602,
+      "bytes": 1098098352,
+      "bits_per_second": 4388540269.643253,
+      "jitter_ms": 0.08911489388881576,
+      "lost_packets": 56732,
+      "packets": 67237,
+      "lost_percent": 84.37616193464908,
+      "sender": false
+    },
+    "sum_sent": {
+      "start": 0,
+      "end": 2.001756,
+      "seconds": 2.001756,
+      "bytes": 1098098352,
+      "bits_per_second": 4388540269.643253,
+      "jitter_ms": 0,
+      "lost_packets": 0,
+      "packets": 67237,
+      "lost_percent": 0,
+      "sender": true
+    },
+    "sum_received": {
+      "start": 0,
+      "end": 2.001602,
+      "seconds": 2.001602,
+      "bytes": 171551328,
+      "bits_per_second": 685656101.4627283,
+      "jitter_ms": 0.08911489388881576,
+      "lost_packets": 56732,
+      "packets": 67236,
+      "lost_percent": 84.37616193464908,
+      "sender": false
+    }
+  }
+}

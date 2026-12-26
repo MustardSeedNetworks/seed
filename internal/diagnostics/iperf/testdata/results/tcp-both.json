@@ -1,0 +1,38 @@
+{
+  "end": {
+    "sum_sent": {
+      "start": 0,
+      "end": 2.093626,
+      "seconds": 2.093626,
+      "bytes": 1860173824,
+      "bits_per_second": 7107950795.41427,
+      "retransmits": 8,
+      "sender": true
+    },
+    "sum_received": {
+      "start": 0,
+      "end": 2.093866,
+      "seconds": 2.093866,
+      "bytes": 1860173824,
+      "bits_per_second": 7107136078.431,
+      "sender": true
+    },
+    "sum_sent_bidir_reverse": {
+      "start": 0,
+      "end": 2.093626,
+      "seconds": 2.093626,
+      "bytes": 2001207296,
+      "bits_per_second": 7646856873.195117,
+      "retransmits": 10,
+      "sender": false
+    },
+    "sum_received_bidir_reverse": {
+      "start": 0,
+      "end": 2.093866,
+      "seconds": 2.093866,
+      "bytes": 1992818688,
+      "bits_per_second": 7613930167.451022,
+      "sender": false
+    }
+  }
+}
