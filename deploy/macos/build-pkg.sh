@@ -99,6 +99,7 @@ chmod 755 "$BUILD_DIR/payload$INSTALL_LOCATION/$PKG_NAME"
 
 # A running product cannot remove itself, so the way out ships with it.
 install -m 0755 "$REPO_ROOT/deploy/launchd/uninstall.sh" "$BUILD_DIR/payload$INSTALL_LOCATION/uninstall.sh"
+install -m 0644 "$REPO_ROOT/LICENSE" "$BUILD_DIR/payload$INSTALL_LOCATION/LICENSE"
 
 # Sign the daemon. Notarization rejects a package containing an unsigned
 # executable, and the three things it checks are all set here: a Developer ID
