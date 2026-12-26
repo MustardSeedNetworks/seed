@@ -63,6 +63,9 @@ func (d *DeviceDiscovery) setHere(here discovery.DeviceNetwork) {
 	if d.here == here {
 		return
 	}
+	if before := d.here; before.Prefix != "" && (before.Prefix != here.Prefix || before.GatewayMAC != "") {
+		d.hereSince = time.Now()
+	}
 	d.here = here
 	if d.onHere != nil {
 		go d.onHere()
@@ -77,6 +80,19 @@ func (d *DeviceDiscovery) leaveHere() {
 		d.locating = nil
 	}
 	d.setHere(discovery.DeviceNetwork{})
+	d.hereSince = time.Now()
+}
+
+// gatewayHere is the MAC of the gateway, heard earlier on the network of a sweep that
+// began at began on the range prefix. It is "" if the network may have changed since, or if
+// the MAC does not tell the site. Must be called with mu held.
+func (d *DeviceDiscovery) gatewayHere(prefix string, began time.Time) string {
+	mac := d.here.GatewayMAC
+	if d.here.Prefix != prefix || d.hereSince.After(began) || mac == discovery.NoGateway ||
+		discovery.SharedGateway(mac) {
+		return ""
+	}
+	return mac
 }
 
 // locate looks for the network in the background if somebody follows it, and goes on to
@@ -141,6 +157,9 @@ func (d *DeviceDiscovery) look(ctx context.Context) bool {
 	}
 	if d.here.Prefix != prefix || !d.gatewaySeen.Equal(gateway) {
 		d.setHere(discovery.DeviceNetwork{Prefix: prefix})
+		if d.gatewaySeen != nil {
+			d.hereSince = time.Now()
+		}
 		d.gatewaySeen, d.gatewayAsked = gateway, time.Time{}
 	}
 	ask := d.here.GatewayMAC == "" && time.Since(d.gatewayAsked) >= gatewayAsk && d.mayScan() == nil

@@ -48,7 +48,7 @@ func (s *sweepTest) sweep(network discovery.DeviceNetwork, covered bool, notAske
 			ID: mac, MACAddress: mac, IPAddress: "192.0.2." + mac[len(mac)-1:], LastSeen: at,
 		}}
 		if now[mac] {
-			swept.Hearing.Network = network
+			swept.Device.Place.Network = network
 		}
 		rec.Devices = append(rec.Devices, swept)
 	}
@@ -158,9 +158,10 @@ func TestADeviceThatAnswersOnlySNMPNeedsACredentialToBeMissed(t *testing.T) {
 				MACAddress: mac,
 				IPAddress:  "192.0.2." + mac[len(mac)-1:],
 				LastSeen:   s.now,
+				Place:      discovery.Place{Network: siteA()},
 			},
 			Heard:   true,
-			Hearing: discovery.Hearing{Network: siteA(), SNMPOnly: snmpOnly},
+			Hearing: discovery.Hearing{SNMPOnly: snmpOnly},
 		}
 	}
 	record(false, heard(liveMAC, false), heard(quietMAC, true))
@@ -348,8 +349,11 @@ func (s *sweepTest) silence(asked ...discovery.IPv6Address) {
 		At: s.now, Covered: []discovery.DeviceNetwork{siteA()}, AskedIPv6: asked,
 		Devices: []database.SweptDevice{
 			{
-				Heard: true, Hearing: discovery.Hearing{Network: siteA()},
-				Device: database.Device{ID: liveMAC, MACAddress: liveMAC, IPAddress: "192.0.2.1", LastSeen: s.now},
+				Heard: true,
+				Device: database.Device{
+					ID: liveMAC, MACAddress: liveMAC, IPAddress: "192.0.2.1", LastSeen: s.now,
+					Place: discovery.Place{Network: siteA()},
+				},
 			},
 			// discovery still remembers its address
 			{

@@ -352,6 +352,11 @@ func (d *DeviceDiscovery) aggregateResults(began time.Time, ndp ndpSweep) bool {
 		return false
 	}
 	d.judgeNetwork(networks, gateway, began)
+	if networks.gatewayMAC == "" || d.contested(gateway) {
+		if mac := d.gatewayHere(networks.own, began); mac != networks.gatewayMAC {
+			networks.gatewayMAC, networks.covered = mac, nil
+		}
+	}
 	present := make(map[string]bool)
 	heard := d.mergeARPResults(began, present)
 	d.mergeLLDPResults()
@@ -375,13 +380,14 @@ func (d *DeviceDiscovery) aggregateResults(began time.Time, ndp ndpSweep) bool {
 		LinkLocalGone: ndp.linkLocalGone, AskedIPv6: ndp.asked,
 		NoSNMP: d.arpScanner.noSNMP(),
 	}
+	for device := range heard {
+		device.Place = discovery.Place{Network: networks.of(device.IP), Since: d.hereSince}
+	}
 	dbWriter := d.dbWriter
 	if dbWriter != nil {
 		sweep.Devices = slices.Collect(maps.Values(d.devices))
 		for device, snmpOnly := range heard {
-			sweep.Heard[device] = discovery.Hearing{
-				Network: networks.of(device.IP), SNMPOnly: snmpOnly, IPv6: overIPv6[device],
-			}
+			sweep.Heard[device] = discovery.Hearing{SNMPOnly: snmpOnly, IPv6: overIPv6[device]}
 		}
 		for device, addresses := range overIPv6 {
 			if _, alsoOverIPv4 := heard[device]; !alsoOverIPv4 {
@@ -446,7 +452,7 @@ func (d *DeviceDiscovery) mergeARPResults(began time.Time, present map[string]bo
 		}
 
 		device, exists := d.devices[key]
-		if !exists {
+		if !exists || mac == "" && !d.heardAtAddress(device) { // another network's
 			device = &DiscoveredDevice{
 				MAC:             mac,
 				DiscoveryMethod: []Method{},

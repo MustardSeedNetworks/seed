@@ -81,11 +81,12 @@ func deviceRecord(d *discovery.DiscoveredDevice) *database.Device {
 		Vendor:     d.Vendor,
 		DeviceType: d.OSGuess,
 		LastSeen:   d.LastSeen,
+		Place:      d.Place,
 	}
 }
 
 // persist upserts one device and returns its stored id. A device without a MAC
-// falls back to its address.
+// falls back to its address in its network.
 func (w deviceWriter) persist(ctx context.Context, d *discovery.DiscoveredDevice) (string, error) {
 	rec := deviceRecord(d)
 	if err := w.db.Devices().UpsertByMAC(ctx, rec); err != nil {

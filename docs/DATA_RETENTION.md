@@ -66,6 +66,11 @@ among those Seed stored for it, its days count although it is there. A day does 
 count while another device claims the address of a silent one, so a device that has gone can
 stay listed.
 
+Of a device behind a router Seed knows only the IP address, so it keeps one
+record for each address in each network. Two sites that Seed cannot tell apart,
+because they have the same range and their routers share the same virtual MAC
+address, have one record for both.
+
 SNMP observations have a fixed 2-day window because each poll stores a full
 snapshot of every collector's table, and only the newest snapshots are read.
 Topology, alerting and IP-SLA work from the latest state, and the metric

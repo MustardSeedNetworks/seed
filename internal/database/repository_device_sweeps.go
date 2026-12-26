@@ -34,7 +34,7 @@ type DeviceSweep struct {
 }
 
 // SweptDevice is a device that discovery knows. If it was heard in this sweep,
-// Hearing says where and how.
+// Hearing says how.
 type SweptDevice struct {
 	Device  Device
 	Heard   bool
@@ -78,21 +78,25 @@ func (r *DeviceRepository) RecordSweep(ctx context.Context, sweep DeviceSweep) e
 }
 
 func (r *DeviceRepository) recordSwept(ctx context.Context, tx *sql.Tx, swept *SweptDevice, at time.Time) error {
-	if err := r.upsertByMAC(ctx, tx, &swept.Device); err != nil || !swept.Heard {
+	err := r.upsertByMAC(ctx, tx, &swept.Device, swept.Heard)
+	if errors.Is(err, ErrDeviceNotFound) {
+		return nil // deleted while discovery still knows it
+	}
+	if err != nil || !swept.Heard {
 		return err
 	}
-	if err := recordIPv6(ctx, tx, swept.Device.ID, swept.Hearing.IPv6, at); err != nil {
+	if err = recordIPv6(ctx, tx, swept.Device.ID, swept.Hearing.IPv6, at); err != nil {
 		return err
 	}
 	if swept.Hearing.IPv6Only {
-		_, err := tx.ExecContext(
+		_, err = tx.ExecContext(
 			ctx,
 			`UPDATE devices SET missed_days = 0, snmp_only = 0, heard_over_ipv4 = 0 WHERE id = ?`,
 			swept.Device.ID,
 		)
 		return err
 	}
-	network, err := networkID(ctx, tx, swept.Hearing.Network)
+	network, err := networkID(ctx, tx, swept.Device.Place.Network)
 	if err != nil {
 		return err
 	}

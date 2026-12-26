@@ -163,9 +163,11 @@ func TestStoredAddresses(t *testing.T) {
 	none, err := w.StoredAddresses(t.Context())
 	require.NoError(t, err)
 	require.Empty(t, none)
-	require.NoError(t, persistDevices(t.Context(), w, []*discovery.DiscoveredDevice{
-		{IP: "192.0.2.1", MAC: "02:00:00:00:00:01", LastSeen: time.Now()},
-		{IP: "192.0.2.2", LastSeen: time.Now()},
+	named := &discovery.DiscoveredDevice{IP: "192.0.2.1", MAC: "02:00:00:00:00:01", LastSeen: time.Now()}
+	unnamed := &discovery.DiscoveredDevice{IP: "192.0.2.2", LastSeen: time.Now()}
+	require.NoError(t, w.PersistSweep(t.Context(), discovery.DeviceSweep{
+		Devices: []*discovery.DiscoveredDevice{named, unnamed},
+		Heard:   map[*discovery.DiscoveredDevice]discovery.Hearing{named: {}, unnamed: {}},
 	}))
 	got, err := w.StoredAddresses(t.Context())
 	require.NoError(t, err)

@@ -82,6 +82,7 @@ type DiscoveredDevice struct {
 	DiscoveryMethod []Method  `json:"discoveryMethod"`
 	LastSeen        time.Time `json:"lastSeen"`
 	AddressSeen     time.Time `json:"-"`                     // When it was heard at IP; it may answer over IPv6 only
+	Place           Place     `json:"-"`                     // Where a sweep heard it last
 	IsLocal         bool      `json:"isLocal"`               // true if device is on local subnet
 	IsRouter        bool      `json:"isRouter,omitempty"`    // true if detected as IPv6 router via NDP
 	OutsideScan     bool      `json:"outsideScan,omitempty"` // Its address is in no network that is scanned, so it is not asked
@@ -179,10 +180,15 @@ type IPv6Address struct {
 	Address string
 }
 
-// Hearing says where a sweep heard a device, the zero network where Seed cannot tell
-// it, and whether it answered SNMP only.
+// Place is the network in which a device was heard, the zero network where Seed cannot
+// tell it, and since when this computer has been there without a break.
+type Place struct {
+	Network DeviceNetwork
+	Since   time.Time
+}
+
+// Hearing says how a sweep heard a device.
 type Hearing struct {
-	Network  DeviceNetwork
 	SNMPOnly bool
 	// IPv6Only is set if it was heard at an IPv6 address only. That does not tell the
 	// network, so the one it was heard in before stays.

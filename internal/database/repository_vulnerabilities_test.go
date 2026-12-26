@@ -43,10 +43,18 @@ func siteB() discovery.DeviceNetwork {
 
 func (s *moveTest) hear(mac string, network discovery.DeviceNetwork, at time.Time) {
 	s.Helper()
-	rec := database.DeviceSweep{At: at, Devices: []database.SweptDevice{{
-		Heard: true, Hearing: discovery.Hearing{Network: network},
-		Device: database.Device{ID: mac, MACAddress: mac, IPAddress: movedIP, LastSeen: at},
-	}}}
+	rec := database.DeviceSweep{At: at, Devices: []database.SweptDevice{
+		{
+			Heard: true,
+			Device: database.Device{
+				ID:         mac,
+				MACAddress: mac,
+				IPAddress:  movedIP,
+				LastSeen:   at,
+				Place:      discovery.Place{Network: network},
+			},
+		},
+	}}
 	require.NoError(s, s.db.Devices().RecordSweep(s.Context(), rec))
 	s.ids[mac] = rec.Devices[0].Device.ID
 }
@@ -254,7 +262,7 @@ func TestADecisionOnTheDeviceItselfCounts(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 			s := newMoveTest(t)
-			s.hear("", siteB(), s.now) // not moved yet
+			s.hear(movedMAC, siteB(), s.now) // not moved yet
 			s.scan("", s.now.Add(-3*time.Hour), movedCVE)
 			s.scan(movedMAC, s.now.Add(-3*time.Hour), movedCVE)
 			s.decide("", vulntriage.StatusAcknowledged, "", s.now.Add(-2*time.Hour))
@@ -264,7 +272,7 @@ func TestADecisionOnTheDeviceItselfCounts(t *testing.T) {
 				want = vulntriage.StatusNew
 				s.decide(movedMAC, want, "", s.now.Add(-time.Hour))
 			}
-			s.hear("", siteA(), s.now)
+			s.hear(movedMAC, siteA(), s.now)
 			s.scan(movedMAC, s.now, movedCVE)
 			require.Equal(t, movedMAC, s.finding("", movedCVE).MovedTo)
 			require.Equal(t, want, s.finding(movedMAC, movedCVE).Status)

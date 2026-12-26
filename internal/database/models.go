@@ -2,6 +2,8 @@ package database
 
 import (
 	"time"
+
+	"github.com/MustardSeedNetworks/seed/internal/discovery"
 )
 
 // Pagination defaults.
@@ -55,6 +57,9 @@ type Device struct {
 	LastSeen   time.Time `json:"lastSeen"`
 	PortsJSON  string    `json:"ports,omitempty"`    // JSON array of open ports
 	Metadata   string    `json:"metadata,omitempty"` // JSON string for extra data
+
+	// Place says which record a device without a MAC address has. It is not read back.
+	Place discovery.Place `json:"-"`
 }
 
 // SpeedTestResult represents a speed test result.
