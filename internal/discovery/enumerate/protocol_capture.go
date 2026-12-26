@@ -1,6 +1,7 @@
 package enumerate
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"time"
@@ -62,14 +63,15 @@ func stripDot1Q(data []byte) ([]byte, uint16) {
 	return stripped, vlan
 }
 
-// readTaggedPackets decodes frames off handle until it errors, forwarding each
-// with the VLAN it arrived on.
+// readTaggedPackets decodes frames off handle until it errors or ctx ends,
+// forwarding each with the VLAN it arrived on.
 //
 // This replaces gopacket.PacketSource because the tag has to be read and removed
 // in the same step that decodes the frame — a PacketSource would hand back a
 // packet with the VLAN already discarded, and pairing them afterwards would race.
-// The channel closes when the handle does, which is what Stop relies on.
-func readTaggedPackets(handle capture.Handle, linkType layers.LinkType) <-chan taggedPacket {
+// The channel closes when the handle does, which is what Stop relies on. Nobody
+// reads it once ctx has ended, so a frame that was read by then is dropped.
+func readTaggedPackets(ctx context.Context, handle capture.Handle, linkType layers.LinkType) <-chan taggedPacket {
 	out := make(chan taggedPacket)
 	go func() {
 		defer close(out)
@@ -85,9 +87,13 @@ func readTaggedPackets(handle capture.Handle, linkType layers.LinkType) <-chan t
 			if linkType == layers.LinkTypeEthernet {
 				frame, vlan = stripDot1Q(data)
 			}
-			out <- taggedPacket{
+			select {
+			case out <- taggedPacket{
 				Packet: gopacket.NewPacket(frame, linkType, gopacket.Default),
 				VLAN:   vlan,
+			}:
+			case <-ctx.Done():
+				return
 			}
 		}
 	}()

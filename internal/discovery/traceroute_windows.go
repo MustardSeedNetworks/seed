@@ -166,15 +166,14 @@ func (t *Tracer) TraceICMPStreaming(ctx context.Context, target string, onHop Ho
 func (t *Tracer) echoHop(to netip.Addr, ttl int) (TracerouteHop, bool, error) {
 	hop := TracerouteHop{TTL: ttl, State: hopStateTimeout}
 	for range t.retries {
-		start := time.Now()
-		answer, err := winnet.SendEcho(to, ttl, t.timeout)
+		answer, err := winnet.SendEcho(netip.Addr{}, to, ttl, t.timeout)
 		if errors.Is(err, winnet.ErrNoEcho) {
 			continue
 		}
 		if err != nil {
 			return hop, false, noRoute(err)
 		}
-		hop.RTT = time.Since(start)
+		hop.RTT = answer.RTT
 		hop.IP = answer.From.String()
 		hop.Hostname = t.resolveHostname(hop.IP)
 		switch {
