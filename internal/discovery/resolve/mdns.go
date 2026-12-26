@@ -15,7 +15,6 @@ import (
 	"fmt"
 	"maps"
 	"net"
-	"strings"
 	"sync"
 	"time"
 
@@ -38,12 +37,10 @@ const (
 
 // MDNSResolver performs mDNS name resolution.
 type MDNSResolver struct {
-	mu            sync.RWMutex
-	names         map[string]string // IP -> mDNS name
-	ipByName      map[string]string // name -> IP (for reverse lookup)
-	timeout       time.Duration
-	port          int
-	interfaceName string
+	mu      sync.RWMutex
+	names   map[string]string // IP -> mDNS name
+	timeout time.Duration
+	port    int
 }
 
 // MDNSResult represents a resolved mDNS name.
@@ -54,13 +51,11 @@ type MDNSResult struct {
 }
 
 // NewMDNSResolver creates a new mDNS name resolver.
-func NewMDNSResolver(interfaceName string) *MDNSResolver {
+func NewMDNSResolver() *MDNSResolver {
 	return &MDNSResolver{
-		names:         make(map[string]string),
-		ipByName:      make(map[string]string),
-		timeout:       mdnsTimeout,
-		port:          mdnsPort,
-		interfaceName: interfaceName,
+		names:   make(map[string]string),
+		timeout: mdnsTimeout,
+		port:    mdnsPort,
 	}
 }
 
@@ -108,53 +103,12 @@ func (r *MDNSResolver) ResolveIP(ctx context.Context, ip string) (string, error)
 	// Cache result
 	r.mu.Lock()
 	r.names[ip] = name
-	r.ipByName[name] = ip
 	r.mu.Unlock()
 
 	return name, nil
 }
 
-// ResolveName queries mDNS for a hostname and returns its IP address.
-// Useful for looking up "hostname.local" addresses.
-func (r *MDNSResolver) ResolveName(ctx context.Context, name string) (string, error) {
-	// Ensure .local suffix
-	if !strings.HasSuffix(name, ".local") && !strings.HasSuffix(name, ".local.") {
-		name += ".local"
-	}
-	if !strings.HasSuffix(name, ".") {
-		name += "."
-	}
-
-	// Check cache first
-	r.mu.RLock()
-	if ip, ok := r.ipByName[name]; ok {
-		r.mu.RUnlock()
-		return ip, nil
-	}
-	r.mu.RUnlock()
-
-	// Build mDNS query for A record
-	query, err := buildMDNSQuery(name, mdnswire.TypeA)
-	if err != nil {
-		return "", fmt.Errorf("build query: %w", err)
-	}
-
-	// Send query and get response
-	ip, err := r.sendMDNSQueryForIP(ctx, query)
-	if err != nil {
-		return "", err
-	}
-
-	// Cache result
-	r.mu.Lock()
-	r.ipByName[name] = ip
-	r.names[ip] = strings.TrimSuffix(name, ".")
-	r.mu.Unlock()
-
-	return ip, nil
-}
-
-// sendMDNSQuery sends an mDNS multicast query and waits for a response.
+// sendMDNSQuery asks targetIP itself and waits for a response.
 func (r *MDNSResolver) sendMDNSQuery(
 	ctx context.Context,
 	query []byte,
@@ -193,45 +147,6 @@ func (r *MDNSResolver) sendMDNSQuery(
 
 	// Parse response
 	return parseMDNSResponse(buf[:n])
-}
-
-// sendMDNSQueryForIP sends an mDNS multicast query to resolve a name to IP.
-func (r *MDNSResolver) sendMDNSQueryForIP(ctx context.Context, query []byte) (string, error) {
-	timeout := r.timeout
-	if deadline, ok := ctx.Deadline(); ok {
-		remaining := time.Until(deadline)
-		if remaining < timeout {
-			timeout = remaining
-		}
-	}
-
-	// Use multicast for name lookups
-	multicastAddr := &net.UDPAddr{IP: net.ParseIP(mdnsIPv4Addr), Port: mdnsPort}
-
-	// Create UDP socket
-	conn, err := net.ListenUDP("udp4", &net.UDPAddr{Port: 0})
-	if err != nil {
-		return "", fmt.Errorf("listen mDNS: %w", err)
-	}
-	defer func() { _ = conn.Close() }()
-
-	_ = conn.SetDeadline(time.Now().Add(timeout))
-	defer endWith(ctx, conn)()
-
-	// Send query to multicast address
-	if _, writeErr := conn.WriteToUDP(query, multicastAddr); writeErr != nil {
-		return "", fmt.Errorf("send query: %w", writeErr)
-	}
-
-	// Read responses (devices respond with unicast)
-	buf := make([]byte, mdnsPacketBufferSize)
-	n, _, err := conn.ReadFromUDP(buf)
-	if err != nil {
-		return "", fmt.Errorf("read response: %w", err)
-	}
-
-	// Parse response for IP
-	return parseMDNSResponseForIP(buf[:n])
 }
 
 // ResolveBatch resolves mDNS names for multiple IPs concurrently.
@@ -299,7 +214,6 @@ func (r *MDNSResolver) SetName(ip, name string) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	r.names[ip] = name
-	r.ipByName[name] = ip
 }
 
 // ClearCache clears the name cache.
@@ -307,7 +221,6 @@ func (r *MDNSResolver) ClearCache() {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	r.names = make(map[string]string)
-	r.ipByName = make(map[string]string)
 }
 
 // buildMDNSQuery creates an mDNS query packet.
@@ -331,16 +244,6 @@ func parseMDNSResponse(data []byte) (string, error) {
 		return "", err
 	}
 	return rec.Target.String(), nil
-}
-
-// parseMDNSResponseForIP returns the first A address in an mDNS response,
-// looking in the answers before the additionals.
-func parseMDNSResponseForIP(data []byte) (string, error) {
-	rec, err := firstRecord(data, mdnswire.TypeA)
-	if err != nil {
-		return "", err
-	}
-	return rec.Addr.String(), nil
 }
 
 func firstRecord(data []byte, rtype mdnswire.Type) (*mdnswire.Record, error) {

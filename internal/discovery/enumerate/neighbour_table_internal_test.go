@@ -140,6 +140,7 @@ func TestAnUnreadableARPTableIsNoticed(t *testing.T) {
 
 // A sweep that was stopped did not ask everybody.
 func TestAStoppedSweepCoversNothing(t *testing.T) {
+	requireAPingSweepIsPossible(t)
 	s := NewARPScanner("lo", nil)
 	ctx, cancel := context.WithCancel(t.Context())
 	cancel()

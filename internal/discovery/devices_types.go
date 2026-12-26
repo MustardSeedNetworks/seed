@@ -81,6 +81,7 @@ type DiscoveredDevice struct {
 	TTL             int       `json:"ttl,omitempty"`
 	DiscoveryMethod []Method  `json:"discoveryMethod"`
 	LastSeen        time.Time `json:"lastSeen"`
+	AddressSeen     time.Time `json:"-"`                  // When it was heard at IP; it may answer over IPv6 only
 	IsLocal         bool      `json:"isLocal"`            // true if device is on local subnet
 	IsRouter        bool      `json:"isRouter,omitempty"` // true if detected as IPv6 router via NDP
 
