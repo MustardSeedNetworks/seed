@@ -6,16 +6,16 @@
     "DHCPTimingInfo": {
       "properties": {
         "discover": {
-          "type": "integer"
+          "type": "number"
         },
         "offer": {
-          "type": "integer"
+          "type": "number"
         },
         "request": {
-          "type": "integer"
+          "type": "number"
         },
         "total": {
-          "type": "integer"
+          "type": "number"
         }
       },
       "additionalProperties": false,

@@ -95,7 +95,7 @@ type DNSCard struct {
 // DNSLookup is one forward or reverse lookup of the DNS test.
 type DNSLookup struct {
 	Result []string `json:"result"`
-	Time   int64    `json:"time"` // ms
+	Time   float64  `json:"time"` // ms
 	Status string   `json:"status"`
 	Error  string   `json:"error"`
 }

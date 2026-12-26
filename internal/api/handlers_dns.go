@@ -19,8 +19,8 @@ import (
 // DNSLookupResult represents a DNS lookup result for the API.
 type DNSLookupResult struct {
 	Outcome  dns.Outcome `json:"outcome"            jsonschema:"enum=resolved,enum=noRecord,enum=failed"`
-	Time     int64       `json:"time"` // ms (deprecated, use timeMs)
-	TimeMs   int64       `json:"timeMs"`
+	Time     float64     `json:"time"` // ms (deprecated, use timeMs)
+	TimeMs   float64     `json:"timeMs"`
 	Status   string      `json:"status"`
 	Error    string      `json:"error,omitempty"`
 	Resolved []string    `json:"resolved,omitempty"`
@@ -32,7 +32,7 @@ type DNSServerTestResult struct {
 	Forward     *DNSLookupResult `json:"forward,omitempty"`
 	ForwardIpv6 *DNSLookupResult `json:"forwardIpv6,omitempty"`
 	Status      string           `json:"status"`
-	AvgTimeMs   int64            `json:"avgTimeMs"`
+	AvgTimeMs   float64          `json:"avgTimeMs"`
 }
 
 // DNSResponse represents the DNS test results for the API.

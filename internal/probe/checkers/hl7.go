@@ -12,6 +12,8 @@ import (
 	"strings"
 	"time"
 
+	"github.com/MustardSeedNetworks/roots/pkg/stopwatch"
+
 	"github.com/MustardSeedNetworks/seed/internal/probe"
 )
 
@@ -110,10 +112,10 @@ func (c *HL7Checker) Run(ctx context.Context, p probe.Probe) probe.Result {
 	defer cancel()
 
 	addr := net.JoinHostPort(p.Target, strconv.Itoa(port))
-	start := time.Now()
+	start := stopwatch.Start()
 	conn, err := c.dialer.Dial(dialCtx, "tcp", addr)
 	if err != nil {
-		return hl7Failure(p, time.Since(start), err.Error())
+		return hl7Failure(p, start.Elapsed(), err.Error())
 	}
 	defer func() { _ = conn.Close() }()
 	_ = conn.SetDeadline(time.Now().Add(timeout))
@@ -149,15 +151,15 @@ func (c *HL7Checker) Run(ctx context.Context, p probe.Probe) probe.Result {
 	mllpMsg := hl7WrapMLLP([]byte(hl7Msg))
 
 	if _, writeErr := conn.Write(mllpMsg); writeErr != nil {
-		return hl7Failure(p, time.Since(start), "write message: "+writeErr.Error())
+		return hl7Failure(p, start.Elapsed(), "write message: "+writeErr.Error())
 	}
 
 	response, readErr := hl7ReadMLLP(conn)
 	if readErr != nil {
-		return hl7Failure(p, time.Since(start), "read response: "+readErr.Error())
+		return hl7Failure(p, start.Elapsed(), "read response: "+readErr.Error())
 	}
 
-	latencyMs := float64(time.Since(start).Milliseconds())
+	elapsed := start.Elapsed()
 
 	ackCode, _ := hl7ParseACK(string(response))
 
@@ -165,15 +167,15 @@ func (c *HL7Checker) Run(ctx context.Context, p probe.Probe) probe.Result {
 	case "AA", "CA":
 		// Application Accept / Commit Accept — full success.
 	case "AE", "CE":
-		return hl7Failure(p, time.Duration(latencyMs)*time.Millisecond, "Application error")
+		return hl7Failure(p, elapsed, "Application error")
 	case "AR", "CR":
-		return hl7Failure(p, time.Duration(latencyMs)*time.Millisecond, "Application reject")
+		return hl7Failure(p, elapsed, "Application reject")
 	case "":
 		// No MSA segment found but a response was received — connection
 		// proof is sufficient; surface a synthetic ACK code.
 		ackCode = "OK"
 	default:
-		return hl7Failure(p, time.Duration(latencyMs)*time.Millisecond, "Unexpected ACK code")
+		return hl7Failure(p, elapsed, "Unexpected ACK code")
 	}
 
 	meta, _ := json.Marshal(map[string]any{
@@ -187,7 +189,7 @@ func (c *HL7Checker) Run(ctx context.Context, p probe.Probe) probe.Result {
 		Kind:      p.Kind,
 		Timestamp: time.Now().UTC(),
 		Success:   true,
-		LatencyMs: latencyMs,
+		LatencyMs: milliseconds(elapsed),
 		Metadata:  meta,
 	}
 }
@@ -200,7 +202,7 @@ func hl7Failure(p probe.Probe, elapsed time.Duration, msg string) probe.Result {
 		Kind:      p.Kind,
 		Timestamp: time.Now().UTC(),
 		Success:   false,
-		LatencyMs: float64(elapsed.Milliseconds()),
+		LatencyMs: milliseconds(elapsed),
 		Error:     msg,
 	}
 }

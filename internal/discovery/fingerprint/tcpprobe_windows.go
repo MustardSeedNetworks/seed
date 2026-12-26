@@ -11,6 +11,8 @@ import (
 	"sync"
 	"time"
 
+	"github.com/MustardSeedNetworks/roots/pkg/stopwatch"
+
 	"github.com/MustardSeedNetworks/seed/internal/platform/neterr"
 	"github.com/MustardSeedNetworks/seed/internal/platform/tcpprobe"
 )
@@ -135,10 +137,10 @@ func (p *TCPProber) ProbeTCP(ctx context.Context, ipStr string, port int) TCPPro
 		}
 	}
 
-	start := time.Now()
 	addr := fmt.Sprintf("%s:%d", ipStr, port)
+	start := stopwatch.Start()
 	conn, err := tcpprobe.Dial(ctx, addr, timeout)
-	result.RTT = time.Since(start)
+	result.RTT = start.Elapsed()
 
 	if err != nil {
 		analyzeDialErrorWindows(err, &result)

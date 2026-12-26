@@ -105,7 +105,7 @@
           "type": "array"
         },
         "time": {
-          "type": "integer"
+          "type": "number"
         },
         "status": {
           "type": "string"

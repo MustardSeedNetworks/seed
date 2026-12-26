@@ -9,6 +9,8 @@ import (
 	"strconv"
 	"time"
 
+	"github.com/MustardSeedNetworks/roots/pkg/stopwatch"
+
 	"github.com/MustardSeedNetworks/seed/internal/probe"
 )
 
@@ -93,7 +95,7 @@ func (c *LDAPChecker) Run(ctx context.Context, p probe.Probe) probe.Result {
 	defer cancel()
 
 	addr := net.JoinHostPort(p.Target, strconv.Itoa(port))
-	start := time.Now()
+	start := stopwatch.Start()
 
 	var dialErr error
 	if params.UseTLS {
@@ -106,7 +108,7 @@ func (c *LDAPChecker) Run(ctx context.Context, p probe.Probe) probe.Result {
 		}
 	}
 
-	latencyMs := float64(time.Since(start).Milliseconds())
+	latencyMs := milliseconds(start.Elapsed())
 
 	if dialErr != nil {
 		return ldapFailure(p, latencyMs, dialErr.Error())

@@ -37,6 +37,7 @@ import { useTranslation } from 'react-i18next';
 import { api } from '../../api';
 import { useSettings } from '../../contexts/useSettings';
 import { useCardStatusLabel } from '../../hooks/useCardStatusLabel';
+import { formatTime } from '../../lib/format';
 import { useCardTestRun, useTestRunStore } from '../../stores/testRunStore';
 import { cn, icon as iconTokens, layout, spacing, status as statusColor } from '../../styles/theme';
 import type {
@@ -143,13 +144,6 @@ export function HealthCheckCard({ loading }: HealthCheckCardProps): React.JSX.El
     return 'success';
   };
 
-  const formatLatency = (ms: number): string => {
-    if (ms >= 1000) {
-      return `${(ms / 1000).toFixed(1)}s`;
-    }
-    return `${Math.round(ms)}ms`;
-  };
-
   // Helper to determine status label for a test result
   const getStatusLabel = (result: TestResult): 'success' | 'warning' | 'error' => {
     if (!result.success) {
@@ -211,7 +205,7 @@ export function HealthCheckCard({ loading }: HealthCheckCardProps): React.JSX.El
           <span className={cn('inline-flex items-center', spacing.gap.compact)}>
             <StatusIndicator tone={statusLabel} label={labelFor(statusLabel)} />
             <span className={cn('body-small font-medium', statusClass)}>
-              {result.success ? formatLatency(result.latency) : t('health.fail')}
+              {result.success ? formatTime(result.latency) : t('health.fail')}
             </span>
           </span>
         </div>
@@ -308,7 +302,7 @@ export function HealthCheckCard({ loading }: HealthCheckCardProps): React.JSX.El
             </span>
           </Tooltip>
           <span className={cn('body-small font-medium', statusClass)}>
-            {result.success ? formatLatency(result.latency) : t('health.fail')}
+            {result.success ? formatTime(result.latency) : t('health.fail')}
           </span>
         </div>
         {hasTimingData ? <HealthCheckTimingBar result={result} /> : null}

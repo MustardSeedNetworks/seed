@@ -194,7 +194,7 @@ func exportLookup(r *dns.LookupResult) *export.DNSLookup {
 		return nil
 	}
 	return &export.DNSLookup{
-		Result: emptyIfNil(r.Resolved), Time: r.Time.Milliseconds(),
+		Result: emptyIfNil(r.Resolved), Time: r.TimeMs,
 		Status: string(r.Status), Error: r.Error,
 	}
 }

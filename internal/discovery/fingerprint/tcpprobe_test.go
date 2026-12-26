@@ -2,6 +2,7 @@ package fingerprint_test
 
 import (
 	"context"
+	"net"
 	"testing"
 	"time"
 
@@ -106,6 +107,31 @@ func TestGetCommonPorts(t *testing.T) {
 	for port := range expected {
 		if !found[port] {
 			t.Errorf("GetCommonPorts() should contain port %d", port)
+		}
+	}
+}
+
+// This computer answers in less than one millisecond, which is a time and not none.
+func TestAShortConnectionHasATime(t *testing.T) {
+	var config net.ListenConfig
+	listener, err := config.Listen(t.Context(), "tcp4", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = listener.Close() }()
+	address, ok := listener.Addr().(*net.TCPAddr)
+	if !ok {
+		t.Fatalf("listener address = %v", listener.Addr())
+	}
+	prober, err := fingerprint.NewTCPProber(5 * time.Second)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = prober.Close() }()
+	for range 50 {
+		got := prober.ProbeTCP(t.Context(), "127.0.0.1", address.Port)
+		if got.State != fingerprint.PortOpen || got.RTT <= 0 {
+			t.Fatalf("probe = %+v, want an open port and a time", got)
 		}
 	}
 }

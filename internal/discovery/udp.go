@@ -10,6 +10,8 @@ import (
 
 	"golang.org/x/net/icmp"
 	"golang.org/x/net/ipv4"
+
+	"github.com/MustardSeedNetworks/roots/pkg/stopwatch"
 )
 
 // udpProbeResult represents the outcome of a UDP probe attempt.
@@ -53,7 +55,7 @@ func (t *Tracer) sendUDPProbe(
 	udpConn *net.UDPConn,
 	icmpConn *icmp.PacketConn,
 ) udpProbeResult {
-	start := time.Now()
+	start := stopwatch.Start()
 
 	if _, err := udpConn.Write([]byte("SEED")); err != nil {
 		return udpProbeResult{}
@@ -65,7 +67,7 @@ func (t *Tracer) sendUDPProbe(
 
 	reply := make([]byte, traceICMPBufferSize)
 	n, peer, err := icmpConn.ReadFrom(reply)
-	rtt := time.Since(start)
+	rtt := start.Elapsed()
 
 	if err != nil {
 		return udpProbeResult{}

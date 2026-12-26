@@ -13,6 +13,7 @@ import { Tooltip } from '@mustardseednetworks/ui-shared/Tooltip';
 import type { TFunction } from 'i18next';
 import type { JSX } from 'react';
 import { useCardStatusLabel } from '../../hooks/useCardStatusLabel';
+import { formatTime } from '../../lib/format';
 import { cn, layout, radius, spacing, status as statusColor } from '../../styles/theme';
 import type { HealthCheckRunResponse } from '../../types/generated/health-check-run-response';
 import { failuresFirst } from './healthCheckResultOrder';
@@ -34,8 +35,6 @@ interface ProtocolSection {
   rows: ProtocolRow[];
 }
 
-const ms = (v: number): string => `${v.toFixed(1)}ms`;
-
 function sections(data: HealthCheckRunResponse, t: TFunction<'cards'>): ProtocolSection[] {
   const { enterpriseResults: ent, videoResults: video, medicalResults: med } = data;
   const { educationResults: edu, industrialResults: ind } = data;
@@ -51,7 +50,9 @@ function sections(data: HealthCheckRunResponse, t: TFunction<'cards'>): Protocol
         target: `${r.driver} • ${r.host}:${r.port}`,
         success: r.success,
         totalMs: r.totalTimeMs,
-        details: [optional(r.connectTimeMs, (v) => t('health.detail.connect', { ms: ms(v) }))],
+        details: [
+          optional(r.connectTimeMs, (v) => t('health.detail.connect', { ms: formatTime(v) })),
+        ],
         error: r.error,
       })),
     },
@@ -75,7 +76,9 @@ function sections(data: HealthCheckRunResponse, t: TFunction<'cards'>): Protocol
         target: `${r.useTls ? 'LDAPS' : 'LDAP'} • ${r.host}:${r.port}`,
         success: r.success,
         totalMs: r.totalTimeMs,
-        details: [optional(r.connectTimeMs, (v) => t('health.detail.connect', { ms: ms(v) }))],
+        details: [
+          optional(r.connectTimeMs, (v) => t('health.detail.connect', { ms: formatTime(v) })),
+        ],
         error: r.error,
       })),
     },
@@ -213,7 +216,7 @@ function ProtocolResultRow({ row }: { row: ProtocolRow }): JSX.Element {
           ) : null}
         </div>
       </div>
-      <span className="body-small font-mono shrink-0">{ms(row.totalMs)}</span>
+      <span className="body-small font-mono shrink-0">{formatTime(row.totalMs)}</span>
     </div>
   );
 }

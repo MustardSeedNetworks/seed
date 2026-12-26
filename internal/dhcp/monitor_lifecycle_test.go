@@ -462,16 +462,16 @@ func TestTimingMsZeroValues(t *testing.T) {
 	ms := dhcp.TimingMs{}
 
 	if ms.Discover != 0 {
-		t.Errorf("Discover = %d, want 0", ms.Discover)
+		t.Errorf("Discover = %v, want 0", ms.Discover)
 	}
 	if ms.Offer != 0 {
-		t.Errorf("Offer = %d, want 0", ms.Offer)
+		t.Errorf("Offer = %v, want 0", ms.Offer)
 	}
 	if ms.Request != 0 {
-		t.Errorf("Request = %d, want 0", ms.Request)
+		t.Errorf("Request = %v, want 0", ms.Request)
 	}
 	if ms.Total != 0 {
-		t.Errorf("Total = %d, want 0", ms.Total)
+		t.Errorf("Total = %v, want 0", ms.Total)
 	}
 }
 

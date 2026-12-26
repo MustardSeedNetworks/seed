@@ -8,6 +8,8 @@ import (
 	"strconv"
 	"time"
 
+	"github.com/MustardSeedNetworks/roots/pkg/stopwatch"
+
 	"github.com/MustardSeedNetworks/seed/internal/probe"
 )
 
@@ -76,9 +78,9 @@ func (c *UDPChecker) Run(ctx context.Context, p probe.Probe) probe.Result {
 	}
 
 	addr := net.JoinHostPort(p.Target, strconv.Itoa(params.Port))
-	start := time.Now()
+	start := stopwatch.Start()
 	err := c.prober.Probe(ctx, addr, []byte(params.Payload), timeout)
-	latencyMs := float64(time.Since(start).Milliseconds())
+	latencyMs := milliseconds(start.Elapsed())
 
 	if err != nil {
 		return probe.Result{

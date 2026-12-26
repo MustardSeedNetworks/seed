@@ -126,7 +126,7 @@ func (c *DNSChecker) Run(ctx context.Context, p probe.Probe) probe.Result {
 		Kind:      p.Kind,
 		Timestamp: time.Now().UTC(),
 		Success:   lookup.Error == "",
-		LatencyMs: float64(lookup.TimeMs),
+		LatencyMs: lookup.TimeMs,
 		Error:     lookup.Error,
 		Metadata:  metaBytes,
 	}

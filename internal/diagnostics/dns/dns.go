@@ -6,6 +6,8 @@ import (
 	"sync"
 	"time"
 
+	"github.com/MustardSeedNetworks/roots/pkg/stopwatch"
+
 	"github.com/MustardSeedNetworks/seed/internal/netif/egress"
 )
 
@@ -68,7 +70,7 @@ const (
 type LookupResult struct {
 	Outcome  Outcome       `json:"outcome"`
 	Time     time.Duration `json:"time"`
-	TimeMs   int64         `json:"timeMs"`
+	TimeMs   float64       `json:"timeMs"`
 	Status   Status        `json:"status"`
 	Error    string        `json:"error,omitempty"`
 	Resolved []string      `json:"resolved,omitempty"`
@@ -80,7 +82,7 @@ type ServerTestResult struct {
 	Forward     *LookupResult `json:"forward"`     // IPv4 forward lookup (A record)
 	ForwardIPv6 *LookupResult `json:"forwardIpv6"` // IPv6 forward lookup (AAAA record)
 	Status      Status        `json:"status"`      // Overall status for this server
-	AvgTimeMs   int64         `json:"avgTimeMs"`   // Average response time
+	AvgTimeMs   float64       `json:"avgTimeMs"`   // Average response time
 }
 
 // TestResult contains the complete DNS test results.
@@ -263,13 +265,13 @@ func (t *Tester) ForwardLookup(ctx context.Context, hostname string) *LookupResu
 		hostname = t.testHostname
 	}
 
-	start := time.Now()
+	start := stopwatch.Start()
 	addrs, err := resolver.LookupHost(ctx, hostname)
-	elapsed := time.Since(start)
+	elapsed := start.Elapsed()
 
 	result := &LookupResult{
 		Time:   elapsed,
-		TimeMs: elapsed.Milliseconds(),
+		TimeMs: milliseconds(elapsed),
 	}
 
 	if err != nil {
@@ -288,6 +290,12 @@ func (t *Tester) ForwardLookup(ctx context.Context, hostname string) *LookupResu
 	result.Status = t.getStatusWith(thresholds, elapsed, false)
 
 	return result
+}
+
+// milliseconds keeps the fraction: a resolver on the same network often answers in
+// less than one millisecond.
+func milliseconds(d time.Duration) float64 {
+	return float64(d.Microseconds()) / float64(time.Millisecond/time.Microsecond)
 }
 
 func (t *Tester) getStatusWith(th Thresholds, duration time.Duration, hasError bool) Status {
@@ -317,13 +325,13 @@ func (t *Tester) forwardLookupIP(
 	thresholds := t.thresholds
 	t.mu.RUnlock()
 
-	start := time.Now()
+	start := stopwatch.Start()
 	addrs, err := resolver.LookupIP(ctx, network, hostname)
-	elapsed := time.Since(start)
+	elapsed := start.Elapsed()
 
 	result := &LookupResult{
 		Time:   elapsed,
-		TimeMs: elapsed.Milliseconds(),
+		TimeMs: milliseconds(elapsed),
 	}
 
 	if err != nil {
@@ -368,13 +376,13 @@ func (t *Tester) ReverseLookup(ctx context.Context, ip string) *LookupResult {
 	thresholds := t.thresholds
 	t.mu.RUnlock()
 
-	start := time.Now()
+	start := stopwatch.Start()
 	names, err := resolver.LookupAddr(ctx, ip)
-	elapsed := time.Since(start)
+	elapsed := start.Elapsed()
 
 	result := &LookupResult{
 		Time:   elapsed,
-		TimeMs: elapsed.Milliseconds(),
+		TimeMs: milliseconds(elapsed),
 	}
 
 	if err != nil {
@@ -418,8 +426,7 @@ func (t *Tester) TestServer(ctx context.Context, server string) *ServerTestResul
 	result.ForwardIPv6 = tempTester.ForwardLookupIPv6(ctx, host)
 
 	// Calculate overall status and average time
-	var totalTime int64
-	var count int64
+	var totalTime, count float64
 	hasError := false
 	hasWarning := false
 

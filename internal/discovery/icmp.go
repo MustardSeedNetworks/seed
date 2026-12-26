@@ -11,6 +11,8 @@ import (
 
 	"golang.org/x/net/icmp"
 	"golang.org/x/net/ipv4"
+
+	"github.com/MustardSeedNetworks/roots/pkg/stopwatch"
 )
 
 // protocolICMP is the IANA protocol number for ICMP, which icmp.ParseMessage
@@ -94,13 +96,13 @@ func (t *Tracer) sendICMPProbe(
 	seq int,
 	privileged bool,
 ) icmpProbeResult {
-	start := time.Now()
+	deadline := time.Now().Add(t.timeout)
+	start := stopwatch.Start()
 
 	if _, err := conn.WriteTo(msgBytes, dst); err != nil {
 		return icmpProbeResult{}
 	}
 
-	deadline := start.Add(t.timeout)
 	reply := make([]byte, traceICMPBufferSize)
 
 	for {
@@ -112,7 +114,7 @@ func (t *Tracer) sendICMPProbe(
 		if err != nil {
 			return icmpProbeResult{}
 		}
-		rtt := time.Since(start)
+		rtt := start.Elapsed()
 
 		rm, err := icmp.ParseMessage(protocolICMP, reply[:n])
 		if err != nil {

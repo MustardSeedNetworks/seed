@@ -9,6 +9,8 @@ import (
 	"strings"
 	"time"
 
+	"github.com/MustardSeedNetworks/roots/pkg/stopwatch"
+
 	"github.com/MustardSeedNetworks/seed/internal/probe"
 )
 
@@ -90,12 +92,12 @@ func (c *FileShareChecker) Run(ctx context.Context, p probe.Probe) probe.Result 
 	defer cancel()
 
 	addr := net.JoinHostPort(p.Target, strconv.Itoa(port))
-	start := time.Now()
+	start := stopwatch.Start()
 	conn, err := c.dialer.Dial(dialCtx, "tcp", addr)
-	latencyMs := float64(time.Since(start).Milliseconds())
+	elapsed := start.Elapsed()
 
 	if err != nil {
-		return fileShareFailure(p, time.Duration(latencyMs)*time.Millisecond, err.Error())
+		return fileShareFailure(p, elapsed, err.Error())
 	}
 	_ = conn.Close()
 
@@ -109,7 +111,7 @@ func (c *FileShareChecker) Run(ctx context.Context, p probe.Probe) probe.Result 
 		Kind:      p.Kind,
 		Timestamp: time.Now().UTC(),
 		Success:   true,
-		LatencyMs: latencyMs,
+		LatencyMs: milliseconds(elapsed),
 		Metadata:  meta,
 	}
 }
@@ -122,7 +124,7 @@ func fileShareFailure(p probe.Probe, elapsed time.Duration, msg string) probe.Re
 		Kind:      p.Kind,
 		Timestamp: time.Now().UTC(),
 		Success:   false,
-		LatencyMs: float64(elapsed.Milliseconds()),
+		LatencyMs: milliseconds(elapsed),
 		Error:     msg,
 	}
 }

@@ -17,7 +17,8 @@ func TestTraceICMPReachesThisHost(t *testing.T) {
 			streamed = append(streamed, hop)
 			return true
 		})
-	if !result.Completed || result.Error != "" || len(result.Hops) != 1 || result.Hops[0].State != hopStateReply {
+	if !result.Completed || result.Error != "" || len(result.Hops) != 1 || result.Hops[0].State != hopStateReply ||
+		result.Hops[0].RTT <= 0 {
 		t.Errorf("trace = %+v", result)
 	}
 	if len(streamed) != 1 || streamed[0] != result.Hops[0] {

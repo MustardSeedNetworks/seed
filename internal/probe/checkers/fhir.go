@@ -10,6 +10,8 @@ import (
 	"strings"
 	"time"
 
+	"github.com/MustardSeedNetworks/roots/pkg/stopwatch"
+
 	"github.com/MustardSeedNetworks/seed/internal/probe"
 )
 
@@ -108,9 +110,9 @@ func (c *FHIRChecker) Run(ctx context.Context, p probe.Probe) probe.Result {
 		doer = &http.Client{Timeout: timeout, CheckRedirect: followRedirect}
 	}
 
-	start := c.clock()
+	start := stopwatch.Start()
 	resp, err := doer.Do(req)
-	latencyMs := float64(c.clock().Sub(start).Milliseconds())
+	latencyMs := milliseconds(start.Elapsed())
 	if err != nil {
 		return fhirFailResult(p, c.clock().UTC(), latencyMs, requestError(err))
 	}

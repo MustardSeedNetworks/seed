@@ -21,6 +21,7 @@ import { Info } from '../../ui/Icons';
 import type React from 'react';
 import { useTranslation } from 'react-i18next';
 import { useRole } from '../../../contexts/RoleContext';
+import { formatTime } from '../../../lib/format';
 import { cn, icon as iconTokens, layout, spacing } from '../../../styles/theme';
 import type { IperfSuggestion } from '../../../types/generated/iperf-suggestion';
 import type { IperfSettings } from '../../../types/settings';
@@ -176,7 +177,7 @@ export function PerformanceIperfSection({
                         <span className="font-medium">{sugg.hostname || sugg.host}</span>
                         <span className={cn('text-text-muted', spacing.margin.left.tight)}>
                           {sugg.hostname ? `(${sugg.host})` : ''}
-                          {sugg.latencyMs !== undefined ? ` · ${Math.round(sugg.latencyMs)}ms` : ''}
+                          {sugg.latencyMs !== undefined ? ` · ${formatTime(sugg.latencyMs)}` : ''}
                         </span>
                       </Button>
                     ))}

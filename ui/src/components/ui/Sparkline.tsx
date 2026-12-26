@@ -38,6 +38,7 @@ import { useTranslation } from 'react-i18next';
 
 import type React from 'react';
 import { useId } from 'react';
+import { formatTime } from '../../lib/format';
 import { cn } from '../../styles/theme';
 
 export type SparklineType = 'availability' | 'latency' | 'score';
@@ -350,10 +351,7 @@ interface SparklineWithLabelProps extends SparklineProps {
 /** Latest value of a series, formatted for its sparkline type. */
 function formatSparklineValue(value: number, type: SparklineType): string {
   if (type === 'latency') {
-    if (value >= 1000) {
-      return `${(value / 1000).toFixed(1)}s`;
-    }
-    return `${Math.round(value)}ms`;
+    return formatTime(value);
   }
   return `${value.toFixed(1)}%`;
 }

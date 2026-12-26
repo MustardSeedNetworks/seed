@@ -126,7 +126,7 @@ func DNSStage(test func(ctx context.Context) *dns.TestResult) Stage {
 			{Label: "server", Value: res.Server},
 			{Label: "hostname", Value: res.TestHostname},
 			{Label: "resolved", Value: strings.Join(best.Resolved, ", ")},
-			{Label: "timeMs", Value: strconv.FormatInt(best.TimeMs, 10)},
+			{Label: "timeMs", Value: shortTime(best.TimeMs)},
 		})}
 		switch {
 		case best.Outcome != dns.OutcomeResolved:
@@ -138,6 +138,18 @@ func DNSStage(test func(ctx context.Context) *dns.TestResult) Stage {
 		}
 		return r
 	}}
+}
+
+// shortTime is a time in milliseconds for a reading, "" for none, which leaves the
+// reading out.
+func shortTime(ms float64) string {
+	switch {
+	case ms <= 0:
+		return ""
+	case ms < 1:
+		return "<1"
+	}
+	return strconv.FormatFloat(ms, 'f', 1, 64)
 }
 
 // bestLookup prefers a lookup that resolved, then the faster one. At least
@@ -175,7 +187,7 @@ func GatewayStage(test func(context.Context) *gateway.PingStats) Stage {
 			{Label: "gateway", Value: st.Gateway},
 			{Label: "source", Value: string(st.Source)},
 			{Label: "lossPercent", Value: strconv.FormatFloat(st.LossPercent, 'f', 0, 64)},
-			{Label: "avgMs", Value: strconv.FormatFloat(st.AvgTime, 'f', 1, 64)},
+			{Label: "avgMs", Value: shortTime(st.AvgTime)},
 		}}
 		switch {
 		case !st.Reachable:

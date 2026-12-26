@@ -17,6 +17,8 @@ import (
 	"unsafe"
 
 	"golang.org/x/sys/windows"
+
+	"github.com/MustardSeedNetworks/roots/pkg/stopwatch"
 )
 
 // EchoStatus is an IP_STATUS code, what became of an echo request.
@@ -109,14 +111,10 @@ func SendEcho(from, to netip.Addr, hopLimit int, timeout time.Duration) (Echo, e
 	// In words, for the alignment of the structure.
 	buffer := make([]uint64, echoReplyBuffer/wordSize)
 	wait := uintptr(max(timeout.Milliseconds(), 1))
-	clock, err := newCounter()
-	if err != nil {
-		return Echo{}, err
-	}
 	// Nothing but the call may come between the two readings: to look for an adapter or
 	// a procedure can take longer than an answer from this network.
 	var answers uintptr
-	began := clock.read()
+	watch := stopwatch.Start()
 	if to.Is6() {
 		answers, _, err = send.Call(handle, 0, 0, 0,
 			uintptr(unsafe.Pointer(source)), uintptr(unsafe.Pointer(destination)),
@@ -127,7 +125,7 @@ func SendEcho(from, to netip.Addr, hopLimit int, timeout time.Duration) (Echo, e
 			uintptr(unsafe.Pointer(&data[0])), uintptr(len(data)), uintptr(unsafe.Pointer(&options)),
 			uintptr(unsafe.Pointer(&buffer[0])), echoReplyBuffer, wait)
 	}
-	rtt := clock.between(began, clock.read())
+	rtt := watch.Elapsed()
 	if answers == 0 {
 		if errors.Is(err, errRequestTimedOut) {
 			return Echo{}, ErrNoEcho
@@ -147,39 +145,6 @@ func SendEcho(from, to netip.Addr, hopLimit int, timeout time.Duration) (Echo, e
 		From: netip.AddrFrom4(address), Status: EchoStatus(reply.status), HopLimit: int(reply.options.hopLimit),
 		RTT: rtt,
 	}, nil
-}
-
-// counter is Windows' precise clock.
-type counter struct {
-	proc      *windows.LazyProc
-	frequency int64
-}
-
-// newCounter gets everything ready, so that read is only one call.
-func newCounter() (counter, error) {
-	kernel := windows.NewLazySystemDLL("kernel32.dll")
-	c := counter{proc: kernel.NewProc("QueryPerformanceCounter")}
-	if err := c.proc.Find(); err != nil {
-		return counter{}, err
-	}
-	frequency := kernel.NewProc("QueryPerformanceFrequency")
-	if ok, _, err := frequency.Call(uintptr(unsafe.Pointer(&c.frequency))); ok == 0 {
-		return counter{}, fmt.Errorf("read the clock's frequency: %w", err)
-	}
-	return c, nil
-}
-
-// read cannot fail on any Windows that Go runs on.
-func (c counter) read() int64 {
-	var ticks int64
-	_, _, _ = c.proc.Call(uintptr(unsafe.Pointer(&ticks)))
-	return ticks
-}
-
-// between is never 0, which means no measurement on the page.
-func (c counter) between(began, ended int64) time.Duration {
-	elapsed := float64(ended-began) / float64(c.frequency)
-	return max(time.Duration(elapsed*float64(time.Second)), 1)
 }
 
 // echo6 reads an ICMPV6_ECHO_REPLY.

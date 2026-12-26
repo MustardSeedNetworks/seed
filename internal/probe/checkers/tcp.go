@@ -7,6 +7,8 @@ import (
 	"strconv"
 	"time"
 
+	"github.com/MustardSeedNetworks/roots/pkg/stopwatch"
+
 	"github.com/MustardSeedNetworks/seed/internal/probe"
 )
 
@@ -72,9 +74,9 @@ func (c *TCPChecker) Run(ctx context.Context, p probe.Probe) probe.Result {
 	defer cancel()
 
 	addr := net.JoinHostPort(p.Target, strconv.Itoa(params.Port))
-	start := time.Now()
+	start := stopwatch.Start()
 	conn, err := c.dialer.Dial(dialCtx, "tcp", addr)
-	latencyMs := float64(time.Since(start).Milliseconds())
+	latencyMs := milliseconds(start.Elapsed())
 
 	if err != nil {
 		return probe.Result{

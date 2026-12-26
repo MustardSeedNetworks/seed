@@ -5,6 +5,8 @@ import (
 	"net"
 	"sync"
 	"time"
+
+	"github.com/MustardSeedNetworks/roots/pkg/stopwatch"
 )
 
 // Status represents the status of a DHCP operation.
@@ -234,9 +236,9 @@ func (t *Tester) Test(ctx context.Context) *TestResult {
 	defer cancel()
 
 	// Perform platform-specific DHCP test
-	start := time.Now()
+	start := stopwatch.Start()
 	platformResult := testDHCPPlatform(testCtx, iface)
-	elapsed := time.Since(start)
+	elapsed := start.Elapsed()
 
 	// Merge platform result with our result
 	mergePlatformResult(result, platformResult)

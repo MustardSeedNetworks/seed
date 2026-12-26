@@ -10,6 +10,8 @@ import (
 	"strings"
 	"time"
 
+	"github.com/MustardSeedNetworks/roots/pkg/stopwatch"
+
 	"github.com/MustardSeedNetworks/seed/internal/probe"
 )
 
@@ -112,10 +114,10 @@ func (c *ModbusChecker) Run(ctx context.Context, p probe.Probe) probe.Result {
 	defer cancel()
 
 	addr := net.JoinHostPort(p.Target, strconv.Itoa(port))
-	start := time.Now()
+	start := stopwatch.Start()
 	conn, err := c.dialer.Dial(dialCtx, "tcp", addr)
 	if err != nil {
-		return modbusFailure(p, time.Since(start), err.Error())
+		return modbusFailure(p, start.Elapsed(), err.Error())
 	}
 	defer func() { _ = conn.Close() }()
 	_ = conn.SetDeadline(time.Now().Add(timeout))
@@ -127,22 +129,22 @@ func (c *ModbusChecker) Run(ctx context.Context, p probe.Probe) probe.Result {
 		1,
 	)
 	if _, writeErr := conn.Write(request); writeErr != nil {
-		return modbusFailure(p, time.Since(start), "write request: "+writeErr.Error())
+		return modbusFailure(p, start.Elapsed(), "write request: "+writeErr.Error())
 	}
 
 	respBuf := make([]byte, modbusResponseBufferSize)
 	n, readErr := conn.Read(respBuf)
 	if readErr != nil {
-		return modbusFailure(p, time.Since(start), "read response: "+readErr.Error())
+		return modbusFailure(p, start.Elapsed(), "read response: "+readErr.Error())
 	}
-	latencyMs := float64(time.Since(start).Milliseconds())
+	latencyMs := milliseconds(start.Elapsed())
 
 	if n < modbusMinResponseLen {
-		return modbusFailure(p, time.Since(start), "response too short")
+		return modbusFailure(p, start.Elapsed(), "response too short")
 	}
 	// Exception response: function code byte has the high bit set.
 	if respBuf[7]&modbusExceptionFlag != 0 {
-		return modbusFailure(p, time.Since(start), "modbus exception: "+modbusExceptionString(respBuf[8]))
+		return modbusFailure(p, start.Elapsed(), "modbus exception: "+modbusExceptionString(respBuf[8]))
 	}
 
 	meta := map[string]any{
@@ -175,7 +177,7 @@ func modbusFailure(p probe.Probe, elapsed time.Duration, msg string) probe.Resul
 		Kind:      p.Kind,
 		Timestamp: time.Now().UTC(),
 		Success:   false,
-		LatencyMs: float64(elapsed.Milliseconds()),
+		LatencyMs: milliseconds(elapsed),
 		Error:     msg,
 	}
 }

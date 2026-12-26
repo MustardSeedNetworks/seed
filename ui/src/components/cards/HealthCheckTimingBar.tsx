@@ -1,5 +1,6 @@
 import { Tooltip } from '@mustardseednetworks/ui-shared/Tooltip';
 import { useTranslation } from 'react-i18next';
+import { formatTime } from '../../lib/format';
 import { cn, radius, spacing, status as statusColor, timing } from '../../styles/theme';
 import type { TestResult } from '../../types/generated/health-check-run-response';
 
@@ -23,8 +24,8 @@ export function HealthCheckTimingBar({ result }: { result: TestResult }): React.
     return null;
   }
 
-  // Download time is what's left after subtracting known phases
-  const download = Math.max(0, total - dns - tcp - tls - ttfb);
+  // Download time is what's left after subtracting known phases, in whole microseconds
+  const download = Math.max(0, Math.round((total - dns - tcp - tls - ttfb) * 1000) / 1000);
 
   // Get status-based text color for legend (bar colors stay fixed for phase identification)
   const getStatusTextColor = (status?: TestResult['testStatus']): string => {
@@ -84,9 +85,6 @@ export function HealthCheckTimingBar({ result }: { result: TestResult }): React.
     return null;
   }
 
-  const fmt = (ms: number): string =>
-    ms >= 1000 ? `${(ms / 1000).toFixed(1)}s` : `${Math.round(ms)}ms`;
-
   return (
     <div className={spacing.micro.mtCompactMd}>
       {/* Stacked bar */}
@@ -130,7 +128,7 @@ export function HealthCheckTimingBar({ result }: { result: TestResult }): React.
               )}
             >
               <span className={cn('inline-block w-2 h-2', radius.full, seg.color)} />
-              {seg.label} {fmt(seg.value)}
+              {seg.label} {formatTime(seg.value)}
             </button>
           </Tooltip>
         ))}
