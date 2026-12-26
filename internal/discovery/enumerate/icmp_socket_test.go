@@ -3,6 +3,7 @@ package enumerate_test
 import (
 	"context"
 	"net"
+	"runtime"
 	"testing"
 	"time"
 
@@ -30,6 +31,9 @@ import (
 func requireAnUnprivilegedSocketIsPossible(t *testing.T) {
 	t.Helper()
 
+	if runtime.GOOS == "windows" {
+		return // Windows pings for every process
+	}
 	if raw, err := icmp.ListenPacket("ip4:icmp", "0.0.0.0"); err == nil {
 		_ = raw.Close()
 		return // privileged here; NewICMPPinger takes the raw path
