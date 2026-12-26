@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"runtime"
 
 	"github.com/spf13/cobra"
 
@@ -41,6 +42,7 @@ func Execute() {
 func runCLI(args []string, stdout, stderr io.Writer) int {
 	state := newCLIState()
 	initCommands(state)
+	showExamplesFor(runtime.GOOS, state.rootCmd)
 	state.rootCmd.SetArgs(args)
 	state.rootCmd.SetOut(stdout)
 	state.rootCmd.SetErr(stderr)

@@ -61,7 +61,7 @@ plain-HTTP listener, so clients must use the https:// scheme.`,
   seed serve
 
   # Start with a specific config file
-  seed serve --config /etc/seed/seed.json
+  seed serve --config seed.json
 
   # Start behind a trusted reverse proxy (CIDR list)
   seed serve --trusted-proxies 10.0.0.0/8,192.168.1.0/24
@@ -255,7 +255,7 @@ func checkStartedByHand(configPath, dataDir, certDir string) error {
 // where a configuration file of its own and the database that one names are. Its
 // settings are for administrators to read; to anybody else it seems to have none.
 func serviceDirs() []string {
-	if runtime.GOOS != "windows" {
+	if runtime.GOOS != windowsOS {
 		return nil
 	}
 	system := paths.Resolve(paths.ModeSystem)
@@ -434,7 +434,7 @@ func checkICMPCapabilities() bool {
 			os.Stderr,
 			"Warning: Running without ICMP privileges - ping features will be unavailable",
 		)
-		if runtime.GOOS == "windows" {
+		if runtime.GOOS == windowsOS {
 			fmt.Fprintln(os.Stderr, "For full functionality, run Seed as administrator")
 			return false
 		}

@@ -40,7 +40,7 @@ A 14-day trial of the full Pro tier is available without a key.`,
   seed license trial
 
   # Activate a paid key
-  seed license activate -k XXXX-XXXX-XXXX-XXXX
+  seed license activate -k "MSN1.<payload>.<signature>"
 
   # Remove the license from this device
   seed license deactivate`,
@@ -78,14 +78,11 @@ Status shows only a short key ID unless --show-token is given.`,
 offline (Ed25519 signature + device fingerprint); no phone-home. The key is bound
 to this device's hash and unlocks the tier features encoded in the key.`,
 		Example: `  # Activate a Pro key
-  seed license activate -k XXXX-XXXX-XXXX-XXXX
-
-  # The flag is required — this prints the usage
-  seed license activate`,
+  seed license activate -k "MSN1.<payload>.<signature>"`,
 		PreRunE: licenseWriteGuard("activate -k <KEY>"),
 		Run:     func(cmd *cobra.Command, _ []string) { runLicenseActivate(cmd) },
 	}
-	activateCmd.Flags().StringP("key", "k", "", "License key to activate (XXXX-XXXX-XXXX-XXXX)")
+	activateCmd.Flags().StringP("key", "k", "", "License key to activate (MSN1.<payload>.<signature>)")
 	_ = activateCmd.MarkFlagRequired("key")
 	licenseCmd.AddCommand(activateCmd, newLicenseMoveCmd())
 

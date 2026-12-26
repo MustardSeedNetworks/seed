@@ -36,7 +36,7 @@ packet capture, active discovery, the DHCP test and renewal, TFTP, VLAN
 sub-interfaces and AutoTest. The approvals are one interface per line in
 %s, on Windows by the adapter's GUID, so it
 stays approved under a new name. Only the administrator account may write the
-file, so approve and remove run with sudo (an elevated prompt on Windows). The running daemon reads
+file, so approve and remove need an administrator. The running daemon reads
 the file on every check: a change applies at once, with no restart. In the web
 UI, an administrator choosing an interface that is not approved confirms with
 the password and approves it there.`, ifapproval.DefaultPath()),

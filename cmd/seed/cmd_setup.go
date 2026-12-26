@@ -58,8 +58,8 @@ password. Run it while seed serve is stopped.`,
   # Generate a password and emit machine-readable output
   seed setup --generate-password --json
 
-  # Set a password from a secrets manager
-  vault read -field=password secret/seed | seed setup --password-stdin`,
+  # Set a password from a file
+  seed setup --password-stdin < seed-admin-password`,
 		PreRunE: func(_ *cobra.Command, _ []string) error {
 			return guardConfigCommand(state, insteadOfSetup)
 		},

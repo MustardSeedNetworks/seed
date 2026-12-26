@@ -58,10 +58,3 @@ func TestCLIHelpCompleteness(t *testing.T) {
 	sort.Strings(gaps)
 	t.Fatalf("CLI help completeness gaps (%d):\n  %s", len(gaps), strings.Join(gaps, "\n  "))
 }
-
-func walkCommands(c *cobra.Command, fn func(*cobra.Command)) {
-	fn(c)
-	for _, sub := range c.Commands() {
-		walkCommands(sub, fn)
-	}
-}

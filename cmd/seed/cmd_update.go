@@ -61,9 +61,10 @@ Sources:
   github                  the GitHub releases of Seed (default)
   https://mirror/seed     a mirror laid out as <base>/vX.Y.Z/<asset>, naming
                           its newest tag in <base>/latest
-  /srv/seed-releases      an air-gapped directory with the same layout
+  /srv/seed-releases      an air-gapped directory with the same layout,
+                          on Windows for example C:\seed-releases
 
-Run it as root (an elevated Administrator prompt on Windows).`,
+It needs an administrator.`,
 		Example: `  # Install updates automatically
   sudo seed update --mode automatic
 

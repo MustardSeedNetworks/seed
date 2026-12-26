@@ -206,7 +206,7 @@ var errUpdateUnfinished = errors.New("an update was cut off before it was finish
 
 // finishUpdateHint is how an operator finishes an update by hand on goos.
 func finishUpdateHint(goos string) string {
-	if goos == "windows" {
+	if goos == windowsOS {
 		return "`seed update` as administrator"
 	}
 	return "`sudo seed update`"

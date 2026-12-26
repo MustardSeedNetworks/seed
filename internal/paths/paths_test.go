@@ -147,12 +147,20 @@ func TestResolveConfigPath_Priority(t *testing.T) {
 			description: "explicit path should override env and defaults",
 		},
 		{
-			name:        "default_filename_ignored",
+			name:        "file_in_the_current_folder",
 			explicit:    "seed.json",
 			envValue:    "/env/seed.json",
 			mode:        paths.ModeUser,
-			expected:    "/env/seed.json",
-			description: "explicit default filename 'seed.json' should be treated as default",
+			expected:    "seed.json",
+			description: "a named seed.json is the one in the current folder",
+		},
+		{
+			name:        "relative_env_path",
+			explicit:    "",
+			envValue:    "own.json",
+			mode:        paths.ModeUser,
+			expected:    "own.json",
+			description: "a relative env path is made absolute",
 		},
 		{
 			name:        "env_overrides_default",
@@ -182,12 +190,7 @@ func TestResolveConfigPath_Priority(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			// Set up environment - t.Setenv handles cleanup automatically
-			if tt.envValue != "" {
-				t.Setenv("SEED_CONFIG_PATH", tt.envValue)
-			} else {
-				t.Setenv("SEED_CONFIG_PATH", "")
-			}
+			t.Setenv("SEED_CONFIG_PATH", tt.envValue)
 
 			got := paths.ResolveConfigPath(tt.explicit, tt.mode)
 
@@ -197,8 +200,12 @@ func TestResolveConfigPath_Priority(t *testing.T) {
 					t.Errorf("%s: got %q, expected non-empty absolute path", tt.description, got)
 				}
 			} else {
-				if got != tt.expected {
-					t.Errorf("%s: got %q, want %q", tt.description, got, tt.expected)
+				want, err := filepath.Abs(tt.expected)
+				if err != nil {
+					t.Fatal(err)
+				}
+				if got != want {
+					t.Errorf("%s: got %q, want %q", tt.description, got, want)
 				}
 			}
 		})

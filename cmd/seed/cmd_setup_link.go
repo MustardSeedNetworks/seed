@@ -60,14 +60,13 @@ func addSetupInstallerCommands(setup *cobra.Command) {
 installed service, reading its one-time setup code so the operator never has
 to. With --open it shows the page in the browser of the user at the console
 instead and prints no code. --wait gives a service that has just started time
-to write its code. Run it as the account that can read the code: root, or an
-elevated prompt on Windows.
+to write its code. Only an administrator can read the code.
 
 Exit status: 0 done, 2 bad command line, 3 the admin account already exists
 (nothing to open), 4 no current code (the service is not running or its code
 expired), 5 nobody is signed in at the console.`,
 		Example: `  sudo seed setup link --wait 30s
-  seed setup link --open --wait 60s   # elevated prompt on Windows`,
+  sudo seed setup link --open --wait 60s`,
 		DisableFlagParsing: true,
 		// A failure here is a status the installers key on, not a misuse.
 		SilenceUsage: true,

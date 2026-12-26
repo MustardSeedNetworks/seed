@@ -136,24 +136,32 @@ func xdgDir(envVar, homeDir string, defaultSubdirs ...string) string {
 }
 
 // ResolveConfigPath returns the config file path with priority:
-//  1. Explicit path (if non-empty and not default)
+//  1. Explicit path (if non-empty)
 //  2. SEED_CONFIG_PATH environment variable
 //  3. XDG-compliant path based on mode
 //
 // This allows users to override config location via CLI flag or environment.
+// The path is absolute, so that a file named from its own folder is still
+// recognized as the installed config.
 func ResolveConfigPath(explicit string, mode Mode) string {
-	// Priority 1: Explicit path (but ignore if it's just the default filename)
-	if explicit != "" && explicit != defaultConfig {
-		return explicit
+	if explicit != "" {
+		return absolute(explicit)
 	}
 
-	// Priority 2: Environment variable
 	if envPath := os.Getenv("SEED_CONFIG_PATH"); envPath != "" {
-		return envPath
+		return absolute(envPath)
 	}
 
-	// Priority 3: XDG-compliant path.
 	return Resolve(mode).ConfigFile
+}
+
+// absolute returns path as it is when the current folder cannot be told.
+func absolute(path string) string {
+	abs, err := filepath.Abs(path)
+	if err != nil {
+		return path
+	}
+	return abs
 }
 
 // isSystemdService detects if running under systemd by checking for

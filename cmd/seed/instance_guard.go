@@ -62,8 +62,8 @@ type elevationRequiredError struct {
 }
 
 func (e *elevationRequiredError) Error() string {
-	return fmt.Sprintf("%s belongs to the Seed service and needs an elevated shell: "+
-		"run this command from PowerShell started with Run as administrator", e.configPath)
+	return fmt.Sprintf("%s belongs to the Seed service and needs an administrator: "+
+		"run this command in a terminal opened as administrator", e.configPath)
 }
 
 // checkElevation refuses configPath when it is the system layout's config and
@@ -92,9 +92,17 @@ func (e *untrustedDataDirError) Error() string {
 
 func (e *untrustedDataDirError) Unwrap() error { return e.err }
 
+// sameConfigPath reports whether a and b name one file: a link, a junction or a
+// short Windows name is another name for it. While either cannot be looked at,
+// their names are compared.
 func sameConfigPath(a, b string) bool {
+	first, firstErr := os.Stat(a)
+	second, secondErr := os.Stat(b)
+	if firstErr == nil && secondErr == nil && os.SameFile(first, second) {
+		return true
+	}
 	a, b = filepath.Clean(a), filepath.Clean(b)
-	if runtime.GOOS == "windows" {
+	if runtime.GOOS == windowsOS {
 		return strings.EqualFold(a, b)
 	}
 	return a == b

@@ -21,7 +21,7 @@ func initValidateCmd(state *cliState) {
   seed validate-config
 
   # Validate a specific config file
-  seed validate-config --config /etc/seed/seed.json
+  seed validate-config --config seed.json
 
   # Machine-readable output
   seed validate-config --json`,

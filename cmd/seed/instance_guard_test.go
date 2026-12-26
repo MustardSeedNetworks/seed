@@ -342,3 +342,41 @@ func TestProbeFailureFailsOpen(t *testing.T) {
 		t.Errorf("guard refused on an unprobeable directory: %v", err)
 	}
 }
+
+// The installed config named from inside its own folder is still the installed
+// config, so it keeps asking for an administrator.
+func TestElevationIsAskedForARelativePath(t *testing.T) {
+	t.Chdir(t.TempDir())
+	dir, err := os.Getwd()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, name := range []string{"seed.json", "." + string(filepath.Separator) + "seed.json"} {
+		named := paths.ResolveConfigPath(name, paths.ModeAuto)
+		if err = checkElevation(named, filepath.Join(dir, "seed.json"), false); err == nil {
+			t.Errorf("--config %s was not recognized as the installed config", name)
+		}
+	}
+}
+
+func TestElevationIsAskedForALinkToTheInstalledConfig(t *testing.T) {
+	dir := t.TempDir()
+	installed := filepath.Join(dir, "seed.json")
+	link := filepath.Join(dir, "link.json")
+	other := filepath.Join(dir, "other.json")
+	for _, path := range []string{installed, other} {
+		if err := os.WriteFile(path, []byte("{}"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	// A hard link: Windows lets only an administrator make a symbolic one.
+	if err := os.Link(installed, link); err != nil {
+		t.Fatal(err)
+	}
+	if checkElevation(link, installed, false) == nil {
+		t.Error("a link to the installed config was not recognized")
+	}
+	if err := checkElevation(other, installed, false); err != nil {
+		t.Errorf("another file was taken for the installed config: %v", err)
+	}
+}
