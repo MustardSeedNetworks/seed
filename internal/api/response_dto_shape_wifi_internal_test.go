@@ -89,6 +89,35 @@ func (oldScanRadio) Scan(string) ([]*wifi.ScannedNetwork, error) {
 	return []*wifi.ScannedNetwork{{SSID: "lab", BSSID: "aa:bb:cc:dd:ee:ff"}}, wifi.ErrNotScanned
 }
 
+// mixedScanRadio heard one access point now, one long ago and one at a time that the
+// system does not say.
+type mixedScanRadio struct{ scanRadio }
+
+func (mixedScanRadio) Scan(string) ([]*wifi.ScannedNetwork, error) {
+	return []*wifi.ScannedNetwork{
+		{
+			BSSID:    "now",
+			LastSeen: time.Now(),
+		},
+		{BSSID: "before", LastSeen: time.Now().Add(-time.Minute)},
+		{BSSID: "unknown"},
+	}, nil
+}
+
+// TestAutotestUsesOnlyWhatItHeard: no advice to move to an access point that may be gone.
+func TestAutotestUsesOnlyWhatItHeard(t *testing.T) {
+	t.Parallel()
+	s := &Server{wifiManagement: troubleshooting.NewManagement(mixedScanRadio{}, nil, fixedWiFiInterface("wlan0"))}
+	got, err := s.autotestWiFiScan("wlan0")
+	require.NoError(t, err)
+	require.Len(t, got, 1)
+	require.Equal(t, "now", got[0].BSSID)
+
+	s.wifiManagement = troubleshooting.NewManagement(oldScanRadio{}, nil, fixedWiFiInterface("wlan0"))
+	_, err = s.autotestWiFiScan("wlan0")
+	require.ErrorIs(t, err, wifi.ErrNotScanned)
+}
+
 func TestWiFiScanResponseShape(t *testing.T) {
 	t.Parallel()
 	tests := []struct {

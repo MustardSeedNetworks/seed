@@ -13,9 +13,10 @@ interface WiFiAssociation {
   status: 'associated';
   ssid: string; // Network name (Service Set Identifier)
   bssid: string; // Access point MAC address
-  signal: number; // Signal strength in dBm (negative value)
-  channel: number; // WiFi channel (1-13 for 2.4GHz, 36+ for 5GHz)
-  frequency: number; // Frequency in MHz (2400-2500 or 5000-6000)
+  // Each absent where the operating system does not report it.
+  signal?: number; // Signal strength in dBm (negative value)
+  channel?: number; // WiFi channel (1-13 for 2.4GHz, 36+ for 5GHz)
+  frequency?: number; // Frequency in MHz (2400-2500 or 5000-6000)
   security: string; // Security protocol (WPA2, WPA3, Open, etc.)
 }
 
@@ -27,7 +28,8 @@ export type WiFiData =
       remediation: string;
       withheldBy: 'macos' | 'windows';
     }
-  | { status: 'notAssociated' };
+  | { status: 'notAssociated' }
+  | { status: 'unknown' };
 
 /**
  * Props for WiFi Card
@@ -103,7 +105,10 @@ export function WiFiCard({
     return null;
   }
 
-  const status = data?.status === 'associated' ? getSignalStatus(data.signal, th) : 'unknown';
+  const status =
+    data?.status === 'associated' && data.signal !== undefined
+      ? getSignalStatus(data.signal, th)
+      : 'unknown';
 
   return (
     <SimpleBaseCard
@@ -117,15 +122,24 @@ export function WiFiCard({
         <div data-testid="wifi-associated">
           <CardValue value={data.ssid} size="lg" />
           <div className={cn(layout.inline.default, spacing.margin.top.tight)}>
-            <span className="body-large font-mono">{getSignalBars(data.signal)}</span>
-            <span className="body-small text-text-muted">
-              {data.signal} dBm ({signalToPercentage(data.signal)}%)
-            </span>
+            {data.signal === undefined ? (
+              <span className="body-small text-text-muted">{tr('wifi.signalUnknown')}</span>
+            ) : (
+              <>
+                <span className="body-large font-mono">{getSignalBars(data.signal)}</span>
+                <span className="body-small text-text-muted">
+                  {data.signal} dBm ({signalToPercentage(data.signal)}%)
+                </span>
+              </>
+            )}
           </div>
           <CardDivider />
           <CardRow label={tr('wifi.bssid')} value={data.bssid} />
-          <CardRow label={tr('wifi.channel')} value={data.channel.toString()} />
-          <CardRow label={tr('wifi.frequency')} value={`${data.frequency} MHz`} />
+          <CardRow label={tr('wifi.channel')} value={data.channel?.toString() ?? '—'} />
+          <CardRow
+            label={tr('wifi.frequency')}
+            value={data.frequency === undefined ? '—' : `${data.frequency} MHz`}
+          />
           <CardRow label={tr('wifi.security')} value={data.security} />
         </div>
       ) : data?.status === 'detailsWithheld' ? (
@@ -139,8 +153,13 @@ export function WiFiCard({
           </p>
         </div>
       ) : (
-        <div data-testid="wifi-not-associated">
-          <CardValue value={tc(data ? 'status.disconnected' : 'status.unavailable')} size="md" />
+        <div data-testid={data?.status === 'unknown' ? 'wifi-unknown' : 'wifi-not-associated'}>
+          <CardValue
+            value={tc(
+              data?.status === 'notAssociated' ? 'status.disconnected' : 'status.unavailable',
+            )}
+            size="md"
+          />
         </div>
       )}
     </SimpleBaseCard>

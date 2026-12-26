@@ -1,10 +1,12 @@
 package netif
 
 import (
+	"cmp"
 	"fmt"
 	"net"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 
 	"github.com/MustardSeedNetworks/seed/internal/logging"
@@ -52,13 +54,15 @@ func (m *Manager) AutoRedetect() (string, bool) {
 
 // interfaceCandidates holds categorized interface names for selection.
 type interfaceCandidates struct {
-	ethernetWithIP, wifiWithIP, ethernetUp, wifiUp []string
+	ethernetWithIP, wifiWithIP, softwareWithIP, ethernetUp, wifiUp []string
 }
 
 // FindFirstAvailable finds the first available interface from a list.
 // If no preferred interface is found, it auto-detects the best physical interface:
 // Priority: Ethernet with IP > WiFi with IP > Ethernet up > WiFi up
 // Virtual interfaces (docker, bridge, veth, etc.) are excluded from auto-detection.
+// One of no known type with an IP counts as Ethernet; on Windows, where that means an
+// adapter without hardware, it comes after WiFi with IP.
 func (m *Manager) FindFirstAvailable(preferred []string) string {
 	m.mu.RLock()
 	defer m.mu.RUnlock()
@@ -75,6 +79,35 @@ func (m *Manager) FindFirstAvailable(preferred []string) string {
 
 // collectCandidates categorizes interfaces by type and connectivity.
 func (m *Manager) collectCandidates() *interfaceCandidates {
+	c := m.candidatesByType()
+	if otherIsSoftware {
+		c.setSoftwareApart(m.interfaces, defaultRouteInterfaces())
+	}
+	return c
+}
+
+// setSoftwareApart takes the interfaces of no known type out of the Ethernet ones.
+// Those with a default route come first, in the order of the routes.
+func (c *interfaceCandidates) setSoftwareApart(all map[string]*InterfaceInfo, defaultRoutes []string) {
+	c.ethernetWithIP = slices.DeleteFunc(c.ethernetWithIP, func(name string) bool {
+		if all[name].Type != InterfaceTypeOther {
+			return false
+		}
+		c.softwareWithIP = append(c.softwareWithIP, name)
+		return true
+	})
+	rank := func(name string) int {
+		if at := slices.Index(defaultRoutes, name); at >= 0 {
+			return at
+		}
+		return len(defaultRoutes)
+	}
+	slices.SortFunc(c.softwareWithIP, func(a, b string) int {
+		return cmp.Or(cmp.Compare(rank(a), rank(b)), strings.Compare(a, b))
+	})
+}
+
+func (m *Manager) candidatesByType() *interfaceCandidates {
 	c := &interfaceCandidates{}
 	for name, info := range m.interfaces {
 		if info.Type == InterfaceTypeLoopback || info.Type == InterfaceTypeVirtual || !info.Up {
@@ -112,6 +145,9 @@ func (c *interfaceCandidates) selectBest() string {
 	}
 	if len(c.wifiWithIP) > 0 {
 		return c.wifiWithIP[0]
+	}
+	if len(c.softwareWithIP) > 0 {
+		return c.softwareWithIP[0]
 	}
 	if len(c.ethernetUp) > 0 {
 		return c.ethernetUp[0]

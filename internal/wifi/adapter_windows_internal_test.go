@@ -71,7 +71,8 @@ func realConnect(t *testing.T, iface, ssid, password string) {
 	}
 	got := observePlatform(iface, nil)
 	t.Logf("connected: %s", asJSON(got))
-	if got.Status != StatusAssociated || got.Info.SSID != ssid || got.Info.Signal >= 0 || got.Info.Channel == 0 {
+	if got.Status != StatusAssociated || got.Info.SSID != ssid || got.Info.SignalDBm == nil ||
+		*got.Info.SignalDBm >= 0 || got.Info.Channel == 0 {
 		t.Errorf("the connection reads as %s", asJSON(got))
 	}
 	if saved, savedErr := getSavedNetworksPlatform(nil); savedErr != nil ||

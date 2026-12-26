@@ -17,6 +17,10 @@ const (
 
 	// StatusNotAssociated means the interface is not joined to any network.
 	StatusNotAssociated Status = "notAssociated"
+
+	// StatusUnknown means the platform could not be asked. [Observation.Reason]
+	// says why where Seed knows it.
+	StatusUnknown Status = "unknown"
 )
 
 // Observation includes network details only when Status is StatusAssociated.

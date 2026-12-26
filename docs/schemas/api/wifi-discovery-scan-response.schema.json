@@ -131,9 +131,7 @@
         "band",
         "signalDbm",
         "clientCount",
-        "isAuthorized",
-        "firstSeen",
-        "lastSeen"
+        "isAuthorized"
       ]
     },
     "WiFiDiscoveryScanResponse": {
@@ -161,6 +159,9 @@
         },
         "interface": {
           "type": "string"
+        },
+        "old": {
+          "type": "boolean"
         }
       },
       "additionalProperties": false,
@@ -169,7 +170,6 @@
         "networks",
         "accessPoints",
         "channelUtilization",
-        "scanTime",
         "interface"
       ]
     },
@@ -215,9 +215,7 @@
         "ssid",
         "isHidden",
         "securityType",
-        "authorizationStatus",
-        "firstSeen",
-        "lastSeen"
+        "authorizationStatus"
       ]
     }
   },

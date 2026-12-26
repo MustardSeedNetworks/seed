@@ -15,7 +15,7 @@ const (
 
 func joined(signal, freq int, noise *int) wifi.Observation {
 	return wifi.Observation{Status: wifi.StatusAssociated, Info: &wifi.Info{
-		SSID: "corp", BSSID: "aa:aa:aa:aa:aa:01", Signal: signal, Frequency: freq, NoiseDBm: noise,
+		SSID: "corp", BSSID: "aa:aa:aa:aa:aa:01", SignalDBm: &signal, Frequency: freq, NoiseDBm: noise,
 	}}
 }
 
@@ -57,6 +57,16 @@ func TestWiFiStage(t *testing.T) {
 		{
 			"details withheld", wifiLink(wifi.Observation{Status: wifi.StatusDetailsWithheld}, nil, nil),
 			autotest.OutcomeUnknown, autotest.ReasonWithheld,
+		},
+		{
+			"the system could not be asked", wifiLink(wifi.Observation{Status: wifi.StatusUnknown}, nil, nil),
+			autotest.OutcomeUnknown, autotest.ReasonError,
+		},
+		{
+			"a signal nobody measured is not judged",
+			wifiLink(wifi.Observation{Status: wifi.StatusAssociated, Info: &wifi.Info{SSID: "corp", Frequency: freq5}},
+				[]*wifi.ScannedNetwork{bss("aa:aa:aa:aa:aa:02", -50)}, nil),
+			autotest.OutcomeUnknown, autotest.ReasonSignalUnknown,
 		},
 		{
 			"strong link", wifiLink(joined(-55, freq5, noise(-95)), nil, nil),
@@ -112,7 +122,7 @@ func TestWiFiStage(t *testing.T) {
 		{
 			"a hidden network has no name to match", wifiLink(wifi.Observation{
 				Status: wifi.StatusAssociated,
-				Info:   &wifi.Info{BSSID: "aa:aa:aa:aa:aa:01", Signal: -62, Frequency: freq5},
+				Info:   &wifi.Info{BSSID: "aa:aa:aa:aa:aa:01", SignalDBm: new(-62), Frequency: freq5},
 			},
 				[]*wifi.ScannedNetwork{{BSSID: "cc:cc:cc:cc:cc:01", Signal: -40, Frequency: freq5}}, nil),
 			autotest.OutcomePass, autotest.ReasonOK,

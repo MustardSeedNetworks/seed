@@ -371,7 +371,7 @@ func TestInfoStructFieldAccess(t *testing.T) {
 	info := wifi.Info{
 		SSID:      "TestNetwork",
 		BSSID:     "00:11:22:33:44:55",
-		Signal:    -55,
+		SignalDBm: new(-55),
 		Channel:   6,
 		Frequency: 2437,
 		Security:  "WPA3",
@@ -384,8 +384,8 @@ func TestInfoStructFieldAccess(t *testing.T) {
 	if info.BSSID != "00:11:22:33:44:55" {
 		t.Errorf("BSSID = %q, want '00:11:22:33:44:55'", info.BSSID)
 	}
-	if info.Signal != -55 {
-		t.Errorf("Signal = %d, want -55", info.Signal)
+	if *info.SignalDBm != -55 {
+		t.Errorf("SignalDBm = %d, want -55", *info.SignalDBm)
 	}
 	if info.Channel != 6 {
 		t.Errorf("Channel = %d, want 6", info.Channel)

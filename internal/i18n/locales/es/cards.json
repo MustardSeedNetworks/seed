@@ -277,6 +277,7 @@
   },
   "wifi": {
     "title": "Wi-Fi",
+    "signalUnknown": "Señal —",
     "ssid": "SSID",
     "bssid": "BSSID",
     "channel": "Canal",
@@ -292,6 +293,8 @@
       "title": "Gráfico de canales Wi-Fi",
       "otherNetworks": "Otras redes",
       "noNetworksDetected": "No se detectaron redes en la banda {{band}}",
+      "old": "No se pudo hacer un nuevo escaneo. El gráfico muestra uno anterior.",
+      "oldAndEmpty": "No se pudo hacer un nuevo escaneo y no hay resultados recientes.",
       "tooltipChannel": "Canal {{channel}}"
     },
     "detailsWithheld": {
@@ -301,7 +304,7 @@
         "remediation": "Compruebe la conexión en Ajustes del Sistema > Wi-Fi. Si el asistente de Wi-Fi de Seed está instalado, permita su acceso a los servicios de localización y mantenga abierta su sesión de usuario. El archivo independiente no puede solicitar este permiso."
       },
       "windows": {
-        "reason": "Windows ocultó los detalles de la red a Seed porque el ajuste de ubicación de Windows está desactivado o aún sin decidir. Es posible que la conexión Wi-Fi siga activa.",
+        "reason": "Windows ocultó los detalles de la red a Seed, probablemente porque el ajuste de ubicación de Windows está desactivado o aún sin decidir. Es posible que la conexión Wi-Fi siga activa.",
         "remediation": "En el equipo de Seed, abra Configuración > Privacidad y seguridad > Ubicación. Active los servicios de ubicación y permita el acceso a la ubicación tanto a las aplicaciones como a las aplicaciones de escritorio. Seed se ejecuta como servicio, por lo que Windows no le mostrará ninguna pregunta al respecto."
       }
     }

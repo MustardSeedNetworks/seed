@@ -22,7 +22,10 @@ func TestWiFiObservationResponse(t *testing.T) {
 	}{
 		{
 			"associated",
-			wifi.Observation{Status: wifi.StatusAssociated, Info: &wifi.Info{SSID: "lab", Channel: 44, Signal: -52}},
+			wifi.Observation{
+				Status: wifi.StatusAssociated,
+				Info:   &wifi.Info{SSID: "lab", Channel: 44, SignalDBm: new(-52)},
+			},
 			map[string]any{
 				"interface": "en0",
 				"wireless":  true,
@@ -36,7 +39,7 @@ func TestWiFiObservationResponse(t *testing.T) {
 		{
 			"link readings, with SNR derived from the noise floor",
 			wifi.Observation{Status: wifi.StatusAssociated, Info: &wifi.Info{
-				SSID: "lab", Channel: 36, Frequency: 5180, Signal: -60,
+				SSID: "lab", Channel: 36, Frequency: 5180, SignalDBm: new(-60),
 				NoiseDBm: new(-92), ChannelWidthMHz: new(80), TxRateMbps: new(866.7),
 			}},
 			map[string]any{
@@ -54,6 +57,19 @@ func TestWiFiObservationResponse(t *testing.T) {
 				"channelWidthMhz": float64(80),
 				"txRateMbps":      866.7,
 			},
+		},
+		{
+			"an unknown signal is left out",
+			wifi.Observation{Status: wifi.StatusAssociated, Info: &wifi.Info{SSID: "lab", Channel: 44}},
+			map[string]any{
+				"interface": "en0", "wireless": true, "status": "associated", "connected": true,
+				"ssid": "lab", "channel": float64(44),
+			},
+		},
+		{
+			"unknown omits any connection claim",
+			wifi.Observation{Status: wifi.StatusUnknown, Reason: "service off"},
+			map[string]any{"interface": "en0", "wireless": true, "status": "unknown", "reason": "service off"},
 		},
 		{
 			"withheld omits any connection claim",

@@ -57,8 +57,7 @@
         "totalClients",
         "channelsByBand",
         "securityBreakdown",
-        "vendorBreakdown",
-        "lastScanTime"
+        "vendorBreakdown"
       ]
     },
     "WiFiDiscoveryStatsResponse": {

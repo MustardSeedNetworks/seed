@@ -16,7 +16,8 @@
           "enum": [
             "associated",
             "detailsWithheld",
-            "notAssociated"
+            "notAssociated",
+            "unknown"
           ]
         },
         "connected": {

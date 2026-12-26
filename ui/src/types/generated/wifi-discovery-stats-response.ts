@@ -24,5 +24,5 @@ export interface WiFiDiscoveryStats {
   vendorBreakdown: {
     [k: string]: number;
   };
-  lastScanTime: string;
+  lastScanTime?: string;
 }

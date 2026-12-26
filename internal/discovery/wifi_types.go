@@ -132,8 +132,11 @@ type WiFiScanResult struct {
 	APs         []WiFiAccessPoint    `json:"aps"`
 	Clients     []WiFiClient         `json:"clients"`
 	Utilization []ChannelUtilization `json:"utilization,omitempty"`
-	ScanTime    time.Time            `json:"scanTime"`
+	ScanTime    time.Time            `json:"scanTime,omitzero"`
 	Interface   string               `json:"interface"`
+	// Old means no new scan could be made: these are earlier results, and
+	// ScanTime is that of the last real scan.
+	Old bool `json:"old,omitempty"`
 }
 
 // WiFiDiscoveryStats provides WiFi discovery statistics.

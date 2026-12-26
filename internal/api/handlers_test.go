@@ -409,7 +409,7 @@ func TestWiFiResponse(t *testing.T) {
 	resp := api.WiFiResponse{
 		SSID:      "TestNetwork",
 		BSSID:     "00:11:22:33:44:55",
-		Signal:    -65,
+		Signal:    new(-65),
 		Channel:   6,
 		Frequency: 2437,
 		Security:  "WPA2-PSK",
@@ -418,7 +418,7 @@ func TestWiFiResponse(t *testing.T) {
 	if resp.SSID == "" {
 		t.Error("SSID should be set")
 	}
-	if resp.Signal > 0 {
+	if *resp.Signal > 0 {
 		t.Error("signal should be negative (dBm)")
 	}
 	if resp.BSSID == "" {

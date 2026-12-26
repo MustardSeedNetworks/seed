@@ -863,6 +863,7 @@
       "wired": "Not run: the interface is wired",
       "notAssociated": "Not joined to any Wi-Fi network",
       "withheld": "The operating system withheld the network details",
+      "signalUnknown": "The system did not report the signal strength, so the link was not judged",
       "weakSignal": "The signal is weak",
       "lowSnr": "The signal is too close to the noise floor",
       "slowerBand": "On 2.4 GHz while 5 or 6 GHz of this network is in reach",

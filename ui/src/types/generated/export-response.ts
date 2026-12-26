@@ -93,7 +93,7 @@ export interface VLANConfigured {
 export interface WiFiCard {
   ssid: string;
   bssid: string;
-  signal: number;
+  signal?: number;
   channel: number;
   frequency: number;
   security: string;

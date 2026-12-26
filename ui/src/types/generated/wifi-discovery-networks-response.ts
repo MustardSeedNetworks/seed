@@ -15,8 +15,8 @@ export interface WiFiNetwork {
   isHidden: boolean;
   securityType: string;
   authorizationStatus: string;
-  firstSeen: string;
-  lastSeen: string;
+  firstSeen?: string;
+  lastSeen?: string;
   apCount?: number;
   bestSignal?: number;
   metadata?: {};

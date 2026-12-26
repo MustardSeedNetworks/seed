@@ -22,12 +22,12 @@ jobs:
       - uses: MustardSeedNetworks/.github/.github/actions/setup-go@c9e753a35c3b23facbd437c4254d2376d61ab961
       - run: Get-NetAdapter | Format-List Name,InterfaceDescription,InterfaceType,HardwareInterface,Status
       - name: Without the service
-        run: go test -count=1 -v -run 'TheirAge|WithoutANewScan|ThisComputer|PowerShell|Observation|Scan|Connect|Profile|Saved|Network' ./internal/wifi ./internal/platform/winnet
+        run: go test -count=1 -v -run 'TheirAge|WithoutANewScan|ThisComputer|PowerShell|Observation|Scan|Connect|Profile|Saved|Network' ./internal/wifi ./internal/platform/winnet ./internal/diagnostics/autotest
       - name: All of it
         run: |
-          go test -count=1 ./internal/wifi/... ./internal/netif/... ./internal/platform/winnet
+          go test -count=1 ./internal/wifi/... ./internal/netif/... ./internal/platform/winnet ./internal/diagnostics/autotest
           if ($LASTEXITCODE) { exit 1 }
-          go test -count=1 -run 'TestWiFiObservationResponse|TestWiFiScanResponseShape' ./internal/api
+          go test -count=1 -run 'TestWiFiObservationResponse|TestWiFiScanResponseShape|TestAutotestUses|TestExportWith' ./internal/api
       - name: With the service
         run: |
           if (Get-Command Install-WindowsFeature -ErrorAction SilentlyContinue) { Install-WindowsFeature Wireless-Networking }
@@ -42,5 +42,5 @@ jobs:
             if ($AsSecureString) { ConvertTo-SecureString "it's a test" -AsPlainText -Force }
           }
           .\scripts\windows-wifi-check.ps1 -Test .\wifi.test.exe -Adapter Ethernet -Ssid "a&b" 6>&1 | Tee-Object check.txt
-          if (Test-Path "$env:ProgramData\seed-wifi-check") { throw "the check left its files" }
+          if (Test-Path "$env:ProgramData\seed-wifi-check-*") { throw "the check left its files" }
           if ((Select-String -Path check.txt -Pattern '\bFAIL$|FAIL\s*$').Count -lt 12) { throw "not every step was run" }

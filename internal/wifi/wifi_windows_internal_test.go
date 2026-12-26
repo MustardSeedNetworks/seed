@@ -48,6 +48,8 @@ func TestObservationOf(t *testing.T) {
 	unmeasured, unheard := joined, joined
 	unmeasured.rssiErr = errors.New("the driver does not measure it")
 	unheard.table = nil
+	unknown := unheard
+	unknown.rssiErr = unmeasured.rssiErr
 	withheldState := Observation{
 		Status: StatusDetailsWithheld, Reason: withheldReason, Remediation: withheldRemediation,
 	}
@@ -57,24 +59,37 @@ func TestObservationOf(t *testing.T) {
 		want Observation
 	}{
 		"connected": {link: joined, want: Observation{Status: StatusAssociated, Info: &Info{
-			SSID: "corp", BSSID: "00:00:5E:00:53:01", Signal: -51, Channel: 36, Frequency: 5180, Security: "WPA2",
+			SSID: "corp", BSSID: "00:00:5E:00:53:01", SignalDBm: new(-51), Channel: 36, Frequency: 5180, Security: "WPA2",
 			ChannelWidthMHz: new(80), RxRateMbps: new(866.7),
 		}}},
 		"signal from the access point's beacon": {link: unmeasured, want: Observation{
 			Status: StatusAssociated, Info: &Info{
-				SSID: "corp", BSSID: "00:00:5E:00:53:01", Signal: -55, Channel: 36, Frequency: 5180, Security: "WPA2",
+				SSID: "corp", BSSID: "00:00:5E:00:53:01", SignalDBm: new(-55), Channel: 36, Frequency: 5180, Security: "WPA2",
 				ChannelWidthMHz: new(80), RxRateMbps: new(866.7),
 			},
 		}},
 		"nothing invented without the scan table": {link: unheard, want: Observation{
 			Status: StatusAssociated, Info: &Info{
-				SSID: "corp", BSSID: "00:00:5E:00:53:01", Signal: -51, Security: "WPA2", RxRateMbps: new(866.7),
+				SSID: "corp", BSSID: "00:00:5E:00:53:01", SignalDBm: new(-51), Security: "WPA2", RxRateMbps: new(866.7),
 			},
 		}},
+		"a signal nobody measured is unknown": {link: unknown, want: Observation{
+			Status: StatusAssociated, Info: &Info{
+				SSID: "corp", BSSID: "00:00:5E:00:53:01", Security: "WPA2", RxRateMbps: new(866.7),
+			},
+		}},
+		"adapter gone": {err: wlanapi.ErrNoInterface, want: Observation{
+			Status: StatusUnknown, Reason: "Windows does not have this Wi-Fi adapter now.",
+		}},
+		"anything else":        {err: errors.New("the RPC server is unavailable"), want: Observation{Status: StatusUnknown}},
 		"permission off":       {err: fmt.Errorf("read: %w", wlanapi.ErrLocationDenied), want: withheldState},
 		"permission undecided": {err: wlanapi.ErrNoAnswer, want: withheldState},
 		"not connected":        {err: wlanapi.ErrNotConnected, want: Observation{Status: StatusNotAssociated}},
-		"service off":          {err: explained(wlanapi.ErrServiceOff), want: Observation{Status: StatusNotAssociated}},
+		"service off": {err: explained(wlanapi.ErrServiceOff), want: Observation{
+			Status: StatusUnknown, Reason: "The Windows service WLAN AutoConfig is not running.",
+			Remediation: "Start it in the Services app (services.msc), then try again. " +
+				"Windows Server needs the feature Wireless LAN Service first.",
+		}},
 	} {
 		if got := observationOf(tt.link, tt.err); !reflect.DeepEqual(got, tt.want) {
 			t.Errorf("%s:\n got %s\nwant %s", name, asJSON(got), asJSON(tt.want))
@@ -145,7 +160,13 @@ func TestNetworksKeepTheirAge(t *testing.T) {
 			t.Errorf("%v: want earlier results: %v", err, want)
 		}
 	}
-	if err := scanError("Wi-Fi", fmt.Errorf("%w: %w", ErrNotScanned, wlanapi.ErrScanFailed)); !errors.Is(err, ErrNotScanned) {
+	if err := scanError(
+		"Wi-Fi",
+		fmt.Errorf("%w: %w", ErrNotScanned, wlanapi.ErrScanFailed),
+	); !errors.Is(
+		err,
+		ErrNotScanned,
+	) {
 		t.Errorf("scan error = %v, want ErrNotScanned", err)
 	}
 }
@@ -159,7 +180,7 @@ func TestConnectResult(t *testing.T) {
 	}{
 		"joined":               {success: true, says: "Connected to corp"},
 		"refused":              {err: errors.Join(&wlanapi.ReasonError{Code: 0x48005}, nil), says: "Windows did not connect"},
-		"nothing saved":        {err: wlanapi.ErrNoProfile, says: "no saved password"},
+		"nothing saved":        {err: wlanapi.ErrNoProfile, says: "has not saved"},
 		"no word from Windows": {err: fmt.Errorf("connect: %w", context.DeadlineExceeded), says: "did not say in time"},
 	} {
 		got, err := connectResult("corp", tt.err)

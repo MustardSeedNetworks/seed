@@ -421,9 +421,9 @@ export function useNetworkFetchers({
               status: data.status,
               ssid: data.ssid ?? '',
               bssid: data.bssid ?? '',
-              signal: data.signal ?? 0,
-              channel: data.channel ?? 0,
-              frequency: data.frequency ?? 0,
+              signal: data.signal,
+              channel: data.channel,
+              frequency: data.frequency,
               security: data.security ?? 'Unknown',
             };
             break;
@@ -436,6 +436,7 @@ export function useNetworkFetchers({
             };
             break;
           case 'notAssociated':
+          case 'unknown':
             wifi = { status: data.status };
             break;
         }

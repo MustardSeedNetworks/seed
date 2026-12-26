@@ -14,12 +14,13 @@ import (
 	"github.com/MustardSeedNetworks/seed/internal/wlanapi"
 	"golang.org/x/sys/windows"
 
+	"github.com/MustardSeedNetworks/seed/internal/logging"
 	"github.com/MustardSeedNetworks/seed/internal/platform/winnet"
 )
 
 const (
-	withheldReason = "Windows withheld the network details from Seed, because its location setting is off " +
-		"or still undecided. The Wi-Fi connection may still be active."
+	withheldReason = "Windows withheld the network details from Seed, probably because its location " +
+		"setting is off or still undecided. The Wi-Fi connection may still be active."
 	withheldRemediation = "On the computer that runs Seed, open Settings > Privacy & security > Location. " +
 		"Turn on location services, and let both apps and desktop apps use the location. " +
 		"Seed runs as a service, so you do not see a question from Windows about it."
@@ -106,8 +107,10 @@ func observationOf(l link, err error) Observation {
 	switch {
 	case withheld(err):
 		return Observation{Status: StatusDetailsWithheld, Reason: withheldReason, Remediation: withheldRemediation}
-	case err != nil:
+	case errors.Is(err, wlanapi.ErrNotConnected):
 		return Observation{Status: StatusNotAssociated}
+	case err != nil:
+		return unobserved(err)
 	}
 	info := &Info{
 		SSID:       string(l.connection.SSID),
@@ -121,15 +124,31 @@ func observationOf(l link, err error) Observation {
 	})
 	if joined >= 0 {
 		ap := networkFromBSS(l.table[joined], time.Time{})
-		info.Signal, info.Channel, info.Frequency = ap.Signal, ap.Channel, ap.Frequency
+		info.SignalDBm, info.Channel, info.Frequency = measured(ap.Signal), ap.Channel, ap.Frequency
 		if ap.ChannelWidth > 0 {
 			info.ChannelWidthMHz = &ap.ChannelWidth
 		}
 	}
-	if l.rssiErr == nil {
-		info.Signal = l.rssi
+	if signal := measured(l.rssi); l.rssiErr == nil && signal != nil {
+		info.SignalDBm = signal
 	}
 	return Observation{Status: StatusAssociated, Info: info}
+}
+
+// unobserved says why Windows could not be asked. That is no answer to whether the
+// adapter is connected.
+func unobserved(err error) Observation {
+	seen := Observation{Status: StatusUnknown}
+	known, isKnown := errors.AsType[*apierr.Error](err)
+	switch {
+	case isKnown:
+		seen.Reason, seen.Remediation = known.Message, known.Hint
+	case errors.Is(err, wlanapi.ErrNoInterface):
+		seen.Reason = "Windows does not have this Wi-Fi adapter now."
+	default:
+		logging.GetLogger().Warn("reading the Wi-Fi connection failed", "error", err)
+	}
+	return seen
 }
 
 // rate is nil where Windows does not know it.
@@ -239,7 +258,8 @@ func connectPlatform(iface, ssid, password string) (*ConnectionResult, error) {
 		}
 		err = client.Connect(context.Background(), adapter.GUID, ssid)
 		if err != nil && !slices.Contains(saved, ssid) {
-			// Windows would try the wrong password again and again.
+			// Windows would try the wrong password again and again. One that
+			// replaced a saved password stays; the page warns of that.
 			err = errors.Join(err, client.DeleteProfile(adapter.GUID, ssid))
 		}
 		return err
@@ -258,7 +278,8 @@ func connectResult(ssid string, err error) (*ConnectionResult, error) {
 	case isRefused:
 		result.Message = "Windows did not connect: " + refused.Error()
 	case errors.Is(err, wlanapi.ErrNoProfile):
-		result.Message = "Windows has no saved password for " + ssid + ". Enter it, then try again."
+		result.Message = "Windows has not saved " + ssid +
+			". Seed can join a network that Windows has saved, or one with a password."
 	case errors.Is(err, context.DeadlineExceeded):
 		result.Message = "Windows did not say in time whether it connected to " + ssid
 	default:

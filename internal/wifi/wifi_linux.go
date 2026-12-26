@@ -125,7 +125,7 @@ func getInfoPlatform(iface string, _ Helper) *Info {
 // driver that does not count retries reports 0, which nl80211 does not let
 // us tell from a clean link.
 func applyStation(info *Info, st *wifi.StationInfo) {
-	info.Signal = st.Signal
+	info.SignalDBm = measured(st.Signal)
 	info.TxRateMbps = bitrateMbps(st.TransmitBitrate)
 	info.RxRateMbps = bitrateMbps(st.ReceiveBitrate)
 	info.TxPackets = counter(st.TransmittedPackets)

@@ -28,11 +28,11 @@ import (
 type WiFiResponse struct {
 	Interface string      `json:"interface"`
 	Wireless  bool        `json:"wireless"`
-	Status    wifi.Status `json:"status"              jsonschema:"enum=associated,enum=detailsWithheld,enum=notAssociated"`
+	Status    wifi.Status `json:"status"              jsonschema:"enum=associated,enum=detailsWithheld,enum=notAssociated,enum=unknown"`
 	Connected *bool       `json:"connected,omitempty"`
 	SSID      string      `json:"ssid,omitempty"`
 	BSSID     string      `json:"bssid,omitempty"`
-	Signal    int         `json:"signal,omitempty"` // dBm
+	Signal    *int        `json:"signal,omitempty"` // dBm; absent where the platform does not report it
 	Channel   int         `json:"channel,omitempty"`
 	Frequency int         `json:"frequency,omitempty"` // MHz
 	Security  string      `json:"security,omitempty"`
@@ -51,7 +51,7 @@ type WiFiResponse struct {
 	WithheldBy string `json:"withheldBy,omitempty" jsonschema:"enum=macos,enum=windows"`
 }
 
-// A withheld observation cannot establish whether the interface is connected.
+// A withheld or failed observation cannot establish whether the interface is connected.
 func wiFiStateResponse(iface string, observed wifi.Observation) WiFiResponse {
 	response := WiFiResponse{
 		Interface: iface, Wireless: true, Status: observed.Status,
@@ -64,12 +64,15 @@ func wiFiStateResponse(iface string, observed wifi.Observation) WiFiResponse {
 		}
 		return response
 	}
+	if observed.Status == wifi.StatusUnknown {
+		return response
+	}
 	connected := observed.Status == wifi.StatusAssociated
 	response.Connected = &connected
 	if info := observed.Info; info != nil {
 		response.SSID = info.SSID
 		response.BSSID = info.BSSID
-		response.Signal = info.Signal
+		response.Signal = info.SignalDBm
 		response.Channel = info.Channel
 		response.Frequency = info.Frequency
 		response.Security = info.Security
@@ -121,6 +124,8 @@ type WiFiChannelGraphResponse struct {
 	Error       string                 `json:"error,omitempty"`
 	Remediation string                 `json:"remediation,omitempty"`
 	Data        *wifi.ChannelGraphData `json:"data,omitempty"`
+	// Old as in [WiFiScanResponse].
+	Old bool `json:"old,omitempty"`
 }
 
 // WiFiSavedNetworksResponse lists the networks the host has credentials for.
@@ -476,6 +481,7 @@ func (s *Server) handleWiFiChannelGraph(w http.ResponseWriter, r *http.Request) 
 		Available:   res.Available,
 		Error:       res.Error,
 		Remediation: res.Remediation,
+		Old:         res.Old,
 	}
 	if res.Available && res.Error == "" {
 		connectedBSSID := ""

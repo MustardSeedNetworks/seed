@@ -32,7 +32,7 @@ func TestInfoFields(t *testing.T) {
 	info := wifi.Info{
 		SSID:      "TestNetwork",
 		BSSID:     "00:11:22:33:44:55",
-		Signal:    -65,
+		SignalDBm: new(-65),
 		Channel:   6,
 		Frequency: 2437,
 		Security:  "WPA2",
@@ -44,8 +44,8 @@ func TestInfoFields(t *testing.T) {
 	if info.BSSID != "00:11:22:33:44:55" {
 		t.Errorf("expected BSSID '00:11:22:33:44:55', got %q", info.BSSID)
 	}
-	if info.Signal != -65 {
-		t.Errorf("expected Signal -65, got %d", info.Signal)
+	if *info.SignalDBm != -65 {
+		t.Errorf("expected Signal -65, got %d", *info.SignalDBm)
 	}
 	if info.Channel != 6 {
 		t.Errorf("expected Channel 6, got %d", info.Channel)
@@ -176,7 +176,7 @@ func TestInfoAllFields(t *testing.T) {
 	info := wifi.Info{
 		SSID:      "MyNetwork",
 		BSSID:     "00:11:22:33:44:55",
-		Signal:    -50,
+		SignalDBm: new(-50),
 		Channel:   11,
 		Frequency: 2462,
 		Security:  "WPA3",
@@ -188,8 +188,8 @@ func TestInfoAllFields(t *testing.T) {
 	if info.BSSID != "00:11:22:33:44:55" {
 		t.Errorf("expected BSSID '00:11:22:33:44:55', got %q", info.BSSID)
 	}
-	if info.Signal != -50 {
-		t.Errorf("expected Signal -50, got %d", info.Signal)
+	if *info.SignalDBm != -50 {
+		t.Errorf("expected Signal -50, got %d", *info.SignalDBm)
 	}
 	if info.Channel != 11 {
 		t.Errorf("expected Channel 11, got %d", info.Channel)
