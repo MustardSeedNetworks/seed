@@ -22,14 +22,17 @@ type DeviceSweep struct {
 	Covered []discovery.DeviceNetwork
 	// NotAsked are addresses that the sweep did not ask in every way it can.
 	NotAsked []string
+	// NoSNMP is set if nobody could be asked by SNMP: the silence of a device that
+	// answers nothing else says nothing.
+	NoSNMP bool
 }
 
 // SweptDevice is a device that discovery knows. If it was heard in this sweep,
-// Network says where; the zero value is for a network that cannot be told apart.
+// Hearing says where and how.
 type SweptDevice struct {
 	Device  Device
 	Heard   bool
-	Network discovery.DeviceNetwork
+	Hearing discovery.Hearing
 }
 
 // RecordSweep stores the devices of a sweep, and counts its day (UTC) as missed for
@@ -69,12 +72,13 @@ func (r *DeviceRepository) recordSwept(ctx context.Context, tx *sql.Tx, swept *S
 	if err := r.upsertByMAC(ctx, tx, &swept.Device); err != nil || !swept.Heard {
 		return err
 	}
-	network, err := networkID(ctx, tx, swept.Network)
+	network, err := networkID(ctx, tx, swept.Hearing.Network)
 	if err != nil {
 		return err
 	}
 	_, err = tx.ExecContext(ctx,
-		`UPDATE devices SET network_id = ?, missed_days = 0 WHERE id = ?`, network, swept.Device.ID)
+		`UPDATE devices SET network_id = ?, missed_days = 0, snmp_only = ? WHERE id = ?`,
+		network, swept.Hearing.SNMPOnly, swept.Device.ID)
 	return err
 }
 
@@ -102,30 +106,49 @@ func countMissedDeviceDay(ctx context.Context, tx *sql.Tx, sweep DeviceSweep, he
 	if err != nil {
 		return err
 	}
+	day := sweep.At.UTC().Format(time.DateOnly)
 	for _, network := range sweep.Covered {
 		id, idErr := networkID(ctx, tx, network)
 		if idErr != nil || !id.Valid {
 			return idErr
 		}
 		res, addErr := tx.ExecContext(ctx, `INSERT OR IGNORE INTO device_scan_days (network_id, day) VALUES (?, ?)`,
-			id, sweep.At.UTC().Format(time.DateOnly))
+			id, day)
 		if addErr != nil {
 			return addErr
 		}
-		if added, addedErr := res.RowsAffected(); addedErr != nil {
+		added, addedErr := res.RowsAffected()
+		if addedErr != nil {
 			return addedErr
-		} else if added == 0 {
-			continue
 		}
+		// A scan that did not cover the network may have heard the device earlier that day.
+		// A later sweep of the day counts it for those that an earlier one did not ask, if
+		// it is the network's last day so far: the clock may have been wrong.
 		if _, err = tx.ExecContext(ctx, `
-			UPDATE devices SET missed_days = missed_days + 1
-			WHERE network_id = ? AND id NOT IN (SELECT value FROM json_each(?))
-			  AND ip_address NOT IN (SELECT value FROM json_each(?))
-		`, id, string(heardJSON), string(notAskedJSON)); err != nil {
+			UPDATE devices SET missed_days = missed_days + 1, missed_on = ?1
+			WHERE network_id = ?2 AND id NOT IN (SELECT value FROM json_each(?3))
+			  AND COALESCE(ip_address, '') NOT IN (SELECT value FROM json_each(?4))
+			  AND NOT (snmp_only AND ?5)
+			  AND date(last_seen) IS NOT ?1
+			  AND (?6 OR COALESCE(missed_on, '') < ?1
+			       AND ?1 = (SELECT MAX(day) FROM device_scan_days WHERE network_id = ?2))
+		`, day, id, string(heardJSON), string(notAskedJSON), sweep.NoSNMP, added > 0); err != nil {
 			return fmt.Errorf("count missed devices: %w", err)
 		}
 	}
 	return nil
+}
+
+// Addresses are the IP addresses of the devices.
+func (r *DeviceRepository) Addresses(ctx context.Context) ([]string, error) {
+	var addresses string
+	err := r.db.QueryRow(ctx,
+		`SELECT json_group_array(DISTINCT ip_address) FROM devices WHERE ip_address IS NOT NULL`).Scan(&addresses)
+	if err != nil {
+		return nil, fmt.Errorf("list the addresses of the devices: %w", err)
+	}
+	var out []string
+	return out, json.Unmarshal([]byte(addresses), &out)
 }
 
 func isConstraintError(err error) bool {

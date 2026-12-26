@@ -115,3 +115,10 @@ func (s *ARPScanner) addressesNotAsked() []string {
 	defer s.mu.RUnlock()
 	return slices.Clone(s.notAsked)
 }
+
+// noSNMP reports whether the last sweep had no credential to ask with.
+func (s *ARPScanner) noSNMP() bool {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	return s.snmpProber == nil || s.snmpProbe.Skipped == nobodyToAskWith
+}

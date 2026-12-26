@@ -132,13 +132,14 @@ type ARPScanner struct {
 	pingerErr         error                 // Why the last sweep could not open a socket (seed#2629)
 	scanning          bool
 	lastScan          time.Time
-	maxHostsPerSubnet int             // Configurable limit (0 = use default)
-	snmpProber        *snmpProber     // Asks silent target-network addresses over SNMP (seed#2449)
-	snmpProbe         SNMPProbeReport // What the last sweep's SNMP probe did
-	coverage          []SweepCoverage // How much of each network the last sweep probed (seed#2686)
-	whole             []netip.Prefix  // The ranges that the last sweep pinged whole
-	notAsked          []string        // The silent addresses its SNMP probe did not get to
-	neighbourProblem  string          // Why the last sweep could not use the ARP table
+	maxHostsPerSubnet int                                     // Configurable limit (0 = use default)
+	snmpProber        *snmpProber                             // Asks silent target-network addresses over SNMP (seed#2449)
+	storedAddresses   func(context.Context) ([]string, error) // Those of the devices stored, which it asks first
+	snmpProbe         SNMPProbeReport                         // What the last sweep's SNMP probe did
+	coverage          []SweepCoverage                         // How much of each network the last sweep probed (seed#2686)
+	whole             []netip.Prefix                          // The ranges that the last sweep pinged whole
+	notAsked          []string                                // The silent addresses its SNMP probe did not get to
+	neighbourProblem  string                                  // Why the last sweep could not use the ARP table
 	readNeighbours    func() ([]*ARPEntry, error)
 	ownSubnet         func() (*net.IPNet, net.IP, error)
 	lookupAddr        func(context.Context, string) ([]string, error)
@@ -219,6 +220,13 @@ func (s *ARPScanner) SetTargetNetworks(cidrs []string) error {
 	}
 	s.rotations = kept
 	return nil
+}
+
+// setStoredAddresses sets how the addresses of the devices stored are found.
+func (s *ARPScanner) setStoredAddresses(list func(context.Context) ([]string, error)) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.storedAddresses = list
 }
 
 // SetSNMPCredentials lets each sweep ask the target-network addresses that

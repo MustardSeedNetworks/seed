@@ -159,7 +159,7 @@ func TestAScanThatCouldNotCheckMovesNothing(t *testing.T) {
 	sweep := database.DeviceSweep{At: heard}
 	for _, mac := range []string{"", "02:00:00:00:00:04"} {
 		sweep.Devices = append(sweep.Devices, database.SweptDevice{
-			Heard: true, Network: network,
+			Heard: true, Hearing: discovery.Hearing{Network: network},
 			Device: database.Device{ID: mac, MACAddress: mac, IPAddress: "10.20.30.44", LastSeen: heard},
 		})
 	}

@@ -98,6 +98,8 @@ func (r *sweepRecorder) PersistSweep(_ context.Context, sweep discovery.DeviceSw
 	return nil
 }
 
+func (*sweepRecorder) StoredAddresses(context.Context) ([]string, error) { return nil, nil }
+
 // A device stays in memory for a day after it has gone, and is saved with each sweep.
 func TestASweepSaysWhichDevicesItHeard(t *testing.T) {
 	d, stored := NewDeviceDiscovery("lo"), &sweepRecorder{}
@@ -119,11 +121,51 @@ func TestASweepSaysWhichDevicesItHeard(t *testing.T) {
 	require.Contains(t, sweep.Devices, gone)
 	require.Len(t, sweep.Heard, 2)
 	require.NotContains(t, sweep.Heard, gone)
-	for _, network := range sweep.Heard {
-		require.Equal(t, discovery.DeviceNetwork{Prefix: "192.0.2.0/24", GatewayMAC: gatewayMAC}, network)
+	for _, hearing := range sweep.Heard {
+		require.Equal(t, discovery.DeviceNetwork{Prefix: "192.0.2.0/24", GatewayMAC: gatewayMAC}, hearing.Network)
+		require.False(t, hearing.SNMPOnly)
 	}
 	require.Len(t, sweep.Covered, 1)
 	require.Equal(t, []string{"10.1.0.9"}, sweep.NotAsked)
+}
+
+func TestASweepSaysWhoAnsweredSNMPOnlyAndWhetherItCouldAsk(t *testing.T) {
+	const quiet, pinged = "10.51.0.7", "10.51.0.8"
+	d, stored := NewDeviceDiscovery("lo"), &sweepRecorder{}
+	d.SetDBWriter(stored)
+	s := d.arpScanner
+	sweep := func() discovery.DeviceSweep {
+		s.entries = map[string]*ARPEntry{pinged: {IP: pinged, State: "PING_ONLY", LastSeen: time.Now()}}
+		_, target, err := net.ParseCIDR("10.51.0.0/24")
+		require.NoError(t, err)
+		for _, entry := range s.probeSilentTargets(
+			t.Context(), []PingResult{{IP: quiet}}, []*net.IPNet{target}, nil) {
+			s.entries[entry.IP] = entry
+		}
+		d.aggregateResults()
+		return stored.sweeps[len(stored.sweeps)-1]
+	}
+	require.True(t, sweep().NoSNMP, "no source of credentials")
+
+	query := &recordingQuery{sysNames: map[string]string{quiet: "core-sw-07"}}
+	s.snmpProber = &snmpProber{
+		creds: stubSNMPCreds{session: communitySession()}, query: query.query, interval: time.Millisecond,
+	}
+	got := sweep()
+	require.False(t, got.NoSNMP)
+	require.Len(t, got.Heard, 2)
+	for device, hearing := range got.Heard {
+		require.Equal(t, device.IP == quiet, hearing.SNMPOnly, device.IP)
+	}
+
+	require.Empty(t, got.NotAsked)
+	partly := communitySession()
+	partly.Incomplete = true
+	s.snmpProber.creds = stubSNMPCreds{session: partly}
+	require.Equal(t, []string{quiet}, sweep().NotAsked, "a credential could not be read")
+
+	s.snmpProber.creds = stubSNMPCreds{session: &snmp.Session{}}
+	require.True(t, sweep().NoSNMP, "the last credential was removed")
 }
 
 // Silence means nothing at an address that was not asked, as beyond the limit of a

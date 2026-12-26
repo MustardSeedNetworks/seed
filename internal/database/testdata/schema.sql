@@ -840,7 +840,7 @@ CREATE TABLE devices (
 				is_active INTEGER DEFAULT 1 CHECK (is_active IN (0,1)),
 				ports_json TEXT,
 				metadata_json TEXT
-			, network_id INTEGER REFERENCES device_networks(id), missed_days INTEGER NOT NULL DEFAULT 0) STRICT;
+			, network_id INTEGER REFERENCES device_networks(id), missed_days INTEGER NOT NULL DEFAULT 0, snmp_only INTEGER NOT NULL DEFAULT 0, missed_on TEXT) STRICT;
 
 -- table: flow_applications_daily
 CREATE TABLE flow_applications_daily (

@@ -46,7 +46,7 @@ func (s *sweepTest) sweep(network discovery.DeviceNetwork, covered bool, notAske
 			ID: mac, MACAddress: mac, IPAddress: "192.0.2." + mac[len(mac)-1:], LastSeen: at,
 		}}
 		if now[mac] {
-			swept.Network = network
+			swept.Hearing.Network = network
 		}
 		rec.Devices = append(rec.Devices, swept)
 	}
@@ -138,6 +138,42 @@ func TestADayDoesNotCountWhenADeviceCouldNotBeStored(t *testing.T) {
 	require.Equal(t, 1, s.missed(quietMAC), "the day counts at the next sweep")
 }
 
+// Nobody can hear a device that answers SNMP only while there is no credential.
+func TestADeviceThatAnswersOnlySNMPNeedsACredentialToBeMissed(t *testing.T) {
+	t.Parallel()
+	s := newSweepTest(t)
+	record := func(noSNMP bool, devices ...database.SweptDevice) {
+		s.now = s.now.Add(24 * time.Hour)
+		require.NoError(t, s.db.Devices().RecordSweep(t.Context(), database.DeviceSweep{
+			At: s.now, Devices: devices, Covered: []discovery.DeviceNetwork{siteA()}, NoSNMP: noSNMP,
+		}))
+	}
+	heard := func(mac string, snmpOnly bool) database.SweptDevice {
+		return database.SweptDevice{
+			Device: database.Device{
+				ID:         mac,
+				MACAddress: mac,
+				IPAddress:  "192.0.2." + mac[len(mac)-1:],
+				LastSeen:   s.now,
+			},
+			Heard:   true,
+			Hearing: discovery.Hearing{Network: siteA(), SNMPOnly: snmpOnly},
+		}
+	}
+	record(false, heard(liveMAC, false), heard(quietMAC, true))
+	record(true)
+	require.Equal(t, 1, s.missed(liveMAC))
+	require.Zero(t, s.missed(quietMAC))
+	record(false)
+	require.Equal(t, 1, s.missed(quietMAC))
+	require.Equal(t, 1, countRows(t, s.db, `SELECT COUNT(*) FROM devices WHERE id = '`+quietMAC+`' AND missed_on = '`+
+		s.now.UTC().Format(time.DateOnly)+`'`))
+
+	record(false, heard(quietMAC, false))
+	record(true)
+	require.Equal(t, 1, s.missed(quietMAC), "it answers a ping as well by now")
+}
+
 // An older Seed does not know missed_days; saving a time it heard the device sets it back.
 func TestATimeOfHearingSetsTheMissedDaysBack(t *testing.T) {
 	t.Parallel()
@@ -161,4 +197,61 @@ func TestATimeOfHearingSetsTheMissedDaysBack(t *testing.T) {
 		require.NoError(t, err)
 		require.Equal(t, tc.want, s.missed(liveMAC), name)
 	}
+}
+
+// The first sweep of each day may always ask the same half.
+func TestALaterSweepOfTheDayCountsForThoseNotAskedBefore(t *testing.T) {
+	t.Parallel()
+	s := newSweepTest(t)
+	require.NoError(t, s.sweep(siteA(), true, nil, liveMAC, quietMAC))
+	first := s.now
+	for day := range 3 {
+		s.now = first.Add(time.Duration(day+1) * 24 * time.Hour)
+		require.NoError(t, s.sweep(siteA(), true, []string{"192.0.2.2"}, liveMAC))
+		require.Equal(t, day, s.missed(quietMAC))
+		for range 2 {
+			require.NoError(t, s.sweep(siteA(), true, nil, liveMAC))
+			require.Equal(t, day+1, s.missed(quietMAC), "once a day")
+		}
+	}
+
+	last := s.now
+	s.now = last.AddDate(2, 0, 0) // the clock jumps ahead
+	require.NoError(t, s.sweep(siteA(), true, nil, liveMAC))
+	require.Equal(t, 4, s.missed(quietMAC), "one day for the wrong date")
+	for range 2 {
+		s.now = last
+		require.NoError(t, s.sweep(siteA(), true, nil, liveMAC))
+		s.now = last.AddDate(2, 0, 0)
+		require.NoError(t, s.sweep(siteA(), true, nil, liveMAC))
+	}
+	require.Equal(t, 4, s.missed(quietMAC))
+}
+
+func TestTheDayOnWhichADeviceWasHeardIsNotMissed(t *testing.T) {
+	t.Parallel()
+	s := newSweepTest(t)
+	s.now = s.now.UTC().Truncate(24 * time.Hour)
+	require.NoError(t, s.sweep(siteA(), true, nil, liveMAC, quietMAC))
+	s.now = s.now.Add(12 * time.Hour)
+	require.NoError(t, s.sweep(siteA(), true, nil, liveMAC))
+	require.Zero(t, s.missed(quietMAC))
+
+	// The first scan of the next day that hears it does not cover the network.
+	s.now = s.now.Add(12 * time.Hour)
+	require.NoError(t, s.sweep(siteA(), false, nil, liveMAC, quietMAC))
+	require.NoError(t, s.sweep(siteA(), true, nil, liveMAC))
+	require.Zero(t, s.missed(quietMAC))
+}
+
+// A wrong clock must not keep a device that has gone.
+func TestADeviceLastHeardInTheFutureCollectsMissedDays(t *testing.T) {
+	t.Parallel()
+	s := newSweepTest(t)
+	right := s.now
+	s.now = right.AddDate(2, 0, 0)
+	require.NoError(t, s.sweep(siteA(), true, nil, liveMAC, quietMAC))
+	s.now = right
+	require.NoError(t, s.sweep(siteA(), true, nil, liveMAC))
+	require.Equal(t, 1, s.missed(quietMAC))
 }
