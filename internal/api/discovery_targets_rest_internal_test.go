@@ -2,7 +2,9 @@ package api
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
+	"fmt"
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
@@ -17,6 +19,7 @@ import (
 	"github.com/MustardSeedNetworks/seed/internal/app"
 	"github.com/MustardSeedNetworks/seed/internal/database"
 	"github.com/MustardSeedNetworks/seed/internal/discovery"
+	"github.com/MustardSeedNetworks/seed/internal/license"
 	"github.com/MustardSeedNetworks/seed/internal/polling"
 	snmppoller "github.com/MustardSeedNetworks/seed/internal/polling/snmp"
 	"github.com/MustardSeedNetworks/seed/internal/protocols/snmp"
@@ -496,4 +499,72 @@ func TestASecondTargetForAnAddressIsRefused(t *testing.T) {
 	require.False(t, slices.ContainsFunc(listTargets(t, p.Server), func(target *polling.Target) bool {
 		return target.Name == "again"
 	}))
+}
+
+func post(t *testing.T, pattern, path string, handler http.HandlerFunc, body string) *httptest.ResponseRecorder {
+	t.Helper()
+	rec := httptest.NewRecorder()
+	routed(pattern, handler)(rec, withClaim(httptest.NewRequest(http.MethodPost, path, strings.NewReader(body))))
+	return rec
+}
+
+func TestTargetsOfAnotherNetworkAreDeletedTogether(t *testing.T) {
+	const path = pollingTargetsPath + "/delete-elsewhere"
+	p := newPolledTargets(t)
+	p.byHand(t, "198.51.100.7")
+	p.sweep(t, sw("192.0.2.9", "one"), sw("192.0.2.10", "two"), sw("192.0.2.11", "not named"))
+	ids := map[string]string{}
+	for _, target := range listTargets(t, p.Server) {
+		ids[target.Name] = target.ID
+	}
+	body := fmt.Sprintf(`{"ids":[%q,%q,%q,"unknown"]}`, ids["mine"], ids["one"], ids["two"])
+
+	rec := post(t, path, path, p.handlePollingTargetsElsewhere, body)
+	require.JSONEq(t, `{"deleted":0}`, rec.Body.String(), "back on their network, they stay")
+	p.moveTo(t, siteB())
+	rec = post(t, path, path, p.handlePollingTargetsElsewhere, body)
+	require.JSONEq(t, `{"deleted":2}`, rec.Body.String())
+	require.Equal(t, map[string]polling.Rest{"mine": "", "not named": polling.RestElsewhere}, p.rests(t))
+}
+
+func TestAFoundTargetCanBeAskedOnEveryNetwork(t *testing.T) {
+	const pattern = pollingTargetPath + "/everywhere"
+	p := newPolledTargets(t)
+	p.sweep(t, sw("198.51.100.9", "routed"))
+	p.moveTo(t, siteB())
+	id := listTargets(t, p.Server)[0].ID
+	rec := post(t, pattern, pollingTargetsPath+"/"+id+"/everywhere", p.handlePollingTargetEverywhere, "")
+	require.Equal(t, http.StatusOK, rec.Code)
+	require.NotContains(t, rec.Body.String(), `"rest"`)
+	require.Equal(t, map[string]polling.Rest{"routed": ""}, p.rests(t))
+	p.sweep(t, sw("198.51.100.9", "other"))
+	require.Len(t, listTargets(t, p.Server), 1, "a scan adds none beside it")
+}
+
+func TestTheListTellsWhatTheLicenceKeptOut(t *testing.T) {
+	p := newPolledTargets(t)
+	list := func() PollingTargetListResponse {
+		rec := httptest.NewRecorder()
+		p.handlePollingTargets(rec, withClaim(httptest.NewRequest(http.MethodGet, pollingTargetsPath, nil)))
+		var resp PollingTargetListResponse
+		require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &resp))
+		return resp
+	}
+	many := make([]*discovery.DiscoveredDevice, 0, starterPollingTargets+2)
+	for i := range cap(many) {
+		address := fmt.Sprintf("192.0.2.%d", i+10)
+		many = append(many, sw(address, address))
+	}
+	p.licenseMgr = licenseManagerAt(t, license.TierStarter)
+	p.sweep(t, many...)
+	resp := list()
+	require.Equal(
+		t,
+		[]int{starterPollingTargets, starterPollingTargets, 2},
+		[]int{resp.Count, resp.Limit, resp.PastLimit},
+	)
+	p.sweep(t, many[:3]...)
+	require.Zero(t, list().PastLimit, "as the last scan found")
+	p.licenseMgr = licenseManagerAt(t, license.TierPro)
+	require.Zero(t, list().Limit)
 }

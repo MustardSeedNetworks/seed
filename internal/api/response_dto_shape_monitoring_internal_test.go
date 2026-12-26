@@ -29,7 +29,7 @@ func TestPollingTargetResponseShape(t *testing.T) {
 	seeded := seedTarget(t, db, "router-1")
 
 	list := serveClaimed(t, s.handlePollingTargets, pollingTargetsPath)
-	require.Equal(t, []string{"count", "targets"}, topLevelKeys(t, list.Body.Bytes()))
+	require.Equal(t, []string{"count", "limit", "targets"}, topLevelKeys(t, list.Body.Bytes()))
 	var l struct {
 		Count   int               `json:"count"`
 		Targets []json.RawMessage `json:"targets"`

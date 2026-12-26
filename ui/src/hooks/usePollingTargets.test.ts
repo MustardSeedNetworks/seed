@@ -1,4 +1,4 @@
-import { renderHook, waitFor } from '@testing-library/react';
+import { act, renderHook, waitFor } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { SNMPWalkResponse } from '../types/generated/snmp-walk-response';
 import { usePollingTargets } from './usePollingTargets';
@@ -31,5 +31,21 @@ describe('usePollingTargets', () => {
     expect(mockPost).toHaveBeenCalledExactlyOnceWith('/api/v1/polling-targets/t1/walk', {
       oid: 'ifDescr',
     });
+  });
+});
+
+describe('usePollingTargets on other networks', () => {
+  it('reads the license limit, and posts what to delete or to ask everywhere', async () => {
+    mockGet.mockReset().mockResolvedValue({ count: 0, targets: [], limit: 25, pastLimit: 3 });
+    mockPost.mockReset().mockResolvedValue({});
+    const { result } = renderHook(() => usePollingTargets());
+    await waitFor(() => expect(result.current.license).toEqual({ limit: 25, pastLimit: 3 }));
+
+    await act(() => result.current.removeElsewhere(['a', 'b']));
+    expect(mockPost).toHaveBeenLastCalledWith('/api/v1/polling-targets/delete-elsewhere', {
+      ids: ['a', 'b'],
+    });
+    await act(() => result.current.askEverywhere('a'));
+    expect(mockPost).toHaveBeenLastCalledWith('/api/v1/polling-targets/a/everywhere');
   });
 });

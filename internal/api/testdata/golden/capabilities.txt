@@ -1782,6 +1782,28 @@ body:
     "methods": [
       "POST"
     ],
+    "path": "/api/v1/polling-targets/delete-elsewhere",
+    "rateLimited": false,
+    "scope": "operator"
+  },
+  {
+    "auth": true,
+    "csrf": true,
+    "maxBodyBytes": 262144,
+    "methods": [
+      "POST"
+    ],
+    "path": "/api/v1/polling-targets/{targetId}/everywhere",
+    "rateLimited": false,
+    "scope": "operator"
+  },
+  {
+    "auth": true,
+    "csrf": true,
+    "maxBodyBytes": 262144,
+    "methods": [
+      "POST"
+    ],
     "path": "/api/v1/polling-targets/{targetId}/poll",
     "rateLimited": true,
     "scope": "operator"
