@@ -152,7 +152,8 @@ func environmentReads(t *testing.T) []string {
 	var found []string
 	for _, tree := range []string{".", "../../internal"} {
 		require.NoError(t, filepath.WalkDir(tree, func(path string, entry fs.DirEntry, err error) error {
-			if entry != nil && entry.IsDir() && entry.Name() == "testdata" {
+			// testutil only holds helpers of tests: the program has none of it.
+			if entry != nil && entry.IsDir() && (entry.Name() == "testdata" || entry.Name() == "testutil") {
 				return filepath.SkipDir
 			}
 			if err != nil || !strings.HasSuffix(path, ".go") || strings.HasSuffix(path, "_test.go") {

@@ -16,6 +16,7 @@ import (
 	"github.com/MustardSeedNetworks/seed/internal/database/dbtest"
 	"github.com/MustardSeedNetworks/seed/internal/identity/roles"
 	"github.com/MustardSeedNetworks/seed/internal/support"
+	"github.com/MustardSeedNetworks/seed/internal/testutil/accesstest"
 )
 
 type fixture map[string]string
@@ -216,9 +217,6 @@ func TestBackupAndRestoreRefuseWhileTheDaemonRuns(t *testing.T) {
 }
 
 func TestBackupAndRestoreFailClosedWhenTheLockCannotBeRead(t *testing.T) {
-	if !canBreakLock() {
-		t.Skip("cannot make the lock file unreadable here")
-	}
 	in := newOpsInstall(t, nil)
 	in.plant(in.fixtureFiles())
 	archive := filepath.Join(t.TempDir(), "seed-backup.tar.gz")
@@ -228,11 +226,7 @@ func TestBackupAndRestoreFailClosedWhenTheLockCannotBeRead(t *testing.T) {
 	in.plant(fixture{in.dbPath: "db-live"})
 
 	in.holdLock(0)
-	lockPath := filepath.Join(filepath.Dir(in.configPath), instance.LockFileName)
-	if err := os.Chmod(lockPath, 0); err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { _ = os.Chmod(lockPath, 0o600) })
+	accesstest.Nobody(t, filepath.Join(filepath.Dir(in.configPath), instance.LockFileName))
 
 	for _, args := range [][]string{
 		{"backup", "-o", filepath.Join(t.TempDir(), "x.tar.gz")},

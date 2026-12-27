@@ -14,6 +14,10 @@ import (
 	"github.com/MustardSeedNetworks/seed/internal/paths"
 )
 
+// AsUserEnv is set in a second process that runs one test without the rights of an
+// administrator, so it can neither need nor make the directories of RunAdminOnly.
+const AsUserEnv = "SEED_TESTS_AS_USER"
+
 // RunAdminOnly is [testing.M.Run] for a TestMain whose tests need directories
 // that only administrators can change, as Seed's own are. On Windows the user's
 // own temporary directory gives that user access, so everything that verifies a
@@ -21,7 +25,7 @@ import (
 // administrators can change the temporary directory, and like Seed's main they
 // give what they create to Administrators, so they need an elevated shell.
 func RunAdminOnly(m *testing.M) int {
-	if runtime.GOOS != "windows" {
+	if runtime.GOOS != "windows" || os.Getenv(AsUserEnv) != "" {
 		return m.Run()
 	}
 	name := fmt.Sprintf("seed-tests-%d", os.Getpid())

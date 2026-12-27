@@ -8,7 +8,6 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
-	"runtime"
 	"strings"
 	"testing"
 	"time"
@@ -18,6 +17,7 @@ import (
 
 	"github.com/MustardSeedNetworks/seed/internal/database"
 	"github.com/MustardSeedNetworks/seed/internal/database/dbtest"
+	"github.com/MustardSeedNetworks/seed/internal/testutil/accesstest"
 )
 
 // These tests pin #4349: a database that does not open is never replaced,
@@ -289,19 +289,12 @@ func TestOpenFailureLeavesTheDatabaseAlone(t *testing.T) {
 	})
 
 	t.Run("no permission", func(t *testing.T) {
-		if runtime.GOOS == "windows" || os.Geteuid() == 0 {
-			t.Skip("needs an account that a file mode stops")
-		}
 		path := liveDatabase(t)
 		before := snapshot(t, path)
-		if err := os.Chmod(path, 0); err != nil {
-			t.Fatal(err)
-		}
+		restore := accesstest.Nobody(t, path)
 
 		requireOpenError(t, path, sqlite3.SQLITE_CANTOPEN, "account can read and write")
-		if err := os.Chmod(path, 0o600); err != nil {
-			t.Fatal(err)
-		}
+		restore()
 		requireUnchanged(t, path, before)
 		requireKeptAccount(t, path)
 	})
@@ -449,9 +442,6 @@ func TestSetAsideNeverReplacesAnEarlierCopy(t *testing.T) {
 // The database's new name is the longest a file may have, so the log's, four
 // characters longer, is refused by the filesystem after the database moved.
 func TestSetAsidePutsBackWhatItMoved(t *testing.T) {
-	if runtime.GOOS == "windows" {
-		t.Skip("path limits differ there")
-	}
 	const maxName = 255
 	source := crashedDatabase(t)
 	path := filepath.Join(t.TempDir(), strings.Repeat("d", maxName-len(asideSuffix)))

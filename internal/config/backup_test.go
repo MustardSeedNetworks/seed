@@ -406,10 +406,6 @@ func TestBackupManager_RestoreBackup_NormalPath(t *testing.T) {
 // scope. The write-back goes through fsutil.RootAt, which resolves
 // symlinks first.
 func TestBackupManager_RestoreBackup_ConfigPathIsSymlink(t *testing.T) {
-	// Creating a symlink on Windows needs a privilege the test runner does
-	// not have.
-	skipOnWindows(t)
-
 	realDir := t.TempDir()
 	realConfigPath := filepath.Join(realDir, "config.json")
 

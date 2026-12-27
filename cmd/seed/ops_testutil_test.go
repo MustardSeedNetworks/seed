@@ -14,7 +14,6 @@ import (
 	"net/netip"
 	"os"
 	"path/filepath"
-	"runtime"
 	"slices"
 	"strconv"
 	"strings"
@@ -213,8 +212,6 @@ func freePort(t *testing.T) int {
 	defer func() { _ = l.Close() }()
 	return l.Addr().(*net.TCPAddr).Port
 }
-
-func canBreakLock() bool { return runtime.GOOS != "windows" && os.Geteuid() != 0 }
 
 type bundleContents map[string]string
 
