@@ -10,6 +10,7 @@ import (
 	"testing"
 
 	"github.com/MustardSeedNetworks/seed/internal/config"
+	"github.com/MustardSeedNetworks/seed/internal/testutil/accesstest"
 )
 
 // TestSaveIsNeverObservedPartial is the reproduction for #2747: a reader that
@@ -97,12 +98,6 @@ func readUntilPartial(path string, stop <-chan struct{}, partial chan<- string) 
 // that cannot complete must leave the file that was there, and must not leave
 // its scratch file behind.
 func TestSaveFailureLeavesPreviousConfigIntact(t *testing.T) {
-	// Chmod cannot make a directory unwritable on Windows, and root ignores
-	// the permission anywhere.
-	skipOnWindows(t)
-	if os.Geteuid() == 0 {
-		t.Skip("root ignores directory permissions")
-	}
 	dir := t.TempDir()
 	path := filepath.Join(dir, "seed.json")
 
@@ -116,19 +111,14 @@ func TestSaveFailureLeavesPreviousConfigIntact(t *testing.T) {
 		t.Fatalf("read seed config: %v", err)
 	}
 
-	if chmodErr := os.Chmod(dir, 0o500); chmodErr != nil {
-		t.Fatalf("chmod dir: %v", chmodErr)
-	}
-	t.Cleanup(func() { _ = os.Chmod(dir, 0o700) })
+	restore := accesstest.ReadOnly(t, dir)
 
 	cfg.Server.Port = 9999
 	if saveErr := cfg.Save(path); saveErr == nil {
 		t.Fatal("expected Save to fail in a read-only directory")
 	}
 
-	if restoreErr := os.Chmod(dir, 0o700); restoreErr != nil {
-		t.Fatalf("restore dir: %v", restoreErr)
-	}
+	restore()
 	after, err := os.ReadFile(path)
 	if err != nil {
 		t.Fatalf("read config after failed save: %v", err)
@@ -201,9 +191,6 @@ func TestSaveKeepsOwnerOnlyMode(t *testing.T) {
 // a naive rename loses: an operator who symlinks the config to a managed file
 // keeps the symlink, and the bytes land on its target.
 func TestSaveThroughSymlinkWritesTheTarget(t *testing.T) {
-	// Creating a symlink on Windows needs a privilege the test runner does
-	// not have.
-	skipOnWindows(t)
 	dir := t.TempDir()
 	target := filepath.Join(dir, "real.json")
 	link := filepath.Join(dir, "seed.json")

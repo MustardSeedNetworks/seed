@@ -19,6 +19,7 @@ import (
 	"github.com/MustardSeedNetworks/roots/pkg/instance"
 
 	"github.com/MustardSeedNetworks/seed/internal/paths"
+	"github.com/MustardSeedNetworks/seed/internal/testutil/accesstest"
 )
 
 // isolateConfigDir points every path resolver at a temp directory so the test
@@ -316,13 +317,6 @@ func writeQuietConfig(t *testing.T, path string, port int) {
 // cannot be taken is not evidence a daemon is running. The durability
 // guarantee is Config.Save's atomic rename; this guard is a courtesy.
 func TestProbeFailureFailsOpen(t *testing.T) {
-	if runtime.GOOS == "windows" {
-		t.Skip("a directory chmod does not make it unwritable there")
-	}
-	if os.Geteuid() == 0 {
-		t.Skip("root ignores the directory mode")
-	}
-
 	// Probe opens an EXISTING lock file and reports "free" when there is none,
 	// so the case that actually errors is a lock file this user cannot open —
 	// a root daemon's 0600 record under /etc/seed, read by an operator.
@@ -331,10 +325,7 @@ func TestProbeFailureFailsOpen(t *testing.T) {
 	if err := os.WriteFile(lockPath, make([]byte, 64), 0o600); err != nil {
 		t.Fatalf("seed a lock file: %v", err)
 	}
-	if err := os.Chmod(lockPath, 0o000); err != nil {
-		t.Fatalf("chmod: %v", err)
-	}
-	t.Cleanup(func() { _ = os.Chmod(lockPath, 0o600) })
+	accesstest.Nobody(t, lockPath)
 
 	if _, _, err := instance.Probe(dir); err == nil {
 		t.Fatal("probe succeeded on an unwritable directory; the premise of this test is gone")
