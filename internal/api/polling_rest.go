@@ -79,7 +79,7 @@ func (s *Server) refuseResting(w http.ResponseWriter, r *http.Request, target *p
 		return false
 	}
 	writeErr(w, r, apierr.New(apierr.Conflict, "This target rests. "+restReason(rest),
-		"To ask the device at this address on every network, add a target for it yourself."))
+		"To poll whichever device has this address on every network, choose that in the target list."))
 	return true
 }
 

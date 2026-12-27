@@ -227,6 +227,21 @@ func (r *PollingTargetRepository) SetNetwork(
 	return n > 0, err
 }
 
+// ForgetNetwork makes a target one that a person added, for every network.
+func (r *PollingTargetRepository) ForgetNetwork(ctx context.Context, clientID, id string) error {
+	res, err := r.db.Exec(ctx, `
+		UPDATE polling_targets SET found = 0, network_prefix = '', network_gateway_mac = '', device_mac = ''
+		WHERE id = ? AND client_id = ?
+	`, id, clientID)
+	if err != nil {
+		return fmt.Errorf("forget the network of a polling_target: %w", err)
+	}
+	if n, _ := res.RowsAffected(); n == 0 {
+		return polling.ErrTargetNotFound
+	}
+	return nil
+}
+
 // Delete removes a polling target owned by clientID. Cascades via foreign-key
 // chain on dependent rows (none today). Returns
 // polling.ErrTargetNotFound when no row matched.

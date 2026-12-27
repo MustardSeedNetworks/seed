@@ -71,6 +71,11 @@ func (f *fakeRepo) SetNetwork(context.Context, string, string, string, polling.N
 	return false, nil
 }
 
+func (f *fakeRepo) ForgetNetwork(_ context.Context, _, id string) error {
+	f.store[id].Found = false
+	return nil
+}
+
 func here() polling.Network {
 	return polling.Network{Prefix: "10.44.40.0/24", GatewayMAC: "02:00:00:00:00:A1"}
 }
@@ -294,6 +299,9 @@ func TestCreateMissingStopsAtLicenceLimit(t *testing.T) {
 	if !errors.As(err, &le) || le.Limit != 2 {
 		t.Fatalf("want LimitError{2}, got %v", err)
 	}
+	if promoted.PastLimit != 2 {
+		t.Errorf("past the limit = %d, want 2", promoted.PastLimit)
+	}
 	if len(promoted.Created) != 1 || len(repo.store) != 2 {
 		t.Errorf("created %d (store %d), want 1 created and the store at the limit",
 			len(promoted.Created), len(repo.store))
@@ -364,5 +372,22 @@ func TestAPersonAddsAnAddressOnce(t *testing.T) {
 	if _, err = svc.Update(t.Context(), "acme",
 		&polling.Target{ID: "old1", Name: "renamed", IPAddress: "10.44.40.9"}); err != nil {
 		t.Errorf("two from before the check can still be edited: %v", err)
+	}
+}
+
+func TestAskEverywhereMakesAFoundTargetAPersonsOwn(t *testing.T) {
+	repo := newFakeRepo()
+	repo.store["found"] = &polling.Target{ID: "found", Name: "by scan", IPAddress: "10.44.40.2", Found: true}
+	repo.store["found too"] = &polling.Target{ID: "found too", Name: "other site", IPAddress: "10.44.40.2", Found: true}
+	svc := targets.NewService(repo, func() int { return 2 })
+	if target, err := svc.AskEverywhere(t.Context(), "acme", "found"); err != nil || target.Found {
+		t.Fatalf("at the licence limit too, as it adds none: %v, %v", target, err)
+	}
+	var taken targets.AddressTakenError
+	if _, err := svc.AskEverywhere(t.Context(), "acme", "found too"); !errors.As(err, &taken) {
+		t.Errorf("want AddressTakenError, got %v", err)
+	}
+	if _, err := svc.AskEverywhere(t.Context(), "acme", "missing"); !errors.Is(err, targets.ErrNotFound) {
+		t.Errorf("want ErrNotFound, got %v", err)
 	}
 }

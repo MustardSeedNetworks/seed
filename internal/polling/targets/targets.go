@@ -59,6 +59,7 @@ type Repository interface {
 	Update(ctx context.Context, clientID string, t *polling.Target) error
 	Delete(ctx context.Context, clientID, id string) error
 	SetNetwork(ctx context.Context, clientID, address, mac string, network polling.Network) (bool, error)
+	ForgetNetwork(ctx context.Context, clientID, id string) error
 }
 
 // Service is the polling-targets CRUD use-case.
@@ -187,8 +188,9 @@ type Heard struct{ Address, MAC string }
 // Promoted is what a scan changed: the targets it added, and how many from before targets
 // had a network or whose router is a new one got this one.
 type Promoted struct {
-	Created []*polling.Target
-	Settled int
+	Created   []*polling.Target
+	Settled   int
+	PastLimit int // how many addresses have no target because of the licence limit
 }
 
 // CreateMissing persists each candidate that a scan of network found and that has no
@@ -220,12 +222,18 @@ func (s *Service) CreateMissing(
 	}
 
 	var failed error
+	pastLimit := map[string]bool{}
 	for _, candidate := range candidates {
 		if candidate == nil || covered(existing, candidate.IPAddress, network) {
 			continue
 		}
 		if limitErr := s.checkLimit(len(existing)); limitErr != nil {
-			return promoted, errors.Join(failed, limitErr)
+			if len(pastLimit) == 0 {
+				failed = errors.Join(failed, limitErr)
+			}
+			pastLimit[candidate.IPAddress] = true
+			promoted.PastLimit = len(pastLimit)
+			continue
 		}
 		candidate.Found, candidate.Network, candidate.DeviceMAC = true, network, ""
 		if i := slices.IndexFunc(heard, func(h Heard) bool { return h.Address == candidate.IPAddress }); i >= 0 {
@@ -279,6 +287,30 @@ func covered(existing []*polling.Target, address string, network polling.Network
 	return slices.ContainsFunc(existing, func(t *polling.Target) bool {
 		return t.IPAddress == address && (!t.Found || t.Network == network)
 	})
+}
+
+// AskEverywhere makes a target that a scan added a person's own, which is polled on every
+// network. It is refused if a person's own has the address already.
+func (s *Service) AskEverywhere(ctx context.Context, clientID, id string) (*polling.Target, error) {
+	s.createMu.Lock()
+	defer s.createMu.Unlock()
+
+	target, err := s.repo.Get(ctx, clientID, id)
+	if err != nil {
+		return nil, mapNotFound(err)
+	}
+	existing, err := s.repo.ListAll(ctx, clientID)
+	if err != nil {
+		return nil, err
+	}
+	if takenErr := checkAddress(existing, target); takenErr != nil {
+		return nil, takenErr
+	}
+	if err = s.repo.ForgetNetwork(ctx, clientID, id); err != nil {
+		return nil, mapNotFound(err)
+	}
+	target, err = s.repo.Get(ctx, clientID, id)
+	return target, mapNotFound(err)
 }
 
 // Delete removes a target, mapping the repository's not-found to ErrNotFound.

@@ -121,6 +121,23 @@ func (s *Server) setupTopologyRoutes() {
 			Auth:    true,
 			CSRF:    true,
 		},
+		// Those that a scan found on another network, together.
+		{
+			Path:    APIVersionPrefix + "/polling-targets/delete-elsewhere",
+			Handler: s.handlePollingTargetsElsewhere,
+			Methods: []string{http.MethodPost},
+			Scope:   op,
+			Auth:    true,
+			CSRF:    true,
+		},
+		{
+			Path:    APIVersionPrefix + "/polling-targets/{targetId}/everywhere",
+			Handler: s.handlePollingTargetEverywhere,
+			Methods: []string{http.MethodPost},
+			Scope:   op,
+			Auth:    true,
+			CSRF:    true,
+		},
 		// One poll now, the target form's "Test target" (#2523). Rate-limited:
 		// each call is an outbound SNMP conversation.
 		{

@@ -15,6 +15,7 @@
 
 import { useEffect, useState } from 'react';
 import { api } from '../api/client';
+import type { PollingTargetDeleteResponse } from '../types/generated/polling-target-delete-response';
 import type { PollingTargetListResponse } from '../types/generated/polling-target-list-response';
 import type { PollingTargetRequest } from '../types/generated/polling-target-request';
 import type { PollingTargetResponse } from '../types/generated/polling-target-response';
@@ -24,12 +25,18 @@ const ENDPOINT = '/api/v1/polling-targets';
 
 export interface UsePollingTargetsResult {
   targets: PollingTargetResponse[];
+  /** How many the license covers, 0 for any number, and how many more the last scan found. */
+  license: { limit: number; pastLimit: number };
   loading: boolean;
   error: string | null;
   refresh: () => Promise<void>;
   create: (input: PollingTargetRequest) => Promise<PollingTargetResponse>;
   update: (id: string, input: PollingTargetRequest) => Promise<PollingTargetResponse>;
   remove: (id: string) => Promise<void>;
+  /** Deletes those of ids that rest because they were found on another network. */
+  removeElsewhere: (ids: string[]) => Promise<void>;
+  /** Makes a target that a scan added one that is polled on every network. */
+  askEverywhere: (id: string) => Promise<void>;
   /** Polls the target once now and answers it with that poll's outcome. */
   poll: (id: string) => Promise<PollingTargetResponse>;
   /** Walks one subtree of the target, by numeric OID or MIB object name. */
@@ -38,6 +45,7 @@ export interface UsePollingTargetsResult {
 
 export function usePollingTargets(): UsePollingTargetsResult {
   const [targets, setTargets] = useState<PollingTargetResponse[]>([]);
+  const [license, setLicense] = useState({ limit: 0, pastLimit: 0 });
   const [loading, setLoading] = useState<boolean>(true);
   const [error, setError] = useState<string | null>(null);
 
@@ -48,6 +56,7 @@ export function usePollingTargets(): UsePollingTargetsResult {
       .get<PollingTargetListResponse>(ENDPOINT)
       .then((resp) => {
         setTargets(resp.targets ?? []);
+        setLicense({ limit: resp.limit ?? 0, pastLimit: resp.pastLimit ?? 0 });
       })
       .catch((err: unknown) => {
         // The api client throws Error on non-2xx; surface the message
@@ -85,6 +94,16 @@ export function usePollingTargets(): UsePollingTargetsResult {
     await refresh();
   };
 
+  const removeElsewhere = async (ids: string[]): Promise<void> => {
+    await api.post<PollingTargetDeleteResponse>(`${ENDPOINT}/delete-elsewhere`, { ids });
+    await refresh();
+  };
+
+  const askEverywhere = async (id: string): Promise<void> => {
+    await api.post<PollingTargetResponse>(`${ENDPOINT}/${id}/everywhere`);
+    await refresh();
+  };
+
   const poll = async (id: string): Promise<PollingTargetResponse> => {
     const polled = await api.post<PollingTargetResponse>(`${ENDPOINT}/${id}/poll`);
     await refresh();
@@ -94,5 +113,18 @@ export function usePollingTargets(): UsePollingTargetsResult {
   const walk = (id: string, oid: string): Promise<SNMPWalkResponse> =>
     api.post<SNMPWalkResponse>(`${ENDPOINT}/${id}/walk`, { oid });
 
-  return { targets, loading, error, refresh, create, update, remove, poll, walk };
+  return {
+    targets,
+    license,
+    loading,
+    error,
+    refresh,
+    create,
+    update,
+    remove,
+    removeElsewhere,
+    askEverywhere,
+    poll,
+    walk,
+  };
 }
