@@ -111,12 +111,38 @@ function SavedNetworks({
   );
 }
 
+/** What the list of networks stands on: a scan under way, a new one or an old one. */
+function ScanNote({
+  empty,
+  scanning,
+  old,
+}: {
+  empty: boolean;
+  scanning: boolean;
+  old: boolean;
+}): React.JSX.Element | null {
+  const { t } = useTranslation('settings');
+  if (!(empty || old)) {
+    return null;
+  }
+  let note = t('wifi.oldNetworks');
+  if (empty) {
+    note = scanning ? t('wifi.scanning') : t(old ? 'wifi.noNewScan' : 'wifi.noNetworks');
+  }
+  return (
+    <p className="caption text-text-muted mt-inline" data-testid="wifi-scan-note">
+      {note}
+    </p>
+  );
+}
+
 export function WiFiSettings({ wifiSettings, setWifiSettings, wifiStatus }: WiFiSettingsProps) {
   const { t } = useTranslation(['settings', 'errors']);
   const { t: tCommon } = useTranslation('common');
 
   // State for network scanning and connection
   const [networks, setNetworks] = useState<ScannedNetwork[]>([]);
+  const [oldNetworks, setOldNetworks] = useState(false);
   const [scanning, setScanning] = useState(false);
   const [scanError, setScanError] = useState<ActionErrorValue | null>(null);
   // connect / disconnect / forget all POST or DELETE against routes the
@@ -152,6 +178,7 @@ export function WiFiSettings({ wifiSettings, setWifiSettings, wifiStatus }: WiFi
             .filter((n) => n.ssid && n.ssid.trim() !== '')
             .sort((a, b) => b.signal - a.signal);
           setNetworks(visibleNetworks);
+          setOldNetworks(response.old ?? false);
         }
         if (response?.error) {
           setScanError({
@@ -357,14 +384,8 @@ export function WiFiSettings({ wifiSettings, setWifiSettings, wifiStatus }: WiFi
                 data-testid="wifi-scan-action-error"
               />
 
-              {/* Loading state when no networks yet */}
-              {networks.length === 0 && scanning && (
-                <p className="caption text-text-muted mt-inline">{t('wifi.scanning')}</p>
-              )}
-
-              {/* No networks found */}
-              {networks.length === 0 && !scanning && !scanError && (
-                <p className="caption text-text-muted mt-inline">{t('wifi.noNetworks')}</p>
+              {scanError ? null : (
+                <ScanNote empty={networks.length === 0} scanning={scanning} old={oldNetworks} />
               )}
 
               {/* Network List */}
@@ -465,6 +486,10 @@ export function WiFiSettings({ wifiSettings, setWifiSettings, wifiStatus }: WiFi
                         {showPassword ? t('wifi.hide') : t('wifi.show')}
                       </Button>
                     </div>
+                  ) : null}
+
+                  {password && savedNetworks.some((n) => n.ssid === selectedNetwork.ssid) ? (
+                    <p className="caption text-text-muted mb-2">{t('wifi.replacesSaved')}</p>
                   ) : null}
 
                   <Tooltip text={canWrite ? undefined : readOnlyReason}>

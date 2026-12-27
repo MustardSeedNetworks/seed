@@ -13,6 +13,8 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"slices"
+	"time"
 
 	"github.com/MustardSeedNetworks/seed/internal/diagnostics/autotest"
 	"github.com/MustardSeedNetworks/seed/internal/diagnostics/cable"
@@ -101,14 +103,34 @@ func (s *Server) autotestStages() []autotest.Stage {
 	}
 }
 
+// scanOverlap is how much earlier than this scan an access point may have been heard:
+// the operating system can end it with one that was running already.
+const scanOverlap = 5 * time.Second
+
+var errNotCompared = errors.New(
+	"the access points could not be compared: the system does not say that any of them was heard just now")
+
 // autotestWiFiScan scans from the radio under test through the same use-case
-// the Wi-Fi scan page calls, so an unavailable scanner reads as the same error.
+// the Wi-Fi scan page calls, so an unavailable scanner reads as the same error. An
+// access point that this scan did not hear is no advice, so it is left out; with none
+// left, nothing was compared.
 func (s *Server) autotestWiFiScan(iface string) ([]*wifi.ScannedNetwork, error) {
+	begun := time.Now()
 	res := s.wifiManagement.Scan(iface)
 	if !res.Available || res.Error != "" {
 		return nil, errors.New(res.Error)
 	}
-	return res.Networks, nil
+	if res.Old {
+		return nil, wifi.ErrNotScanned
+	}
+	found := len(res.Networks) > 0
+	heard := slices.DeleteFunc(res.Networks, func(n *wifi.ScannedNetwork) bool {
+		return n.LastSeen.Before(begun.Add(-scanOverlap))
+	})
+	if found && len(heard) == 0 {
+		return nil, errNotCompared
+	}
+	return heard, nil
 }
 
 // autotestInternetTargets returns the enabled ping targets of the

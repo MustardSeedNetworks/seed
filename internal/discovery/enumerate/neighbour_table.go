@@ -43,53 +43,81 @@ const leftOverTime = 3*time.Minute + 10*time.Second
 // neighbour is an entry of the ARP table.
 type neighbour struct{ ip, mac string }
 
-// doubtNeighbours takes every entry that the system calls REACHABLE for one of the network
-// before, as the interface may lead to another now and the system keeps them if the link
-// was not lost. noteLeftOvers then tells which ones are.
-func (s *ARPScanner) doubtNeighbours() {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	s.doubts++
-	s.leftOvers, s.leftOversUntil = nil, time.Now().Add(leftOverTime)
+// leftOvers are the entries of a table that may be of the network before, as the interface
+// may lead to another now and the system keeps them if the link was not lost.
+type leftOvers[E comparable] struct {
+	mu      sync.Mutex
+	entries map[E]bool // nil is all
+	until   time.Time
+	doubts  int // how often doubt was called
 }
 
-// noteLeftOvers limits doubtNeighbours to the entries that are there now. The gateway
-// counts as one of the network before only with the MAC that it had in the last sweep, as
-// the network is told by it. If the table cannot be read, all stay in doubt.
+// doubt takes every entry that the system calls REACHABLE for a left-over. note then tells
+// which ones are.
+func (l *leftOvers[E]) doubt() {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	l.doubts++
+	l.entries, l.until = nil, time.Now().Add(leftOverTime)
+}
+
+// note limits doubt to the entries that read returns, those that are there now. If it
+// cannot read them, all stay in doubt.
+func (l *leftOvers[E]) note(read func() (map[E]bool, error)) {
+	l.mu.Lock()
+	doubts := l.doubts
+	l.mu.Unlock()
+	entries, err := read()
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	if err == nil && l.doubts == doubts { // otherwise the network may have changed again
+		l.entries = entries
+	}
+}
+
+func (l *leftOvers[E]) has(entry E) bool {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	return time.Now().Before(l.until) && (l.entries == nil || l.entries[entry])
+}
+
+// keep drops all but those in still. The system has confirmed another one anew if it calls
+// it REACHABLE again.
+func (l *leftOvers[E]) keep(still map[E]bool) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	maps.DeleteFunc(l.entries, func(entry E, _ bool) bool { return !still[entry] })
+}
+
+// ends is how long until none is in doubt any more.
+func (l *leftOvers[E]) ends() time.Duration {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	return time.Until(l.until)
+}
+
+// noteLeftOvers notes which entries are there now. The gateway counts as one of the network
+// before only with the MAC that it had in the last sweep, as the network is told by it.
 func (s *ARPScanner) noteLeftOvers(gateway string) {
-	s.mu.RLock()
-	doubts := s.doubts
-	s.mu.RUnlock()
-	entries, err := s.readARPTable()
-	if err != nil {
-		return
-	}
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	if s.doubts != doubts {
-		return // the network may have changed again meanwhile
-	}
-	s.leftOvers = make(map[neighbour]bool)
-	for _, entry := range entries {
-		before := s.entries[entry.IP]
-		isNew := entry.IP == gateway && (before == nil || before.MAC != entry.MAC)
-		if entry.State == neighReachable && !isNew {
-			s.leftOvers[neighbour{entry.IP, entry.MAC}] = true
+	s.leftOvers.note(func() (map[neighbour]bool, error) {
+		entries, err := s.readARPTable()
+		s.mu.RLock()
+		defer s.mu.RUnlock()
+		left := make(map[neighbour]bool)
+		for _, entry := range entries {
+			before := s.entries[entry.IP]
+			isNew := entry.IP == gateway && (before == nil || before.MAC != entry.MAC)
+			if entry.State == neighReachable && !isNew {
+				left[neighbour{entry.IP, entry.MAC}] = true
+			}
 		}
-	}
+		return left, err
+	})
 }
 
 // leftOver reports whether entry may be of the network before.
 func (s *ARPScanner) leftOver(entry *ARPEntry) bool {
-	s.mu.RLock()
-	defer s.mu.RUnlock()
-	return s.isLeftOver(entry)
-}
-
-// isLeftOver is leftOver for a caller that holds mu.
-func (s *ARPScanner) isLeftOver(entry *ARPEntry) bool {
-	return time.Now().Before(s.leftOversUntil) &&
-		(s.leftOvers == nil || s.leftOvers[neighbour{entry.IP, entry.MAC}])
+	return s.leftOvers.has(neighbour{entry.IP, entry.MAC})
 }
 
 // doubtEnds is how long until the devices that the last sweep left in doubt can be told
@@ -97,7 +125,7 @@ func (s *ARPScanner) isLeftOver(entry *ARPEntry) bool {
 func (s *ARPScanner) doubtEnds() (time.Duration, bool) {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
-	return time.Until(s.leftOversUntil), len(s.doubtful) > 0
+	return s.leftOvers.ends(), len(s.doubtful) > 0
 }
 
 // neighboursHeardDuring runs sweep and returns the entries that were REACHABLE at some
@@ -211,7 +239,7 @@ func (s *ARPScanner) markHeard(entries []*ARPEntry, now time.Time) {
 		switch {
 		case s.swept[entry.IP], entry.State == neighPermanent:
 			entry.LastSeen = now
-		case entry.State == neighReachable && s.isLeftOver(entry):
+		case entry.State == neighReachable && s.leftOver(entry):
 			s.doubtful = append(s.doubtful, entry.IP)
 		case entry.State == neighReachable:
 			entry.LastSeen = now

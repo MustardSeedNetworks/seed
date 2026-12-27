@@ -126,6 +126,6 @@ func FriendlyNameForTest(name, ifType, speedDisplay string) string {
 	})
 }
 
-func DetectTypeWithWirelessForTest(name string, wireless []string) string {
-	return detectTypeWithWireless(name, wireless)
+func DetectTypeWithForTest(name string, platform func(name string) string) string {
+	return detectTypeWith(name, platform)
 }

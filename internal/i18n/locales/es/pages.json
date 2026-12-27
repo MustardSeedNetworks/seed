@@ -867,6 +867,7 @@
       "wired": "No se ejecutó: la interfaz es cableada",
       "notAssociated": "No está conectado a ninguna red Wi-Fi",
       "withheld": "El sistema operativo ocultó los datos de la red",
+      "signalUnknown": "El sistema no informó de la intensidad de la señal, por lo que no se evaluó el enlace",
       "weakSignal": "La señal es débil",
       "lowSnr": "La señal está demasiado cerca del nivel de ruido",
       "slowerBand": "Conectado en 2,4 GHz, aunque esta red también está al alcance en 5 o 6 GHz",
@@ -879,7 +880,8 @@
       "nameNotFound": "El servidor DNS no conoce este nombre",
       "noLease": "No se encontró ninguna concesión DHCP",
       "notPermitted": "Seed no tiene el permiso que necesita esta comprobación",
-      "timeout": "No hubo respuesta a tiempo"
+      "timeout": "No hubo respuesta a tiempo",
+      "windowsLocation": "Windows ocultó los detalles de la red a Seed, probablemente porque el ajuste de ubicación de Windows está desactivado o aún sin decidir. Es posible que la conexión Wi-Fi siga activa."
     },
     "reading": {
       "speed": "Velocidad",

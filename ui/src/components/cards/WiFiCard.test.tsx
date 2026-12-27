@@ -19,6 +19,7 @@ it('shows withheld details and remediation without claiming a disconnection', ()
         status: 'detailsWithheld',
         reason: 'Location Services withheld the network details.',
         remediation: 'Check the connection in System Settings > Wi-Fi.',
+        withheldBy: 'macos',
       }}
     />,
   );
@@ -50,6 +51,7 @@ it('renders the withheld guidance in Spanish', async () => {
         status: 'detailsWithheld',
         reason: 'Location denied',
         remediation: 'Check System Settings',
+        withheldBy: 'macos',
       }}
     />,
   );
@@ -86,6 +88,23 @@ it('renders an authorized association with channel and signal', () => {
   expect(screen.getByTestId('wifi-associated')).toHaveTextContent('44');
 });
 
+it('shows no signal strength where the system gives none', () => {
+  render(
+    <WiFiCard
+      data={{ status: 'associated', ssid: 'lab', bssid: 'aa:bb:cc:dd:ee:ff', security: 'WPA2' }}
+    />,
+  );
+  expect(screen.getByTestId('wifi-associated')).toHaveTextContent('Signal —');
+  expect(screen.getByTestId('wifi-associated')).not.toHaveTextContent(/dBm|%|MHz/);
+});
+
+it('does not call a connection nobody could read disconnected', () => {
+  render(<WiFiCard data={{ status: 'unknown', cause: 'serviceOff' }} />);
+  expect(screen.getByTestId('wifi-unknown')).toHaveTextContent(
+    /^Unavailable.*WLAN AutoConfig is not running.*services\.msc/,
+  );
+});
+
 it('draws each network from the signal and channel width the daemon sends', () => {
   const { container } = render(
     <WifiChannelGraph
@@ -120,4 +139,18 @@ it('draws each network from the signal and channel width the daemon sends', () =
   }
   expect(screen.getByText('-51 dBm')).toBeVisible();
   expect(screen.getByText('80 MHz')).toBeVisible();
+});
+
+it.each([
+  ['en', 'Settings > Privacy & security > Location'],
+  ['es', 'Configuración > Privacidad y seguridad > Ubicación'],
+])('names the settings of Windows in %s', async (language, path) => {
+  await i18n.changeLanguage(language);
+  render(
+    <WiFiCard
+      data={{ status: 'detailsWithheld', reason: '', remediation: '', withheldBy: 'windows' }}
+    />,
+  );
+  expect(screen.getByTestId('wifi-details-withheld')).toHaveTextContent(path);
+  expect(screen.getByTestId('wifi-details-withheld')).not.toHaveTextContent('macOS');
 });

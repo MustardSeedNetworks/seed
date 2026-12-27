@@ -93,9 +93,9 @@ export interface VLANConfigured {
 export interface WiFiCard {
   ssid: string;
   bssid: string;
-  signal: number;
-  channel: number;
-  frequency: number;
+  signal?: number;
+  channel?: number;
+  frequency?: number;
   security: string;
 }
 export interface CableCard {

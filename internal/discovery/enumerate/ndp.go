@@ -53,6 +53,7 @@ type NDPScanner struct {
 	pace        time.Duration
 	turns       turns[netip.Addr]
 	deviceTurns turns[string]
+	leftOvers   leftOvers[ndpEntry]
 }
 
 // NewNDPScanner creates a scanner.
@@ -70,6 +71,20 @@ func NewNDPScanner() *NDPScanner {
 		prefixes:  interfacePrefixes,
 		pace:      ndpPace,
 	}
+}
+
+// noteLeftOvers notes which entries are there now.
+func (ns *NDPScanner) noteLeftOvers(iface string) {
+	ns.leftOvers.note(func() (map[ndpEntry]bool, error) {
+		table, err := ns.read(iface)
+		left := make(map[ndpEntry]bool)
+		for _, n := range table {
+			if addr, parseErr := netip.ParseAddr(n.IPv6); parseErr == nil && n.State == neighReachable {
+				left[ndpEntry{addr, normalizeMac(n.MAC)}] = true
+			}
+		}
+		return left, err
+	})
 }
 
 // ndpQuestion is a datagram that was sent.
@@ -117,6 +132,7 @@ func (ns *NDPScanner) sweep(
 		open: map[ndpEntry]bool{}, gone: map[ndpEntry]bool{}, unsaid: map[ndpEntry]bool{},
 		holders: map[netip.Addr]string{},
 		offered: map[ndpEntry]discovery.IPv6Address{}, asked: map[netip.Addr]bool{},
+		leftOvers: &ns.leftOvers, doubtful: map[ndpEntry]bool{},
 	}
 	if s.err = ns.gather(ctx, iface, &s, stored); s.err != nil {
 		return ndpSweep{err: s.err}
@@ -233,6 +249,11 @@ type ndpQuestions struct {
 	// before are the addresses on which the system had given up before it was asked, and
 	// that it did not list otherwise since.
 	before map[netip.Addr]bool
+	// leftOvers are those that the system may call REACHABLE from the network before. The
+	// sweep came across the doubtful ones, and nothing confirmed them yet.
+	leftOvers *leftOvers[ndpEntry]
+	doubtful  map[ndpEntry]bool
+
 	done   bool  // the sweep had time for everybody whose turn it was
 	unread error // set if more devices answered the question to all than were read
 	err    error
@@ -298,13 +319,21 @@ func (s *ndpQuestions) end() {
 // note takes in the table as read at now.
 func (s *ndpQuestions) note(table []NDPNeighbor, now time.Time) {
 	listed, states := make(map[ndpEntry]bool, len(table)), make(map[netip.Addr]string, len(table))
+	reachable := make(map[ndpEntry]bool)
 	for _, n := range table {
 		addr, err := netip.ParseAddr(n.IPv6)
 		if err != nil {
 			continue
 		}
-		states[addr] = n.State
 		n.MAC = normalizeMac(n.MAC)
+		if n.State == neighReachable {
+			e := ndpEntry{addr, n.MAC}
+			reachable[e] = true
+			if s.doubtful[e] = s.leftOvers.has(e); s.doubtful[e] {
+				n.State = neighStale // it says as much
+			}
+		}
+		states[addr] = n.State
 		if n.MAC == "" && s.claimed(addr, n.State) {
 			s.holders[addr] = ""
 		}
@@ -329,6 +358,7 @@ func (s *ndpQuestions) note(table []NDPNeighbor, now time.Time) {
 		}
 		s.known[e] = n
 	}
+	s.leftOvers.keep(reachable)
 	maps.DeleteFunc(s.before, func(addr netip.Addr, _ bool) bool { return states[addr] != neighFailed })
 	s.decide(listed, states)
 	maps.Copy(s.states, states)
@@ -499,7 +529,7 @@ func (s *ndpQuestions) notAsked() (map[string]bool, error) {
 			err = errNotAllKnown
 		}
 		_, tried := s.asked[e.addr]
-		if !s.done || !tried || e.addr.IsLinkLocalUnicast() || s.inOurRanges(e.addr) {
+		if !s.done || !tried || s.doubtful[e] || e.addr.IsLinkLocalUnicast() || s.inOurRanges(e.addr) {
 			devices[e.mac] = true
 		}
 	}

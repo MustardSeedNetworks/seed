@@ -8,7 +8,7 @@
 export interface WiFiResponse {
   interface: string;
   wireless: boolean;
-  status: 'associated' | 'detailsWithheld' | 'notAssociated';
+  status: 'associated' | 'detailsWithheld' | 'notAssociated' | 'unknown';
   connected?: boolean;
   ssid?: string;
   bssid?: string;
@@ -24,4 +24,6 @@ export interface WiFiResponse {
   rxRateMbps?: number;
   reason?: string;
   remediation?: string;
+  withheldBy?: 'macos' | 'windows';
+  cause?: 'serviceOff' | 'noAdapter' | 'failed';
 }

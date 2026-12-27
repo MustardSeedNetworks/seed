@@ -11,6 +11,7 @@ export interface WiFiChannelGraphResponse {
   error?: string;
   remediation?: string;
   data?: ChannelGraphData;
+  old?: boolean;
 }
 export interface ChannelGraphData {
   networks24Ghz: ChannelNetwork[];

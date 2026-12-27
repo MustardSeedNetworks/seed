@@ -1,6 +1,6 @@
-//go:build !darwin
+//go:build !darwin && !windows
 
 package detection
 
-// wirelessInterfaces preserves name-based detection on non-macOS platforms.
-func wirelessInterfaces() []string { return nil }
+// typeByPlatform leaves the type to the name, which Linux derives from it.
+func typeByPlatform(string) string { return "" }

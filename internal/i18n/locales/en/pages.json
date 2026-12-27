@@ -867,6 +867,7 @@
       "wired": "Not run: the interface is wired",
       "notAssociated": "Not joined to any Wi-Fi network",
       "withheld": "The operating system withheld the network details",
+      "signalUnknown": "The system did not report the signal strength, so the link was not judged",
       "weakSignal": "The signal is weak",
       "lowSnr": "The signal is too close to the noise floor",
       "slowerBand": "On 2.4 GHz while 5 or 6 GHz of this network is in reach",
@@ -879,7 +880,8 @@
       "nameNotFound": "The DNS server does not know this name",
       "noLease": "No DHCP lease was found",
       "notPermitted": "Seed does not have the permission this check needs",
-      "timeout": "No answer in time"
+      "timeout": "No answer in time",
+      "windowsLocation": "Windows withheld the network details from Seed, probably because its location setting is off or still undecided. The Wi-Fi connection may still be active."
     },
     "reading": {
       "speed": "Speed",

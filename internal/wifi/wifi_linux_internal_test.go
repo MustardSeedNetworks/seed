@@ -20,8 +20,8 @@ func TestApplyStation(t *testing.T) {
 		TransmitFailed:     3,
 	})
 
-	if info.Signal != -61 {
-		t.Errorf("Signal = %d, want -61", info.Signal)
+	if info.SignalDBm == nil || *info.SignalDBm != -61 {
+		t.Errorf("SignalDBm = %v, want -61", info.SignalDBm)
 	}
 	if info.TxRateMbps == nil || *info.TxRateMbps != 866.7 {
 		t.Errorf("TxRateMbps = %v, want 866.7", info.TxRateMbps)

@@ -4,6 +4,7 @@ package wifi
 
 import (
 	"bytes"
+	"net"
 	"testing"
 	"time"
 
@@ -200,5 +201,19 @@ func TestHTModeFor(t *testing.T) {
 		if got := htModeFor(tt.standard, tt.width); got != tt.want {
 			t.Errorf("htModeFor(%v, %d) = %q, want %q", tt.standard, tt.width, got, tt.want)
 		}
+	}
+}
+
+// What the kernel still holds from earlier is not passed off as heard now.
+func TestNetworksKeepTheirAge(t *testing.T) {
+	now := time.Now()
+	bssid := net.HardwareAddr{0, 0, 0x5e, 0, 0x53, 1}
+	table := []nl80211.BSS{
+		{BSSID: bssid, FreqMHz: 2412, SeenAgo: time.Minute, HasSeenAgo: true},
+		{BSSID: bssid, FreqMHz: 2412}, // age unknown
+	}
+	got := networksFrom(table, now)
+	if len(got) != 2 || !got[0].LastSeen.Equal(now.Add(-time.Minute)) || !got[1].LastSeen.IsZero() {
+		t.Errorf("got %d networks; want one heard a minute ago and one with no time", len(got))
 	}
 }

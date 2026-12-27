@@ -279,6 +279,7 @@
   },
   "wifi": {
     "title": "Wi-Fi",
+    "signalUnknown": "Señal —",
     "ssid": "SSID",
     "bssid": "BSSID",
     "channel": "Canal",
@@ -294,12 +295,34 @@
       "title": "Gráfico de canales Wi-Fi",
       "otherNetworks": "Otras redes",
       "noNetworksDetected": "No se detectaron redes en la banda {{band}}",
+      "old": "No se pudo hacer un nuevo escaneo. El gráfico muestra uno anterior.",
+      "oldAndEmpty": "No se pudo hacer un nuevo escaneo y no hay resultados recientes.",
       "tooltipChannel": "Canal {{channel}}"
+    },
+    "unknown": {
+      "serviceOff": {
+        "reason": "Seed no puede leer la conexión Wi-Fi porque el servicio de Windows «Configuración automática de WLAN» (WlanSvc) no está en ejecución.",
+        "remediation": "En el equipo que ejecuta Seed, inicie el servicio en la aplicación Servicios (services.msc). En Windows Server 2022 y versiones anteriores, instale antes la característica Servicio de LAN inalámbrica."
+      },
+      "noAdapter": {
+        "reason": "Windows no encuentra este adaptador Wi-Fi en este momento.",
+        "remediation": "Compruebe que está conectado y que no está deshabilitado en el Administrador de dispositivos, o elija otra interfaz en la configuración de red de Seed."
+      },
+      "failed": {
+        "reason": "Seed no pudo leer la conexión Wi-Fi. Es posible que siga activa.",
+        "remediation": "El registro de Seed en ese equipo indica qué falló."
+      }
     },
     "detailsWithheld": {
       "title": "Detalles de Wi-Fi ocultos",
-      "reason": "Los servicios de localización de macOS ocultaron los detalles de la red a Seed. Es posible que la conexión Wi-Fi siga activa.",
-      "remediation": "Comprueba la conexión en Ajustes del Sistema > Wi-Fi. Si el asistente de Wi-Fi de Seed está instalado, permite su acceso a los servicios de localización y mantén abierta su sesión de usuario. El archivo independiente no puede solicitar este permiso."
+      "macos": {
+        "reason": "Los servicios de localización de macOS ocultaron los detalles de la red a Seed. Es posible que la conexión Wi-Fi siga activa.",
+        "remediation": "Compruebe la conexión en Ajustes del Sistema > Wi-Fi. Si el asistente de Wi-Fi de Seed está instalado, permita su acceso a los servicios de localización y mantenga abierta su sesión de usuario. El archivo independiente no puede solicitar este permiso."
+      },
+      "windows": {
+        "reason": "Windows ocultó los detalles de la red a Seed, probablemente porque el ajuste de ubicación de Windows está desactivado o aún sin decidir. Es posible que la conexión Wi-Fi siga activa.",
+        "remediation": "En el equipo de Seed, abra Configuración > Privacidad y seguridad > Ubicación. Active los servicios de ubicación y permita el acceso a la ubicación tanto a las aplicaciones como a las aplicaciones de escritorio. Seed se ejecuta como servicio, por lo que Windows no le mostrará ninguna pregunta al respecto."
+      }
     }
   },
   "cable": {

@@ -82,6 +82,53 @@ func (scanRadio) Disconnect(string) (*wifi.ConnectionResult, error) {
 	return &wifi.ConnectionResult{Success: true, Message: "Disconnected", SSID: "lab"}, nil
 }
 
+// oldScanRadio cannot scan now, and has one earlier result of unknown age.
+type oldScanRadio struct{ scanRadio }
+
+func (oldScanRadio) Scan(string) ([]*wifi.ScannedNetwork, error) {
+	return []*wifi.ScannedNetwork{{SSID: "lab", BSSID: "aa:bb:cc:dd:ee:ff"}}, wifi.ErrNotScanned
+}
+
+// mixedScanRadio heard one access point now, one long ago and one at a time that the
+// system does not say.
+type mixedScanRadio struct{ scanRadio }
+
+func (mixedScanRadio) Scan(string) ([]*wifi.ScannedNetwork, error) {
+	return []*wifi.ScannedNetwork{
+		{
+			BSSID:    "now",
+			LastSeen: time.Now(),
+		},
+		{BSSID: "before", LastSeen: time.Now().Add(-time.Minute)},
+		{BSSID: "unknown"},
+	}, nil
+}
+
+// undatedScanRadio's system says of no access point when it was heard.
+type undatedScanRadio struct{ scanRadio }
+
+func (undatedScanRadio) Scan(string) ([]*wifi.ScannedNetwork, error) {
+	return []*wifi.ScannedNetwork{{BSSID: "unknown"}}, nil
+}
+
+// TestAutotestUsesOnlyWhatItHeard: no advice to move to an access point that may be gone.
+func TestAutotestUsesOnlyWhatItHeard(t *testing.T) {
+	t.Parallel()
+	s := &Server{wifiManagement: troubleshooting.NewManagement(mixedScanRadio{}, nil, fixedWiFiInterface("wlan0"))}
+	got, err := s.autotestWiFiScan("wlan0")
+	require.NoError(t, err)
+	require.Len(t, got, 1)
+	require.Equal(t, "now", got[0].BSSID)
+
+	s.wifiManagement = troubleshooting.NewManagement(oldScanRadio{}, nil, fixedWiFiInterface("wlan0"))
+	_, err = s.autotestWiFiScan("wlan0")
+	require.ErrorIs(t, err, wifi.ErrNotScanned)
+
+	s.wifiManagement = troubleshooting.NewManagement(undatedScanRadio{}, nil, fixedWiFiInterface("wlan0"))
+	_, err = s.autotestWiFiScan("wlan0")
+	require.ErrorIs(t, err, errNotCompared)
+}
+
 func TestWiFiScanResponseShape(t *testing.T) {
 	t.Parallel()
 	tests := []struct {
@@ -95,6 +142,15 @@ func TestWiFiScanResponseShape(t *testing.T) {
 			want: `{"interface":"wlan0","available":true,"networks":[{"ssid":"lab","bssid":"aa:bb:cc:dd:ee:ff",` +
 				`"signal":-51,"channel":36,"frequency":5180,"security":"WPA2","channelWidth":80,"noiseFloor":0,` +
 				`"snr":0,"htMode":"","isDFS":false,"lastSeen":"1970-01-01T00:00:00Z","hidden":false,` +
+				`"pmfRequired":false,"wpsEnabled":false,"rrmNeighbor":false,"btmSupported":false,` +
+				`"ftSupported":false,"hasBssLoad":false,"channelUtil":0,"advertisedStations":0}]}`,
+		},
+		{
+			name:  "earlier results of unknown age",
+			radio: oldScanRadio{},
+			want: `{"interface":"wlan0","available":true,"old":true,"networks":[{"ssid":"lab",` +
+				`"bssid":"aa:bb:cc:dd:ee:ff","signal":0,"channel":0,"frequency":0,"security":"","channelWidth":0,` +
+				`"noiseFloor":0,"snr":0,"htMode":"","isDFS":false,"hidden":false,` +
 				`"pmfRequired":false,"wpsEnabled":false,"rrmNeighbor":false,"btmSupported":false,` +
 				`"ftSupported":false,"hasBssLoad":false,"channelUtil":0,"advertisedStations":0}]}`,
 		},

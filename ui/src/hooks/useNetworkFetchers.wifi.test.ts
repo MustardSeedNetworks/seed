@@ -23,16 +23,22 @@ it.each<{ response: WiFiResponse; expected: WiFiData }>([
       status: 'detailsWithheld',
       reason: 'Location denied',
       remediation: 'Check System Settings',
+      withheldBy: 'windows',
     },
     expected: {
       status: 'detailsWithheld',
       reason: 'Location denied',
       remediation: 'Check System Settings',
+      withheldBy: 'windows',
     },
   },
   {
     response: { interface: 'en0', wireless: true, status: 'notAssociated', connected: false },
     expected: { status: 'notAssociated' },
+  },
+  {
+    response: { interface: 'en0', wireless: true, status: 'unknown', cause: 'serviceOff' },
+    expected: { status: 'unknown', cause: 'serviceOff' },
   },
   {
     response: {

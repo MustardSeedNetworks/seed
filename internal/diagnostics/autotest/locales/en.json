@@ -6,7 +6,8 @@
     "nameNotFound": "The DNS server does not know this name",
     "noLease": "No DHCP lease was found",
     "notPermitted": "Seed does not have the permission this check needs",
-    "timeout": "No answer in time"
+    "timeout": "No answer in time",
+    "windowsLocation": "Windows withheld the network details from Seed, probably because its location setting is off or still undecided. The Wi-Fi connection may still be active."
   },
   "column": {
     "before": "Before",
@@ -72,6 +73,7 @@
     "notAssociated": "Not joined to any Wi-Fi network",
     "ok": "Passed",
     "partial": "Some targets did not answer",
+    "signalUnknown": "The system did not report the signal strength, so the link was not judged",
     "slow": "Answered slowly",
     "slowerBand": "On 2.4 GHz while 5 or 6 GHz of this network is in reach",
     "strongerBss": "A stronger access point of this network is in reach",

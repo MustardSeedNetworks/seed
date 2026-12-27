@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"log/slog"
 	"net/http"
+	"runtime"
 
 	"github.com/MustardSeedNetworks/roots/pkg/apierr"
 	"github.com/MustardSeedNetworks/roots/pkg/apierr/classify"
@@ -27,11 +28,11 @@ import (
 type WiFiResponse struct {
 	Interface string      `json:"interface"`
 	Wireless  bool        `json:"wireless"`
-	Status    wifi.Status `json:"status"              jsonschema:"enum=associated,enum=detailsWithheld,enum=notAssociated"`
+	Status    wifi.Status `json:"status"              jsonschema:"enum=associated,enum=detailsWithheld,enum=notAssociated,enum=unknown"`
 	Connected *bool       `json:"connected,omitempty"`
 	SSID      string      `json:"ssid,omitempty"`
 	BSSID     string      `json:"bssid,omitempty"`
-	Signal    int         `json:"signal,omitempty"` // dBm
+	Signal    *int        `json:"signal,omitempty"` // dBm; absent where the platform does not report it
 	Channel   int         `json:"channel,omitempty"`
 	Frequency int         `json:"frequency,omitempty"` // MHz
 	Security  string      `json:"security,omitempty"`
@@ -45,15 +46,27 @@ type WiFiResponse struct {
 	RxRateMbps      *float64 `json:"rxRateMbps,omitempty"`
 	Reason          string   `json:"reason,omitempty"`
 	Remediation     string   `json:"remediation,omitempty"`
+	// WithheldBy is the operating system behind detailsWithheld, whose settings
+	// the page then names.
+	WithheldBy string `json:"withheldBy,omitempty" jsonschema:"enum=macos,enum=windows"`
+	// Cause is why the status is unknown.
+	Cause wifi.Cause `json:"cause,omitempty" jsonschema:"enum=serviceOff,enum=noAdapter,enum=failed"`
 }
 
-// A withheld observation cannot establish whether the interface is connected.
+// A withheld or failed observation cannot establish whether the interface is connected.
 func wiFiStateResponse(iface string, observed wifi.Observation) WiFiResponse {
 	response := WiFiResponse{
 		Interface: iface, Wireless: true, Status: observed.Status,
-		Reason: observed.Reason, Remediation: observed.Remediation,
+		Reason: observed.Reason, Remediation: observed.Remediation, Cause: observed.Cause,
 	}
 	if observed.Status == wifi.StatusDetailsWithheld {
+		response.WithheldBy = "macos"
+		if runtime.GOOS == "windows" {
+			response.WithheldBy = "windows"
+		}
+		return response
+	}
+	if observed.Status == wifi.StatusUnknown {
 		return response
 	}
 	connected := observed.Status == wifi.StatusAssociated
@@ -61,7 +74,7 @@ func wiFiStateResponse(iface string, observed wifi.Observation) WiFiResponse {
 	if info := observed.Info; info != nil {
 		response.SSID = info.SSID
 		response.BSSID = info.BSSID
-		response.Signal = info.Signal
+		response.Signal = info.SignalDBm
 		response.Channel = info.Channel
 		response.Frequency = info.Frequency
 		response.Security = info.Security
@@ -99,6 +112,9 @@ type WiFiScanResponse struct {
 	Networks    []*wifi.ScannedNetwork `json:"networks"`
 	Remediation string                 `json:"remediation,omitempty"`
 	Error       string                 `json:"error,omitempty"`
+	// Old means that no new scan could be made: Networks are what the operating
+	// system still has from earlier ones, each with the time it was heard.
+	Old bool `json:"old,omitempty"`
 }
 
 // WiFiChannelGraphResponse is the last neighbor scan grouped by band for the
@@ -110,6 +126,8 @@ type WiFiChannelGraphResponse struct {
 	Error       string                 `json:"error,omitempty"`
 	Remediation string                 `json:"remediation,omitempty"`
 	Data        *wifi.ChannelGraphData `json:"data,omitempty"`
+	// Old as in [WiFiScanResponse].
+	Old bool `json:"old,omitempty"`
 }
 
 // WiFiSavedNetworksResponse lists the networks the host has credentials for.
@@ -251,6 +269,7 @@ func (s *Server) handleWiFiScan(w http.ResponseWriter, r *http.Request) {
 		Networks:    res.Networks,
 		Remediation: res.Remediation,
 		Error:       res.Error,
+		Old:         res.Old,
 	})
 }
 
@@ -464,6 +483,7 @@ func (s *Server) handleWiFiChannelGraph(w http.ResponseWriter, r *http.Request) 
 		Available:   res.Available,
 		Error:       res.Error,
 		Remediation: res.Remediation,
+		Old:         res.Old,
 	}
 	if res.Available && res.Error == "" {
 		connectedBSSID := ""

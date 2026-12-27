@@ -170,7 +170,7 @@ func TestNetworkInfoFields(t *testing.T) {
 			info: wifi.Info{
 				SSID:      "HomeNetwork",
 				BSSID:     "00:11:22:33:44:55",
-				Signal:    -55,
+				SignalDBm: new(-55),
 				Channel:   6,
 				Frequency: 2437,
 				Security:  "WPA2",
@@ -181,7 +181,7 @@ func TestNetworkInfoFields(t *testing.T) {
 			info: wifi.Info{
 				SSID:      "HomeNetwork_5G",
 				BSSID:     "00:11:22:33:44:56",
-				Signal:    -50,
+				SignalDBm: new(-50),
 				Channel:   36,
 				Frequency: 5180,
 				Security:  "WPA3",
@@ -192,7 +192,7 @@ func TestNetworkInfoFields(t *testing.T) {
 			info: wifi.Info{
 				SSID:      "GuestNetwork",
 				BSSID:     "aa:bb:cc:dd:ee:ff",
-				Signal:    -60,
+				SignalDBm: new(-60),
 				Channel:   1,
 				Frequency: 2412,
 				Security:  "Open",
@@ -203,7 +203,7 @@ func TestNetworkInfoFields(t *testing.T) {
 			info: wifi.Info{
 				SSID:      "",
 				BSSID:     "11:22:33:44:55:66",
-				Signal:    -70,
+				SignalDBm: new(-70),
 				Channel:   11,
 				Frequency: 2462,
 				Security:  "WPA2",
@@ -214,7 +214,7 @@ func TestNetworkInfoFields(t *testing.T) {
 			info: wifi.Info{
 				SSID:      "StrongNet",
 				BSSID:     "ff:ee:dd:cc:bb:aa",
-				Signal:    -25,
+				SignalDBm: new(-25),
 				Channel:   149,
 				Frequency: 5745,
 				Security:  "WPA3",

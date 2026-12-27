@@ -27,7 +27,7 @@ export interface WiFiAccessPoint {
   clientCount: number;
   maxClients?: number;
   isAuthorized: boolean;
-  firstSeen: string;
-  lastSeen: string;
+  firstSeen?: string;
+  lastSeen?: string;
   metadata?: {};
 }

@@ -5,7 +5,6 @@ package detection
 
 import (
 	"net"
-	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -319,15 +318,15 @@ func (d *Detector) generateDescription(s *InterfaceScore) string {
 // is `en0`, which the Ethernet prefixes below claim. Virtual interfaces are
 // still decided by name first — a `utun` over Wi-Fi is not the Wi-Fi adapter.
 func detectType(name string) string {
-	return detectTypeWithWireless(name, wirelessInterfaces())
+	return detectTypeWith(name, typeByPlatform)
 }
 
-func detectTypeWithWireless(name string, wirelessNames []string) string {
+func detectTypeWith(name string, platform func(name string) string) string {
 	if t := detectVirtualType(name); t != "" {
 		return t
 	}
-	if slices.Contains(wirelessNames, name) {
-		return TypeWifi
+	if t := platform(name); t != "" {
+		return t
 	}
 	return TypeByName(name)
 }
@@ -356,7 +355,7 @@ func detectVirtualType(name string) string {
 }
 
 // TypeByName determines interface type from name patterns alone. It is the
-// whole rule off macOS, and the fallback on it.
+// whole rule on Linux, and the fallback on macOS and Windows.
 func TypeByName(name string) string {
 	if t := detectVirtualType(name); t != "" {
 		return t
