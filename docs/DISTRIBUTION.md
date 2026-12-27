@@ -182,9 +182,9 @@ Windows arm64 artifact.
 msiexec /i seed-<version>-windows-amd64.msi
 ```
 
-If the service refuses to start, the reason is in Event Viewer under Windows
-Logs > Application, source `SeedNetworkDiagnostics`. Seed's own log file is not
-open yet at that point.
+If the service refuses to start, `seed service status` and `seed status` show the
+reason. It is also in Event Viewer under Windows Logs > Application, source
+`SeedNetworkDiagnostics`. Seed's own log file is not open yet at that point.
 
 Verify what you installed before trusting it:
 
