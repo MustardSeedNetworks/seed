@@ -21,12 +21,16 @@ const wifiCaptureAuditTimeout = 10 * time.Second
 // initWiFiCapture gives the background components the capture, which needs the
 // database, the license and the interface approvals.
 func (s *Server) initWiFiCapture() {
-	s.wifiCards = hostWiFiCards{radio.New()}
+	cards := radio.New()
+	if s.background != nil && s.background.WiFiCards != nil {
+		cards = *s.background.WiFiCards
+	}
+	s.wifiCards = hostWiFiCards{cards}
 	if !radio.Supported || s.persist == nil || s.background == nil || s.background.WiFiVisibility == nil {
 		return
 	}
 	s.background.WiFiCapture = app.NewWiFiCapture(
-		s.background.WiFiVisibility, s.persist, s.wifiCaptureProblem, s.auditWiFiCaptureEnded)
+		cards, s.background.WiFiVisibility, s.persist, s.wifiCaptureProblem, s.auditWiFiCaptureEnded)
 }
 
 // wifiCaptureProblem is why a capture may not come back on card by itself.

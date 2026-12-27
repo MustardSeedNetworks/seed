@@ -151,7 +151,7 @@ function CaptureControls({ capture }: { capture: WiFiCaptureResponse }) {
         <ApiActionError error={error} data-testid="wifi-capture-action-error" />
       </div>
       <ConfirmDialog
-        open={asking}
+        open={asking && !card.refusal}
         title={t(card.network ? 'wifi.capture.confirmTitle' : 'wifi.capture.confirmPlain', {
           card: card.name,
         })}

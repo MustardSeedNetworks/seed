@@ -12890,6 +12890,7 @@ components:
                         - not_approved
                         - own_connection
                         - unknown_connection
+                        - connected
                     type: string
             required:
                 - name
@@ -12911,6 +12912,7 @@ components:
                         - unlicensed
                         - gave_up
                         - switched_on
+                        - connected
                         - removed
                         - not_given_back
                     type: string
