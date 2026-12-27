@@ -57,6 +57,7 @@ export const REASON_HELP: Record<AutotestReason, string | null> = {
   wired: 'autotest',
   notAssociated: 'wifi',
   withheld: 'wifi',
+  signalUnknown: 'autotest',
   weakSignal: 'wifiTroubleshooting',
   lowSnr: 'wifiTroubleshooting',
   slowerBand: 'wifiTroubleshooting',

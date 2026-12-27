@@ -145,6 +145,7 @@
             "wired",
             "notAssociated",
             "withheld",
+            "signalUnknown",
             "weakSignal",
             "lowSnr",
             "slowerBand",
@@ -163,7 +164,8 @@
             "noLease",
             "interfaceMissing",
             "addressInvalid",
-            "locationServices"
+            "locationServices",
+            "windowsLocation"
           ]
         },
         "readings": {

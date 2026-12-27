@@ -53,7 +53,7 @@ func TestObserveDarwinHelper(t *testing.T) {
 				t.Fatalf("status = %q, want %q", got.Status, tt.want)
 			}
 			if got.Status == wifi.StatusAssociated &&
-				(got.Info.SSID != "lab" || got.Info.Channel != 44 || got.Info.Signal != -52 || got.Info.Frequency != 5220) {
+				(got.Info.SSID != "lab" || got.Info.Channel != 44 || *got.Info.SignalDBm != -52 || got.Info.Frequency != 5220) {
 				t.Fatalf("helper association = %+v", got.Info)
 			}
 			if got.Status == wifi.StatusDetailsWithheld && (got.Info != nil || got.Remediation == "") {

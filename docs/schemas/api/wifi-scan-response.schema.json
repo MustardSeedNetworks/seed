@@ -90,7 +90,6 @@
         "snr",
         "htMode",
         "isDFS",
-        "lastSeen",
         "hidden",
         "pmfRequired",
         "wpsEnabled",
@@ -121,6 +120,9 @@
         },
         "error": {
           "type": "string"
+        },
+        "old": {
+          "type": "boolean"
         }
       },
       "additionalProperties": false,

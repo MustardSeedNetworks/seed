@@ -8,15 +8,12 @@ import (
 	"fmt"
 	"net"
 	"os"
-	"strings"
 	"time"
 
-	"github.com/MustardSeedNetworks/roots/pkg/dot11"
 	"github.com/MustardSeedNetworks/roots/pkg/nl80211"
 	"github.com/mdlayher/wifi"
 
 	"github.com/MustardSeedNetworks/seed/internal/logging"
-	"github.com/MustardSeedNetworks/seed/internal/wifi/protection"
 )
 
 // scanTimeout bounds one triggered scan; a scan across 2.4 and 5 GHz takes a
@@ -32,7 +29,6 @@ const (
 	mBmPerDBm            = 100
 	signalPercentMaximum = 100
 	signalDbmRange       = 70
-	signalDbmMinimum     = -100
 )
 
 // scanPlatform triggers an nl80211 scan and reads the kernel's BSS table with
@@ -74,16 +70,16 @@ func scanPlatform(iface string, _ Helper) ([]*ScannedNetwork, error) {
 		return nil, fmt.Errorf("read scan results on %s: %w", iface, err)
 	}
 	now := time.Now()
-	networks := make([]*ScannedNetwork, 0, len(found))
-	for _, b := range found {
-		networks = append(networks, networkFromBSS(b, now))
-	}
+	networks := networksFrom(found, now)
 
 	// Survey noise is per channel and most drivers report it only for the one
 	// the radio is tuned to; elsewhere NoiseFloor stays 0, never a guess.
 	// roots' nl80211 has no survey, so this read stays on mdlayher/wifi.
 	if surveys, surveyErr := surveyInfo(ifi); surveyErr == nil {
 		applySurveyNoise(networks, surveys)
+	}
+	if scanErr != nil {
+		return networks, fmt.Errorf("%w on %s: %w", ErrNotScanned, iface, scanErr)
 	}
 	return networks, nil
 }
@@ -116,6 +112,20 @@ func surveyInfo(ifi nl80211.Interface) ([]*wifi.SurveyInfo, error) {
 	return client.SurveyInfo(survey)
 }
 
+// networksFrom reads the kernel's scan table at now, each network with when it
+// was last heard, or no time if the kernel does not say.
+func networksFrom(found []nl80211.BSS, now time.Time) []*ScannedNetwork {
+	networks := make([]*ScannedNetwork, 0, len(found))
+	for _, b := range found {
+		var seen time.Time
+		if b.HasSeenAgo {
+			seen = now.Add(-b.SeenAgo)
+		}
+		networks = append(networks, networkFromBSS(b, seen))
+	}
+	return networks
+}
+
 // networkFromBSS reads one kernel scan entry. The probe response's elements
 // are preferred; a BSS the kernel kept only a beacon for falls back to it.
 func networkFromBSS(b nl80211.BSS, seen time.Time) *ScannedNetwork {
@@ -123,15 +133,6 @@ func networkFromBSS(b nl80211.BSS, seen time.Time) *ScannedNetwork {
 	if len(ies) == 0 {
 		ies = b.BeaconIEs
 	}
-	bss := dot11.ParseBSS(ies, b.Capability, b.FreqMHz)
-
-	channel := bss.Channel
-	if channel == 0 {
-		// 5 and 6 GHz beacons carry no DS Parameter Set element, and an AP
-		// may omit HT Operation too; the scan frequency names the channel.
-		_, channel = dot11.BandAndChannel(b.FreqMHz)
-	}
-
 	// A BSS with no signal attribute ranks weakest, not strongest.
 	signal := signalDbmMinimum
 	switch {
@@ -142,54 +143,9 @@ func networkFromBSS(b nl80211.BSS, seen time.Time) *ScannedNetwork {
 		signal = percentToDbm(int(b.SignalUnspec))
 	}
 
-	return &ScannedNetwork{
-		SSID:               bss.SSID,
-		BSSID:              strings.ToUpper(b.BSSID.String()),
-		Signal:             signal,
-		Channel:            channel,
-		Frequency:          b.FreqMHz,
-		Security:           protection.Classify(bss.Protection).String(),
-		ChannelWidth:       bss.ChannelWidthMHz,
-		HTMode:             htModeFor(bss.Standard, bss.ChannelWidthMHz),
-		IsDFS:              isDFSFrequency(b.FreqMHz),
-		LastSeen:           seen,
-		Hidden:             bss.Hidden,
-		Standard:           bss.Standard.String(),
-		CountryCode:        bss.CountryCode,
-		PMFRequired:        bss.Protection.PMFRequired,
-		WPSEnabled:         bss.WPSEnabled,
-		RRMNeighbor:        bss.RRMEnabled,
-		BTMSupported:       bss.BTMSupported,
-		FTSupported:        bss.FTSupported,
-		HasBSSLoad:         bss.HasBSSLoad,
-		ChannelUtil:        int(bss.ChannelUtilization),
-		AdvertisedStations: bss.StationCount,
-	}
-}
-
-// htModeFor names the PHY and width in the vocabulary detectChannelWidth and
-// the discovery bridge parse (HT40, VHT80, HE20, EHT320). Pre-HT PHYs have none.
-func htModeFor(standard dot11.Standard, width int) string {
-	var phy string
-	switch standard {
-	case dot11.Standard80211n:
-		phy = "HT"
-	case dot11.Standard80211ac:
-		phy = "VHT"
-	case dot11.Standard80211ax:
-		phy = "HE"
-	case dot11.Standard80211be:
-		phy = "EHT"
-	case dot11.StandardUnknown, dot11.Standard80211a, dot11.Standard80211b, dot11.Standard80211g:
-		return ""
-	}
-	return fmt.Sprintf("%s%d", phy, width)
-}
-
-// isDFSFrequency reports the 5 GHz U-NII-2A and U-NII-2C ranges, where an AP
-// must vacate a channel on detecting radar.
-func isDFSFrequency(freq int) bool {
-	return (freq >= 5250 && freq <= 5350) || (freq >= 5470 && freq <= 5725)
+	return networkFrom(heard{
+		bssid: b.BSSID, signal: signal, freqMHz: b.FreqMHz, capability: b.Capability, elements: ies, seen: seen,
+	})
 }
 
 func applySurveyNoise(networks []*ScannedNetwork, surveys []*wifi.SurveyInfo) {

@@ -2,6 +2,7 @@ package autotest
 
 import (
 	"context"
+	"runtime"
 	"strconv"
 	"strings"
 
@@ -49,12 +50,17 @@ func WiFiStage(link WiFiLink) Stage {
 			return StageReport{Outcome: OutcomeFail, Reason: ReasonNotAssociated}
 		case wifi.StatusDetailsWithheld:
 			return StageReport{
-				Outcome: OutcomeUnknown, Reason: ReasonWithheld, Message: obs.Reason, Cause: CauseLocationServices,
+				Outcome: OutcomeUnknown, Reason: ReasonWithheld, Message: obs.Reason, Cause: withheldBy(runtime.GOOS),
 			}
+		case wifi.StatusUnknown:
+			return StageReport{Outcome: OutcomeUnknown, Reason: ReasonError, Message: obs.Reason}
 		case wifi.StatusAssociated:
 		}
 		th := link.Thresholds()
 		r := gradeWiFiLink(obs.Info, th)
+		if obs.Info.SignalDBm == nil {
+			return r // nothing to compare the neighbours with
+		}
 		nets, err := link.Scan(iface)
 		if err != nil {
 			r.explain(err)
@@ -71,8 +77,10 @@ func gradeWiFiLink(info *wifi.Info, th WiFiThresholds) StageReport {
 	r := StageReport{Outcome: OutcomePass, Reason: ReasonOK, Readings: []Reading{
 		{Label: "ssid", Value: info.SSID},
 		{Label: "bssid", Value: info.BSSID},
-		{Label: "signal", Value: strconv.Itoa(info.Signal) + " dBm"},
 	}}
+	if info.SignalDBm != nil {
+		r.Readings = append(r.Readings, Reading{Label: "signal", Value: strconv.Itoa(*info.SignalDBm) + " dBm"})
+	}
 	snr, haveSNR := info.SNR()
 	if haveSNR {
 		r.Readings = append(r.Readings, Reading{Label: "snr", Value: strconv.Itoa(snr) + " dB"})
@@ -90,11 +98,13 @@ func gradeWiFiLink(info *wifi.Info, th WiFiThresholds) StageReport {
 	r.Readings = compact(r.Readings)
 
 	switch {
-	case info.Signal <= th.Critical:
+	case info.SignalDBm == nil:
+		r.Outcome, r.Reason = OutcomeUnknown, ReasonSignalUnknown
+	case *info.SignalDBm <= th.Critical:
 		r.Outcome, r.Reason = OutcomeFail, ReasonWeakSignal
 	case haveSNR && snr < snrFailDB:
 		r.Outcome, r.Reason = OutcomeFail, ReasonLowSNR
-	case info.Signal <= th.Warning:
+	case *info.SignalDBm <= th.Warning:
 		r.Outcome, r.Reason = OutcomeWarn, ReasonWeakSignal
 	case haveSNR && snr < snrWarnDB:
 		r.Outcome, r.Reason = OutcomeWarn, ReasonLowSNR
@@ -105,7 +115,7 @@ func gradeWiFiLink(info *wifi.Info, th WiFiThresholds) StageReport {
 // gradeWiFiNeighbours compares the joined BSS with the others of its network
 // in the scan. A usable BSS is one above the warning threshold: a faster band
 // the client could not hold is no advice. A hidden network has no name to
-// match, and the scanners spell a BSSID in either case.
+// match, and the scanners spell a BSSID in either case. The link's signal is known.
 func gradeWiFiNeighbours(info *wifi.Info, nets []*wifi.ScannedNetwork, th WiFiThresholds) (Outcome, Reason) {
 	if info.SSID == "" {
 		return OutcomePass, ReasonOK
@@ -116,7 +126,7 @@ func gradeWiFiNeighbours(info *wifi.Info, nets []*wifi.ScannedNetwork, th WiFiTh
 		if n.SSID != info.SSID || strings.EqualFold(n.BSSID, info.BSSID) || n.Signal <= th.Warning {
 			continue
 		}
-		if n.Signal >= info.Signal+strongerBSSMarginDB {
+		if n.Signal >= *info.SignalDBm+strongerBSSMarginDB {
 			return OutcomeWarn, ReasonStrongerBSS
 		}
 		if joinedBand == wifi.Band24GHz {

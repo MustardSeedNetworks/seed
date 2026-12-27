@@ -50,6 +50,7 @@ export interface StageReport {
     | 'wired'
     | 'notAssociated'
     | 'withheld'
+    | 'signalUnknown'
     | 'weakSignal'
     | 'lowSnr'
     | 'slowerBand'
@@ -62,7 +63,8 @@ export interface StageReport {
     | 'noLease'
     | 'interfaceMissing'
     | 'addressInvalid'
-    | 'locationServices';
+    | 'locationServices'
+    | 'windowsLocation';
   readings?: Reading[];
   durationMs: number;
 }

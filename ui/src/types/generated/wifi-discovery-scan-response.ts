@@ -9,8 +9,9 @@ export interface WiFiDiscoveryScanResponse {
   networks: WiFiNetwork[];
   accessPoints: WiFiAccessPoint[];
   channelUtilization: ChannelUtilization[];
-  scanTime: string;
+  scanTime?: string;
   interface: string;
+  old?: boolean;
 }
 export interface WiFiNetwork {
   id: string;
@@ -18,8 +19,8 @@ export interface WiFiNetwork {
   isHidden: boolean;
   securityType: string;
   authorizationStatus: string;
-  firstSeen: string;
-  lastSeen: string;
+  firstSeen?: string;
+  lastSeen?: string;
   apCount?: number;
   bestSignal?: number;
   metadata?: {};
@@ -42,8 +43,8 @@ export interface WiFiAccessPoint {
   clientCount: number;
   maxClients?: number;
   isAuthorized: boolean;
-  firstSeen: string;
-  lastSeen: string;
+  firstSeen?: string;
+  lastSeen?: string;
   metadata?: {};
 }
 export interface ChannelUtilization {

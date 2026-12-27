@@ -15,8 +15,9 @@ func TestInfoSNR(t *testing.T) {
 		want   int
 		wantOK bool
 	}{
-		{"noise reported", wifi.Info{Signal: -60, NoiseDBm: new(-92)}, 32, true},
-		{"no noise floor is not an SNR of 0", wifi.Info{Signal: -60}, 0, false},
+		{"noise reported", wifi.Info{SignalDBm: new(-60), NoiseDBm: new(-92)}, 32, true},
+		{"no noise floor is not an SNR of 0", wifi.Info{SignalDBm: new(-60)}, 0, false},
+		{"nor is an unknown signal", wifi.Info{NoiseDBm: new(-92)}, 0, false},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

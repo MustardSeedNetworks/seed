@@ -14,6 +14,7 @@ package netif_test
 // daemon is bound to is listed, and nothing else changes.
 
 import (
+	"runtime"
 	"slices"
 	"testing"
 
@@ -43,6 +44,15 @@ func usableFixture() map[string]*netif.InterfaceInfo {
 			Addresses: []string{"172.17.0.1/16"},
 		},
 	}
+}
+
+// usable adds what Windows lists too: there feth0's type is one that an operator has to
+// be able to choose, see TestOffered.
+func usable(names ...string) []string {
+	if runtime.GOOS == "windows" {
+		names = append(names, "feth0")
+	}
+	return names
 }
 
 func usableNames(t *testing.T, mgr *netif.Manager) []string {
@@ -81,7 +91,7 @@ func TestGetUsableInterfacesListsASelectedVirtualInterface(t *testing.T) {
 	}
 
 	got := usableNames(t, mgr)
-	want := []string{"docker0", "eth0"}
+	want := usable("docker0", "eth0")
 	if !slices.Equal(got, want) {
 		t.Errorf("GetUsableInterfaces() = %v, want %v", got, want)
 	}
@@ -94,7 +104,7 @@ func TestGetUsableInterfacesWithoutASelectionIsUnchanged(t *testing.T) {
 	mgr := netif.CreateManagerWithInterfaces(usableFixture())
 
 	got := usableNames(t, mgr)
-	want := []string{"eth0"}
+	want := usable("eth0")
 	if !slices.Equal(got, want) {
 		t.Errorf("GetUsableInterfaces() = %v, want %v", got, want)
 	}
@@ -109,7 +119,7 @@ func TestGetUsableInterfacesSelectionNotDetected(t *testing.T) {
 	helper.SetCurrentInterfaceUnchecked("gone0")
 
 	got := usableNames(t, mgr)
-	want := []string{"eth0"}
+	want := usable("eth0")
 	if !slices.Equal(got, want) {
 		t.Errorf("GetUsableInterfaces() = %v, want %v", got, want)
 	}

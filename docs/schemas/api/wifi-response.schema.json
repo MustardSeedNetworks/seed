@@ -16,7 +16,8 @@
           "enum": [
             "associated",
             "detailsWithheld",
-            "notAssociated"
+            "notAssociated",
+            "unknown"
           ]
         },
         "connected": {
@@ -68,6 +69,21 @@
         },
         "remediation": {
           "type": "string"
+        },
+        "withheldBy": {
+          "type": "string",
+          "enum": [
+            "macos",
+            "windows"
+          ]
+        },
+        "cause": {
+          "type": "string",
+          "enum": [
+            "serviceOff",
+            "noAdapter",
+            "failed"
+          ]
         }
       },
       "additionalProperties": false,

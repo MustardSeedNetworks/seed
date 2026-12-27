@@ -3,6 +3,7 @@ package api
 import (
 	"encoding/json"
 	"reflect"
+	"runtime"
 	"testing"
 
 	"github.com/MustardSeedNetworks/seed/internal/wifi"
@@ -10,6 +11,10 @@ import (
 
 func TestWiFiObservationResponse(t *testing.T) {
 	t.Parallel()
+	withheldBy := "macos"
+	if runtime.GOOS == "windows" {
+		withheldBy = "windows"
+	}
 	tests := []struct {
 		name        string
 		observation wifi.Observation
@@ -17,7 +22,10 @@ func TestWiFiObservationResponse(t *testing.T) {
 	}{
 		{
 			"associated",
-			wifi.Observation{Status: wifi.StatusAssociated, Info: &wifi.Info{SSID: "lab", Channel: 44, Signal: -52}},
+			wifi.Observation{
+				Status: wifi.StatusAssociated,
+				Info:   &wifi.Info{SSID: "lab", Channel: 44, SignalDBm: new(-52)},
+			},
 			map[string]any{
 				"interface": "en0",
 				"wireless":  true,
@@ -31,7 +39,7 @@ func TestWiFiObservationResponse(t *testing.T) {
 		{
 			"link readings, with SNR derived from the noise floor",
 			wifi.Observation{Status: wifi.StatusAssociated, Info: &wifi.Info{
-				SSID: "lab", Channel: 36, Frequency: 5180, Signal: -60,
+				SSID: "lab", Channel: 36, Frequency: 5180, SignalDBm: new(-60),
 				NoiseDBm: new(-92), ChannelWidthMHz: new(80), TxRateMbps: new(866.7),
 			}},
 			map[string]any{
@@ -51,6 +59,22 @@ func TestWiFiObservationResponse(t *testing.T) {
 			},
 		},
 		{
+			"an unknown signal is left out",
+			wifi.Observation{Status: wifi.StatusAssociated, Info: &wifi.Info{SSID: "lab", Channel: 44}},
+			map[string]any{
+				"interface": "en0", "wireless": true, "status": "associated", "connected": true,
+				"ssid": "lab", "channel": float64(44),
+			},
+		},
+		{
+			"unknown omits any connection claim",
+			wifi.Observation{Status: wifi.StatusUnknown, Cause: wifi.CauseServiceOff, Reason: "service off"},
+			map[string]any{
+				"interface": "en0", "wireless": true, "status": "unknown",
+				"cause": "serviceOff", "reason": "service off",
+			},
+		},
+		{
 			"withheld omits any connection claim",
 			wifi.Observation{
 				Status:      wifi.StatusDetailsWithheld,
@@ -63,6 +87,7 @@ func TestWiFiObservationResponse(t *testing.T) {
 				"status":      "detailsWithheld",
 				"reason":      "location denied",
 				"remediation": "check System Settings",
+				"withheldBy":  withheldBy,
 			},
 		},
 		{

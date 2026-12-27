@@ -24,7 +24,16 @@ const (
 	CauseInterfaceMissing Cause = "interfaceMissing"
 	CauseAddressInvalid   Cause = "addressInvalid"
 	CauseLocationServices Cause = "locationServices"
+	CauseWindowsLocation  Cause = "windowsLocation"
 )
+
+// withheldBy names the setting that hides Wi-Fi details on a system.
+func withheldBy(goos string) Cause {
+	if goos == "windows" {
+		return CauseWindowsLocation
+	}
+	return CauseLocationServices
+}
 
 // causeOf is the cause of a check's error, or empty for one that has no code.
 func causeOf(err error) Cause {

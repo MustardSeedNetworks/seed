@@ -93,7 +93,7 @@ func TestCardsWire(t *testing.T) {
 			Configured: export.VLANConfigured{Enabled: true, ID: 20},
 		},
 		WiFi: &export.WiFiCard{
-			SSID: "lab", BSSID: "aa:bb:cc:dd:ee:01", Signal: -55, Channel: 36, Frequency: 5180, Security: "WPA2",
+			SSID: "lab", BSSID: "aa:bb:cc:dd:ee:01", Signal: new(-55), Channel: 36, Frequency: 5180, Security: "WPA2",
 		},
 		Cable: &export.CableCard{Supported: true, Length: &length, Status: "ok", Faults: []string{}},
 		Speedtest: &export.SpeedtestCard{

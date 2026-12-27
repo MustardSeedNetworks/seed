@@ -13,20 +13,22 @@ func TestDetectTypeConsultsThePlatform(t *testing.T) {
 	tests := []struct {
 		name     string
 		iface    string
-		wireless []string
+		platform string
 		want     string
 	}{
-		{"macOS Wi-Fi adapter named like an Ethernet one", "en0", []string{"en0"}, "wifi"},
-		{"a real Ethernet port on the same host", "en5", []string{"en0"}, "ethernet"},
-		{"name patterns still decide where the platform knows nothing", "wlan0", nil, "wifi"},
-		{"virtual interfaces are unaffected", "utun3", []string{"en0"}, "virtual"},
+		{"macOS Wi-Fi adapter named like an Ethernet one", "en0", "wifi", "wifi"},
+		{"a real Ethernet port on the same host", "en5", "", "ethernet"},
+		{"name patterns still decide where the platform knows nothing", "wlan0", "", "wifi"},
+		{"a Windows adapter whose name says nothing", "Ethernet 2", "ethernet", "ethernet"},
+		{"virtual interfaces are unaffected", "utun3", "wifi", "virtual"},
 	}
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			if got := detection.DetectTypeWithWirelessForTest(tt.iface, tt.wireless); got != tt.want {
-				t.Errorf("detectType(%q) with wireless %v = %q, want %q",
-					tt.iface, tt.wireless, got, tt.want)
+			got := detection.DetectTypeWithForTest(tt.iface, func(string) string { return tt.platform })
+			if got != tt.want {
+				t.Errorf("detectType(%q) with %q from the platform = %q, want %q",
+					tt.iface, tt.platform, got, tt.want)
 			}
 		})
 	}

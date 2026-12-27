@@ -51,8 +51,8 @@ type WiFiNetwork struct {
 	IsHidden            bool                    `json:"isHidden"`
 	SecurityType        WiFiSecurityType        `json:"securityType"`
 	AuthorizationStatus WiFiAuthorizationStatus `json:"authorizationStatus"`
-	FirstSeen           time.Time               `json:"firstSeen"`
-	LastSeen            time.Time               `json:"lastSeen"`
+	FirstSeen           time.Time               `json:"firstSeen,omitzero"`
+	LastSeen            time.Time               `json:"lastSeen,omitzero"`
 
 	// Computed fields (not stored, populated on query)
 	APCount    int `json:"apCount,omitempty"`
@@ -88,8 +88,8 @@ type WiFiAccessPoint struct {
 	MaxClients   int  `json:"maxClients,omitempty"`
 	IsAuthorized bool `json:"isAuthorized"`
 
-	FirstSeen time.Time      `json:"firstSeen"`
-	LastSeen  time.Time      `json:"lastSeen"`
+	FirstSeen time.Time      `json:"firstSeen,omitzero"`
+	LastSeen  time.Time      `json:"lastSeen,omitzero"`
 	Metadata  map[string]any `json:"metadata,omitempty"`
 }
 
@@ -132,8 +132,11 @@ type WiFiScanResult struct {
 	APs         []WiFiAccessPoint    `json:"aps"`
 	Clients     []WiFiClient         `json:"clients"`
 	Utilization []ChannelUtilization `json:"utilization,omitempty"`
-	ScanTime    time.Time            `json:"scanTime"`
+	ScanTime    time.Time            `json:"scanTime,omitzero"`
 	Interface   string               `json:"interface"`
+	// Old means no new scan could be made: these are earlier results, and
+	// ScanTime is that of the last real scan.
+	Old bool `json:"old,omitempty"`
 }
 
 // WiFiDiscoveryStats provides WiFi discovery statistics.

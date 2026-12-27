@@ -29,10 +29,10 @@ ui/src/hooks/useNetworkFetchers.ts:268  # read-only — bypasses the client 401 
 ui/src/hooks/useNetworkFetchers.ts:331  # read-only — bypasses the client 401 refresh/retry
 ui/src/hooks/useNetworkFetchers.ts:360  # read-only — bypasses the client 401 refresh/retry
 ui/src/hooks/useNetworkFetchers.ts:408  # read-only — bypasses the client 401 refresh/retry
-ui/src/hooks/useNetworkFetchers.ts:450  # read-only — bypasses the client 401 refresh/retry
-ui/src/hooks/useNetworkFetchers.ts:473  # read-only — bypasses the client 401 refresh/retry
-ui/src/hooks/useNetworkFetchers.ts:502  # read-only — bypasses the client 401 refresh/retry
+ui/src/hooks/useNetworkFetchers.ts:454  # read-only — bypasses the client 401 refresh/retry
+ui/src/hooks/useNetworkFetchers.ts:477  # read-only — bypasses the client 401 refresh/retry
 ui/src/hooks/useNetworkFetchers.ts:506  # read-only — bypasses the client 401 refresh/retry
+ui/src/hooks/useNetworkFetchers.ts:510  # read-only — bypasses the client 401 refresh/retry
 ui/src/hooks/useSettingsDrawerLoaders.ts:91  # read-only — bypasses the client 401 refresh/retry
 ui/src/hooks/useSettingsDrawerLoaders.ts:130  # read-only — bypasses the client 401 refresh/retry
 ui/src/hooks/useSettingsDrawerLoaders.ts:191  # read-only — bypasses the client 401 refresh/retry

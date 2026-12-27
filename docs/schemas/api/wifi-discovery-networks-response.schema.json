@@ -64,9 +64,7 @@
         "ssid",
         "isHidden",
         "securityType",
-        "authorizationStatus",
-        "firstSeen",
-        "lastSeen"
+        "authorizationStatus"
       ]
     }
   },

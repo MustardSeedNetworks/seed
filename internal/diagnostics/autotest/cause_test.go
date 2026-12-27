@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"net"
+	"runtime"
 	"syscall"
 	"testing"
 
@@ -15,6 +16,7 @@ import (
 	"github.com/MustardSeedNetworks/seed/internal/diagnostics/dns"
 	"github.com/MustardSeedNetworks/seed/internal/diagnostics/gateway"
 	"github.com/MustardSeedNetworks/seed/internal/netif"
+	"github.com/MustardSeedNetworks/seed/internal/wifi"
 )
 
 // A stage names what stopped its check by a code, and keeps the check's own
@@ -73,4 +75,16 @@ func TestALookupKeepsItsError(t *testing.T) {
 	cancel()
 	res := dns.NewTester("192.0.2.53", "x.example", dns.Thresholds{}).ForwardLookup(ctx, "x.example")
 	assert.Equal(t, res.Error, fmt.Sprint(res.Err))
+}
+
+// Hidden Wi-Fi details lead to a setting of this system, not of another one.
+func TestHiddenWiFiDetailsNameThisSystemsSetting(t *testing.T) {
+	t.Parallel()
+	want := autotest.CauseLocationServices
+	if runtime.GOOS == "windows" {
+		want = autotest.CauseWindowsLocation
+	}
+	got := autotest.WiFiStage(wifiLink(wifi.Observation{Status: wifi.StatusDetailsWithheld}, nil, nil)).
+		Run(t.Context(), "eth0", autotest.Spec{})
+	assert.Equal(t, want, got.Cause)
 }

@@ -61,7 +61,7 @@ func observeCurrent(read func() (*corewlan.Network, error), h Helper) Observatio
 		Info: &Info{
 			SSID:            current.SSID,
 			BSSID:           current.BSSID,
-			Signal:          current.RSSI,
+			SignalDBm:       reported(current.RSSI),
 			Channel:         current.Channel,
 			Frequency:       channelToFrequencyInBand(current.Channel, int(current.Band)),
 			Security:        mapSecurityType(current.Security),
@@ -71,8 +71,8 @@ func observeCurrent(read func() (*corewlan.Network, error), h Helper) Observatio
 	}
 }
 
-// reported treats CoreWLAN's 0 as "not reported": no noise floor or channel
-// width is ever really zero.
+// reported treats CoreWLAN's 0 as "not reported": no signal, noise floor or
+// channel width is ever really zero.
 func reported(v int) *int {
 	if v == 0 {
 		return nil

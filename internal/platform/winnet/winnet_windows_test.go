@@ -18,7 +18,7 @@ import (
 func TestAdaptersAgreeWithPowerShell(t *testing.T) {
 	out, err := exec.CommandContext(t.Context(), "powershell", "-NoProfile", "-Command",
 		"ConvertTo-Json @(Get-NetAdapter | Where-Object Status -eq Up | "+
-			"Select-Object Name,InterfaceDescription,TransmitLinkSpeed)").Output()
+			"Select-Object Name,InterfaceDescription,TransmitLinkSpeed,InterfaceType,HardwareInterface)").Output()
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -26,6 +26,8 @@ func TestAdaptersAgreeWithPowerShell(t *testing.T) {
 		Name                 string
 		InterfaceDescription string
 		TransmitLinkSpeed    uint64
+		InterfaceType        uint32
+		HardwareInterface    bool
 	}
 	if err = json.Unmarshal(out, &want); err != nil {
 		t.Fatalf("%v\n%s", err, out)
@@ -44,6 +46,13 @@ func TestAdaptersAgreeWithPowerShell(t *testing.T) {
 		}
 		if got.Description != w.InterfaceDescription || got.LinkSpeed != w.TransmitLinkSpeed {
 			t.Errorf("got %+v, PowerShell says %+v", got, w)
+		}
+		var kind winnet.Kind
+		if w.HardwareInterface {
+			kind = map[uint32]winnet.Kind{6: winnet.Ethernet, 71: winnet.WiFi}[w.InterfaceType]
+		}
+		if got.Kind != kind {
+			t.Errorf("%s is of kind %d, PowerShell says %+v", w.Name, got.Kind, w)
 		}
 	}
 	if compared == 0 {

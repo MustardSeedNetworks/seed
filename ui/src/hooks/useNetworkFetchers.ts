@@ -417,9 +417,9 @@ export function useNetworkFetchers({
               status: data.status,
               ssid: data.ssid ?? '',
               bssid: data.bssid ?? '',
-              signal: data.signal ?? 0,
-              channel: data.channel ?? 0,
-              frequency: data.frequency ?? 0,
+              signal: data.signal,
+              channel: data.channel,
+              frequency: data.frequency,
               security: data.security ?? 'Unknown',
             };
             break;
@@ -428,7 +428,11 @@ export function useNetworkFetchers({
               status: data.status,
               reason: data.reason ?? '',
               remediation: data.remediation ?? '',
+              withheldBy: data.withheldBy ?? 'macos',
             };
+            break;
+          case 'unknown':
+            wifi = { status: data.status, cause: data.cause ?? 'failed' };
             break;
           case 'notAssociated':
             wifi = { status: data.status };
