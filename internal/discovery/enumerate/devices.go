@@ -62,6 +62,7 @@ type DeviceDiscovery struct {
 	netbiosResolver *resolve.NetBIOSResolver
 	mdnsResolver    *resolve.MDNSResolver // Active mDNS resolution
 	mdnsListener    *resolve.MDNSListener // Passive mDNS capture
+	joinMDNS        func()                // mdnsListener.Refresh
 	hearMu          sync.Mutex            // Held while hearNeighbors runs
 	heard           heardSoon
 	mu              sync.RWMutex
@@ -146,6 +147,7 @@ func NewDeviceDiscoveryWithOUI(interfaceName, ouiPath string, opts ...Option) *D
 		deviceTTL:       deviceTTLHours * time.Hour, // Default: expire stale devices after 24h (fixes #829)
 		opener:          resolveCapture(opts...),
 	}
+	d.joinMDNS = d.mdnsListener.Refresh
 	d.nameLookups = []func(context.Context){d.ResolveNetBIOSNames, d.ResolveMDNSNames}
 	d.protoManager.onHeard(d.hearNeighborsSoon)
 	return d

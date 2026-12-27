@@ -215,6 +215,24 @@ func TestAScanThatStartsOverWaitsForAnAddress(t *testing.T) {
 	})
 }
 
+// Without an address the listener cannot join, and would hear no names in this scan.
+func TestTheNamesAreListenedForOnceThereIsAnAddress(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		m := newMovingComputer(t)
+		m.setNoIP(true)
+		joined := make(chan int, 9) // the sweeps begun before
+		m.joinMDNS = func() { joined <- len(m.started) }
+		done := make(chan error, 1)
+		go func() { done <- m.ScanAfterLinkUp(t.Context()) }()
+		time.Sleep(10 * time.Second)
+		require.Empty(t, joined)
+		m.setNoIP(false)
+		require.NoError(t, <-done)
+		require.Len(t, joined, 1)
+		require.Zero(t, <-joined)
+	})
+}
+
 func TestAStopEndsAScanThatStartsOver(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		m := newMovingComputer(t)
