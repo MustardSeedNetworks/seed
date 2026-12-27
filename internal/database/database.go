@@ -248,8 +248,14 @@ func OpenWithConfig(cfg Config) (*DB, error) {
 	if cfg.Path == "" {
 		return nil, errors.New("database path is required")
 	}
+	index := cfg.Path + shmSuffix
+	_, statErr := os.Lstat(index)
 	db, err := open(cfg)
 	if err != nil {
+		// Even reading a log makes an index. A refused database stays as it was.
+		if _, newer := errors.AsType[*NewerSchemaError](err); newer && errors.Is(statErr, os.ErrNotExist) {
+			_ = os.Remove(index)
+		}
 		return nil, &OpenError{Path: cfg.Path, err: err}
 	}
 	return db, nil

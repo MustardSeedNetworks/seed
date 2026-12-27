@@ -4,9 +4,11 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
+	"maps"
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -201,22 +203,7 @@ func TestTheCheckLeavesNothingBeside(t *testing.T) {
 			t.Parallel()
 			path, _ := changedByLater(t, known)
 			if logged {
-				// The mark that shuts this version out is only in the log, as after a crash.
-				live := openRaw(t, path)
-				for _, stmt := range []string{
-					"PRAGMA journal_mode = WAL", "PRAGMA wal_autocheckpoint = 0",
-					fmt.Sprintf("PRAGMA user_version = %d", known+1),
-				} {
-					_, execErr := live.ExecContext(t.Context(), stmt)
-					require.NoError(t, execErr)
-				}
-				crashed := filepath.Join(t.TempDir(), "seed.db")
-				for _, suffix := range []string{"", "-wal"} {
-					data, readErr := os.ReadFile(path + suffix)
-					require.NoError(t, readErr)
-					require.NoError(t, os.WriteFile(crashed+suffix, data, 0o600))
-				}
-				path = crashed
+				path = crashedByLater(t)
 			}
 			before := filesIn(t, filepath.Dir(path))
 			refused := RefuseNewer(t.Context(), path)
@@ -224,6 +211,46 @@ func TestTheCheckLeavesNothingBeside(t *testing.T) {
 			var newer *NewerSchemaError
 			require.Equal(t, logged, errors.As(refused, &newer), "%v", refused)
 		})
+	}
+}
+
+// crashedByLater is a database whose log alone has the mark that shuts this version
+// out, as after a crash.
+func crashedByLater(t *testing.T) string {
+	t.Helper()
+	known, err := newestSchema()
+	require.NoError(t, err)
+	path, _ := changedByLater(t, known)
+	live := openRaw(t, path)
+	for _, stmt := range []string{
+		"PRAGMA journal_mode = WAL", "PRAGMA wal_autocheckpoint = 0",
+		fmt.Sprintf("PRAGMA user_version = %d", known+1),
+	} {
+		_, err = live.ExecContext(t.Context(), stmt)
+		require.NoError(t, err)
+	}
+	crashed := filepath.Join(t.TempDir(), "seed.db")
+	for _, suffix := range []string{"", walSuffix} {
+		data, readErr := os.ReadFile(path + suffix)
+		require.NoError(t, readErr)
+		require.NoError(t, os.WriteFile(crashed+suffix, data, 0o600))
+	}
+	return crashed
+}
+
+func TestARefusedStartChangesNoFile(t *testing.T) {
+	t.Parallel()
+	path := crashedByLater(t)
+	before := filesIn(t, filepath.Dir(path))
+	_, err := Open(path)
+	var newer *NewerSchemaError
+	require.ErrorAs(t, err, &newer)
+	after := filesIn(t, filepath.Dir(path))
+	require.ElementsMatch(t, slices.Collect(maps.Keys(before)), slices.Collect(maps.Keys(after)))
+	for name := range before {
+		if before[name] != after[name] { // require.Equal would print the whole database
+			t.Errorf("a refused start changed %s", name)
+		}
 	}
 }
 
