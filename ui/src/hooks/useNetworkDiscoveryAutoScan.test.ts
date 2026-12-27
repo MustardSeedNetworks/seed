@@ -27,6 +27,9 @@ vi.mock('../api', () => ({
   api: { post: (path: string, body?: unknown): Promise<unknown> => mockPost(path, body) },
 }));
 
+const role = vi.hoisted(() => ({ canWrite: true }));
+vi.mock('../contexts/RoleContext', () => ({ useRole: () => ({ canWrite: role.canWrite }) }));
+
 vi.mock('../lib/jobsClient', () => ({
   submitJob: (req: CreateJobRequest): Promise<unknown> => mockSubmitJob(req),
 }));
@@ -101,6 +104,7 @@ function expectVulnScanQueued(): Promise<void> {
 }
 
 beforeEach(() => {
+  role.canWrite = true;
   vi.useFakeTimers();
   mockPost.mockResolvedValue({ ip: DEVICE.ip, services: [], scanTimeMs: 0 });
   mockSubmitJob.mockResolvedValue({ id: 'job-1', kind: 'vuln-scan', state: 'queued', progress: 0 });
@@ -115,6 +119,16 @@ afterEach(() => {
 // Each negative case waits for the other scan first, which proves the
 // settings were loaded before asserting the disabled one never ran.
 describe('useNetworkDiscoveryAutoScan settings', () => {
+  it('starts no scan for a viewer, whom the server would refuse', async () => {
+    role.canWrite = false;
+    stubDaemon(true, true);
+    renderHook(() => useNetworkDiscoveryAutoScan(DISCOVERY));
+    await settle();
+
+    expect(mockPost).not.toHaveBeenCalled();
+    expect(mockSubmitJob).not.toHaveBeenCalled();
+  });
+
   it('port-scans a discovered device when port scanning is enabled', async () => {
     stubDaemon(true, false);
     renderHook(() => useNetworkDiscoveryAutoScan(DISCOVERY));

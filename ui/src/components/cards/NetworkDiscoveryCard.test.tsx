@@ -24,17 +24,24 @@
  */
 
 import type { ActionErrorValue } from '@mustardseednetworks/ui-shared/ActionError';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { NetworkDiscoveryCard } from './NetworkDiscoveryCard';
 import type { NetworkDiscoveryData } from './networkDiscoveryCardTypes';
 
+const role = vi.hoisted(() => ({ canWrite: true }));
+vi.mock('../../contexts/RoleContext', () => ({
+  useRole: () => ({ canWrite: role.canWrite }),
+}));
+
+const startScan = vi.hoisted(() => vi.fn<() => Promise<void>>());
 vi.mock('../../hooks/useEngineScan', () => ({
   useEngineScan: () => ({
     running: false,
     status: { state: 'idle', jobId: '', percentComplete: 0, error: null },
-    startScan: vi.fn().mockResolvedValue(undefined),
+    startScan,
     cancelScan: vi.fn().mockResolvedValue(undefined),
   }),
 }));
@@ -81,6 +88,36 @@ const scanFailure: ActionErrorValue = {
   hint: 'Pick one in Settings.',
   requestId: 'req-scan-1',
 };
+
+beforeEach(() => {
+  role.canWrite = true;
+  startScan.mockReset().mockResolvedValue(undefined);
+});
+
+describe('NetworkDiscoveryCard scan controls', () => {
+  // The device scan is open to everybody who is signed in; the scan job and
+  // the port scan of one device take the operator role.
+  it.each([
+    { canWrite: true, jobs: 1, portScans: 1 },
+    { canWrite: false, jobs: 0, portScans: 0 },
+  ])('starts what the role allows: $canWrite', async ({ canWrite, jobs, portScans }) => {
+    role.canWrite = canWrite;
+    const onScan = vi.fn();
+    render(
+      <QueryClientProvider client={new QueryClient()}>
+        <NetworkDiscoveryCard data={populatedData} loading={false} onScan={onScan} />
+      </QueryClientProvider>,
+    );
+
+    await userEvent.click(screen.getByTestId('discovery-scan-button'));
+    expect(onScan).toHaveBeenCalledTimes(1);
+    expect(startScan).toHaveBeenCalledTimes(jobs);
+
+    await userEvent.click(screen.getByTestId('discovery-card-maximize'));
+    const modal = within(screen.getByTestId('discovery-modal'));
+    expect(modal.queryAllByRole('button', { name: 'Scan' })).toHaveLength(portScans);
+  });
+});
 
 describe('NetworkDiscoveryCard scan error', () => {
   it('shows message, next step and request id, and keeps the scan button enabled to retry', () => {
