@@ -10,10 +10,12 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strconv"
 
 	"github.com/MustardSeedNetworks/roots/pkg/atomicfile"
 	"github.com/MustardSeedNetworks/roots/pkg/runas"
+	"github.com/MustardSeedNetworks/roots/pkg/securedir"
 
 	"github.com/MustardSeedNetworks/seed/internal/logging"
 )
@@ -26,9 +28,29 @@ const configFileMode = 0o600
 const maxCommandConfig = 16 << 20
 
 // LoadForCommand is [Load] for a command, which root may run before it can know
-// whose install it works on. It reads the config with [runas.ReadFile].
+// whose install it works on. It reads the config with [ReadForCommand].
 func LoadForCommand(path string) (*Config, error) {
-	return load(path, func(name string) ([]byte, error) { return runas.ReadFile(name, maxCommandConfig) })
+	return load(path, func(name string) ([]byte, error) { return ReadForCommand(name, maxCommandConfig) })
+}
+
+// ReadForCommand reads a file of the install, of up to limit bytes, with
+// [runas.ReadFile]. On Windows that refuses every link in the path, but the service
+// starts behind one that only administrators or the system control: that is how the
+// data is kept on another disk. Such a link is followed here too, until Seed takes
+// the version of roots whose ReadFile does it (plan row D-SEED-403).
+func ReadForCommand(path string, limit int64) ([]byte, error) {
+	data, err := runas.ReadFile(path, limit)
+	if runtime.GOOS != "windows" || !errors.Is(err, runas.ErrNotServiceFile) {
+		return data, err
+	}
+	target, linkErr := filepath.Abs(path)
+	if linkErr == nil {
+		target, linkErr = securedir.Canonical(target, securedir.Options{})
+	}
+	if linkErr != nil {
+		return nil, errors.Join(err, linkErr)
+	}
+	return runas.ReadFile(target, limit)
 }
 
 // Load reads configuration from a JSON file.
@@ -127,7 +149,7 @@ func writeFile(path string, data []byte) error {
 // database is.
 func LoadPlaces(path string) (*Config, bool) {
 	cfg := DefaultConfig()
-	data, err := runas.ReadFile(path, maxCommandConfig)
+	data, err := ReadForCommand(path, maxCommandConfig)
 	if err != nil {
 		return cfg, false
 	}

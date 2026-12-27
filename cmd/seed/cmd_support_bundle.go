@@ -15,12 +15,12 @@ import (
 	"strings"
 	"time"
 
-	"github.com/MustardSeedNetworks/roots/pkg/runas"
 	"github.com/MustardSeedNetworks/roots/pkg/securedir"
 	"github.com/MustardSeedNetworks/roots/pkg/supportbundle"
 	"github.com/spf13/cobra"
 
 	"github.com/MustardSeedNetworks/seed/internal/api"
+	"github.com/MustardSeedNetworks/seed/internal/config"
 	"github.com/MustardSeedNetworks/seed/internal/fsutil"
 	"github.com/MustardSeedNetworks/seed/internal/license"
 	"github.com/MustardSeedNetworks/seed/internal/support"
@@ -232,7 +232,7 @@ type redactedDoc struct {
 // file is reported as not found rather than failing the bundle: a host where
 // seed never ran is exactly the host support gets asked about.
 func redactedConfig(configPath string) (redactedDoc, bool, error) {
-	raw, err := runas.ReadFile(configPath, maxBundleConfig)
+	raw, err := config.ReadForCommand(configPath, maxBundleConfig)
 	if errors.Is(err, os.ErrNotExist) {
 		return redactedDoc{}, false, nil
 	}

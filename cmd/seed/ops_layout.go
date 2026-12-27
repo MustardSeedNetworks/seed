@@ -21,7 +21,6 @@ import (
 
 	"github.com/MustardSeedNetworks/roots/pkg/httpserver"
 	"github.com/MustardSeedNetworks/roots/pkg/instance"
-	"github.com/MustardSeedNetworks/roots/pkg/runas"
 	"github.com/MustardSeedNetworks/roots/pkg/securedir"
 	"github.com/MustardSeedNetworks/roots/pkg/update"
 	"github.com/spf13/cobra"
@@ -487,7 +486,7 @@ func (l layout) fetchVersion(ctx context.Context, port int) (api.BuildVersionRes
 // daemon serves it from, so the request is verified rather than sent with
 // verification off. The daemon's default certificate is self-signed.
 func (l layout) trustDaemonCert() (*tls.Config, error) {
-	data, err := runas.ReadFile(l.CertFile, maxCertificate)
+	data, err := config.ReadForCommand(l.CertFile, maxCertificate)
 	if err != nil {
 		return nil, fmt.Errorf("read the daemon certificate %s: %w", l.CertFile, err)
 	}

@@ -124,7 +124,28 @@ func ownerUID(t *testing.T, path string) int {
 // TestRootCommandsWorkAsTheServiceAccount: what they leave is the service's, or
 // it could not start, and the archives are the administrator's.
 func TestRootCommandsWorkAsTheServiceAccount(t *testing.T) {
-	p := newPackagedInstall(t)
+	for _, elsewhere := range []bool{false, true} {
+		t.Run(fmt.Sprintf("behind links of root's=%v", elsewhere), func(t *testing.T) {
+			p := newPackagedInstall(t)
+			if elsewhere {
+				p.moveElsewhere()
+			}
+			assertLeavesTheServicesFiles(t, p)
+		})
+	}
+}
+
+// moveElsewhere does what an administrator does who keeps the files on another disk.
+func (p packagedInstall) moveElsewhere() {
+	p.t.Helper()
+	for _, dir := range []string{p.configDir, p.workDir} {
+		require.NoError(p.t, os.Rename(dir, dir+"-moved"))
+		require.NoError(p.t, os.Symlink(dir+"-moved", dir))
+	}
+}
+
+func assertLeavesTheServicesFiles(t *testing.T, p packagedInstall) {
+	t.Helper()
 	backup, bundle := filepath.Join(p.admin, "backup.tar.gz"), filepath.Join(p.admin, "bundle.tar.gz")
 	dbPath := p.setUp()
 	p.mustRun("backup", "-o", backup)
@@ -136,8 +157,11 @@ func TestRootCommandsWorkAsTheServiceAccount(t *testing.T) {
 	p.mustRun("restore", "--yes", backup)
 	require.FileExists(t, dbPath)
 	p.mustRun("reset-config", "--force")
+	p.mustRun("update", "--unfinished") // a package asks this before it is removed
 
-	for _, dir := range []string{p.configDir, p.workDir} {
+	for _, place := range []string{p.configDir, p.workDir} {
+		dir, err := filepath.EvalSymlinks(place)
+		require.NoError(t, err)
 		require.NoError(t, filepath.WalkDir(dir, func(path string, _ fs.DirEntry, err error) error {
 			if err == nil {
 				assert.Equal(t, testServiceUID, ownerUID(t, path), path)
