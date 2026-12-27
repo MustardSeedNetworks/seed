@@ -67,7 +67,8 @@ Some devices stay however long they are silent:
   in the short lower-case spelling (`fe80::1`);
 - one at whose address, IPv4 or IPv6, there is a polling target, whoever added that, a
   target for configuration backups or one for the Windows inventory. A target entered by
-  name keeps the device that has exactly this name in Seed. A health check keeps none;
+  name keeps the device that has exactly this name in Seed; capitals and a dot at the end
+  make no difference. A health check keeps none;
 - one whose network Seed does not know: the gateway did not answer or shares its
   MAC address with routers elsewhere (VRRP, HSRP, GLBP), Seed has never heard the
   device over IPv4, or a version before 0.309.0 heard it last;

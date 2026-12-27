@@ -309,7 +309,7 @@ const deleteMissedDevices = `
 		  AND lower(d.ip_address) NOT IN alerted
 		  AND NOT EXISTS (SELECT 1 FROM device_ipv6_addresses a WHERE a.device_id = d.id AND lower(a.address) IN alerted)
 		  AND lower(d.ip_address) NOT IN (SELECT value FROM json_each(?5))
-		  AND lower(COALESCE(d.hostname, '')) NOT IN (SELECT value FROM json_each(?5))
+		  AND rtrim(lower(COALESCE(d.hostname, '')), '.') NOT IN (SELECT value FROM json_each(?5))
 		  AND NOT EXISTS (SELECT 1 FROM device_ipv6_addresses a
 			WHERE a.device_id = d.id AND lower(a.address) IN (SELECT value FROM json_each(?5)))
 		  AND lower(COALESCE(d.mac_address, '')) NOT IN alerted
@@ -365,13 +365,14 @@ func targetHosts(ctx context.Context, tx *sql.Tx) ([]string, error) {
 }
 
 // targetHost cleans up the host of a target. The API takes that of a polling target as
-// it was typed: with spaces, brackets, a port or zeros in front of a number.
+// it was typed: with spaces, brackets, a port or zeros in front of a number. A dot at the
+// end of a name only says that the name is complete.
 func targetHost(typed string) string {
 	host := strings.TrimSpace(typed)
 	if withoutPort, _, err := net.SplitHostPort(host); err == nil {
 		host = withoutPort
 	}
-	host = strings.Trim(host, "[]")
+	host = strings.TrimSuffix(strings.Trim(host, "[]"), ".")
 	if addr, err := netip.ParseAddr(host); err == nil {
 		return addr.Unmap().WithZone("").String()
 	}
