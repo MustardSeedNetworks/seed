@@ -51,7 +51,7 @@ type WiFiCaptureResponse struct {
 // WiFiCaptureCard is one Wi-Fi card of this host.
 type WiFiCaptureCard struct {
 	Name string `json:"name"`
-	// Network is the one a capture disconnects the card from.
+	// Network is the one the card is on, given with a Refusal.
 	Network string `json:"network,omitempty"`
 	// Refusal is why Start would be refused for this request.
 	Refusal string `json:"refusal,omitempty" jsonschema:"enum=not_approved,enum=own_connection,enum=unknown_connection,enum=connected"`
