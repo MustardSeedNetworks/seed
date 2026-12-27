@@ -820,7 +820,8 @@ body:
       "POST"
     ],
     "path": "/api/v1/telemetry/dhcp/rogue",
-    "rateLimited": false
+    "rateLimited": false,
+    "scope": "operator"
   },
   {
     "auth": true,

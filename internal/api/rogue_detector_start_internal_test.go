@@ -2,7 +2,10 @@ package api
 
 import (
 	"context"
+	"net/http"
+	"net/http/httptest"
 	"path/filepath"
+	"strings"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -11,6 +14,7 @@ import (
 
 	"github.com/MustardSeedNetworks/seed/internal/config"
 	"github.com/MustardSeedNetworks/seed/internal/dhcp"
+	"github.com/MustardSeedNetworks/seed/internal/identity/roles"
 )
 
 // rogueServer is a real server whose rogue DHCP detector watches rogue0 over a
@@ -143,4 +147,35 @@ func TestRogueDetectorFollowsTheSelectedInterface(t *testing.T) {
 	s.config.DHCP.RogueDetection.Enabled = false
 	s.syncRogueDetector()
 	require.False(t, s.rogueDetector().IsRunning())
+}
+
+// Starting and stopping the detector takes the role that its settings take;
+// anyone signed in reads whether it runs.
+func TestStartingAndStoppingTheRogueDetectorTakesAnOperator(t *testing.T) {
+	s, db := routedServer(t, "viewer1", roles.Viewer)
+	seedRoledUser(t, db, "operator1", roles.Operator)
+	s.config.DHCP.RogueDetection.Enabled = true
+	s.rogueDet = dhcp.NewRogueDetector(&dhcp.RogueDetectorConfig{Interface: "rogue0"}, dhcp.WithCapture(&quietOpener{}))
+	ApproveInterfacesForTest(t, s, "rogue0")
+	for _, step := range []struct {
+		user, method, body string
+		status             int
+		running            bool
+	}{
+		{"viewer1", http.MethodPost, `{"action":"start"}`, http.StatusForbidden, false},
+		{"operator1", http.MethodPost, `{"action":"start"}`, http.StatusOK, true},
+		{"viewer1", http.MethodPost, `{"action":"stop"}`, http.StatusForbidden, true},
+		{"viewer1", http.MethodGet, "", http.StatusOK, true},
+		{"operator1", http.MethodPost, `{"action":"stop"}`, http.StatusOK, false},
+	} {
+		access := s.TestAccessToken(t, step.user)
+		req := httptest.NewRequest(step.method, APIVersionPrefix+"/telemetry/dhcp/rogue", strings.NewReader(step.body))
+		req.Header.Set("Authorization", "Bearer "+access)
+		req.Header.Set("Content-Type", "application/json")
+		req.Header.Set("X-Csrf-Token", s.TestCSRFToken(t, access))
+		w := httptest.NewRecorder()
+		s.Handler().ServeHTTP(w, req)
+		require.Equal(t, step.status, w.Code, "%s %s as %s: %s", step.method, step.body, step.user, w.Body)
+		require.Equal(t, step.running, s.rogueDetector().IsRunning(), "after %s as %s", step.body, step.user)
+	}
 }
