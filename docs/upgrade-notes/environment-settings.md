@@ -1,0 +1,1 @@
+- **If you set `SEED_HTTPS_PORT`, `SEED_PUBLIC_ORIGIN`, `SEED_TLS_CERT_FILE` or `SEED_TLS_KEY_FILE`:** Seed no longer writes their values to the settings file. Earlier versions did, so the file can still hold them. If you want to stop using a variable, check the `server` part of the file as well.

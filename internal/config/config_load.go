@@ -134,6 +134,7 @@ func LoadPlaces(path string) (*Config, bool) {
 }
 
 func applyConfigServerEnv(cfg *Config) error {
+	before := cfg.Server
 	if value := os.Getenv("SEED_HTTPS_PORT"); value != "" {
 		port, err := strconv.Atoi(value)
 		if err != nil {
@@ -150,7 +151,53 @@ func applyConfigServerEnv(cfg *Config) error {
 	if value := os.Getenv("SEED_TLS_KEY_FILE"); value != "" {
 		cfg.Server.KeyFile = value
 	}
+	if cfg.Server != before {
+		cfg.environment = &environment{before: before, after: cfg.Server}
+	}
 	return nil
+}
+
+// environment is what the environment variables did to the settings of the server. They
+// apply while they are set, so they are not saved. It is never changed, as copies share it.
+type environment struct {
+	before ServerConfig // of the settings file, or the default
+	after  ServerConfig
+}
+
+// serverToSave is Server with what the settings file had in place of what came from the
+// environment. A setting that was changed since is saved.
+func (c *Config) serverToSave() ServerConfig {
+	saved := c.Server
+	if c.environment == nil {
+		return saved
+	}
+	before, after := c.environment.before, c.environment.after
+	if saved.Port == after.Port {
+		saved.Port = before.Port
+	}
+	if saved.PublicOrigin == after.PublicOrigin {
+		saved.PublicOrigin = before.PublicOrigin
+	}
+	if saved.CertFile == after.CertFile {
+		saved.CertFile = before.CertFile
+	}
+	if saved.KeyFile == after.KeyFile {
+		saved.KeyFile = before.KeyFile
+	}
+	return saved
+}
+
+// AnchorServerFiles has anchor make the paths of the certificate and its key absolute. That
+// is no change of a setting, so a path from the environment is still not saved.
+func (c *Config) AnchorServerFiles(anchor func(string) string) {
+	anchored := func(s ServerConfig) ServerConfig {
+		s.CertFile, s.KeyFile = anchor(s.CertFile), anchor(s.KeyFile)
+		return s
+	}
+	c.Server = anchored(c.Server)
+	if c.environment != nil {
+		c.environment = &environment{before: anchored(c.environment.before), after: anchored(c.environment.after)}
+	}
 }
 
 // Save writes the configuration to a JSON file at the specified path.
@@ -165,13 +212,15 @@ func (c *Config) Save(path string) error {
 	return writeFile(path, data)
 }
 
-// Marshal returns the JSON document Save writes. A caller that must route the
-// write through its own file-permission policy (the Windows service) writes
-// these bytes itself.
+// Marshal returns the JSON document Save writes, without what the environment
+// set. A caller that must route the write through its own file-permission policy
+// (the Windows service) writes these bytes itself.
 func (c *Config) Marshal() ([]byte, error) {
 	c.mu.RLock()
 	defer c.mu.RUnlock()
-	data, err := json.MarshalIndent(c, "", "  ")
+	saved := c.cloneFields()
+	saved.Server = c.serverToSave()
+	data, err := json.MarshalIndent(saved, "", "  ")
 	if err != nil {
 		return nil, fmt.Errorf("marshal config JSON: %w", err)
 	}

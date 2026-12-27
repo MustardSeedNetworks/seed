@@ -58,6 +58,8 @@ type Config struct {
 	// (ADR-0015). It is never serialised; it is
 	// initialised via InitCredentialKeyring and shared across Clone.
 	credentialKeyring *Keyring `json:"-"`
+	// environment is nil unless environment variables set part of Server.
+	environment *environment
 }
 
 // Lock acquires a write lock on the config.
@@ -123,6 +125,7 @@ func (c *Config) cloneFields() *Config {
 		Integrations:     c.Integrations,
 		// The keyring is immutable after init and safe to share across clones.
 		credentialKeyring: c.credentialKeyring,
+		environment:       c.environment,
 	}
 
 	// Deep copy slices to prevent shared references (fixes #958)
@@ -161,7 +164,7 @@ func (c *Config) CopyFieldsFrom(src *Config) {
 	temp := src.cloneFields()
 	// Copy each field individually to avoid copying the mutex
 	c.Version = temp.Version
-	c.Server = temp.Server
+	c.Server, c.environment = temp.Server, temp.environment
 	c.Interface = temp.Interface
 	c.VLAN = temp.VLAN
 	c.Discovery = temp.Discovery

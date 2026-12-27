@@ -138,8 +138,17 @@ func startDaemon(t *testing.T, bin, runDir string) (string, func()) {
 	cmd.Stdout, cmd.Stderr = daemonLog, daemonLog
 	require.NoError(t, cmd.Start())
 	exited := make(chan error, 1)
-	go func() { exited <- cmd.Wait(); _ = daemonLog.Close() }()
-	t.Cleanup(cancel)
+	ended := make(chan struct{})
+	go func() {
+		exited <- cmd.Wait()
+		_ = daemonLog.Close()
+		close(ended)
+	}()
+	// The daemon writes to runDir until it has ended, and runDir goes next.
+	t.Cleanup(func() {
+		cancel()
+		<-ended
+	})
 
 	info := awaitPublishedPort(t, runDir, logPath, exited)
 	return fmt.Sprintf("https://127.0.0.1:%d", info.Port), func() {

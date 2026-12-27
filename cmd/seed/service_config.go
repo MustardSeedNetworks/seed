@@ -28,8 +28,7 @@ func anchorServicePaths(cfg *config.Config, sp *paths.Paths) {
 	cfg.Database.Path = anchor(firstSet(cfg.Database.Path, filepath.FromSlash(paths.DefaultDatabaseFile)))
 	cfg.Logging.File = anchor(firstSet(cfg.Logging.File, filepath.FromSlash(paths.DefaultLogFile)))
 	cfg.NetworkDiscovery.OUIFilePath = anchor(cfg.NetworkDiscovery.OUIFilePath)
-	cfg.Server.CertFile = anchor(cfg.Server.CertFile)
-	cfg.Server.KeyFile = anchor(cfg.Server.KeyFile)
+	cfg.AnchorServerFiles(anchor)
 }
 
 // writeFirstSettings saves the settings of a first start. Off Windows the file is
