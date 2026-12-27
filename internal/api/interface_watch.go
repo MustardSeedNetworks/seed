@@ -122,6 +122,8 @@ func (s *Server) startInterfaceWatch() {
 	review()
 	if err := s.linkMonPool.Start(); err != nil {
 		logging.GetLogger().Warn("Not every listed interface can be watched", "error", err)
+	} else if names := s.linkMonPool.Interfaces(); len(names) > 0 {
+		logging.GetLogger().Info("Watching the listed interfaces", "interfaces", names)
 	}
 	stop, done := make(chan struct{}), make(chan struct{})
 	s.stopInterfaceWatch = func() {
