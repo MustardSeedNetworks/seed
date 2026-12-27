@@ -99,7 +99,7 @@ func TestIPv6NeighboursOnLinux(t *testing.T) {
 	remembered := func(context.Context) ([]discovery.IPv6Address, error) {
 		return []discovery.IPv6Address{{MAC: "02:00:00:00:00:02", Address: "fe80::ff:fe00:2"}}, nil
 	}
-	quietly := *ns
+	quietly := NewNDPScanner()
 	quietly.everybody = func(context.Context, string, []netip.Prefix) ([]netip.Addr, error) { return nil, nil }
 	ip("-6 neigh flush dev seed0")
 	s = quietly.sweep(t.Context(), "seed0", nil)

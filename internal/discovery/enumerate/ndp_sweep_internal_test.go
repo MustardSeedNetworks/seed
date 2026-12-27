@@ -281,9 +281,11 @@ func TestTheSweepIsOnTheInterfaceOfNow(t *testing.T) {
 		return nil, nil
 	}
 	require.NoError(t, m.Scan(t.Context()))
+	require.Equal(t, []string{"test0"}, swept)
 	require.NoError(t, m.SetInterface(loopback.Name))
+	swept = nil // what is there at the change
 	require.NoError(t, m.Scan(t.Context()))
-	require.Equal(t, []string{"test0", loopback.Name}, swept)
+	require.Equal(t, []string{loopback.Name}, swept)
 }
 
 func TestATableThatCannotBeReadIsAnError(t *testing.T) {
