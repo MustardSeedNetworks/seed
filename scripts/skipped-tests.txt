@@ -7,6 +7,7 @@
 ./cmd/seed TestGiveDirOwnerLeavesLinksAlone iperf3
 ./internal/support TestRestoreRefusesFilesOwnedByAnotherUser iperf3
 ./internal/dhcp TestMonitorStartStop iperf3
+./internal/polling/snmp/snmpclient TestAnAgentAtALinkLocalAddressAnswers iperf3
 
 ./internal/api TestTraceWithoutAProtocolUsesICMP windows
 ./internal/api TestTCPAndUDPTracesAreRefusedWhereTheyCannotWork windows
@@ -29,45 +30,41 @@
 
 ./internal/diagnostics/iperf TestExtractEmbeddedBinaryPlatformCheck none: no build carries an iperf3 of its own
 
-# Links, file modes, signals and sockets that Windows lacks, or allows only with more rights.
-./cmd/seed TestAFirstStartWritesTheSettings backend
-./cmd/seed TestBackupAndRestoreFailClosedWhenTheLockCannotBeRead backend
-./cmd/seed TestDaemonCertDirUnreadableInstall backend
-./cmd/seed TestInterfaceCommandLeavesOddNamesOut backend
-./cmd/seed TestInterfaceCommandNamesSudoWhenNotTheOwner backend
-./cmd/seed TestLicenseUnreadableStateNamesTheFix/a_linked_directory backend
-./cmd/seed TestNothingIsSavedBeforeSeedMayAnswer backend
-./cmd/seed TestProbeFailureFailsOpen backend
-./cmd/seed TestServeHoldsTheLockAndPublishesItsPort backend
-./cmd/seed TestServeRefusesAConfigItCannotRead backend
-./cmd/seed TestServeRefusesACredentialKeyItCannotRead backend
-./cmd/seed TestServeRefusesADatabaseItCannotOpen backend
-./cmd/seed TestStatusExitCodes/an_unreadable_lock_is_2,_not_not-running backend
-./cmd/seed TestStoredSecretSurvivesARestart backend
-./cmd/seed TestTheRoomIsAskedForBeforeSeedListens backend
-./internal/api TestDriverStatsRejectsAnInterfaceNameThatCouldForgeALogEntry backend
-./internal/api TestLicenseKeyStaysOutOfErrorsAndLogs backend
-./internal/api TestServerCloseStopsTheGatewayPinger backend
-./internal/api TestSetupCodeFileIsOwnerOnly backend
-./internal/api TestShutdownStopsTheGatewayPinger backend
-./internal/config TestBackupManager_RestoreBackup_ConfigPathIsSymlink backend
+# From here on: tests that skip themselves on Windows.
+
+# Windows has no mode bits; there the access list of the directory protects a file.
 ./internal/config TestConfigSavePermissions backend
 ./internal/config TestCredentialKeyFilePerms backend
-./internal/config TestSaveFailureLeavesPreviousConfigIntact backend
-./internal/config TestSaveIsNeverObservedPartial backend
 ./internal/config TestSaveKeepsOwnerOnlyMode backend
-./internal/config TestSaveThroughSymlinkWritesTheTarget backend
-./internal/database TestOpenFailureLeavesTheDatabaseAlone/no_permission backend
-./internal/database TestOpenKeepsURIReservedPathsDistinct/query backend
 ./internal/database TestOpenRestrictsFileMode backend
-./internal/database TestSetAsidePutsBackWhatItMoved backend
 ./internal/database/dbtest TestPathIsOwnerOnly backend
-./internal/diagnostics/iperf TestIsValidExtractedBinaryAllScenarios/non-executable_binary backend
-./internal/diagnostics/iperf TestIsValidExtractedBinaryEdgeCases/symlink_to_nonexistent backend
-./internal/diagnostics/iperf TestIsValidExtractedBinaryPermissions backend
 ./internal/diagnostics/packetcapture TestStoreFilesAreOwnerOnly backend
-./internal/discovery/enumerate TestAnAddressThatDisappearsAfterTheQuestionHasGone backend
-./internal/fsutil TestRootAt_FollowsSymlinkedFile backend
+./internal/api TestSetupCodeFileIsOwnerOnly backend
+./internal/diagnostics/iperf TestIsValidExtractedBinaryAllScenarios/non-executable_binary backend
+./internal/diagnostics/iperf TestIsValidExtractedBinaryPermissions backend
+
+# What they check is not on Windows: sudo, systemd, a file name with a question mark, driver
+# statistics, and an address that leaves the neighbour table after an unanswered question.
 ./internal/license TestCommandRunsAsTheStoreOwner backend
+./cmd/seed TestDaemonCertDirUnreadableInstall backend
 ./internal/paths TestResolve_ModeAuto_WithSystemd backend
-./internal/tftp TestDownload/symlink_out_of_the_directory backend
+./internal/database TestOpenKeepsURIReservedPathsDistinct/query backend
+./internal/api TestDriverStatsRejectsAnInterfaceNameThatCouldForgeALogEntry backend
+./internal/discovery/enumerate TestAnAddressThatDisappearsAfterTheQuestionHasGone backend
+
+# On Windows scripts/windows-service-check.ps1 checks this on the installed service.
+./cmd/seed TestAFirstStartWritesTheSettings backend
+./cmd/seed TestStoredSecretSurvivesARestart backend
+
+# The Windows pinger asks the system's echo service. It keeps no socket and no receiver open,
+# so there is nothing that a closing server could leave behind.
+./internal/api TestServerCloseStopsTheGatewayPinger backend
+./internal/api TestShutdownStopsTheGatewayPinger backend
+
+# The job runs as an administrator, whose links are trusted there like root's on Linux.
+./cmd/seed TestLicenseUnreadableStateNamesTheFix/a_linked_directory backend
+
+# Could run on Windows, but nobody has made them: a link, and a file that Windows refuses a
+# reader for a moment while it is replaced.
+./internal/diagnostics/iperf TestIsValidExtractedBinaryEdgeCases/symlink_to_nonexistent backend
+./internal/config TestSaveIsNeverObservedPartial backend
