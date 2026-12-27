@@ -262,7 +262,7 @@ jobs:
 
       # Goes into the program with the page.
       - name: List the software built into Seed, with its licenses
-        uses: MustardSeedNetworks/.github/.github/actions/repo-checks@ad1d898be85e55d36804f3a31345306b09fbe518 # v2.0.0
+        uses: MustardSeedNetworks/.github/.github/actions/repo-checks@8222093d28f98da62461049c871fbf2860787159 # proof
         with:
           checks: built-in-licenses
           args: write
@@ -442,7 +442,7 @@ jobs:
           args: dist
 
       - name: Assert the list names what is in the programs
-        uses: MustardSeedNetworks/.github/.github/actions/repo-checks@ad1d898be85e55d36804f3a31345306b09fbe518 # v2.0.0
+        uses: MustardSeedNetworks/.github/.github/actions/repo-checks@8222093d28f98da62461049c871fbf2860787159 # proof
         with:
           checks: built-in-licenses
           args: check dist/seed-linux_linux_amd64_v1/seed dist/seed-linux_linux_arm64_v8.0/seed dist/seed-darwin_darwin_arm64_v8.0/seed dist/seed-windows_windows_amd64_v1/seed.exe dist/seed-windows_windows_arm64_v8.0/seed.exe
