@@ -157,12 +157,11 @@ func New() Radio { return Radio{open: openHost, openLinks: openLinks, owed: &led
 // Enable takes the radio of the managed interface for a capture. A radio that
 // cannot be taken is given back before Enable returns.
 func (r Radio) Enable(ctx context.Context, managed string) (wificapture.Monitor, error) {
-	left := r.leftover(ctx)
 	if err := r.giveBack(ctx, false); err != nil {
 		return nil, err
 	}
-	if left {
-		return nil, wificapture.ErrConnected
+	if r.Rest(managed) > 0 {
+		return nil, wificapture.ErrReleased
 	}
 	h, err := r.open()
 	if err != nil {

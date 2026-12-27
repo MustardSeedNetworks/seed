@@ -154,11 +154,16 @@ func (hostRadio) Managed(ctx context.Context, ifi nl80211.Interface) error {
 	return ErrUnmanaged
 }
 
-// Joining: NetworkManager's states from preparing a connection to ending one. While a
-// capture has the card, it can go on calling it connected, and so until the card is
-// back on its network.
-func (hostRadio) Joining(ctx context.Context, ifi nl80211.Interface) (bool, error) {
+// networkManagerJoins reports whether state is one from preparing a connection to
+// ending one (NMDeviceState).
+func networkManagerJoins(state uint32) bool {
 	const preparing, deactivating = 40, 110
+	return state >= preparing && state <= deactivating
+}
+
+// Joining: NetworkManager can go on calling a card connected while a capture has it, and
+// so until the card is back on its network.
+func (hostRadio) Joining(ctx context.Context, ifi nl80211.Interface) (bool, error) {
 	ctx, cancel := context.WithTimeout(ctx, stepLimit)
 	defer cancel()
 	var state uint32
@@ -169,7 +174,7 @@ func (hostRadio) Joining(ctx context.Context, ifi nl80211.Interface) (bool, erro
 	if ctx.Err() != nil {
 		return false, fmt.Errorf("%w (%w)", ErrNoAnswer, ctx.Err())
 	}
-	return state >= preparing && state <= deactivating, nil
+	return networkManagerJoins(state), nil
 }
 
 func networkManagerManages(ctx context.Context, bus *dbus.Conn, name string) bool {

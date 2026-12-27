@@ -11,6 +11,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/gopacket/gopacket/layers"
 	"github.com/stretchr/testify/require"
@@ -105,11 +106,13 @@ func addWiFiCapture(t *testing.T, s *Server, f *fakeWiFi, approved bool) *[]app.
 	ctl := wificapture.NewController(
 		wificapture.New(&capturetest.QuietOpener{LinkType: layers.LinkTypeIEEE80211Radio}, visibility.New(), f),
 		wificapture.Host{
-			Store:   f,
-			Allowed: s.wifiCaptureProblem,
-			Uplink:  func(string) (wificapture.Uplink, error) { return wificapture.UplinkNone, nil },
-			WaysOut: func(string) (wificapture.WaysOut, error) { return wificapture.WaysOut{}, nil },
-			Ended:   s.auditWiFiCaptureEnded,
+			Store:     f,
+			Allowed:   s.wifiCaptureProblem,
+			Uplink:    func(string) (wificapture.Uplink, error) { return wificapture.UplinkNone, nil },
+			WaysOut:   func(string) (wificapture.WaysOut, error) { return wificapture.WaysOut{}, nil },
+			Ended:     s.auditWiFiCaptureEnded,
+			GivenBack: func(string) {},
+			Rest:      func(string) time.Duration { return 0 },
 			Owed: func(string) string {
 				if f.backErr != nil {
 					return "sudo put it back"
@@ -232,6 +235,10 @@ func TestWiFiCaptureRefusals(t *testing.T) {
 		{
 			name: "it joined a network just now", wifi: fakeWiFi{path: radio.PathElsewhere, enableErr: wificapture.ErrConnected},
 			code: apierr.Precondition, message: "not connected", hint: "second Wi-Fi adapter",
+		},
+		{
+			name: "released moments ago", wifi: fakeWiFi{path: radio.PathElsewhere, enableErr: wificapture.ErrReleased},
+			code: apierr.Precondition, message: "released moments ago", hint: "half a minute",
 		},
 		{
 			name: "nothing manages the card", wifi: fakeWiFi{path: radio.PathElsewhere, enableErr: radio.ErrUnmanaged},

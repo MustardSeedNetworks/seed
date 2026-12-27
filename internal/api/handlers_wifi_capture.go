@@ -292,6 +292,8 @@ func wifiCaptureErr(r *http.Request, card, command string, err error, otherwise 
 		return say(apierr.Internal, "notSaved")
 	case errors.Is(err, wificapture.ErrConnected):
 		return say(apierr.Precondition, "connected")
+	case errors.Is(err, wificapture.ErrReleased):
+		return say(apierr.Precondition, "released")
 	case errors.Is(err, wificapture.ErrTooSlow):
 		return say(apierr.Internal, "tooSlow")
 	case errors.Is(err, radio.ErrNotOurs):

@@ -40,6 +40,18 @@ type desk struct {
 	ended    []wificapture.Problem
 	// dies is how long a capture lasts before its handle fails; 0 is for ever.
 	dies time.Duration
+	// back is when the card was given back, if it was.
+	back time.Time
+}
+
+// rest is 30 s from back on.
+func (d *desk) rest(string) time.Duration {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	if d.back.IsZero() {
+		return 0
+	}
+	return max(0, 30*time.Second-time.Since(d.back))
 }
 
 func (d *desk) Load(context.Context) (wificapture.Wanted, error) {
@@ -140,12 +152,14 @@ func serve(t *testing.T, d *desk) (*wificapture.Controller, func()) {
 	c := wificapture.NewController(
 		wificapture.New(d, &fakeSink{}, d, wificapture.WithLogger(slog.New(slog.DiscardHandler))),
 		wificapture.Host{
-			Store:   d,
-			Allowed: d.allowed,
-			WaysOut: d.waysOut,
-			Uplink:  func(string) (wificapture.Uplink, error) { d.mu.Lock(); defer d.mu.Unlock(); return d.uplink, nil },
-			Owed:    func(string) string { d.mu.Lock(); defer d.mu.Unlock(); return d.owed },
-			PutBack: func(context.Context, string) error { return d.putBackErr },
+			Store:     d,
+			Allowed:   d.allowed,
+			WaysOut:   d.waysOut,
+			Uplink:    func(string) (wificapture.Uplink, error) { d.mu.Lock(); defer d.mu.Unlock(); return d.uplink, nil },
+			Owed:      func(string) string { d.mu.Lock(); defer d.mu.Unlock(); return d.owed },
+			GivenBack: func(string) { d.change(func() { d.back = time.Now() }) },
+			Rest:      d.rest,
+			PutBack:   func(context.Context, string) error { return d.putBackErr },
 			Ended: func(_ context.Context, _ string, why wificapture.Problem) {
 				d.change(func() { d.ended = append(d.ended, why) })
 			},
@@ -307,6 +321,43 @@ func TestARestartWaitsForTheCable(t *testing.T) {
 		}
 		d.setUplink(wificapture.UplinkElsewhere)
 		time.Sleep(5 * time.Second)
+		wantStatus(t, c, wificapture.Status{State: wificapture.StateOn, Card: "wlan1"})
+	})
+}
+
+// The card has just gone back when Seed starts, so the capture waits, and that is
+// neither a failure nor its end.
+func TestARestartWaitsAfterTheGiveBack(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		d := &desk{wanted: wificapture.Wanted{Card: "wlan1"}, uplink: wificapture.UplinkElsewhere}
+		c, _ := serve(t, d)
+		time.Sleep(29 * time.Second)
+		wantStatus(t, c, wificapture.Status{State: wificapture.StateWaiting, Card: "wlan1"})
+		if taken, _ := d.counts(); taken != 0 || len(d.stored().Failures) != 0 {
+			t.Errorf("taken %d times, stored %+v", taken, d.stored())
+		}
+		time.Sleep(2 * time.Second)
+		wantStatus(t, c, wificapture.Status{State: wificapture.StateOn, Card: "wlan1"})
+		if len(d.ended) != 0 {
+			t.Errorf("recorded %v", d.ended)
+		}
+	})
+}
+
+// Taking the card may itself find one to give back first.
+func TestACardReleasedAtTheLastMomentIsNoFailure(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		en := &fakeEnabler{err: wificapture.ErrReleased}
+		d := &desk{fakeEnabler: en, wanted: wificapture.Wanted{Card: "wlan1"}, uplink: wificapture.UplinkElsewhere}
+		c, _ := serve(t, d)
+		time.Sleep(time.Minute)
+		if taken, _ := en.counts(); taken < 4 || len(d.stored().Failures) != 0 || len(d.ended) != 0 {
+			t.Errorf("tried %d times, stored %+v, recorded %v", taken, d.stored(), d.ended)
+		}
+		en.mu.Lock()
+		en.err = nil
+		en.mu.Unlock()
+		time.Sleep(3 * time.Second)
 		wantStatus(t, c, wificapture.Status{State: wificapture.StateOn, Card: "wlan1"})
 	})
 }
@@ -526,6 +577,7 @@ func TestWhatCountsAsAFailure(t *testing.T) {
 		kill()
 		for range 5 {
 			c, kill = serve(t, d)
+			time.Sleep(31 * time.Second)
 			wantStatus(t, c, wificapture.Status{State: wificapture.StateOn, Card: "wlan1"})
 			kill()
 		}
@@ -748,7 +800,7 @@ func TestTheStoreIsReadAgain(t *testing.T) {
 		time.Sleep(time.Minute)
 		wantStatus(t, c, wificapture.Status{State: wificapture.StateOff})
 		d.change(func() { d.loadErr = nil })
-		time.Sleep(6 * time.Second)
+		time.Sleep(36 * time.Second)
 		wantStatus(t, c, wificapture.Status{State: wificapture.StateOn, Card: "wlan1"})
 	})
 }

@@ -16,24 +16,25 @@ import (
 // settingKeyWiFiCapture holds the Wi-Fi capture the operator turned on.
 const settingKeyWiFiCapture = "wifi.capture"
 
-// NewWiFiCapture builds the monitor-mode capture that feeds sink. What the
+// NewWiFiCapture builds the monitor-mode capture with cards that feeds sink. What the
 // operator turned on is kept in p; allowed reports why Seed may not capture on a
 // card, if it may not, and ended records one that went off by itself.
 func NewWiFiCapture(
-	sink *visibility.Service, p *Persistence, allowed func(card string) wificapture.Problem,
+	cards radio.Radio, sink *visibility.Service, p *Persistence, allowed func(card string) wificapture.Problem,
 	ended func(ctx context.Context, card string, why wificapture.Problem),
 ) *wificapture.Controller {
-	cards := radio.New()
 	return wificapture.NewController(
 		wificapture.New(wificapture.DefaultOpener(), sink, cards),
 		wificapture.Host{
-			Store:   wifiCaptureStore{db: p.handle},
-			Allowed: allowed,
-			Uplink:  radio.Uplink,
-			WaysOut: radio.WaysOut,
-			Owed:    cards.Owed,
-			PutBack: cards.PutBack,
-			Ended:   ended,
+			Store:     wifiCaptureStore{db: p.handle},
+			Allowed:   allowed,
+			Uplink:    radio.Uplink,
+			WaysOut:   radio.WaysOut,
+			Owed:      cards.Owed,
+			GivenBack: cards.GivenBack,
+			Rest:      cards.Rest,
+			PutBack:   cards.PutBack,
+			Ended:     ended,
 		})
 }
 

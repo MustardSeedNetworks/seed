@@ -3,14 +3,15 @@ package radio
 import (
 	"context"
 	"errors"
+	"time"
 
 	"github.com/MustardSeedNetworks/roots/pkg/nl80211"
 
 	wificapture "github.com/MustardSeedNetworks/seed/internal/wifi/capture"
 )
 
-// connected.go keeps a capture off a card that is on a network or joining one, for
-// now (D-SEED-307). Giving a card back does not ask it.
+// connected.go keeps a capture off a card that is on a network, joining one or just
+// given back, for now (D-SEED-307). Giving a card back asks none of it.
 
 // unconnected refuses card with ErrConnected. The kernel says that a card is on a
 // network. That it is about to join one, only the network service knows.
@@ -46,24 +47,27 @@ func (r Radio) Connected(ctx context.Context, card string) bool {
 	return refused
 }
 
-// leftover reports whether a card is still to be given back. One that was, a moment
-// ago, is about to join its network, though nothing says so yet.
-func (r Radio) leftover(ctx context.Context) bool {
-	if r.owed.get() != nil {
-		return true
+// restAfterGiveBack is how long a card that went back is not taken again. It is
+// about to join its network by then, though nothing may say so yet.
+const restAfterGiveBack = 30 * time.Second
+
+// Rest is how much longer Enable refuses card with ErrReleased.
+func (r Radio) Rest(card string) time.Duration {
+	r.owed.mu.Lock()
+	defer r.owed.mu.Unlock()
+	at, ok := r.owed.back[card]
+	if !ok {
+		return 0
 	}
-	marked := false
-	_ = r.step(ctx, func(ctx context.Context, h host) error {
-		all, err := h.Interfaces(ctx)
-		if err != nil {
-			return err
-		}
-		if left, ok := find(all, MonitorName); ok {
-			mark, linkErr := h.Link(left.Index)
-			_, marked = parseLoan(mark.alias)
-			return linkErr
-		}
-		return nil
-	})
-	return marked
+	return max(0, restAfterGiveBack-time.Since(at))
+}
+
+// GivenBack records that card went back just now.
+func (r Radio) GivenBack(card string) {
+	r.owed.mu.Lock()
+	defer r.owed.mu.Unlock()
+	if r.owed.back == nil {
+		r.owed.back = map[string]time.Time{}
+	}
+	r.owed.back[card] = time.Now()
 }

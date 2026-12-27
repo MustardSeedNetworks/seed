@@ -21,6 +21,9 @@ var ErrCardUp = errors.New("the Wi-Fi card was switched on again during the capt
 var ErrConnected = errors.New("a capture runs only on a Wi-Fi card that is not connected; " +
 	"disconnect this card from its network first, or use a second Wi-Fi adapter")
 
+// ErrReleased means the card was given back moments ago.
+var ErrReleased = errors.New("the Wi-Fi card was released moments ago; start the capture again in half a minute")
+
 // Monitor is a radio on loan to a capture.
 type Monitor interface {
 	// Name is the network interface to capture on.
