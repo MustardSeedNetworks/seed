@@ -48,6 +48,9 @@
         },
         "reason": {
           "type": "string"
+        },
+        "text": {
+          "$ref": "#/$defs/Text"
         }
       },
       "additionalProperties": false,

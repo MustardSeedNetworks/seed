@@ -18,6 +18,7 @@ export interface Body {
 export interface Detail {
   field?: string;
   reason: string;
+  text?: Text;
 }
 export interface Text {
   code: string;
