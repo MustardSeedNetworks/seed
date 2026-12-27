@@ -7,6 +7,8 @@ import (
 	"sync"
 	"testing"
 
+	"github.com/stretchr/testify/require"
+
 	"github.com/MustardSeedNetworks/seed/internal/polling"
 	"github.com/MustardSeedNetworks/seed/internal/polling/targets"
 )
@@ -70,7 +72,7 @@ func TestCreateClassifiesRepoValidationError(t *testing.T) {
 	repo.createErr = errors.New("polling_targets: name must be unique")
 	svc := targets.NewService(repo, unlimited)
 
-	err := svc.Create(context.Background(), &polling.Target{Name: "x"})
+	err := svc.Create(context.Background(), &polling.Target{Name: "x", IPAddress: "10.0.0.1"})
 	var ve targets.ValidationError
 	if !errors.As(err, &ve) {
 		t.Fatalf("want ValidationError, got %v", err)
@@ -78,6 +80,20 @@ func TestCreateClassifiesRepoValidationError(t *testing.T) {
 	if ve.Msg != "polling_targets: name must be unique" {
 		t.Errorf("validation message not preserved: %q", ve.Msg)
 	}
+}
+
+func TestCreateAndUpdateRefuseAnAddressThatCannotBePolled(t *testing.T) {
+	t.Parallel()
+	repo := newFakeRepo()
+	s := targets.NewService(repo, unlimited)
+	bad := &polling.Target{ID: "a", IPAddress: "10.0.0.1:161"}
+	require.ErrorIs(t, s.Create(t.Context(), bad), targets.ErrInvalidAddress)
+	_, err := s.CreateMissing(t.Context(), "c", []*polling.Target{bad})
+	require.ErrorIs(t, err, targets.ErrInvalidAddress)
+	repo.store["a"] = &polling.Target{ID: "a", IPAddress: "10.0.0.1"}
+	_, err = s.Update(t.Context(), "c", bad)
+	require.ErrorIs(t, err, targets.ErrInvalidAddress)
+	require.Equal(t, "10.0.0.1", repo.store["a"].IPAddress)
 }
 
 func TestGetAndDeleteMapNotFound(t *testing.T) {
@@ -95,7 +111,7 @@ func TestUpdateEchoesFreshRowAndMapsNotFound(t *testing.T) {
 	repo.store["t1"] = &polling.Target{ID: "t1", Name: "old"}
 	svc := targets.NewService(repo, unlimited)
 
-	got, err := svc.Update(context.Background(), "acme", &polling.Target{ID: "t1", Name: "new"})
+	got, err := svc.Update(context.Background(), "acme", &polling.Target{ID: "t1", Name: "new", IPAddress: "10.0.0.1"})
 	if err != nil {
 		t.Fatalf("Update: %v", err)
 	}
@@ -103,7 +119,7 @@ func TestUpdateEchoesFreshRowAndMapsNotFound(t *testing.T) {
 		t.Errorf("Update did not echo the fresh row: %+v", got)
 	}
 
-	_, err = svc.Update(context.Background(), "acme", &polling.Target{ID: "nope"})
+	_, err = svc.Update(context.Background(), "acme", &polling.Target{ID: "nope", IPAddress: "10.0.0.1"})
 	if !errors.Is(err, targets.ErrNotFound) {
 		t.Errorf("Update missing: want ErrNotFound, got %v", err)
 	}

@@ -16,6 +16,7 @@ const targets: PollingTargetResponse[] = [
     clientId: 'c',
     name: 'core-01',
     ipAddress: '10.44.10.2',
+    addressUsable: true,
     snmpVersion: 'v3',
     credentialsId: '',
     pollIntervalSeconds: 300,
@@ -33,6 +34,7 @@ const targets: PollingTargetResponse[] = [
     clientId: 'c',
     name: 'acc-sw-12',
     ipAddress: '10.44.10.9',
+    addressUsable: true,
     snmpVersion: 'v2c',
     credentialsId: '',
     pollIntervalSeconds: 300,
@@ -48,6 +50,7 @@ const targets: PollingTargetResponse[] = [
     clientId: 'c',
     name: 'dist-04',
     ipAddress: '10.44.10.4',
+    addressUsable: true,
     snmpVersion: 'v2c',
     credentialsId: '',
     pollIntervalSeconds: 300,
@@ -57,6 +60,22 @@ const targets: PollingTargetResponse[] = [
     lastError: 'lldp: timeout',
     lastPolledAt: '2026-08-17T10:00:00Z',
     lastSuccessAt: '2026-08-17T10:00:00Z',
+    createdAt: '',
+    updatedAt: '',
+  },
+  {
+    id: 'unusable',
+    clientId: 'c',
+    name: 'old-07',
+    ipAddress: '10.44.10.7:161',
+    addressUsable: false,
+    snmpVersion: 'v2c',
+    credentialsId: '',
+    pollIntervalSeconds: 300,
+    enabled: false,
+    collectorChain: [],
+    lastStatus: '',
+    lastError: '',
     createdAt: '',
     updatedAt: '',
   },
@@ -119,6 +138,19 @@ describe('PollingTargetsPage — list + detail', () => {
 
     expect(screen.getByText('Polling paused')).toBeTruthy();
     expect(screen.queryByText('Polling normally')).toBeNull();
+  });
+
+  it('lists a target whose address cannot be polled as failing, and says what to do', async () => {
+    await userEvent.click(screen.getByRole('button', { name: /^Failing/ }));
+    await userEvent.click(screen.getByTestId('target-row-unusable'));
+
+    expect(screen.getByText('Address cannot be polled')).toBeTruthy();
+    expect(screen.getByTestId('target-address-unusable')).toHaveTextContent('10.44.10.7:161');
+    expect(screen.queryByText('Polling paused')).toBeNull();
+    await waitFor(() =>
+      expect(screen.getByTestId('target-edit')).not.toHaveAttribute('aria-disabled', 'true'),
+    );
+    expect(screen.getByTestId('target-delete')).not.toHaveAttribute('aria-disabled', 'true');
   });
 
   it('warns on a partial poll and names the collector that failed, without calling it failed', async () => {

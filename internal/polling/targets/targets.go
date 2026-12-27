@@ -13,11 +13,14 @@ import (
 	"sync"
 
 	"github.com/MustardSeedNetworks/seed/internal/polling"
+	"github.com/MustardSeedNetworks/seed/internal/validation"
 )
 
 var (
 	// ErrNotFound is returned when no polling target matches the id.
 	ErrNotFound = errors.New("targets: polling target not found")
+	// ErrInvalidAddress is an address that Seed cannot poll.
+	ErrInvalidAddress = errors.New("targets: not an IP address or a host name")
 	// ErrUnavailable is returned when the store is not wired (handler → 503).
 	ErrUnavailable = errors.New("targets: store unavailable")
 )
@@ -109,6 +112,9 @@ func (s *Service) checkLimit(held int) error {
 }
 
 func (s *Service) create(ctx context.Context, t *polling.Target) error {
+	if !validation.IsValidTargetHost(t.IPAddress) {
+		return ErrInvalidAddress
+	}
 	err := s.repo.Create(ctx, t)
 	if err != nil && strings.HasPrefix(err.Error(), "polling_targets:") {
 		return ValidationError{Msg: err.Error()}
@@ -122,6 +128,9 @@ func (s *Service) create(ctx context.Context, t *polling.Target) error {
 func (s *Service) Update(
 	ctx context.Context, clientID string, t *polling.Target,
 ) (*polling.Target, error) {
+	if !validation.IsValidTargetHost(t.IPAddress) {
+		return nil, ErrInvalidAddress
+	}
 	if err := mapNotFound(s.repo.Update(ctx, clientID, t)); err != nil {
 		return nil, err
 	}

@@ -501,6 +501,10 @@
     "capabilityUnsupported": "Este sistema operativo no admite esa función.",
     "capabilityUnsupportedHint": "Ejecute `seed platform` para ver lo que admite este equipo, y ejecute Seed en un sistema operativo que ofrezca esta función."
   },
+  "pollingTarget": {
+    "invalidAddress": "Introduzca una dirección IP o un nombre de host, sin puerto, corchetes ni espacios.",
+    "invalidAddressHint": "Ejemplos: 10.0.0.1, core.example.net, 2001:db8::1. Una dirección IPv6 de enlace local lleva su interfaz tras un signo de porcentaje: fe80::1%eth0."
+  },
   "deviceAuthorization": {
     "storeUnavailable": "La autorización de dispositivos no está disponible: la base de datos no está abierta",
     "readFailed": "No se pudieron leer las clases de los dispositivos",

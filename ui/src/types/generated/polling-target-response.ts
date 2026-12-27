@@ -10,6 +10,7 @@ export interface PollingTargetResponse {
   clientId: string;
   name: string;
   ipAddress: string;
+  addressUsable: boolean;
   snmpVersion: string;
   credentialsId: string;
   pollIntervalSeconds: number;

@@ -9,6 +9,7 @@
 import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { ApiError } from '../../api/client';
 import type { UseDeviceCredentialsResult } from '../../hooks/useDeviceCredentials';
 import type { Credentials } from '../../types/generated/device-credential-list-response';
 import { emptyInput, TargetForm, type TargetFormProps, targetToInput } from './TargetForm';
@@ -116,6 +117,33 @@ describe('TargetForm — credential refusal', () => {
   });
 });
 
+describe('TargetForm — address refusal', () => {
+  it('shows at the field why the server refused the address', async () => {
+    const onSubmit = vi.fn().mockRejectedValue(
+      new ApiError(
+        400,
+        {
+          code: 'invalid_input',
+          message: 'Enter an IP address.',
+          hint: 'Like 10.0.0.1.',
+          field: 'ipAddress',
+        },
+        null,
+      ),
+    );
+    render(
+      <TargetForm mode="create" initial={emptyInput()} onSubmit={onSubmit} onCancel={vi.fn()} />,
+    );
+    await fill();
+
+    await userEvent.click(screen.getByTestId('target-save'));
+
+    expect(await screen.findByText('Enter an IP address. Like 10.0.0.1.')).toBeTruthy();
+    expect(screen.getByTestId('target-ip')).toHaveAttribute('aria-invalid', 'true');
+    expect(screen.queryByTestId('target-form-error')).toBeNull();
+  });
+});
+
 describe('TargetForm — collector chain', () => {
   /**
    * The repository fills an absent chain with its own default
@@ -140,6 +168,7 @@ describe('TargetForm — collector chain', () => {
           clientId: 'c',
           name: 'core-01',
           ipAddress: '10.44.10.2',
+          addressUsable: true,
           snmpVersion: 'v2c',
           credentialsId: 'cred-1',
           pollIntervalSeconds: 300,

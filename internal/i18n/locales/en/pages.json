@@ -478,6 +478,8 @@
     "label": "Devices",
     "title": "Devices",
     "addTarget": "Add device",
+    "addressUnusable": "Address cannot be polled",
+    "addressUnusableDetail": "Seed cannot poll the address \"{{address}}\". Edit the device and enter an IP address or a host name, or delete it.",
     "pollingNormally": "Polling normally",
     "collectorChain": "Collector chain",
     "defaultChain": "Using the default chain for this SNMP version.",

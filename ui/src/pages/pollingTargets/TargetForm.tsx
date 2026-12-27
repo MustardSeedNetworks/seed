@@ -6,6 +6,7 @@
  * pass still to come.
  */
 
+import { toApiError } from '@mustardseednetworks/auth-ui/errors';
 import { Alert } from '@mustardseednetworks/ui-shared/Alert';
 import { Button } from '@mustardseednetworks/ui-shared/Button';
 import { Checkbox } from '@mustardseednetworks/ui-shared/Checkbox';
@@ -33,6 +34,7 @@ export function TargetForm({ mode, initial, onSubmit, onCancel }: TargetFormProp
   const [form, setForm] = useState<PollingTargetRequest>(initial);
   const [submitting, setSubmitting] = useState<boolean>(false);
   const [formError, setFormError] = useState<string | null>(null);
+  const [addressError, setAddressError] = useState<string | null>(null);
   const vault = useDeviceCredentials();
   const summaryId = useId();
 
@@ -71,9 +73,15 @@ export function TargetForm({ mode, initial, onSubmit, onCancel }: TargetFormProp
     }
     setSubmitting(true);
     setFormError(null);
+    setAddressError(null);
     try {
       await onSubmit(form);
     } catch (err) {
+      const refused = toApiError(err);
+      if (refused.field === 'ipAddress') {
+        setAddressError([refused.message, refused.hint].filter(Boolean).join(' '));
+        return;
+      }
       setFormError(err instanceof Error ? err.message : t('pollingTargets.saveFailed'));
     } finally {
       setSubmitting(false);
@@ -151,7 +159,11 @@ export function TargetForm({ mode, initial, onSubmit, onCancel }: TargetFormProp
               />
             )}
           </FormField>
-          <FormField label={t('pollingTargets.fieldIpAddress')} required>
+          <FormField
+            label={t('pollingTargets.fieldIpAddress')}
+            error={addressError ?? undefined}
+            required
+          >
             {(control) => (
               <Input
                 {...control}

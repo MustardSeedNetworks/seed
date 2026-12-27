@@ -3,6 +3,7 @@ package wmi
 import (
 	"crypto/tls"
 	"crypto/x509"
+	"net/url"
 	"testing"
 
 	"github.com/stretchr/testify/require"
@@ -33,6 +34,16 @@ func TestCheckPinRejectsEmptyOrMissingPin(t *testing.T) {
 	t.Run("pinned leaf", func(t *testing.T) {
 		require.NoError(t, checkPin(cs, want))
 	})
+}
+
+func TestALinkLocalHostKeepsItsZone(t *testing.T) {
+	t.Parallel()
+	for _, zone := range []string{"en0", "14", "Ethernet 2"} {
+		to, err := url.Parse(NewClient(Endpoint{Host: "fe80::9%" + zone, Port: 5986}).endpoint)
+		require.NoError(t, err)
+		require.Equal(t, "fe80::9%"+zone, to.Hostname())
+		require.Equal(t, "5986", to.Port())
+	}
 }
 
 func TestVerifyPinnedLeafRejectsEmptyPin(t *testing.T) {

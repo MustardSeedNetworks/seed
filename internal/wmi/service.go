@@ -238,7 +238,7 @@ func (s *Service) validateTarget(ctx context.Context, t Target) error {
 	switch {
 	case t.Name == "":
 		return ValidationError{Msg: "name is required"}
-	case !validation.IsValidHostOrIP(t.Host):
+	case !validation.IsValidTargetHost(t.Host):
 		return ValidationError{Msg: "host must be an IP address or a hostname"}
 	case validation.ValidatePort(t.Port) != nil:
 		return ValidationError{Msg: "port must be between 1 and 65535"}
