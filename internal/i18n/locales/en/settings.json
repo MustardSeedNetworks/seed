@@ -782,7 +782,7 @@
       "held": "skipped the release an administrator rolled back",
       "unsettled": "the change to {{to}} is still under way",
       "waiting": "the change to {{to}} is waiting and goes on by itself. You don't need to do anything",
-      "cutShort": "the change to {{to}} was cut off before it finished. To finish it, run sudo seed update on the Seed host, or seed update as an administrator on Windows",
+      "cutShort": "the change to {{to}} was cut off before it finished. Seed finishes it, or puts the previous version back, within a few minutes; on Windows, after the Seed host starts the next time. To do it now, run sudo seed update on that host (on Windows, seed update as administrator)",
       "undone": "the update to {{to}} was undone",
       "heldUndone": "skipped {{to}}, whose update failed here before",
       "in_use": "Another copy of Seed was running on this computer, so its data could not be changed. Stop that copy, then try again. Automatic updates try again next time.",

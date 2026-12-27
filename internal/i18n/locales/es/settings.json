@@ -782,7 +782,7 @@
       "held": "se omitió la versión que un administrador revirtió",
       "unsettled": "el cambio a {{to}} sigue en curso",
       "waiting": "el cambio a {{to}} está en espera y continuará por sí solo. No tiene que hacer nada",
-      "cutShort": "el cambio a {{to}} se interrumpió antes de terminar. Para completarlo, ejecute sudo seed update en el equipo de Seed, o seed update como administrador en Windows",
+      "cutShort": "el cambio a {{to}} se interrumpió antes de terminar. Seed lo termina, o vuelve a la versión anterior, en unos minutos; en Windows, después del próximo arranque del equipo de Seed. Para hacerlo ahora, ejecute en ese equipo sudo seed update (en Windows, seed update como administrador)",
       "undone": "la actualización a {{to}} se deshizo",
       "heldUndone": "se omitió {{to}}, cuya actualización ya falló aquí",
       "in_use": "Otra copia de Seed se estaba ejecutando en este equipo, por lo que no se pudieron modificar sus datos. Detenga esa copia y vuelva a intentarlo. Las actualizaciones automáticas lo intentarán de nuevo la próxima vez.",
