@@ -29,6 +29,17 @@ func (d *DeviceDiscovery) FollowNetwork(onChange func()) {
 	d.locate()
 }
 
+// StopFollowing ends FollowNetwork, and closes the socket over which it may have asked the
+// gateway. Stop closes that only if discovery runs.
+func (d *DeviceDiscovery) StopFollowing() {
+	d.mu.Lock()
+	d.onHere = nil
+	d.leaveHere()
+	d.mu.Unlock()
+	d.locators.Wait()
+	_ = d.arpScanner.Close()
+}
+
 // Here is the network that the interface leads to, as far as it is known.
 func (d *DeviceDiscovery) Here() discovery.DeviceNetwork {
 	d.mu.RLock()
@@ -82,7 +93,7 @@ func (d *DeviceDiscovery) locate() {
 	// Not of d.life: a reload ends that, and may turn the sweeps off, but not the polls.
 	ctx, cancel := context.WithCancel(context.Background())
 	d.locating, d.gatewayAsked = cancel, time.Time{}
-	go func() {
+	d.locators.Go(func() {
 		defer cancel()
 		d.arpScanner.awaitAddress(ctx)
 		for {
@@ -99,7 +110,7 @@ func (d *DeviceDiscovery) locate() {
 				return
 			}
 		}
-	}()
+	})
 }
 
 // pause waits, and reports false if ctx has ended.

@@ -50,6 +50,7 @@ type DeviceDiscovery struct {
 	gatewayAsked    time.Time               // When locate last asked it
 	onHere          func()                  // Runs whenever here may have changed; may be nil
 	locating        context.CancelFunc      // Ends the search for here that is running
+	locators        sync.WaitGroup          // Those searches
 	holders         map[string]holder       // Who has an address, by the address
 	announced       map[string]string       // The address in a neighbor's frames, by the neighbor's MAC
 	linkUp          time.Time               // Until a sweep has ended since, the network may be another

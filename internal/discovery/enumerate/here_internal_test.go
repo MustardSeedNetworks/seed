@@ -109,11 +109,31 @@ func TestTheNetworkIsKnownWithoutASweep(t *testing.T) {
 func (m *movingComputer) follow(t *testing.T, onChange func()) {
 	t.Helper()
 	m.FollowNetwork(onChange)
-	t.Cleanup(func() {
-		m.DeviceDiscovery.mu.Lock()
-		defer m.DeviceDiscovery.mu.Unlock()
-		m.leaveHere()
-	})
+	t.Cleanup(m.StopFollowing)
+}
+
+// The question may open its socket as late as when it is ended.
+func TestTheSocketToTheGatewayIsClosed(t *testing.T) {
+	m := newMovingComputer(t)
+	m.listGateway(ARPEntry{MAC: oldGateway, State: "STALE"})
+	scanner, asked := m.arpScanner, make(chan struct{})
+	pinger, err := NewICMPPinger(time.Second)
+	if err != nil {
+		t.Skipf("no ICMP socket here: %v", err)
+	}
+	scanner.echo = func(ctx context.Context, _ []net.IP) ([]PingResult, error) {
+		close(asked)
+		<-ctx.Done()
+		scanner.mu.Lock()
+		defer scanner.mu.Unlock()
+		scanner.pinger = pinger
+		return nil, ctx.Err()
+	}
+	m.FollowNetwork(func() {})
+	<-asked
+	m.StopFollowing()
+	require.Nil(t, scanner.pinger)
+	require.Error(t, pinger.Ping(t.Context(), "127.0.0.1").Error, "it is closed")
 }
 
 func TestAGatewayThatIgnoresPingIsKnown(t *testing.T) {
