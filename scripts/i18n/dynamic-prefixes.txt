@@ -288,3 +288,8 @@ settings:auditLog.credentialChange.
 # did not start or stop: say("tooSlow") reads errors.wifiCapture.tooSlow and
 # errors.wifiCapture.tooSlowHint.
 errors:wifiCapture.
+
+# cards.reportSchedules.outcome.* — ScheduledReportsCard words a run's result via
+# t(`reportSchedules.outcome.${lastOutcome.result}`) and why it failed via
+# t(`reportSchedules.outcome.reasons.${reason}.message`) and `.hint`.
+cards:reportSchedules.outcome.

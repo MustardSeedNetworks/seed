@@ -686,7 +686,7 @@
         },
         "diskFull": {
           "message": "The last run failed: the disk is full.",
-          "hint": "Free some space on the computer Seed runs on. The next run tries again."
+          "hint": "Clear some space on the computer Seed runs on. The next run tries again."
         },
         "notWritable": {
           "message": "The last run failed: Seed cannot write to {{path}}.",
