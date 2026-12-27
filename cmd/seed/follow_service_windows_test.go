@@ -6,6 +6,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"errors"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"testing"
@@ -15,6 +16,7 @@ import (
 	"github.com/MustardSeedNetworks/roots/pkg/securedir"
 
 	"github.com/MustardSeedNetworks/seed/internal/config"
+	"github.com/MustardSeedNetworks/seed/internal/database"
 	"github.com/MustardSeedNetworks/seed/internal/paths"
 )
 
@@ -23,8 +25,10 @@ import (
 func TestCommandsReadTheConfigTheServiceDoes(t *testing.T) {
 	moved := filepath.Join(filepath.Dir(paths.Resolve(paths.ModeSystem).Root), "seed-test-"+filepath.Base(t.TempDir()))
 	t.Cleanup(func() { _ = os.RemoveAll(moved) })
-	if err := securedir.Ensure(moved, securedir.Options{}); err != nil {
-		t.Skipf("needs an administrator: %v", err)
+	for _, dir := range []string{moved, filepath.Join(moved, "data")} {
+		if err := securedir.Ensure(dir, securedir.Options{}); err != nil {
+			t.Skipf("needs an administrator: %v", err)
+		}
 	}
 	cfg := config.DefaultConfig()
 	cfg.Database.Path = filepath.Join(moved, "data", "seed.db")
@@ -36,6 +40,15 @@ func TestCommandsReadTheConfigTheServiceDoes(t *testing.T) {
 	if err = securedir.WriteFile(configPath, content, securedir.Options{}); err != nil {
 		t.Fatal(err)
 	}
+	// Setup leaves the first database to the service, and adds the account to one that
+	// is there.
+	db, err := database.Open(cfg.Database.Path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err = db.Close(); err != nil {
+		t.Fatal(err)
+	}
 	moveService(t, configPath)
 	t.Setenv(configPathEnv, "")
 
@@ -43,11 +56,30 @@ func TestCommandsReadTheConfigTheServiceDoes(t *testing.T) {
 	if code := runCLI([]string{"setup", "--generate-password", "--json"}, &out, &errOut); code != 0 {
 		t.Fatalf("setup ended with %d: %s", code, &errOut)
 	}
-	if _, err = os.Stat(cfg.Database.Path); err != nil {
-		t.Errorf("no database where the service has it: %v", err)
+	if db, err = database.Open(cfg.Database.Path); err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = db.Close() }()
+	if _, err = db.GetUser(t.Context(), config.DefaultAdminUsername); err != nil {
+		t.Errorf("the service's database %s has no account: %v", cfg.Database.Path, err)
+		logDatabases(t, moved, paths.Resolve(paths.ModeSystem).Root, paths.Resolve(paths.ModeUser).DataDir)
 	}
 	if claimed, claimErr := installerSetupCLI().Claimed(); claimErr != nil || !claimed {
 		t.Errorf("setup link reads the service as claimed: %v, %v; want true", claimed, claimErr)
+	}
+}
+
+// logDatabases shows where databases are in the folders of a Seed.
+func logDatabases(t *testing.T, folders ...string) {
+	t.Helper()
+	for _, folder := range folders {
+		err := filepath.WalkDir(folder, func(path string, _ fs.DirEntry, err error) error {
+			if err == nil && filepath.Base(path) == filepath.Base(paths.DefaultDatabaseFile) {
+				t.Logf("a database: %s", path)
+			}
+			return err
+		})
+		t.Logf("looked in %s: %v", folder, err)
 	}
 }
 
