@@ -17,6 +17,12 @@ import (
 // ErrDeviceNotFound is returned when a device is not found.
 var ErrDeviceNotFound = errors.New("device not found")
 
+// ErrNetworkUnknown is returned for a device that may be one that is stored already, or
+// another with the same address.
+var ErrNetworkUnknown = errors.New(
+	"not stored, as the last scan did not hear the gateway and so cannot tell the network: try again after the next",
+)
+
 // DeviceRepository provides operations for discovered devices. They belong to
 // the install, not to a client: the table has no client_id.
 type DeviceRepository struct {
@@ -68,24 +74,25 @@ func (r *DeviceRepository) GetByIP(ctx context.Context, ip string) (*Device, err
 }
 
 // UpsertByMAC creates or updates a device based on MAC address, stored in upper
-// case. One without a MAC address goes by its IP address, and only to a record
-// that never had one: at another site, or missing from the ARP table, it would
-// take over the record of a device that has.
+// case. One without a MAC address goes by its IP address in its network, and only to
+// a record that never had one: at another site, or missing from the ARP table, it
+// would take over the record of a device that has.
 func (r *DeviceRepository) UpsertByMAC(ctx context.Context, device *Device) error {
-	return r.db.WithTx(ctx, func(tx *sql.Tx) error { return r.upsertByMAC(ctx, tx, device) })
+	return r.db.WithTx(ctx, func(tx *sql.Tx) error { return r.upsertByMAC(ctx, tx, device, true) })
 }
 
-func (r *DeviceRepository) upsertByMAC(ctx context.Context, tx *sql.Tx, device *Device) error {
+// upsertByMAC is UpsertByMAC. A device that is not present and has no MAC address gets no
+// new record: ErrDeviceNotFound.
+func (r *DeviceRepository) upsertByMAC(ctx context.Context, tx *sql.Tx, device *Device, present bool) error {
 	mac := strings.ToUpper(device.MACAddress)
 	if device.ID == device.MACAddress {
 		device.ID = mac
 	}
 	device.MACAddress = mac
-	query, key := deviceForMAC, mac
 	if mac == "" {
-		query, key = deviceWithoutMAC, device.IPAddress
+		return r.upsertByAddress(ctx, tx, device, present)
 	}
-	existing, err := r.scanDevice(tx.QueryRowContext(ctx, query, key))
+	existing, err := r.scanDevice(tx.QueryRowContext(ctx, deviceForMAC, mac))
 	if errors.Is(err, ErrDeviceNotFound) {
 		// Before 0.240.0 the record of an IP address went on to the next device
 		// there, under the ID of the first.
@@ -102,6 +109,54 @@ func (r *DeviceRepository) upsertByMAC(ctx context.Context, tx *sql.Tx, device *
 	if err != nil {
 		return fmt.Errorf("failed to check existing device: %w", err)
 	}
+	return replaceDevice(ctx, tx, device, existing)
+}
+
+// upsertByAddress stores a device without a MAC address. Where its network is known, its
+// record is the one of the address there; a record of an unknown network may be another
+// site's, unless it is from the time that this computer has been here. If the sweep only
+// missed the gateway, a device whose address has a record in some network gets no second
+// one, but ErrNetworkUnknown: the next sweep tells whether it is that one. A device that is
+// not present updates the record of its own network only.
+func (r *DeviceRepository) upsertByAddress(ctx context.Context, tx *sql.Tx, device *Device, present bool) error {
+	network, err := networkID(ctx, tx, device.Place.Network)
+	if err != nil {
+		return err
+	}
+	existing, err := r.scanDevice(tx.QueryRowContext(ctx, deviceWithoutMAC, device.IPAddress, network,
+		device.Place.Since.UTC().Format(time.RFC3339), time.Now().UTC().Format(time.RFC3339), present))
+	switch {
+	case errors.Is(err, ErrDeviceNotFound) && present:
+		err = createByAddress(ctx, tx, device)
+	case err == nil:
+		err = replaceDevice(ctx, tx, device, existing)
+	}
+	if err != nil || !network.Valid {
+		return err
+	}
+	_, err = tx.ExecContext(ctx, `UPDATE devices SET network_id = ? WHERE id = ?`, network, device.ID)
+	return err
+}
+
+func createByAddress(ctx context.Context, tx *sql.Tx, device *Device) error {
+	if device.Place.Missed {
+		var known bool
+		row := tx.QueryRowContext(ctx, `SELECT EXISTS (
+			SELECT 1 FROM devices
+			WHERE ip_address = ? AND COALESCE(mac_address, '') = '' AND id NOT LIKE '__:__:__:__:__:__'
+			  AND network_id IS NOT NULL
+		)`, device.IPAddress)
+		if err := row.Scan(&known); err != nil {
+			return fmt.Errorf("failed to look for the device in other networks: %w", err)
+		}
+		if known {
+			return ErrNetworkUnknown
+		}
+	}
+	return createDevice(ctx, tx, device)
+}
+
+func replaceDevice(ctx context.Context, tx *sql.Tx, device, existing *Device) error {
 	device.ID = existing.ID
 	device.FirstSeen = existing.FirstSeen
 	device.LastSeen = discovery.LastHeard(existing.LastSeen, device.LastSeen, time.Now())
@@ -137,13 +192,17 @@ const (
 		   OR (id IN (?1, lower(?1)) AND COALESCE(mac_address, '') = '')
 		ORDER BY COALESCE(mac_address, '') = '', last_seen DESC, id LIMIT 1`
 
-	// deviceWithoutMAC leaves out the records that lost their MAC address.
+	// deviceWithoutMAC leaves out the records that lost their MAC address. Those of the
+	// second in which this computer came here may be older, and those of the future are
+	// from before the clock lost its time.
 	deviceWithoutMAC = `
 		SELECT id, ip_address, mac_address, hostname, vendor, device_type, os_family,
 		       first_seen, last_seen, ports_json, metadata_json
 		FROM devices
-		WHERE ip_address = ? AND COALESCE(mac_address, '') = '' AND id NOT LIKE '__:__:__:__:__:__'
-		ORDER BY last_seen DESC, id LIMIT 1`
+		WHERE ip_address = ?1 AND COALESCE(mac_address, '') = '' AND id NOT LIKE '__:__:__:__:__:__'
+		  AND (network_id = ?2 OR ?5 AND network_id IS NULL
+			AND (?2 IS NULL OR first_seen > ?3 AND first_seen <= ?4))
+		ORDER BY network_id IS NULL, last_seen DESC, id LIMIT 1`
 )
 
 // scanDevice scans a device from a row.

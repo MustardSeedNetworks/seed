@@ -75,8 +75,8 @@ func (m *movingComputer) macsStored(t *testing.T) map[string]string {
 	defer m.mu.Unlock()
 	require.Len(t, m.stored, 1, "only the last round is stored")
 	macs := map[string]string{}
-	for device, hearing := range m.stored[0].Heard {
-		macs[device.MAC] = hearing.Network.GatewayMAC
+	for device := range m.stored[0].Heard {
+		macs[device.MAC] = device.Place.Network.GatewayMAC
 	}
 	return macs
 }

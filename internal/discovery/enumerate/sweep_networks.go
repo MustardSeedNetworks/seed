@@ -13,8 +13,10 @@ import (
 type sweepNetworks struct {
 	own        string         // the range of the interface; "" if it has none of the network's
 	scopes     []netip.Prefix // the primary subnet and the target networks
+	listed     string         // the MAC that the ARP table has for the gateway, "" if none
 	router     string         // the MAC of the gateway, "" if it was not heard
 	gatewayMAC string         // router, "" if it does not tell the site
+	blind      bool           // the ARP table cannot be read
 	covered    []discovery.DeviceNetwork
 }
 
@@ -23,7 +25,7 @@ type sweepNetworks struct {
 func (s *ARPScanner) networks(gateway string, own []net.IP) sweepNetworks {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
-	var n sweepNetworks
+	n := sweepNetworks{blind: s.neighbourProblem != ""}
 	primary, hasPrimary := ipv4Prefix(s.subnet)
 	if hasPrimary {
 		n.scopes = append(n.scopes, primary)
@@ -37,10 +39,13 @@ func (s *ARPScanner) networks(gateway string, own []net.IP) sweepNetworks {
 		}
 	}
 	// An entry left over from another site may have the address of this gateway.
-	if entry := s.entries[gateway]; entry != nil && s.heardAt(gateway, entry) {
-		n.router = entry.MAC
-		if !discovery.SharedGateway(entry.MAC) {
-			n.gatewayMAC = entry.MAC
+	if entry := s.entries[gateway]; entry != nil {
+		n.listed = entry.MAC
+		if s.heardAt(gateway, entry) {
+			n.router = entry.MAC
+		}
+		if !discovery.SharedGateway(n.router) {
+			n.gatewayMAC = n.router
 		}
 	}
 	if n.gatewayMAC == "" {
@@ -50,7 +55,7 @@ func (s *ARPScanner) networks(gateway string, own []net.IP) sweepNetworks {
 	others := s.othersHeard(n, own)
 	for _, block := range s.whole {
 		// A device on this link that ignores ping is known only from the ARP table.
-		blind := hasPrimary && primary.Overlaps(block) && s.neighbourProblem != ""
+		blind := hasPrimary && primary.Overlaps(block) && n.blind
 		if network := (discovery.DeviceNetwork{Prefix: block.String(), GatewayMAC: n.gatewayMAC}); others[block] &&
 			!blind && !slices.Contains(n.covered, network) {
 			n.covered = append(n.covered, network)

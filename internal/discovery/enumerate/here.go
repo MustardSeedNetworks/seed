@@ -3,6 +3,7 @@ package enumerate
 import (
 	"context"
 	"net"
+	"slices"
 	"time"
 
 	"github.com/MustardSeedNetworks/seed/internal/discovery"
@@ -17,6 +18,10 @@ const (
 	gatewayPause = 50 * time.Second
 	gatewayAsk   = time.Minute
 )
+
+// gatewayMisses is how many sweeps in a row may miss the gateway and still belong to its
+// network.
+const gatewayMisses = 2
 
 // FollowNetwork finds out which network the interface leads to, now and whenever it may
 // have changed, and calls onChange then. It does not wait for a sweep, and asks nobody but
@@ -63,6 +68,9 @@ func (d *DeviceDiscovery) setHere(here discovery.DeviceNetwork) {
 	if d.here == here {
 		return
 	}
+	if before := d.here; before.Prefix != "" && (before.Prefix != here.Prefix || before.GatewayMAC != "") {
+		d.hereSince = time.Now()
+	}
 	d.here = here
 	if d.onHere != nil {
 		go d.onHere()
@@ -77,6 +85,32 @@ func (d *DeviceDiscovery) leaveHere() {
 		d.locating = nil
 	}
 	d.setHere(discovery.DeviceNetwork{})
+	d.hereSince = time.Now()
+}
+
+// gatewayHere is the MAC of the gateway for a sweep that began at began and did not hear
+// it for sure. It is the one heard a short time before, or "" if another may be there now,
+// or if the MAC does not tell the site. Must be called with mu held.
+func (d *DeviceDiscovery) gatewayHere(networks sweepNetworks, gateway string, began time.Time) string {
+	mac := d.here.GatewayMAC
+	claimed := networks.listed == "" || networks.listed == mac
+	if d.contested(gateway) {
+		claimed = slices.Contains(d.conflicts[gateway], mac)
+	}
+	if !claimed || d.here.Prefix != networks.own || d.gatewayMissed > gatewayMisses || d.hereSince.After(began) ||
+		mac == discovery.NoGateway || discovery.SharedGateway(mac) {
+		return ""
+	}
+	return mac
+}
+
+// missedGateway reports whether a sweep could not tell the network, but the next one may:
+// the network has a gateway whose MAC tells the site and can be read. Must be called with
+// mu held.
+func (d *DeviceDiscovery) missedGateway(networks sweepNetworks) bool {
+	mac := d.here.GatewayMAC
+	return networks.gatewayMAC == "" && !networks.blind && mac != discovery.NoGateway &&
+		!discovery.SharedGateway(mac) && !discovery.SharedGateway(networks.router)
 }
 
 // locate looks for the network in the background if somebody follows it, and goes on to
@@ -141,6 +175,9 @@ func (d *DeviceDiscovery) look(ctx context.Context) bool {
 	}
 	if d.here.Prefix != prefix || !d.gatewaySeen.Equal(gateway) {
 		d.setHere(discovery.DeviceNetwork{Prefix: prefix})
+		if d.gatewaySeen != nil {
+			d.hereSince = time.Now()
+		}
 		d.gatewaySeen, d.gatewayAsked = gateway, time.Time{}
 	}
 	ask := d.here.GatewayMAC == "" && time.Since(d.gatewayAsked) >= gatewayAsk && d.mayScan() == nil
@@ -162,6 +199,7 @@ func (d *DeviceDiscovery) look(ctx context.Context) bool {
 	defer d.mu.Unlock()
 	if ctx.Err() == nil && mac != "" {
 		d.setHere(discovery.DeviceNetwork{Prefix: prefix, GatewayMAC: mac})
+		d.gatewayMissed = 0
 	}
 	return ctx.Err() != nil || d.here.GatewayMAC != ""
 }

@@ -134,6 +134,31 @@ func TestAVulnerabilityScanDoesNotHearTheDevice(t *testing.T) {
 	}
 }
 
+// The address has a record in some network, and the last sweep missed the gateway.
+func TestAVulnerabilityScanSaysThatTheNetworkIsUnknown(t *testing.T) {
+	t.Parallel()
+	db := dbtest.Open(t)
+	persistence := app.NewPersistence(db)
+	network := discovery.DeviceNetwork{Prefix: "198.51.100.0/24", GatewayMAC: "02:00:00:00:00:AA"}
+	device := &discovery.DiscoveredDevice{
+		IP: "198.51.100.7", LastSeen: time.Now(), Place: discovery.Place{Network: network},
+	}
+	scan := func() error {
+		return app.NewVulnStore(persistence).SaveScan(t.Context(), device, &discovery.DeviceVulnerabilities{
+			ScanTime:        time.Now(),
+			Vulnerabilities: []discovery.Vulnerability{{CVEID: "CVE-2099-0001", Severity: "HIGH"}},
+		})
+	}
+	require.NoError(t, scan())
+	device.Place = discovery.Place{Missed: true}
+	require.ErrorIs(t, scan(), database.ErrNetworkUnknown)
+	device.Place = discovery.Place{Network: network}
+	require.NoError(t, scan())
+	var devices int
+	require.NoError(t, db.QueryRow(t.Context(), `SELECT COUNT(*) FROM devices`).Scan(&devices))
+	require.Equal(t, 1, devices)
+}
+
 // TestDeviceWriterFlushSurvivesOneFailure: a device the store rejects is
 // reported, and the devices after it in the same flush are still written.
 func TestDeviceWriterFlushSurvivesOneFailure(t *testing.T) {
@@ -163,9 +188,11 @@ func TestStoredAddresses(t *testing.T) {
 	none, err := w.StoredAddresses(t.Context())
 	require.NoError(t, err)
 	require.Empty(t, none)
-	require.NoError(t, persistDevices(t.Context(), w, []*discovery.DiscoveredDevice{
-		{IP: "192.0.2.1", MAC: "02:00:00:00:00:01", LastSeen: time.Now()},
-		{IP: "192.0.2.2", LastSeen: time.Now()},
+	named := &discovery.DiscoveredDevice{IP: "192.0.2.1", MAC: "02:00:00:00:00:01", LastSeen: time.Now()}
+	unnamed := &discovery.DiscoveredDevice{IP: "192.0.2.2", LastSeen: time.Now()}
+	require.NoError(t, w.PersistSweep(t.Context(), discovery.DeviceSweep{
+		Devices: []*discovery.DiscoveredDevice{named, unnamed},
+		Heard:   map[*discovery.DiscoveredDevice]discovery.Hearing{named: {}, unnamed: {}},
 	}))
 	got, err := w.StoredAddresses(t.Context())
 	require.NoError(t, err)

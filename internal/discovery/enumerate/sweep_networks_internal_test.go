@@ -124,8 +124,8 @@ func TestASweepSaysWhichDevicesItHeard(t *testing.T) {
 	require.Contains(t, sweep.Devices, gone)
 	require.Len(t, sweep.Heard, 2)
 	require.NotContains(t, sweep.Heard, gone)
-	for _, hearing := range sweep.Heard {
-		require.Equal(t, discovery.DeviceNetwork{Prefix: "192.0.2.0/24", GatewayMAC: gatewayMAC}, hearing.Network)
+	for device, hearing := range sweep.Heard {
+		require.Equal(t, discovery.DeviceNetwork{Prefix: "192.0.2.0/24", GatewayMAC: gatewayMAC}, device.Place.Network)
 		require.False(t, hearing.SNMPOnly)
 	}
 	require.Len(t, sweep.Covered, 1)

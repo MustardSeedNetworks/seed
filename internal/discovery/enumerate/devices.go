@@ -45,7 +45,9 @@ type DeviceDiscovery struct {
 	addressesSince  time.Time
 	place           discovery.DeviceNetwork // Of the last sweep that could tell
 	here            discovery.DeviceNetwork // See Here
+	hereSince       time.Time               // The interface has not left that network since
 	sweptHere       discovery.DeviceNetwork // here when the last sweep ended
+	gatewayMissed   int                     // Sweeps in a row since the gateway of here was heard
 	gatewaySeen     net.IP                  // The gateway when locate last looked
 	gatewayAsked    time.Time               // When locate last asked it
 	onHere          func()                  // Runs whenever here may have changed; may be nil
@@ -150,6 +152,7 @@ func NewDeviceDiscoveryWithOUI(interfaceName, ouiPath string, opts ...Option) *D
 		holders:         make(map[string]holder),
 		announced:       make(map[string]string),
 		undecided:       true,
+		hereSince:       time.Now(),
 		nameResolution:  true,                       // Enabled by default
 		deviceTTL:       deviceTTLHours * time.Hour, // Default: expire stale devices after 24h (fixes #829)
 		opener:          resolveCapture(opts...),
