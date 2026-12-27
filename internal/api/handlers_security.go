@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/MustardSeedNetworks/roots/pkg/apierr"
+	"github.com/MustardSeedNetworks/roots/pkg/apierr/classify"
 
 	"github.com/MustardSeedNetworks/seed/internal/dhcp"
 	"github.com/MustardSeedNetworks/seed/internal/diagnostics/gateway"
@@ -22,9 +23,12 @@ import (
 
 // RogueDHCPResponse represents rogue DHCP detection status.
 type RogueDHCPResponse struct {
-	Enabled bool   `json:"enabled"`
-	Running bool   `json:"running"`
+	Enabled bool `json:"enabled"`
+	Running bool `json:"running"`
+	// Error is why the detector is turned on but does not run, and Hint what
+	// to do about it.
 	Error   string `json:"error,omitempty"`
+	Hint    string `json:"hint,omitempty"`
 	Message string `json:"message,omitempty"`
 }
 
@@ -85,6 +89,10 @@ func (s *Server) handleRogueDHCP(w http.ResponseWriter, r *http.Request) {
 			Enabled: s.securitySettings.RogueEnabled(),
 			Running: s.rogueDetector().IsRunning(),
 		}
+		if resp.Enabled && !resp.Running {
+			problem := s.rogueProblem(r)
+			resp.Error, resp.Hint = problem.Message, problem.Hint
+		}
 		apierr.WriteJSON(w, r, logger, http.StatusOK, resp)
 
 	case http.MethodPost:
@@ -93,6 +101,19 @@ func (s *Server) handleRogueDHCP(w http.ResponseWriter, r *http.Request) {
 	default:
 		writeMethodNotAllowed(w, r)
 	}
+}
+
+// rogueProblem says why the detector does not run although it is turned on.
+func (s *Server) rogueProblem(r *http.Request) *apierr.Error {
+	loc := i18n.FromRequest(r)
+	refusal := s.interfaceRefusal(loc, s.rogueDetector().GetConfig().Interface, actionRogueDHCP)
+	if refusal != nil {
+		return refusal
+	}
+	if problem := classify.Cause(s.rogueDetector().Failure()); problem != nil {
+		return problem
+	}
+	return localErr(r, apierr.Unavailable, "errors.rogueDhcp.notRunning", "errors.rogueDhcp.notRunningHint")
 }
 
 // handleRogueDHCPAction handles POST requests to start/stop rogue DHCP detection.
@@ -139,7 +160,7 @@ func (s *Server) handleRogueDHCPStart(
 ) {
 	if !s.securitySettings.RogueEnabled() {
 		writeErr(w, r, apierr.New(apierr.Precondition, "Rogue DHCP detection is turned off, so it cannot be started.",
-			"Turn it on under Settings > Security, then start it again."))
+			"Turn it on under Settings > Network & Discovery, then start it again."))
 		return
 	}
 	if s.rogueDetector().IsRunning() {
@@ -226,6 +247,12 @@ func (s *Server) handleRogueDHCPConfig(w http.ResponseWriter, r *http.Request) {
 			KnownServers:     req.KnownServers,
 			AlertOnDetection: req.AlertOnDetection,
 		})
+		if invalid, ok := errors.AsType[securitysettings.KnownServerError](err); ok {
+			writeErr(w, r, apierr.Invalid("knownServers", localizer.T("errors.rogueDhcp.invalidServer"),
+				localizer.TWithData("errors.rogueDhcp.invalidServerHint", map[string]any{"number": invalid.Number}),
+			).WithCause(err))
+			return
+		}
 		if err != nil {
 			writeErr(w, r, osErr(r, err, "errors.config.failedToSave"))
 			return

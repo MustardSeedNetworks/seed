@@ -634,6 +634,33 @@
       "winrmPassword": "Contraseña de WinRM"
     }
   },
+  "rogueDhcp": {
+    "title": "Detección de servidores DHCP no autorizados",
+    "description": "Vigila si en la interfaz seleccionada aparecen servidores DHCP que no están en su lista. Seed solo escucha; no envía nada.",
+    "running": "La detección se está ejecutando en {{interface}}.",
+    "off": "La detección está desactivada.",
+    "enabled": "Buscar servidores DHCP no autorizados",
+    "alert": "Generar una alerta cuando un servidor desconocido ofrezca una dirección",
+    "alertHelp": "La alerta aparece en la página Alertas y, con una licencia Pro, también en la tarjeta Problemas de dispositivos de la página Topología.",
+    "noServers": "Aún no hay servidores conocidos. Hasta que añada los suyos, todo servidor DHCP cuenta como desconocido.",
+    "server": "Servidor DHCP conocido",
+    "addServer": "Añadir servidor",
+    "removeServer": "Quitar",
+    "removeServerNamed": "Quitar el servidor DHCP {{ip}}",
+    "invalidServer": "Introduzca una dirección IPv4, por ejemplo 192.0.2.1.",
+    "duplicateServer": "Ese servidor ya está en la lista.",
+    "save": "Guardar",
+    "readOnly": "Solo lectura — se requiere el rol de operador para cambiar la detección",
+    "found": "Servidores DHCP encontrados",
+    "noneFound": "Aún no se ha encontrado ningún servidor DHCP. Un servidor aparece aquí cuando ofrece una dirección a un dispositivo que la solicita.",
+    "known": "dirección en su lista",
+    "unknown": "no está en su lista",
+    "lastSeen": "{{mac}}, visto por última vez: {{time}}",
+    "allowServer": "Añadir a los servidores conocidos",
+    "allowServerNamed": "Añadir {{ip}} a los servidores conocidos",
+    "moreFound_one": "y {{count}} más",
+    "moreFound_other": "y {{count}} más"
+  },
   "guestAudit": {
     "title": "Auditoría de red de invitados",
     "description": "Sondea hosts que una red de invitados no debe alcanzar. Un objetivo alcanzable significa que el aislamiento no se está manteniendo.",

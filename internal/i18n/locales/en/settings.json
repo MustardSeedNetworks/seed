@@ -634,6 +634,33 @@
       "winrmPassword": "WinRM password"
     }
   },
+  "rogueDhcp": {
+    "title": "Rogue DHCP Detection",
+    "description": "Watch the selected interface for DHCP servers that are not in your list. Seed only listens; it sends nothing.",
+    "running": "The detection runs on {{interface}}.",
+    "off": "The detection is off.",
+    "enabled": "Look for rogue DHCP servers",
+    "alert": "Raise an alert when an unknown server offers an address",
+    "alertHelp": "The alert shows on the Alerts page and, with a Pro license, also on the Topology page's Device problems card.",
+    "noServers": "No known servers yet. Until you add yours, every DHCP server counts as unknown.",
+    "server": "Known DHCP server",
+    "addServer": "Add server",
+    "removeServer": "Remove",
+    "removeServerNamed": "Remove DHCP server {{ip}}",
+    "invalidServer": "Enter an IPv4 address, for example 192.0.2.1.",
+    "duplicateServer": "That server is already in the list.",
+    "save": "Save",
+    "readOnly": "Read-only — operator role required to change the detection",
+    "found": "DHCP servers found",
+    "noneFound": "No DHCP server found so far. A server shows here once it offers an address to a device that asks for one.",
+    "known": "address in your list",
+    "unknown": "not in your list",
+    "lastSeen": "{{mac}}, last seen {{time}}",
+    "allowServer": "Add to known servers",
+    "allowServerNamed": "Add {{ip}} to the known servers",
+    "moreFound_one": "and {{count}} more",
+    "moreFound_other": "and {{count}} more"
+  },
   "guestAudit": {
     "title": "Guest Network Audit",
     "description": "Probe hosts that a guest network must not reach. A reachable target means guest isolation is not holding.",

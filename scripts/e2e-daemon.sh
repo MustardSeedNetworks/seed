@@ -53,8 +53,13 @@ mkdir -p "$run_dir"
 #
 # --interface-policy-file gives the daemon an approvals file of its own that
 # approves every host interface (D-SEED-128), so the suites can run captures,
-# AutoTest and the other gated actions.
-"$repo_dir/scripts/e2e-approve-interfaces.sh" "$run_dir"
+# AutoTest and the other gated actions. SEED_E2E_APPROVE=none approves none, for
+# a spec about what Seed says then.
+if [ "${SEED_E2E_APPROVE:-all}" = none ]; then
+  (umask 022 && : >"$run_dir/interfaces")
+else
+  "$repo_dir/scripts/e2e-approve-interfaces.sh" "$run_dir"
+fi
 export SEED_LOGIN_MAX_ATTEMPTS="${SEED_LOGIN_MAX_ATTEMPTS:-200}"
 exec "$repo_dir/scripts/e2e-seed.sh" "$run_dir" \
   --config "$run_dir/config.json" --trusted-proxies 127.0.0.1,::1 --cert-dir "$run_dir/certs" \

@@ -331,14 +331,20 @@
     "nameParamRequiredHint": "Add `?name=<backup name>` using a name from the backup list.",
     "invalidBackupNameHint": "Use the exact name shown in the backup list."
   },
+  "rogueDhcp": {
+    "notRunning": "Rogue DHCP detection is turned on but does not run.",
+    "notRunningHint": "Check that the interface is connected. Seed starts the detection again when the link comes up; if it does not, restart Seed.",
+    "invalidServer": "Invalid DHCP server address",
+    "invalidServerHint": "Known server number {{number}} is not an IPv4 address. Example of a valid one: 192.0.2.1."
+  },
   "guestAudit": {
     "notEnabled": "The guest network audit is turned off.",
-    "noTargets": "No internal targets configured. Add at least one sensitive IP in Security settings.",
+    "noTargets": "No internal targets configured. Add at least one sensitive IP under Settings > Network & Discovery.",
     "invalidTarget": "Invalid target IP address",
     "invalidPort": "Port must be between 1 and 65535",
     "runFailed": "The guest network audit could not run.",
     "invalidTargetHint": "Target number {{number}} is not an IP address; enter the IPv4 or IPv6 address of a host on the guest network.",
-    "notEnabledHint": "Turn it on under Settings > Security, add at least one internal target, then run it again."
+    "notEnabledHint": "Turn it on under Settings > Network & Discovery, add at least one internal target, then run it again."
   },
   "vlan": {
     "failedToCreate": "Failed to create VLAN",

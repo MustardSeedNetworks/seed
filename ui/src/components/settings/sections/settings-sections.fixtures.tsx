@@ -40,6 +40,7 @@ import { InterfacesSettings } from './InterfacesSettings';
 import { LicenseSettings } from './LicenseSettings';
 import { LinkSettings } from './LinkSettings';
 import { PerformanceSettings } from './PerformanceSettings';
+import { RogueDhcpSettings } from './RogueDhcpSettings';
 import { SsoSettings } from './SsoSettings';
 import { ThresholdsSettings } from './ThresholdsSettings';
 import { UsersSettings } from './UsersSettings';
@@ -354,6 +355,15 @@ export const COPY_ONLY_SECTIONS: SectionFixture[] = [
     header: /guest network audit/i,
     render: () => <GuestNetworkAuditSettings />,
   },
+  {
+    name: 'RogueDhcpSettings',
+    header: /rogue dhcp|dhcp no autorizados/i,
+    render: () => (
+      <QueryClientProvider client={new QueryClient()}>
+        <RogueDhcpSettings />
+      </QueryClientProvider>
+    ),
+  },
 ];
 
 /**
@@ -392,6 +402,27 @@ export const API_GET_BODIES: Record<string, unknown> = {
     enabled: true,
     targets: [{ ip: '10.0.0.1', label: 'core' }],
     ports: [22, 443],
+  },
+  '/api/v1/telemetry/dhcp/rogue/config': {
+    enabled: true,
+    knownServers: ['192.0.2.1'],
+    alertOnDetection: true,
+    interface: 'eth0',
+  },
+  '/api/v1/telemetry/dhcp/rogue': { enabled: true, running: true },
+  '/api/v1/telemetry/dhcp/rogue/servers': {
+    servers: [
+      {
+        ip: '192.0.2.66',
+        mac: '02:00:5e:00:53:66',
+        firstSeen: '2026-12-27T08:00:00Z',
+        lastSeen: '2026-12-27T08:05:00Z',
+        offerCount: 3,
+        isAuthorized: false,
+      },
+    ],
+    rogueCount: 1,
+    authorizedCount: 0,
   },
   // The escalation section's rule picker reads only each alert's rule.
   '/api/v1/alerts?limit=1000': { count: 1, alerts: [{ rule: 'snmp-interface-down' }] },

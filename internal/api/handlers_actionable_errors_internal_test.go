@@ -157,5 +157,5 @@ func TestRogueDHCPStartRefusedWhenDisabled(t *testing.T) {
 
 	s.handleRogueDHCPStart(rec, req, nil, &RogueDHCPResponse{})
 
-	requireActionable(t, rec, errCase{"disabled", 422, apierr.Precondition, "", "Settings > Security"})
+	requireActionable(t, rec, errCase{"disabled", 422, apierr.Precondition, "", "Settings > Network & Discovery"})
 }

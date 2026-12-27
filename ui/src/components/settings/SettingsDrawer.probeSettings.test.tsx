@@ -89,7 +89,17 @@ const { mockApi, mockPut } = vi.hoisted(() => {
     mockApi: {
       get: (path: string): Promise<unknown> =>
         Promise.resolve(
-          path.includes('/users/me') ? { username: 'u', role: 'operator', isActive: true } : {},
+          path.includes('/users/me')
+            ? { username: 'u', role: 'operator', isActive: true }
+            : path.includes('/dhcp/rogue')
+              ? {
+                  servers: [],
+                  enabled: false,
+                  knownServers: [],
+                  alertOnDetection: false,
+                  interface: 'eth0',
+                }
+              : {},
         ),
       post: (): Promise<unknown> => Promise.resolve({}),
       put: (path: string, body: unknown): Promise<unknown> => put(path, body),

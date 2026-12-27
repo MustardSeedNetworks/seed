@@ -32,9 +32,17 @@ const { addressSettings, mockApi, mockPost, mockPut } = vi.hoisted(() => {
         Promise.resolve(
           path.includes('/users/me')
             ? { username: 'u', role: 'operator', isActive: true }
-            : path.includes('/telemetry/ipconfig/settings')
-              ? settings.load()
-              : {},
+            : path.includes('/dhcp/rogue')
+              ? {
+                  servers: [],
+                  enabled: false,
+                  knownServers: [],
+                  alertOnDetection: false,
+                  interface: 'eth0',
+                }
+              : path.includes('/telemetry/ipconfig/settings')
+                ? settings.load()
+                : {},
         ),
       post: (path: string, body: unknown): Promise<unknown> => post(path, body),
       put: (path: string, body: unknown): Promise<unknown> => put(path, body),

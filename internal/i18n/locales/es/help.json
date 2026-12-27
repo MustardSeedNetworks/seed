@@ -351,7 +351,7 @@
           "description": "Evalúa la postura de seguridad de dispositivos de red incluyendo puertos abiertos, servicios obsoletos y configuraciones incorrectas."
         },
         "rogueDhcp": {
-          "term": "Detección de DHCP Malicioso",
+          "term": "Detección de servidores DHCP no autorizados",
           "description": "Detecta servidores DHCP no autorizados en la red que podrían interceptar tráfico o asignar configuraciones maliciosas. Cada interfaz donde uno ofrece aparece en la tarjeta Problemas de dispositivos de la página Topología hasta que todos esos servidores dejan de ofrecer."
         }
       },
