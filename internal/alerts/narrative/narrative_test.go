@@ -308,3 +308,27 @@ func assertData(t *testing.T, what string, got, want map[string]any) {
 		}
 	}
 }
+
+// The alert stays open over later failures, so it names the schedule and leaves
+// the reason to the schedule's page.
+func TestExplainAFailedScheduledReportInBothLanguages(t *testing.T) {
+	n, ok := narrative.Explain(narrative.Cluster{Cause: &alerts.Alert{
+		ID: 1, Rule: alerts.RuleReportScheduleFailed, CreatedAt: base(),
+		Metadata: evidence(t, alerts.ReportScheduleEvidence{ScheduleID: "s1", Name: "Nightly"}),
+	}})
+	if !ok {
+		t.Fatal("Explain = false, want a narrative")
+	}
+	for language, want := range map[string]string{
+		"en": `The scheduled report "Nightly" failed.`,
+		"es": "El informe programado «Nightly» falló.",
+	} {
+		text := n.Render(i18n.NewLocalizer(language).TWithData)
+		if text.Summary != want {
+			t.Errorf("%s summary = %q, want %q", language, text.Summary, want)
+		}
+		if strings.Contains(text.NextCheck+text.Evidence[0], "api.narrative") {
+			t.Errorf("%s text is missing: %+v", language, text)
+		}
+	}
+}

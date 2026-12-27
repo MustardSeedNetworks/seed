@@ -54,6 +54,11 @@
     "validationFailed": "Validation failed"
   },
   "narrative": {
+    "reportSchedule": {
+      "summary": "The scheduled report \"{{name}}\" failed.",
+      "evidence": "It failed at {{time}}.",
+      "next": "Open Reports. The schedule shows why its last run failed and what to do. This alert resolves with the next run that works."
+    },
     "interfaceDown": {
       "summary": "Interface {{interface}} on {{device}} went down while it was administratively up.",
       "summaryWithBgp": "Interface {{interface}} on {{device}} went down while it was administratively up. BGP sessions on {{device}} that dropped after it: {{peers}}.",

@@ -79,6 +79,7 @@ type EDPCapture struct {
 	ctx           context.Context
 	cancel        context.CancelFunc
 	started       bool
+	heard         func() // called after a frame was stored; may be nil
 }
 
 // NewEDPCapture creates a new EDP capture instance bound to the given capture
@@ -239,6 +240,9 @@ func (c *EDPCapture) processPacket(packet gopacket.Packet, vlan uint16) {
 	c.mu.Lock()
 	c.neighbors[key] = neighbor
 	c.mu.Unlock()
+	if c.heard != nil {
+		c.heard()
+	}
 }
 
 // parseEDPTLVs parses EDP TLV data.

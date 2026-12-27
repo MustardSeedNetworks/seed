@@ -179,7 +179,7 @@ func getCurrentLeasePlatform(interfaceName string) (*LeaseInfo, error) {
 		if lease.IPAddress != "" {
 			return lease, nil
 		}
-		return nil, &InterfaceError{Message: "no DHCP lease"}
+		return nil, &InterfaceError{Message: "no DHCP lease", Kind: KindNoLease}
 	}
 
 	result := &TestResult{}
@@ -195,7 +195,7 @@ func getCurrentLeasePlatform(interfaceName string) (*LeaseInfo, error) {
 func populateLeaseFromInterface(interfaceName string, lease *LeaseInfo) error {
 	iface, err := net.InterfaceByName(interfaceName)
 	if err != nil {
-		return &InterfaceError{Message: "interface not found: " + err.Error()}
+		return &InterfaceError{Message: "interface not found: " + err.Error(), Kind: KindMissing}
 	}
 
 	addrs, err := iface.Addrs()

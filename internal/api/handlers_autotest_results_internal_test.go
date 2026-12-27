@@ -13,6 +13,8 @@ import (
 
 	"github.com/stretchr/testify/require"
 
+	"github.com/MustardSeedNetworks/roots/pkg/pdfdoc/pdfdoctest"
+
 	"github.com/MustardSeedNetworks/seed/internal/app"
 	"github.com/MustardSeedNetworks/seed/internal/diagnostics/autotest"
 	"github.com/MustardSeedNetworks/seed/internal/license"
@@ -192,7 +194,7 @@ func TestAutotestResultExportsCompareARetest(t *testing.T) {
 	require.Equal(t, []string{"dhcp", "pass"}, rows[2][7:9])
 	require.Equal(t, []string{before.ID, "fail"}, rows[2][13:])
 
-	w = exportAutotest(t, s, after.ID, "pdf")
+	w = exportAutotest(t, s, after.ID, "pdf&language=en")
 	require.Equal(t, http.StatusOK, w.Code, w.Body.String())
 	require.True(t, bytes.HasPrefix(w.Body.Bytes(), []byte("%PDF-")))
 
@@ -221,13 +223,19 @@ func TestAutotestResultPDFIsPro(t *testing.T) {
 	s := newAutotestResultsTestServer(t)
 	rep := keptRun(t, s, "B2-3F-R301-P07")
 
-	w := exportAutotest(t, s, rep.ID, "pdf")
+	w := exportAutotest(t, s, rep.ID, "pdf&language=en")
 	require.Equal(t, http.StatusOK, w.Code, w.Body.String())
 	require.Equal(t, "application/pdf", w.Header().Get("Content-Type"))
 	require.True(t, bytes.HasPrefix(w.Body.Bytes(), []byte("%PDF-")))
 
+	w = exportAutotest(t, s, rep.ID, "pdf&language=es")
+	require.Equal(t, http.StatusOK, w.Code, w.Body.String())
+	require.Contains(t, pdfdoctest.Text(t, w.Body.Bytes()), "Resultado de AutoTest")
+	require.Equal(t, http.StatusBadRequest, exportAutotest(t, s, rep.ID, "pdf&language=fr").Code)
+	require.Equal(t, http.StatusBadRequest, exportAutotest(t, s, rep.ID, "pdf").Code)
+
 	s.licenseMgr = licenseManagerAt(t, license.TierStarter)
-	requireFeatureGate(t, exportAutotest(t, s, rep.ID, "pdf"), "audit_pdf")
+	requireFeatureGate(t, exportAutotest(t, s, rep.ID, "pdf&language=en"), "audit_pdf")
 	require.Equal(t, http.StatusOK, exportAutotest(t, s, rep.ID, "csv").Code)
 }
 

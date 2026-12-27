@@ -21,6 +21,13 @@ func (s *GeneratorService) GenerateFromTemplate(
 	format ExportFormat,
 	params ReportParams,
 ) (*Report, error) {
+	return s.startFromTemplate(ctx, templateID, format, params, func(error) {})
+}
+
+// startFromTemplate is GenerateFromTemplate with the done of start.
+func (s *GeneratorService) startFromTemplate(
+	ctx context.Context, templateID string, format ExportFormat, params ReportParams, done func(error),
+) (*Report, error) {
 	tmpl, ok := s.templates.Get(templateID)
 	if !ok {
 		return nil, fmt.Errorf("template not found: %s", templateID)
@@ -32,7 +39,7 @@ func (s *GeneratorService) GenerateFromTemplate(
 		return nil, fmt.Errorf("format %s not supported by template %s", format, templateID)
 	}
 
-	return s.Generate(ctx, tmpl.Type, format, params)
+	return s.start(ctx, tmpl.Type, format, params, done)
 }
 
 // GetReport retrieves a report by ID.

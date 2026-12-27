@@ -38,9 +38,15 @@ type ReportRepo interface {
 type ScheduleRepo interface {
 	// ListSchedules returns every persisted scheduled report.
 	ListSchedules(ctx context.Context) ([]ScheduledReport, error)
-	// SaveSchedule upserts a scheduled-report row.
+	// SaveSchedule upserts a scheduled-report row, and resolves the alert of one
+	// that is switched off.
 	SaveSchedule(ctx context.Context, sr *ScheduledReport) error
-	// DeleteSchedule removes a scheduled-report row.
+	// FinishRun stores sr.Outcome, the end of a run that is stored as running,
+	// and resolves the schedule's alert when the run worked. It reports false
+	// and changes nothing when the schedule is gone, switched off or no longer
+	// waits for reportID, the report of that run.
+	FinishRun(ctx context.Context, sr *ScheduledReport, reportID string) (bool, error)
+	// DeleteSchedule removes a scheduled-report row and resolves its alert.
 	DeleteSchedule(ctx context.Context, id string) error
 }
 

@@ -22,6 +22,7 @@ func TestReprofileSNMPSilentAsksOnlyTheSilentDevicesAgain(t *testing.T) {
 
 	const silent, answered, collected = "192.0.2.1", "192.0.2.2", "192.0.2.3"
 	const refused = "192.0.2.4"
+	p.SetPresent(map[string]bool{silent: true, answered: true, collected: true, refused: true})
 	before := time.Now().Add(-time.Hour)
 	answeredProfile := &DeviceProfile{ProfiledAt: before, SNMPInfo: &SNMPInfo{SysName: "core"}}
 	collectedProfile := &DeviceProfile{ProfiledAt: before}

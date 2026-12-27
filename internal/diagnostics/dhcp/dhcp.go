@@ -278,7 +278,20 @@ func CurrentLease(iface string) (*LeaseInfo, error) {
 // InterfaceError represents an interface-related error.
 type InterfaceError struct {
 	Message string
+	// Kind is set for the two answers a caller words itself.
+	Kind InterfaceErrorKind
 }
+
+// InterfaceErrorKind tells an interface that holds no lease from one that is
+// not there.
+type InterfaceErrorKind int
+
+// Interface error kinds.
+const (
+	KindOther InterfaceErrorKind = iota
+	KindNoLease
+	KindMissing
+)
 
 func (e *InterfaceError) Error() string {
 	return e.Message

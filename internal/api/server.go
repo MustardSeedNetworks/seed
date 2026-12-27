@@ -531,7 +531,7 @@ func NewServer(d Deps) (*Server, error) {
 
 	// Set up link state change callback
 	s.linkMonitor().OnStateChange(s.onLinkStateChange)
-	s.linkMonitor().OnMoved(s.rescanAfterMove)
+	s.linkMonitor().OnMoved(s.rescanAfterLinkUp)
 
 	// Initialize network services (DNS, device discovery subnets)
 	s.initNetworkServices(cfg)

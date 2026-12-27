@@ -374,7 +374,7 @@ func TestDNSStage(t *testing.T) {
 			Resolved: []string{"192.0.2.1"},
 		}
 	}
-	failed := &dns.LookupResult{Outcome: dns.OutcomeFailed, Status: dns.StatusError, Error: "timeout"}
+	failed := &dns.LookupResult{Outcome: dns.OutcomeFailed, Status: dns.StatusError, Err: errors.New("refused")}
 	tests := []struct {
 		name    string
 		res     *dns.TestResult
@@ -454,7 +454,7 @@ func TestGatewayStage(t *testing.T) {
 		},
 		{"unreachable", &gateway.PingStats{
 			Gateway: "10.0.0.1", Status: gateway.StatusError,
-			Results: []gateway.PingResult{{Error: "ping timeout"}},
+			Results: []gateway.PingResult{{Err: gateway.ErrNoReply}},
 		}, autotest.OutcomeFail, autotest.ReasonUnreachable},
 		{"no gateway", &gateway.PingStats{Status: gateway.StatusError}, autotest.OutcomeFail, autotest.ReasonNoGateway},
 	}
@@ -464,6 +464,26 @@ func TestGatewayStage(t *testing.T) {
 			st := autotest.GatewayStage(func(context.Context) *gateway.PingStats { return tc.stats })
 			check(t, runOne(t, st, autotest.Spec{}), tc.outcome, tc.reason)
 		})
+	}
+}
+
+// An error without a code of its own is told by its message.
+func TestAStageKeepsTheMessageOfAnErrorWithoutACause(t *testing.T) {
+	t.Parallel()
+	refused := errors.New("refused")
+	stages := map[string]autotest.Stage{
+		"dns": autotest.DNSStage(func(context.Context) *dns.TestResult {
+			return &dns.TestResult{Forward: &dns.LookupResult{Outcome: dns.OutcomeFailed, Err: refused}}
+		}),
+		"gateway": autotest.GatewayStage(func(context.Context) *gateway.PingStats {
+			return &gateway.PingStats{Gateway: "10.0.0.1", Results: []gateway.PingResult{{Err: refused}}}
+		}),
+	}
+	for name, stage := range stages {
+		got := stage.Run(t.Context(), "", autotest.Spec{})
+		if got.Message != "refused" || got.Cause != "" {
+			t.Errorf("%s: message %q, cause %q; want the message alone", name, got.Message, got.Cause)
+		}
 	}
 }
 

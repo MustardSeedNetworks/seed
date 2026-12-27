@@ -65,7 +65,54 @@ function cardStatus(
   if (error) {
     return 'error';
   }
+  if (schedules.some((s) => s.enabled && s.lastOutcome?.result === 'failed')) {
+    return 'error';
+  }
   return schedules.some((s) => s.enabled) ? 'success' : 'unknown';
+}
+
+/** A run this long after it was due is worth telling: a minute is the scheduler's own step. */
+const LATE_MS = 60 * 60 * 1000;
+
+/** How the last run went and, when it failed, why and what to do. */
+function LastRun({ schedule }: { schedule: ReportScheduleInfo }): JSX.Element | null {
+  const { t } = useTranslation('cards');
+  const locale = useLocale();
+  const { id, lastRun, lastOutcome } = schedule;
+  if (!lastRun) {
+    return null;
+  }
+  const at = (time: string): string => new Date(time).toLocaleString(locale);
+  const due = lastOutcome?.due;
+  const reason = lastOutcome?.reason;
+  const values = { id, minutes: lastOutcome?.minutes, path: lastOutcome?.path };
+  return (
+    <div data-testid={`schedule-last-run-${id}`}>
+      <CardRow
+        label={t('reportSchedules.outcome.lastRun')}
+        value={
+          lastOutcome
+            ? t(`reportSchedules.outcome.${lastOutcome.result}`, { time: at(lastRun) })
+            : at(lastRun)
+        }
+        status={lastOutcome?.result === 'failed' ? 'error' : undefined}
+      />
+      {due && Date.parse(lastRun) - Date.parse(due) > LATE_MS ? (
+        <p className="caption text-text-muted">
+          {t('reportSchedules.outcome.late', { due: at(due), ran: at(lastRun) })}
+        </p>
+      ) : null}
+      {reason ? (
+        <ApiActionError
+          error={{
+            message: t(`reportSchedules.outcome.reasons.${reason}.message`, values),
+            hint: t(`reportSchedules.outcome.reasons.${reason}.hint`, values),
+          }}
+          data-testid={`schedule-failure-${id}`}
+        />
+      ) : null}
+    </div>
+  );
 }
 
 interface EditorProps {
@@ -350,6 +397,7 @@ export function ScheduledReportsCard({
                 : t('reportSchedules.paused')
             }
           />
+          <LastRun schedule={s} />
           {editing?.id === s.id ? (
             editor
           ) : onSave && onDelete && editing === null ? (

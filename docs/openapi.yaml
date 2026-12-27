@@ -2669,6 +2669,8 @@ components:
                     type: string
                 osGuess:
                     type: string
+                outsideScan:
+                    type: boolean
                 profile:
                     $ref: '#/components/schemas/DeviceProfile'
                 snmpData:
@@ -8643,6 +8645,34 @@ components:
                 - status
                 - createdAt
             type: object
+        ReportRunOutcome:
+            additionalProperties: false
+            properties:
+                due:
+                    type: string
+                minutes:
+                    type: number
+                path:
+                    type: string
+                reason:
+                    enum:
+                        - noLanguage
+                        - groupUnavailable
+                        - tookTooLong
+                        - diskFull
+                        - notWritable
+                        - interrupted
+                        - other
+                    type: string
+                result:
+                    enum:
+                        - running
+                        - worked
+                        - failed
+                    type: string
+            required:
+                - result
+            type: object
         ReportScheduleInfo:
             additionalProperties: false
             properties:
@@ -8661,6 +8691,8 @@ components:
                         - en
                         - es
                     type: string
+                lastOutcome:
+                    $ref: '#/components/schemas/ReportRunOutcome'
                 lastRun:
                     type: string
                 name:
@@ -10330,6 +10362,16 @@ components:
         StageReport:
             additionalProperties: false
             properties:
+                cause:
+                    enum:
+                        - timeout
+                        - notPermitted
+                        - nameNotFound
+                        - noLease
+                        - interfaceMissing
+                        - addressInvalid
+                        - locationServices
+                    type: string
                 durationMs:
                     type: integer
                 message:
@@ -14645,6 +14687,15 @@ paths:
                         - json
                         - csv
                         - pdf
+                    type: string
+                - description: The language of the pdf, that of the user asking for it. A pdf without one is refused with 400. The csv and json carry codes and are the same in both.
+                  in: query
+                  name: language
+                  required: false
+                  schema:
+                    enum:
+                        - en
+                        - es
                     type: string
             responses:
                 "200":

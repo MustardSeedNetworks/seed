@@ -31,6 +31,7 @@ type movingComputer struct {
 	address string      // of the device
 	before  []*ARPEntry // what the system still lists of the place before
 	noIP    bool
+	silent  bool // the device ignores ping
 	sweeps  int
 	started chan struct{} // receives when a sweep begins
 	stored  []discovery.DeviceSweep
@@ -107,7 +108,10 @@ func newMovingComputer(t *testing.T) *movingComputer {
 		case <-time.After(time.Second):
 		}
 		m.mu.Lock()
-		there := []string{"192.0.2.1", m.address}
+		there := []string{"192.0.2.1"}
+		if !m.silent {
+			there = append(there, m.address)
+		}
 		m.mu.Unlock()
 		results := make([]PingResult, len(ips))
 		for i, ip := range ips {
@@ -186,7 +190,9 @@ func TestALinkThatFlapsLeavesOneScan(t *testing.T) {
 			require.ErrorIs(t, m.Scan(t.Context()), ErrScanInProgress)
 		}
 		require.NoError(t, <-done)
-		require.Equal(t, 6, m.sweeps)
+		// Two changes at once lead to one sweep, or to one each if it began between them.
+		require.GreaterOrEqual(t, m.sweeps, 1+5)
+		require.LessOrEqual(t, m.sweeps, 1+2*5)
 		require.Len(t, m.macsStored(t), 2)
 	})
 }
@@ -206,6 +212,24 @@ func TestAScanThatStartsOverWaitsForAnAddress(t *testing.T) {
 
 		m.setNoIP(true)
 		require.ErrorContains(t, m.Scan(t.Context()), "no address", "a new scan does not wait")
+	})
+}
+
+// Without an address the listener cannot join, and would hear no names in this scan.
+func TestTheNamesAreListenedForOnceThereIsAnAddress(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		m := newMovingComputer(t)
+		m.setNoIP(true)
+		joined := make(chan int, 9) // the sweeps begun before
+		m.joinMDNS = func() { joined <- len(m.started) }
+		done := make(chan error, 1)
+		go func() { done <- m.ScanAfterLinkUp(t.Context()) }()
+		time.Sleep(10 * time.Second)
+		require.Empty(t, joined)
+		m.setNoIP(false)
+		require.NoError(t, <-done)
+		require.Len(t, joined, 1)
+		require.Zero(t, <-joined)
 	})
 }
 
@@ -258,8 +282,9 @@ func TestADroppedRoundSaysNothingAboutTheNetworks(t *testing.T) {
 // The dropped round has heard the old device, whose address nobody has at the new place.
 func TestTheOldPlacesDeviceIsNotStoredAtTheNewOne(t *testing.T) {
 	for name, before := range map[string][]*ARPEntry{
-		"forgotten by the system":    nil,
-		"still listed by the system": {{IP: "192.0.2.2", MAC: oldDevice, State: neighStale}},
+		"forgotten by the system":        nil,
+		"still reachable for the system": {{IP: "192.0.2.2", MAC: oldDevice, State: neighReachable}},
+		"still listed by the system":     {{IP: "192.0.2.2", MAC: oldDevice, State: neighStale}},
 	} {
 		t.Run(name, func(t *testing.T) {
 			synctest.Test(t, func(t *testing.T) {

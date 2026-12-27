@@ -27,7 +27,7 @@ func LinkStage(read LinkReader) Stage {
 	return Stage{Name: StageLink, Run: func(_ context.Context, iface string, _ Spec) StageReport {
 		st, err := read(iface)
 		if err != nil {
-			return StageReport{Outcome: OutcomeUnknown, Reason: ReasonError, Message: err.Error()}
+			return failed(OutcomeUnknown, ReasonError, err)
 		}
 		if !st.Carrier {
 			return StageReport{Outcome: OutcomeFail, Reason: ReasonNoCarrier}
@@ -59,7 +59,7 @@ func CableStage(read LinkReader, test func() *cable.TestResult) Stage {
 		}
 		r := StageReport{Outcome: OutcomePass, Reason: ReasonOK}
 		for _, p := range res.Pairs {
-			r.Readings = append(r.Readings, Reading{Label: "pair " + p.Pair, Value: pairValue(p)})
+			r.Readings = append(r.Readings, Reading{Label: pairLabel + p.Pair, Value: pairValue(p)})
 		}
 		if res.Status != cable.StatusOK {
 			r.Outcome, r.Reason = OutcomeFail, ReasonCableFault
@@ -68,6 +68,9 @@ func CableStage(read LinkReader, test func() *cable.TestResult) Stage {
 		return r
 	}}
 }
+
+// pairLabel starts the label of a cable pair's reading.
+const pairLabel = "pair "
 
 func pairValue(p cable.PairResult) string {
 	if p.LengthM == nil {
@@ -91,10 +94,10 @@ func DHCPStage(read LinkReader, lease LeaseReader) Stage {
 			if st, linkErr := read(iface); linkErr == nil && st.HasIP {
 				return StageReport{Outcome: OutcomeSkipped, Reason: ReasonNoLeaseFound}
 			}
-			return StageReport{Outcome: OutcomeFail, Reason: ReasonNoAddress, Message: err.Error()}
+			return failed(OutcomeFail, ReasonNoAddress, err)
 		}
 		if err != nil {
-			return StageReport{Outcome: OutcomeUnknown, Reason: ReasonError, Message: err.Error()}
+			return failed(OutcomeUnknown, ReasonError, err)
 		}
 		r := StageReport{Outcome: OutcomePass, Reason: ReasonOK, Readings: compact([]Reading{
 			{Label: "server", Value: l.ServerIP},
@@ -130,7 +133,8 @@ func DNSStage(test func(ctx context.Context) *dns.TestResult) Stage {
 		})}
 		switch {
 		case best.Outcome != dns.OutcomeResolved:
-			r.Outcome, r.Reason, r.Message = OutcomeFail, ReasonNoAnswer, best.Error
+			r.Outcome, r.Reason = OutcomeFail, ReasonNoAnswer
+			r.explain(best.Err)
 		case best.Status == dns.StatusWarning || best.Status == dns.StatusError:
 			r.Outcome, r.Reason = OutcomeWarn, ReasonSlow
 		default:
@@ -193,7 +197,7 @@ func GatewayStage(test func(context.Context) *gateway.PingStats) Stage {
 		case !st.Reachable:
 			r.Outcome, r.Reason = OutcomeFail, ReasonUnreachable
 			if len(st.Results) > 0 {
-				r.Message = st.Results[len(st.Results)-1].Error
+				r.explain(st.Results[len(st.Results)-1].Err)
 			}
 		case st.Status == gateway.StatusSuccess:
 			r.Outcome, r.Reason = OutcomePass, ReasonOK
@@ -248,7 +252,7 @@ func InternetStage(targets func(ctx context.Context) ([]Target, error), ping Pin
 	return Stage{Name: StageInternet, Run: func(ctx context.Context, iface string, _ Spec) StageReport {
 		ts, err := targets(ctx)
 		if err != nil {
-			return StageReport{Outcome: OutcomeUnknown, Reason: ReasonError, Message: err.Error()}
+			return failed(OutcomeUnknown, ReasonError, err)
 		}
 		if len(ts) == 0 {
 			return StageReport{Outcome: OutcomeSkipped, Reason: ReasonNoTargets}

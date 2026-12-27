@@ -297,7 +297,13 @@ jobs:
         SEED_NEIGHBOURS_VISIBLE=1 go test ./internal/discovery/enumerate/ -run 'StatesMatch|ReadARPTablePlatform|SenderIsTold' -v
         ./scripts/test-macos-untrust.sh
         go test ./internal/api/ -run GoingBackAVersion -v
-      windows-test-command: SKIP_NETWORK_TESTS=1 go test -v ./...
+      # The second run adds network adapters, which other packages' tests would
+      # try to use. The grep fails the job when that test was skipped, renamed
+      # or failed: tee hides go test's own exit code.
+      windows-test-command: |
+        SKIP_NETWORK_TESTS=1 go test -v ./...
+        SEED_ADAPTER_TESTS=1 go test -v -count=1 -run '^TestTheStatesMatchGetNetNeighbor$' ./internal/discovery/enumerate/ | tee "$RUNNER_TEMP/adapter-test.log"
+        grep -q '^--- PASS: TestTheStatesMatchGetNetNeighbor ' "$RUNNER_TEMP/adapter-test.log"
       extra-command: |
         node --test scripts/check-ui-file-reachability.test.ts
         node scripts/check-ui-file-reachability.ts
@@ -1355,8 +1361,10 @@ jobs:
             exit 1
           fi
           echo "Expected UIBuildHash: $EXPECTED"
+          TEXTS=$(mktemp)
           for bin in seed-linux-amd64 seed-linux-arm64; do
-            if strings "$bin" | grep -F "$EXPECTED" >/dev/null; then
+            strings "$bin" > "$TEXTS"
+            if grep -qF "$EXPECTED" "$TEXTS"; then
               echo "  ✓ $bin: UIBuildHash embedded correctly"
             else
               echo "::error::$bin does not contain UIBuildHash $EXPECTED"

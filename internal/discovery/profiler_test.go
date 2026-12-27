@@ -278,6 +278,8 @@ func TestDeviceProfiler_StartStop(t *testing.T) {
 
 	profiler := discovery.NewDeviceProfiler(cfg, testutil.StaticSNMPCredentials{Session: snmpSession})
 
+	profiler.SetPresent(map[string]bool{"192.0.2.10": true, "192.0.2.11": true, "192.0.2.12": true})
+
 	// QueueProfile is the observable for started/stopped: it refuses work
 	// whenever the worker pool is down (#930).
 	if err := profiler.QueueProfile("192.0.2.10"); err == nil {

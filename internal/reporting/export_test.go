@@ -81,9 +81,10 @@ func (s *SchedulerService) ExportRunScheduledReport(ctx context.Context, schedul
 	s.runScheduledReport(ctx, schedule)
 }
 
-// ExportGenerateScheduled exposes the generateScheduled method for testing.
+// ExportGenerateScheduled starts a run of schedule without noting it.
 func (s *SchedulerService) ExportGenerateScheduled(ctx context.Context, schedule *ScheduledReport) error {
-	return s.generateScheduled(ctx, schedule)
+	_, err := s.startScheduled(ctx, schedule, func(error) {})
+	return err
 }
 
 // ExportSaveSchedule exposes the saveSchedule method for testing.
@@ -114,3 +115,6 @@ func (s *GeneratorService) GetReportsPath() string {
 func (s *SchedulerService) ExportTemplate(id string) (*Template, bool) {
 	return s.generator.templates.Get(id)
 }
+
+// ExportFailedRun exposes failedRun for testing.
+func ExportFailedRun(cause error) *RunOutcome { return failedRun(cause) }

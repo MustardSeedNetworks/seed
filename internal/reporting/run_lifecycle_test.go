@@ -128,6 +128,10 @@ func (r *memScheduleRepo) ListSchedules(context.Context) ([]reporting.ScheduledR
 func (r *memScheduleRepo) SaveSchedule(context.Context, *reporting.ScheduledReport) error {
 	return nil
 }
+
+func (r *memScheduleRepo) FinishRun(context.Context, *reporting.ScheduledReport, string) (bool, error) {
+	return true, nil
+}
 func (r *memScheduleRepo) DeleteSchedule(context.Context, string) error { return nil }
 
 // TestSchedulerContainsAPanickingReport: two schedules come due in the same

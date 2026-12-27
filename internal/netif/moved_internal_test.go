@@ -76,7 +76,7 @@ func TestATickReportsAMoveOnce(t *testing.T) {
 	}
 	m.lastState = LinkStateUp
 	moved := make(chan string, 9)
-	m.OnMoved(func(name string) { moved <- name })
+	m.OnMoved(func(event LinkEvent) { moved <- event.Interface })
 	m.OnStateChange(func(LinkEvent) { t.Error("the link did not change") })
 	quiet := func(when string) {
 		t.Helper()
@@ -148,7 +148,7 @@ func TestTheLinkGoesDownAndComesUp(t *testing.T) {
 	m.minCallbackGap = 0
 	events := make(chan LinkState, 9)
 	m.OnStateChange(func(event LinkEvent) { events <- event.State })
-	m.OnMoved(func(string) { t.Error("the change of the link says it already") })
+	m.OnMoved(func(LinkEvent) { t.Error("the change of the link says it already") })
 	tick := func(state LinkState, err error) {
 		m.read = func(string) (LinkState, []netip.Prefix, error) { return state, nil, err }
 		m.seen.at = time.Now().Add(-time.Hour) // and it slept
@@ -198,4 +198,25 @@ func TestTheStateOfTheInterfaceBeforeIsNotThatOfTheNewOne(t *testing.T) {
 	}
 	m.handlePollTick()
 	require.Equal(t, LinkStateUnknown, m.GetState())
+}
+
+func TestEachEventHasAHigherNumberThanTheOneBefore(t *testing.T) {
+	m := NewLinkMonitor("test0")
+	m.minCallbackGap = 0
+	events := make(chan LinkEvent, 9)
+	m.OnStateChange(func(event LinkEvent) { events <- event })
+	m.OnMoved(func(event LinkEvent) { events <- event })
+	report := func(state LinkState) uint64 {
+		m.read = func(string) (LinkState, []netip.Prefix, error) { return state, nil, nil }
+		m.handlePollTick()
+		return (<-events).Change
+	}
+	up := report(LinkStateUp)
+	m.notifyMoved()
+	moved := <-events
+	require.Equal(t, LinkStateUp, moved.State)
+	require.Greater(t, moved.Change, up)
+	require.Greater(t, report(LinkStateDown), moved.Change)
+	m.notifyMoved()
+	require.Empty(t, events, "without a link it leads nowhere")
 }

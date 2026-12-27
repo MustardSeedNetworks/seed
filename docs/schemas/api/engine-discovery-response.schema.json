@@ -228,6 +228,9 @@
         "isRouter": {
           "type": "boolean"
         },
+        "outsideScan": {
+          "type": "boolean"
+        },
         "hasDuplicateIP": {
           "type": "boolean"
         },

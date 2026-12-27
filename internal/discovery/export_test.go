@@ -46,7 +46,9 @@ func NewEnumerateStageForTest(reg *DeviceRegistry, cfg *EngineConfig) Enumerator
 
 // NewEnrichStageForTest builds the enrich stage (no components) as its port.
 func NewEnrichStageForTest(reg *DeviceRegistry, cfg *EngineConfig) Enricher {
-	return &enrichStage{registry: reg, config: cfg}
+	return &enrichStage{
+		registry: reg, config: cfg, hasAddress: func(*DiscoveredDevice) bool { return true },
+	}
 }
 
 // EngineTestAccessor provides access to Engine's private fields for testing.

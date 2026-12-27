@@ -37,7 +37,7 @@ func TestASweepSaysWhoWasHeardOverIPv6(t *testing.T) {
 	d.SetGatewayLookup(func(string) (string, error) { return "192.0.2.1", nil })
 	d.devices[oldMAC] = &DiscoveredDevice{MAC: oldMAC, IP: "192.0.2.77", LastSeen: time.Now().Add(-time.Hour)}
 
-	d.aggregateResults(ndpSweep{
+	d.aggregateResults(time.Now(), ndpSweep{
 		neighbors: []NDPNeighbor{
 			{IPv6: "fe80::1", MAC: oldMAC, LastSeen: time.Now()},
 			{IPv6: "fe80::2", MAC: gatewayMAC, LastSeen: time.Now()},
@@ -55,6 +55,6 @@ func TestASweepSaysWhoWasHeardOverIPv6(t *testing.T) {
 	require.False(t, sweep.Heard[d.devices[gatewayMAC]].IPv6Only, "it was heard over IPv4 too")
 	require.Equal(t, []string{"fe80::2"}, sweep.Heard[d.devices[gatewayMAC]].IPv6)
 
-	d.aggregateResults(ndpSweep{err: errNoTable})
+	d.aggregateResults(time.Now(), ndpSweep{err: errNoTable})
 	require.Empty(t, stored.sweeps[1].Covered, "nobody counts as missed")
 }

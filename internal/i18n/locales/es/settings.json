@@ -158,7 +158,7 @@
     "ouiFilePath": "Ruta del archivo de base de datos OUI",
     "ouiFileDesc": "Ruta al archivo IEEE OUI para búsqueda de fabricantes",
     "targetNetworks": "Redes objetivo",
-    "targetNetworksDesc": "Agregar subredes más allá de la interfaz local para escanear dispositivos (ej., VLANs de servidor, redes remotas).",
+    "targetNetworksDesc": "Agregar subredes más allá de la interfaz local para escanear dispositivos (ej., VLANs de servidor, redes remotas). Seed solo consulta los detalles de un dispositivo si su dirección está en una red que Seed escanea. Si un switch está en una red de gestión propia, agregue aquí esa red.",
     "cidrPlaceholder": "CIDR (ej., 10.0.0.0/24)",
     "namePlaceholder": "Nombre (opcional, ej., VLAN de servidor)",
     "addNetwork": "+ Agregar red",
