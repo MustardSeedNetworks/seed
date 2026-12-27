@@ -61,9 +61,8 @@ func (f *fakeWiFi) RequestPath(_ string, local, peer netip.Addr) radio.Path {
 func (f *fakeWiFi) Enable(context.Context, string) (wificapture.Monitor, error) {
 	return f, f.enableErr
 }
-func (*fakeWiFi) Name() string                    { return "seedmon0" }
-func (*fakeWiFi) TakeAgain(context.Context) error { return nil }
-func (*fakeWiFi) Removed(context.Context) bool    { return false }
+func (*fakeWiFi) Name() string                 { return "seedmon0" }
+func (*fakeWiFi) Removed(context.Context) bool { return false }
 
 func (*fakeWiFi) NextChannel(context.Context) error { return nil }
 func (f *fakeWiFi) GiveBack() error                 { return f.backErr }

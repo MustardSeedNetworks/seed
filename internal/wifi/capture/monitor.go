@@ -13,9 +13,12 @@ var ErrNotGivenBack = errors.New("the Wi-Fi card was not given back")
 // then.
 var ErrCutOff = errors.New("the Wi-Fi card was off its network meanwhile")
 
-// ErrCardUp means the card was switched on again during the capture, so the
+// ErrCardUp means something else switched the card on during the capture, so the
 // radio cannot be moved.
-var ErrCardUp = errors.New("the Wi-Fi card was switched on again during the capture")
+var ErrCardUp = errors.New("something else switched the Wi-Fi card on during the capture")
+
+// ErrRadioBusy is ErrCardUp for another use of the card's radio, as by Wi-Fi Direct.
+var ErrRadioBusy = errors.New("something else uses the radio of the Wi-Fi card during the capture")
 
 // ErrConnected means the card is on a network, or joining or leaving one.
 var ErrConnected = errors.New("a capture runs only on a Wi-Fi card that is not connected; " +
@@ -29,11 +32,8 @@ type Monitor interface {
 	// Name is the network interface to capture on.
 	Name() string
 	// NextChannel moves the radio to the next channel. An error means it could
-	// not be moved to any, ErrCardUp that TakeAgain may help.
+	// not be moved to any, ErrCardUp or ErrRadioBusy that something else has it.
 	NextChannel(ctx context.Context) error
-	// TakeAgain switches the card off again, but with ErrConnected not one that is on a
-	// network by then.
-	TakeAgain(ctx context.Context) error
 	// Removed reports whether someone else took the radio back by removing the
 	// interface that Name returns.
 	Removed(ctx context.Context) bool
