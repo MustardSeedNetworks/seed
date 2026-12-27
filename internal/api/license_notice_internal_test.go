@@ -114,18 +114,22 @@ func TestOnlyAnAdministratorIsToldWhereTheLicenseIs(t *testing.T) {
 	if err := os.WriteFile(licensetest.Path(dir), []byte("damaged"), 0o600); err != nil {
 		t.Fatal(err)
 	}
+	folder, err := json.Marshal(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
 	s := auditedServer(t, db, dir)
 	s.initLicense()
 	s.identityUsers = app.NewIdentityUsers(func() *app.Persistence { return s.persist })
 	for _, role := range []string{roles.Viewer, roles.Operator, roles.Admin} {
-		if _, err := db.CreateUser(t.Context(), role, "$2a$10$x", role); err != nil {
+		if _, err = db.CreateUser(t.Context(), role, "$2a$10$x", role); err != nil {
 			t.Fatal(err)
 		}
 		w := httptest.NewRecorder()
 		r := httptest.NewRequest(http.MethodGet, "/api/v1/license", http.NoBody)
 		s.handleLicenseStatus(w, r.WithContext(auth.WithUsername(r.Context(), role)))
 		if got := w.Body.String(); !strings.Contains(got, `"reason":"malformed"`) ||
-			strings.Contains(got, dir) != (role == roles.Admin) {
+			strings.Contains(got, strings.Trim(string(folder), `"`)) != (role == roles.Admin) {
 			t.Errorf("%s: %s", role, got)
 		}
 	}

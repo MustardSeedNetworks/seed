@@ -297,7 +297,7 @@ jobs:
         SEED_NEIGHBOURS_VISIBLE=1 go test ./internal/discovery/enumerate/ -run 'StatesMatch|ReadARPTablePlatform|SenderIsTold' -v
         ./scripts/test-macos-untrust.sh
         go test ./internal/api/ -run GoingBackAVersion -v
-      windows-test-command: SKIP_NETWORK_TESTS=1 go test ./...
+      windows-test-command: SKIP_NETWORK_TESTS=1 go test -v ./...
       extra-command: |
         node --test scripts/check-ui-file-reachability.test.ts
         node scripts/check-ui-file-reachability.ts
