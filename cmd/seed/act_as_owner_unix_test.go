@@ -130,7 +130,7 @@ func TestRootCommandsWorkAsTheServiceAccount(t *testing.T) {
 			if elsewhere {
 				p.moveElsewhere()
 			}
-			assertLeavesTheServicesFiles(t, p)
+			assertLeavesTheServicesFiles(t, p, elsewhere)
 		})
 	}
 }
@@ -144,7 +144,7 @@ func (p packagedInstall) moveElsewhere() {
 	}
 }
 
-func assertLeavesTheServicesFiles(t *testing.T, p packagedInstall) {
+func assertLeavesTheServicesFiles(t *testing.T, p packagedInstall, linked bool) {
 	t.Helper()
 	backup, bundle := filepath.Join(p.admin, "backup.tar.gz"), filepath.Join(p.admin, "bundle.tar.gz")
 	dbPath := p.setUp()
@@ -154,8 +154,15 @@ func assertLeavesTheServicesFiles(t *testing.T, p packagedInstall) {
 	p.mustRun("support-bundle", "-o", bundle)
 	p.mustRun("reset-database", "--force")
 	require.NoFileExists(t, dbPath)
-	p.mustRun("restore", "--yes", backup)
-	require.FileExists(t, dbPath)
+	if linked { // restore writes into no linked folder, whoever made the link (D-SEED-407)
+		out, ok := p.asRoot("restore", "--yes", backup)
+		require.False(t, ok, out)
+		require.Contains(t, out, "the directory is a link; nothing was changed")
+		require.NoFileExists(t, dbPath)
+	} else {
+		p.mustRun("restore", "--yes", backup)
+		require.FileExists(t, dbPath)
+	}
 	p.mustRun("reset-config", "--force")
 	p.mustRun("update", "--unfinished") // a package asks this before it is removed
 
