@@ -62,7 +62,7 @@ func compactWith(ctx context.Context, path string, free func(dir string) (uint64
 	if err = os.Rename(part, path); err != nil {
 		return Compacted{}, fmt.Errorf("swap in the compacted database: %w", err)
 	}
-	return Compacted{Before: before.Size(), After: after.Size()}, syncDir(filepath.Dir(path))
+	return Compacted{Before: before.Size(), After: after.Size()}, SyncDir(filepath.Dir(path))
 }
 
 // writeCompacted leaves the finished copy at part, and the database with no

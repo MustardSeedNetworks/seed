@@ -311,6 +311,9 @@ func saveCurrentState(l layout, archive, scratch string) (string, error) {
 	if err == nil {
 		err = os.Rename(file.path, saved)
 	}
+	if err == nil { // its name must not get lost once the files are replaced
+		err = database.SyncDir(filepath.Dir(saved))
+	}
 	switch {
 	case errors.Is(err, errNothingToBackUp):
 		return "", nil

@@ -695,20 +695,20 @@ func (c upgradeCopier) writeArchive(ctx context.Context, archive string) error {
 	if err = os.Rename(part, archive); err != nil {
 		return fmt.Errorf("write the database copy: %w", err)
 	}
-	return syncDir(filepath.Dir(archive))
+	return SyncDir(filepath.Dir(archive))
 }
 
-// syncDir makes a rename in dir survive a power loss. Windows has no such call.
-func syncDir(dir string) error {
+// SyncDir makes a rename in dir survive a power loss. Windows has no such call.
+func SyncDir(dir string) error {
 	if runtime.GOOS == "windows" {
 		return nil
 	}
 	d, err := os.Open(dir)
 	if err != nil {
-		return fmt.Errorf("write the database copy: %w", err)
+		return fmt.Errorf("put %s on the disk: %w", dir, err)
 	}
 	if err = errors.Join(d.Sync(), d.Close()); err != nil {
-		return fmt.Errorf("write the database copy: %w", err)
+		return fmt.Errorf("put %s on the disk: %w", dir, err)
 	}
 	return nil
 }
