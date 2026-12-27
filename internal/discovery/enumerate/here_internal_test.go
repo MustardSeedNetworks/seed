@@ -93,8 +93,8 @@ func TestTheNetworkIsKnownWithoutASweep(t *testing.T) {
 				m.listGateway(tc.listed)
 				m.SetScanGate(func(string) error { return tc.gate })
 				var told atomic.Int32
-				m.follow(t, func() { told.Add(1) })
 				require.Empty(t, m.Here())
+				m.follow(t, func() { told.Add(1) })
 				time.Sleep(5*time.Minute - time.Millisecond)
 				require.Equal(t, tc.want, m.Here())
 				require.Contains(t, []int32{1, 2}, told.Load(), "the range, then the gateway")
