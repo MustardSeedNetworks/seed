@@ -171,9 +171,6 @@ func TestServeHoldsTheLockAndPublishesItsPort(t *testing.T) {
 	}
 	// An installed service's certificate directory is the daemon's, by design.
 	skipIfServiceInstalled(t)
-	if runtime.GOOS == "windows" {
-		t.Skip("the built binary is seed.exe there and the daemon's signal handling differs")
-	}
 	bin := buildSeedBinary(t)
 
 	// The daemon writes certs/ and data/ relative to its working directory, so
@@ -196,13 +193,7 @@ func TestServeHoldsTheLockAndPublishesItsPort(t *testing.T) {
 	defer cancel()
 	cmd := exec.CommandContext(ctx, bin, "serve", "--config", configPath)
 	cmd.Dir = runDir
-	cmd.Env = append(os.Environ(),
-		"HOME="+runDir,
-		"XDG_CONFIG_HOME="+filepath.Join(runDir, "config"),
-		"XDG_DATA_HOME="+filepath.Join(runDir, "data"),
-		"XDG_STATE_HOME="+filepath.Join(runDir, "state"),
-		"XDG_CACHE_HOME="+filepath.Join(runDir, "cache"),
-	)
+	cmd.Env = homeIn(runDir)
 	// The child's output goes to a file rather than a bytes.Buffer: the copier
 	// goroutine writes it while a failing assertion would be reading it, and a
 	// data race reported instead of the real failure hides the cause.
@@ -295,6 +286,9 @@ func readLog(path string) string {
 func buildSeedBinary(t *testing.T) string {
 	t.Helper()
 	bin := filepath.Join(t.TempDir(), "seed")
+	if runtime.GOOS == "windows" {
+		bin += ".exe"
+	}
 	build := exec.CommandContext(t.Context(), "go", "build", "-o", bin, ".")
 	if out, err := build.CombinedOutput(); err != nil {
 		t.Fatalf("go build: %v\n%s", err, out)

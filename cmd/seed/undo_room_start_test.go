@@ -6,7 +6,6 @@ import (
 	"net"
 	"os"
 	"path/filepath"
-	"runtime"
 	"testing"
 	"time"
 )
@@ -17,9 +16,6 @@ import (
 func TestTheRoomIsAskedForBeforeSeedListens(t *testing.T) {
 	if testing.Short() {
 		t.Skip("starts a real daemon; -short skips it")
-	}
-	if runtime.GOOS == "windows" {
-		t.Skip("the built binary is seed.exe there")
 	}
 	bin := buildSeedBinary(t)
 	const port, address = 19643, "127.0.0.1:19643"
