@@ -312,7 +312,9 @@ func saveCurrentState(l layout, archive, scratch string) (string, error) {
 		err = os.Rename(file.path, saved)
 	}
 	if err == nil { // its name must not get lost once the files are replaced
-		err = database.SyncDir(filepath.Dir(saved))
+		if err = database.SyncDir(filepath.Dir(saved)); err != nil {
+			err = fmt.Errorf("it is in %s, but a power cut could lose that file: %w", saved, err)
+		}
 	}
 	switch {
 	case errors.Is(err, errNothingToBackUp):
