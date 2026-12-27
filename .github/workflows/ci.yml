@@ -644,10 +644,9 @@ jobs:
         run: ./scripts/windows-service-check.ps1 -Stage secret
 
       - name: A removed trial stays used through an update and an uninstall
+        if: matrix.part == 'install'
         shell: pwsh
-        timeout-minutes: 12
-        env:
-          CGO_ENABLED: "0"
+        timeout-minutes: 8
         run: ./scripts/windows-service-check.ps1 -Stage license
 
       - name: Uninstall with PURGE

@@ -173,7 +173,7 @@ switch ($Stage) {
         # What the running service says, not only what the command reads.
         function Assert-ServiceEdition([string]$edition) {
             $env:SEED_TEST_INSTALLED_SERVICE_EDITION = $edition
-            $result = Invoke-Bounded license-service go "test", "-count=1", "-v", "-run", "^TestInstalledServiceEdition$", "./cmd/seed" 420 @(0, 1)
+            $result = Invoke-Bounded license-service (Join-Path $env:GITHUB_WORKSPACE "dist\seed.test.exe") "-test.v", "-test.run", "^TestInstalledServiceEdition$" 120 @(0, 1)
             Write-Host $result
             if ($result -notmatch "--- PASS: TestInstalledServiceEdition") { throw "the service does not run as $edition" }
         }
