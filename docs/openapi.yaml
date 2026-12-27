@@ -7699,10 +7699,32 @@ components:
                 - csrf
                 - rateLimited
             type: object
+        PollingTargetDeleteRequest:
+            additionalProperties: false
+            properties:
+                ids:
+                    items:
+                        type: string
+                    type: array
+            required:
+                - ids
+            type: object
+        PollingTargetDeleteResponse:
+            additionalProperties: false
+            properties:
+                deleted:
+                    type: integer
+            required:
+                - deleted
+            type: object
         PollingTargetListResponse:
             additionalProperties: false
             properties:
                 count:
+                    type: integer
+                limit:
+                    type: integer
+                pastLimit:
                     type: integer
                 targets:
                     items:
@@ -18703,6 +18725,58 @@ paths:
             security:
                 - BearerAuth: []
                   CsrfToken: []
+    /api/v1/polling-targets/{targetId}/everywhere:
+        parameters:
+            - description: Path parameter.
+              in: path
+              name: targetId
+              required: true
+              schema:
+                type: string
+        post:
+            description: Requires an operator-scoped token.
+            operationId: postApiV1PollingTargetsTargetIdEverywhere
+            responses:
+                "200":
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/PollingTargetResponse'
+                    description: |
+                        The target, now polled on every network, as if a person had added it. 409 when a person's own target has the address already.
+                "401":
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Error'
+                    description: Missing or invalid bearer token.
+                "403":
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Error'
+                    description: Operator scope required, or CSRF token missing or invalid.
+                "405":
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Error'
+                    description: Method not allowed; the Allow header lists the accepted set.
+                "413":
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Error'
+                    description: Request body larger than 262144 bytes.
+                "500":
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Error'
+                    description: Internal error.
+            security:
+                - BearerAuth: []
+                  CsrfToken: []
     /api/v1/polling-targets/{targetId}/poll:
         parameters:
             - description: Path parameter.
@@ -18720,7 +18794,7 @@ paths:
                         application/json:
                             schema:
                                 $ref: '#/components/schemas/PollingTargetResponse'
-                    description: The target after one poll run now, enabled or not; lastStatus and lastError carry the outcome. 503 when the SNMP poller is not running (below Starter, or no credential keyring).
+                    description: The target after one poll run now, enabled or not; lastStatus and lastError carry the outcome. 409 when the target rests, with the reason. 503 when the SNMP poller is not running (below Starter, or no credential keyring).
                 "401":
                     content:
                         application/json:
@@ -18815,6 +18889,57 @@ paths:
                             schema:
                                 $ref: '#/components/schemas/Error'
                     description: Rate limit exceeded for this route class.
+                "500":
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Error'
+                    description: Internal error.
+            security:
+                - BearerAuth: []
+                  CsrfToken: []
+    /api/v1/polling-targets/delete-elsewhere:
+        post:
+            description: Requires an operator-scoped token.
+            operationId: postApiV1PollingTargetsDeleteElsewhere
+            requestBody:
+                content:
+                    application/json:
+                        schema:
+                            $ref: '#/components/schemas/PollingTargetDeleteRequest'
+                required: true
+            responses:
+                "200":
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/PollingTargetDeleteResponse'
+                    description: |
+                        How many of the named targets were deleted. Only those that rest because a scan found them on another network are.
+                "401":
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Error'
+                    description: Missing or invalid bearer token.
+                "403":
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Error'
+                    description: Operator scope required, or CSRF token missing or invalid.
+                "405":
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Error'
+                    description: Method not allowed; the Allow header lists the accepted set.
+                "413":
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Error'
+                    description: Request body larger than 262144 bytes.
                 "500":
                     content:
                         application/json:

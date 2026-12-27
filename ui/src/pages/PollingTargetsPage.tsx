@@ -44,7 +44,11 @@ import { CredentialsManager } from './pollingTargets/CredentialsManager';
 import { MibBrowser } from './pollingTargets/MibBrowser';
 import { emptyInput, TargetForm, targetToInput } from './pollingTargets/TargetForm';
 
-type Facet = 'all' | 'failing' | 'paused';
+type Facet = 'all' | 'failing' | 'paused' | 'resting';
+
+function rests(target: PollingTargetResponse): boolean {
+  return target.enabled && Boolean(target.rest);
+}
 
 /**
  * A target that is not enabled is not being polled, so its health is not
@@ -84,6 +88,9 @@ function matchesFacet(target: PollingTargetResponse, facet: Facet): boolean {
   if (facet === 'paused') {
     return !target.enabled;
   }
+  if (facet === 'resting') {
+    return rests(target);
+  }
   return true;
 }
 
@@ -91,11 +98,26 @@ export function PollingTargetsPage(): JSX.Element {
   const { t } = useTranslation(['pages', 'common']);
   const locale = useLocale();
   const { canWrite } = useRole();
-  const { targets, loading, error, create, update, remove, poll, walk } = usePollingTargets();
+  const {
+    targets,
+    license,
+    loading,
+    error,
+    create,
+    update,
+    remove,
+    removeElsewhere,
+    askEverywhere,
+    poll,
+    walk,
+  } = usePollingTargets();
   const [editing, setEditing] = useState<PollingTargetResponse | null>(null);
   const [showCreate, setShowCreate] = useState<boolean>(false);
   const [showCredentials, setShowCredentials] = useState<boolean>(false);
   const [deleting, setDeleting] = useState<PollingTargetResponse | null>(null);
+  const [deletingElsewhere, setDeletingElsewhere] = useState<string[]>([]);
+  const [asking, setAsking] = useState<PollingTargetResponse | null>(null);
+  const [actionError, setActionError] = useState<string | null>(null);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [facet, setFacet] = useState<Facet>('all');
   const [query, setQuery] = useState('');
@@ -111,6 +133,18 @@ export function PollingTargetsPage(): JSX.Element {
         target.ipAddress.toLowerCase().includes(needle)),
   );
   const selected = shown.find((target) => target.id === selectedId) ?? shown[0] ?? null;
+
+  // Not the paused ones: a scan there would add the device again, enabled.
+  const elsewhere = targets
+    .filter((target) => target.enabled && target.rest === 'elsewhere')
+    .map(({ id }) => id);
+
+  const act = async (action: Promise<void>): Promise<void> => {
+    setActionError(null);
+    await action.catch((err: unknown) => {
+      setActionError(err instanceof Error ? err.message : String(err));
+    });
+  };
 
   // The whole /polling-targets collection is minRole: op, so for a viewer add,
   // edit and delete could only 403 (#1254). The list and detail stay readable:
@@ -131,6 +165,14 @@ export function PollingTargetsPage(): JSX.Element {
   return (
     <>
       {error ? <Alert tone="error">{error}</Alert> : null}
+      {actionError ? <Alert tone="error">{actionError}</Alert> : null}
+      {license.pastLimit > 0 ? (
+        <div data-testid="targets-past-limit">
+          <Alert tone="warning">
+            {t('pollingTargets.pastLimit', { count: license.pastLimit, limit: license.limit })}
+          </Alert>
+        </div>
+      ) : null}
 
       <div className="flex flex-wrap items-center justify-between gap-3">
         <p className="text-sm text-text-secondary">
@@ -139,6 +181,16 @@ export function PollingTargetsPage(): JSX.Element {
             : t('pollingTargets.targetCount', { count: targets.length })}
         </p>
         <div className="flex flex-wrap gap-2">
+          {elsewhere.length > 0 ? (
+            <Button
+              disabled={Boolean(readOnlyReason)}
+              disabledReason={readOnlyReason}
+              onClick={(): void => setDeletingElsewhere(elsewhere)}
+              data-testid="targets-delete-elsewhere"
+            >
+              {t('pollingTargets.deleteElsewhere', { count: elsewhere.length })}
+            </Button>
+          ) : null}
           <Button
             icon={<KeyRound className="h-4 w-4" />}
             onClick={(): void => setShowCredentials(true)}
@@ -191,6 +243,12 @@ export function PollingTargetsPage(): JSX.Element {
                 active={facet === 'paused'}
                 onClick={(): void => setFacet('paused')}
               />
+              <FilterChip
+                label={t('pollingTargets.facetResting')}
+                count={targets.filter(rests).length}
+                active={facet === 'resting'}
+                onClick={(): void => setFacet('resting')}
+              />
             </>
           }
           empty={targets.length === 0 ? t('pollingTargets.noTargets') : t('pollingTargets.noMatch')}
@@ -217,9 +275,19 @@ export function PollingTargetsPage(): JSX.Element {
             status={<TargetStatus target={selected} />}
             actions={
               <>
+                {selected.rest && selected.rest !== 'superseded' ? (
+                  <Button
+                    disabled={Boolean(readOnlyReason)}
+                    disabledReason={readOnlyReason}
+                    onClick={(): void => setAsking(selected)}
+                    data-testid="target-ask-everywhere"
+                  >
+                    {t('pollingTargets.askEverywhere')}
+                  </Button>
+                ) : null}
                 <Button
-                  disabled={Boolean(readOnlyReason) || testing}
-                  disabledReason={readOnlyReason}
+                  disabled={Boolean(readOnlyReason ?? selected.rest) || testing}
+                  disabledReason={readOnlyReason ?? restLabel(selected, t)}
                   title={t('pollingTargets.testTargetHint')}
                   onClick={(): void => {
                     void testTarget(selected.id);
@@ -255,6 +323,7 @@ export function PollingTargetsPage(): JSX.Element {
                 </Alert>
               </div>
             )}
+            <TargetHint rest={selected.rest} />
             <DetailFacts
               items={[
                 {
@@ -297,7 +366,7 @@ export function PollingTargetsPage(): JSX.Element {
             <MibBrowser
               key={selected.id}
               walk={(oid): ReturnType<typeof walk> => walk(selected.id, oid)}
-              disabledReason={canWrite ? undefined : t('pollingTargets.mibReadOnly')}
+              disabledReason={canWrite ? restLabel(selected, t) : t('pollingTargets.mibReadOnly')}
             />
           </DetailPane>
         ) : (
@@ -353,6 +422,37 @@ export function PollingTargetsPage(): JSX.Element {
         }}
         onCancel={(): void => setDeleting(null)}
       />
+
+      <ConfirmDialog
+        open={deletingElsewhere.length > 0}
+        title={t('pollingTargets.confirmDeleteElsewhere', { count: deletingElsewhere.length })}
+        message={t('pollingTargets.deleteElsewhereMessage')}
+        confirmLabel={t('common:buttons.delete')}
+        cancelLabel={t('common:buttons.cancel')}
+        closeLabel={t('common:buttons.close')}
+        onConfirm={(): void => {
+          void act(removeElsewhere(deletingElsewhere));
+          setDeletingElsewhere([]);
+        }}
+        onCancel={(): void => setDeletingElsewhere([])}
+      />
+
+      <ConfirmDialog
+        open={asking !== null}
+        variant="primary"
+        title={t('pollingTargets.askEverywhereTitle', { ip: asking?.ipAddress ?? '' })}
+        message={t('pollingTargets.askEverywhereMessage')}
+        confirmLabel={t('pollingTargets.askEverywhere')}
+        cancelLabel={t('common:buttons.cancel')}
+        closeLabel={t('common:buttons.close')}
+        onConfirm={(): void => {
+          if (asking) {
+            void act(askEverywhere(asking.id));
+          }
+          setAsking(null);
+        }}
+        onCancel={(): void => setAsking(null)}
+      />
     </>
   );
 }
@@ -366,11 +466,31 @@ const REST_LABEL = {
   unmatched: 'pollingTargets.rest.unmatched',
 } as const satisfies Record<NonNullable<PollingTargetResponse['rest']>, string>;
 
+function restLabel(
+  target: PollingTargetResponse,
+  t: TFunction<['pages', 'common']>,
+): string | undefined {
+  return target.rest ? t(REST_LABEL[target.rest]) : undefined;
+}
+
 function unpolledLabel(target: PollingTargetResponse, t: TFunction<['pages', 'common']>): string {
   if (!target.enabled) {
     return t('pollingTargets.pollingPaused');
   }
-  return t(target.rest ? REST_LABEL[target.rest] : 'pollingTargets.noPollYet');
+  return restLabel(target, t) ?? t('pollingTargets.noPollYet');
+}
+
+/** What a test asks, or what becomes of a target of another network. */
+function TargetHint({ rest }: Pick<PollingTargetResponse, 'rest'>): JSX.Element | null {
+  const { t } = useTranslation('pages');
+  if (rest && rest !== 'elsewhere') {
+    return null;
+  }
+  return (
+    <p className="text-xs text-text-muted">
+      {t(rest ? 'pollingTargets.restElsewhereHint' : 'pollingTargets.testTargetAsks')}
+    </p>
+  );
 }
 
 /** The record's own state, spelled out rather than left to the colour bar. */

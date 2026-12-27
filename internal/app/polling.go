@@ -84,3 +84,11 @@ func (a pollingTargetRepo) SetNetwork(
 	}
 	return repo.SetNetwork(ctx, clientID, address, mac, network)
 }
+
+func (a pollingTargetRepo) ForgetNetwork(ctx context.Context, clientID, id string) error {
+	repo, err := a.repo()
+	if err != nil {
+		return err
+	}
+	return repo.ForgetNetwork(ctx, clientID, id)
+}

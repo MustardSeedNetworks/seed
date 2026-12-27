@@ -51,6 +51,7 @@ const state = { targets: [healthy, paused] as PollingTargetResponse[] };
 vi.mock('../hooks/usePollingTargets', () => ({
   usePollingTargets: () => ({
     targets: state.targets,
+    license: { limit: 0, pastLimit: 0 },
     loading: false,
     error: null,
     create: vi.fn(),

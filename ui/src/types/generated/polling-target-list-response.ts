@@ -8,6 +8,8 @@
 export interface PollingTargetListResponse {
   count: number;
   targets: PollingTargetResponse[];
+  limit?: number;
+  pastLimit?: number;
 }
 export interface PollingTargetResponse {
   id: string;
