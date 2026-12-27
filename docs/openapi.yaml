@@ -10412,6 +10412,9 @@ components:
                         - addressInvalid
                         - locationServices
                         - windowsLocation
+                        - wifiServiceOff
+                        - wifiNoAdapter
+                        - wifiFailed
                     type: string
                 durationMs:
                     type: integer

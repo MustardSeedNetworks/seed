@@ -142,7 +142,7 @@ type StageReport struct {
 	// Message is the underlying check's own error text, when it gave one.
 	Message string `json:"message,omitempty"`
 	// Cause is what the message says, for the errors that have a code.
-	Cause      Cause     `json:"cause,omitempty"    jsonschema:"enum=timeout,enum=notPermitted,enum=nameNotFound,enum=noLease,enum=interfaceMissing,enum=addressInvalid,enum=locationServices,enum=windowsLocation"`
+	Cause      Cause     `json:"cause,omitempty"    jsonschema:"enum=timeout,enum=notPermitted,enum=nameNotFound,enum=noLease,enum=interfaceMissing,enum=addressInvalid,enum=locationServices,enum=windowsLocation,enum=wifiServiceOff,enum=wifiNoAdapter,enum=wifiFailed"`
 	Readings   []Reading `json:"readings,omitempty"`
 	DurationMs int64     `json:"durationMs"`
 }

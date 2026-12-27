@@ -5,11 +5,15 @@ import (
 	"errors"
 	"fmt"
 	"net"
+	"os"
+	"path/filepath"
 	"runtime"
 	"syscall"
 	"testing"
 
+	"github.com/MustardSeedNetworks/roots/pkg/reporttext"
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 
 	"github.com/MustardSeedNetworks/seed/internal/diagnostics/autotest"
 	"github.com/MustardSeedNetworks/seed/internal/diagnostics/dhcp"
@@ -87,4 +91,34 @@ func TestHiddenWiFiDetailsNameThisSystemsSetting(t *testing.T) {
 	got := autotest.WiFiStage(wifiLink(wifi.Observation{Status: wifi.StatusDetailsWithheld}, nil, nil)).
 		Run(t.Context(), "eth0", autotest.Spec{})
 	assert.Equal(t, want, got.Cause)
+}
+
+// The auto test words an unreadable Wi-Fi connection as the Wi-Fi card does.
+func TestAnUnreadableWiFiConnectionSaysWhatTheCardSays(t *testing.T) {
+	t.Parallel()
+	for observed, want := range map[wifi.Cause]autotest.Cause{
+		wifi.CauseServiceOff: autotest.CauseWiFiServiceOff,
+		wifi.CauseNoAdapter:  autotest.CauseWiFiNoAdapter,
+		wifi.CauseFailed:     autotest.CauseWiFiFailed,
+	} {
+		got := autotest.WiFiStage(wifiLink(wifi.Observation{Status: wifi.StatusUnknown, Cause: observed}, nil, nil)).
+			Run(t.Context(), "eth0", autotest.Spec{})
+		assert.Equal(t, want, got.Cause)
+		for _, language := range []string{"en", "es"} {
+			card := localeText(t, filepath.Join("..", "..", "i18n", "locales", language, "cards.json"),
+				"wifi.unknown."+string(observed)+".reason")
+			sheet := localeText(t, filepath.Join("locales", language+".json"), "cause."+string(want))
+			assert.Equal(t, card, sheet, "%s: %s", language, observed)
+		}
+	}
+}
+
+func localeText(t *testing.T, file, key string) string {
+	t.Helper()
+	data, err := os.ReadFile(file)
+	require.NoError(t, err)
+	words, err := reporttext.Read(data)
+	require.NoError(t, err)
+	require.Contains(t, words, key)
+	return words[key]
 }
