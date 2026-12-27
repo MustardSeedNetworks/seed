@@ -206,11 +206,14 @@ cp "$SCRIPT_DIR/resources/conclusion.html" "$BUILD_DIR/resources/"
 # Build component package. Every bundle installs where the payload puts it:
 # the LaunchAgent names the Wi-Fi helper by path, and Seed.app belongs in
 # /Applications, so the installer must not update a copy it finds elsewhere.
+# Without a version check the apps also go back when Installer puts an older
+# Seed on: by itself it keeps the newer apps beside the older program.
 log_step "5/6 Building component package..."
 pkgbuild --analyze --root "$BUILD_DIR/payload" "$BUILD_DIR/component.plist"
 i=0
 while plutil -extract "$i" xml1 -o /dev/null "$BUILD_DIR/component.plist" 2> /dev/null; do
     plutil -replace "$i.BundleIsRelocatable" -bool NO "$BUILD_DIR/component.plist"
+    plutil -replace "$i.BundleIsVersionChecked" -bool NO "$BUILD_DIR/component.plist"
     i=$((i + 1))
 done
 pkgbuild \
