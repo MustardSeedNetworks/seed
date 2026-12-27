@@ -496,7 +496,25 @@ func (s *Server) requireAdmin(w http.ResponseWriter, r *http.Request) bool {
 	return true
 }
 
-// callerRole resolves the requesting user's role. ok is false when the
+// callerRole is the role the request may use: the caller's own, or the scope
+// of the API token it came with (#1255) when that is lower, so a token minted
+// by an administrator can't escalate. A scope that names no role gives none.
+func (s *Server) callerRole(r *http.Request) (string, bool) {
+	role, ok := s.ownerRole(r)
+	scope, limited := auth.TokenScopeFromContext(r.Context())
+	if !ok || !limited {
+		return role, ok
+	}
+	if !roles.IsValid(scope) {
+		return "", false
+	}
+	if roles.Rank(scope) < roles.Rank(role) {
+		role = scope
+	}
+	return role, true
+}
+
+// ownerRole resolves the requesting user's own role. ok is false when the
 // role can't be established (no caller, lookup failure, inactive user).
 // When no user DB is configured (single-user/env mode) it returns
 // admin/true: the lone env-configured operator is implicitly admin, which
@@ -505,7 +523,7 @@ func (s *Server) requireAdmin(w http.ResponseWriter, r *http.Request) bool {
 // The user lookup goes through the identityUsers use-case (ADR-0024):
 // users.ErrUnavailable maps to the existing "no DB = admin" dev tolerance;
 // all other errors (not-found, inactive) return ("", false).
-func (s *Server) callerRole(r *http.Request) (string, bool) {
+func (s *Server) ownerRole(r *http.Request) (string, bool) {
 	caller := usernameFromContext(r)
 	// No user use-case wired = no multi-user authorization model in effect
 	// (the use-case is always wired in production via initUseCases; this only
@@ -528,17 +546,6 @@ func (s *Server) callerRole(r *http.Request) (string, bool) {
 	}
 	if err != nil || !u.IsActive {
 		return "", false
-	}
-	// #1255: PAT auth records a per-token role cap on the context. The
-	// effective role becomes the lower of the owner's role and the
-	// token's scope so an automation token minted from an admin owner
-	// can't escalate. An invalid/unknown scope value is ignored (rank-0
-	// would lock the token out entirely, the wrong failure mode for a
-	// malformed value).
-	if scope := auth.TokenScopeFromContext(r.Context()); scope != "" && roles.IsValid(scope) {
-		if roles.Rank(scope) < roles.Rank(u.Role) {
-			return scope, true
-		}
 	}
 	return u.Role, true
 }

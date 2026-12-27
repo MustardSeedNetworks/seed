@@ -33,7 +33,6 @@ import (
 	"github.com/MustardSeedNetworks/roots/pkg/release"
 	"github.com/MustardSeedNetworks/roots/pkg/update"
 
-	"github.com/MustardSeedNetworks/seed/internal/auth"
 	"github.com/MustardSeedNetworks/seed/internal/config"
 	"github.com/MustardSeedNetworks/seed/internal/i18n"
 	"github.com/MustardSeedNetworks/seed/internal/identity/roles"
@@ -550,12 +549,8 @@ func (s *Server) writeUpdateState(w http.ResponseWriter, r *http.Request, status
 	apierr.WriteJSON(w, r, logging.FromContext(r.Context()), status, resp)
 }
 
-// mayInstallUpdates applies the install route's rule to a read. A token scope
-// nobody knows counts as too low.
+// mayInstallUpdates applies the install route's rule to a read.
 func (s *Server) mayInstallUpdates(r *http.Request) bool {
-	if scope := auth.TokenScopeFromContext(r.Context()); scope != "" && !roles.IsValid(scope) {
-		return false
-	}
 	role, ok := s.callerRole(r)
 	return ok && roles.Rank(role) >= roles.Rank(updateInstallRole)
 }

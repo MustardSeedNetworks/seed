@@ -457,7 +457,7 @@ func TestSSOSignInRemovesTheAccountsFactors(t *testing.T) {
 		})
 		require.NoError(t, err)
 	}
-	token, _, err := tokens.New(gina, "ci", "")
+	token, _, err := tokens.New(gina, "ci", roles.Admin)
 	require.NoError(t, err)
 	require.NoError(t, s.identityTokens.Mint(t.Context(), token))
 

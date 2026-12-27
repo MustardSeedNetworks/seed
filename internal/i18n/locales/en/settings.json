@@ -564,7 +564,7 @@
     "tierWarning": "Current tier: <tier>{{tier}}</tier>. Minting API tokens requires Pro.",
     "access": "Access",
     "accessHint": "What the token may do. Viewer can look but not change anything, which is enough for monitoring.",
-    "accessOwner": "Same as its owner",
+    "accessNone": "None: this token no longer works",
     "colName": "Name",
     "colCreated": "Created",
     "title": "API Tokens",

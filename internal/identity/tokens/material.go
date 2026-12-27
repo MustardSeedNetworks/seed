@@ -28,8 +28,7 @@ const (
 )
 
 // New generates a token for owner and returns its record with the plaintext,
-// which is shown once and never stored. An empty scope inherits the owner's
-// role.
+// which is shown once and never stored.
 func New(owner, name, scope string) (Record, string, error) {
 	random := make([]byte, idBytes+secretBytes)
 	if _, err := rand.Read(random); err != nil {

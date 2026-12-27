@@ -79,8 +79,10 @@ func tokenOwnersDB(t *testing.T) (*database.DB, *database.APITokenRepository) {
 func mintToken(t *testing.T, repo *database.APITokenRepository, owner string) {
 	t.Helper()
 	if err := repo.Insert(t.Context(), tokens.Record{
-		ID: "tok-" + owner, OwnerUsername: owner, Name: "ci", TokenHash: "hash-" + owner,
-		Prefix: "seed_", CreatedAt: time.Now(),
+		ID: "tok-" + owner, OwnerUsername: owner, Name: "ci",
+		Scope:     roles.Admin,
+		TokenHash: "hash-" + owner,
+		Prefix:    "seed_", CreatedAt: time.Now(),
 	}); err != nil {
 		t.Fatal(err)
 	}
