@@ -1,0 +1,52 @@
+name: Proof, why the service stopped
+on:
+  push:
+    branches: [proof/stop-reason]
+permissions:
+  contents: read
+jobs:
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 25
+    env:
+      CGO_ENABLED: "0"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+          cache: false
+      - name: The tests, with real services
+        run: go test ./cmd/seed -run 'ServiceStatus|StaysStopped|WhereToSee|TheWindowsService' -count=1 -v
+      - name: The installed service, refused and then good
+        if: ${{ !cancelled() }}
+        run: |
+          $dir = "$env:ProgramFiles\Seed"
+          New-Item -ItemType Directory $dir | Out-Null
+          go build -o "$dir\seed.exe" ./cmd/seed
+          if ($LASTEXITCODE) { exit 1 }
+          $exe = "$dir\seed.exe"
+          function Show($what) { "::group::$what"; $text = (& $exe @args 2>&1 | Out-String); $text; "exit $LASTEXITCODE"; "::endgroup::"; $script:last = $text }
+          Show "install" service install
+          New-Item -ItemType Directory C:\elsewhere | Out-Null
+          Show "start, first" service start
+          if ($LASTEXITCODE) { throw "the service did not start" }
+          Show "stop" service stop
+          New-Item -ItemType Junction "$env:ProgramData\Seed\link" -Target C:\elsewhere | Out-Null
+          Show "start, refused" service start
+          Show "service status, refused" service status
+          if ($last -notmatch 'Reason:  ') { throw "service status gives no reason" }
+          Show "status, refused" status
+          if ($last -notmatch 'Reason:  ') { throw "status gives no reason" }
+          cmd /c rmdir "$env:ProgramData\Seed\link"
+          Show "start, good" service start
+          if ($LASTEXITCODE) { throw "the service did not start" }
+          Show "stop" service stop
+          Show "service status, stopped" service status
+          if ($last -match 'Reason:') { throw "an old reason is shown" }
+          Show "status, stopped" status
+          if ($last -match 'Reason:') { throw "an old reason is shown" }
+          Show "uninstall" service uninstall
+          exit 0
