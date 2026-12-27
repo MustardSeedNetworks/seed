@@ -392,11 +392,5 @@ func stopWindowsService() error {
 }
 
 func showWindowsServiceStatus() error {
-	state, err := seedService().Status()
-	if err != nil {
-		return notInstalledHint(err)
-	}
-	fmt.Fprintf(os.Stdout, "Service: %s\n", windowsDisplayName)
-	fmt.Fprintf(os.Stdout, "Status:  %s\n", state)
-	return nil
+	return writeServiceStatus(seedService(), os.Stdout)
 }
