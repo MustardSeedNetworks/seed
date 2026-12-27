@@ -19,7 +19,7 @@ set -euo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")/.."
 
 jobs=deploy/launchd/launchd-jobs.sh
-files=(deploy/macos/scripts/* deploy/macos/build-pkg.sh)
+files=(deploy/macos/*scripts/* deploy/macos/build-pkg.sh)
 ends='launchctl[[:space:]]+(bootout|unload|remove|kill|disable|kickstart[[:space:]]+-k)'
 daemon='launchctl[[:space:]]+(bootout|disable)[[:space:]]+(system/com\.seed([[:space:]]|$)|"system/com\.\$PRODUCT"|"gui/\$uid/\$WIFI_HELPER_LABEL")'
 guard="    may_unload \"\$1\" || return 1"
