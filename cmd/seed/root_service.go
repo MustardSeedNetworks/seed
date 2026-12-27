@@ -60,6 +60,9 @@ func (c *foreignCheck) everything(state *cliState, configPath, certDir string) e
 	folders, files := daemonPaths(state, cfg, configPath, certDir)
 	for _, folder := range folders {
 		if err = c.refuse(folder); err != nil {
+			if byDefault, absErr := filepath.Abs(paths.DefaultCertDir); absErr == nil && folder == byDefault {
+				return fmt.Errorf("%w Without --cert-dir the certificate is kept in the working directory", err)
+			}
 			return err
 		}
 	}

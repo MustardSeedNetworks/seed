@@ -479,6 +479,14 @@ func TestRootCommandsServeOnlyRootsInstall(t *testing.T) {
 		p := rootsInstall(t, "{}")
 		p.giveToService(p.workDir)
 		assertRefused(t, p, filepath.Join(p.workDir, "certs"))
+		assert.Contains(t, serve(p), "Without --cert-dir")
+	})
+	t.Run("a certificate of root's own, whosever --cert-dir is", func(t *testing.T) {
+		p := rootsInstall(t, `{"server":{"cert_file":"/etc/a.crt","key_file":"/etc/a.key"}}`)
+		folder := filepath.Join(t.TempDir(), "theirs")
+		require.NoError(t, os.Mkdir(folder, 0o700))
+		p.giveToService(folder)
+		assert.Contains(t, serve(p, "--cert-dir", folder), letThrough+":")
 	})
 	for name, content := range map[string]string{
 		"database":    `{"database":{"path":"FOLDER/seed.db"}}`,
