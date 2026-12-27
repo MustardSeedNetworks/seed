@@ -99,6 +99,9 @@ func printStatus(w io.Writer, status daemonStatus, l layout) error {
 		if err == nil && status.Error != "" {
 			_, err = fmt.Fprintln(w, status.Error)
 		}
+		if err == nil {
+			_, err = io.WriteString(w, whyNotRunning(l.ConfigPath))
+		}
 		return err
 	}
 	state := "RUNNING"
