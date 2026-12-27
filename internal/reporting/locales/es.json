@@ -1,0 +1,131 @@
+{
+  "alerts": {
+    "critical": "Críticas",
+    "error": "Errores",
+    "info": "Informativas",
+    "open": "Sin resolver",
+    "title": "Alertas",
+    "warning": "Advertencias"
+  },
+  "capacity": {
+    "afterDay": "después del {{day}}",
+    "alreadyOver": "ya por encima",
+    "busyHour": "Hora punta",
+    "confidence": "Intervalo del {{share}}",
+    "forecast": "Interfaces con previsión",
+    "fromDay": "desde el {{day}}",
+    "history": "Historial",
+    "method": "La hora punta es la hora del día con más tráfico, en el sentido más cargado. La tendencia es una línea recta ajustada a las horas punta diarias; el intervalo indica cuándo su banda de confianza del {{share}} alcanza el umbral. Una previsión no abarca más tiempo hacia el futuro del que cubre el historial de la interfaz.",
+    "none": "Ninguna interfaz tiene todavía {{days}} días de historial de utilización.",
+    "over": "Ya por encima",
+    "pressing": "Interfaces, las más urgentes primero",
+    "reaches": "Alcanza el {{threshold}}",
+    "reaching": "Alcanzarán el umbral",
+    "short": "Historial insuficiente",
+    "steady": "no aumenta",
+    "threshold": "Umbral",
+    "thresholdValue": "{{threshold}} de la velocidad de línea en la hora punta",
+    "title": "Previsión de capacidad",
+    "trend": "Tendencia diaria"
+  },
+  "cover": {
+    "generated": "Generado: {{moment}}",
+    "title": "Informe de red",
+    "type": "Tipo: {{type}}"
+  },
+  "interfaces": {
+    "busiest": "Interfaces con más tráfico (utilización de la velocidad de línea)",
+    "faulted": "Interfaces con errores o descartes (media por segundo)",
+    "inDiscards": "Descartes de entrada",
+    "inErrors": "Errores de entrada",
+    "interface": "Interfaz",
+    "meanIn": "Media de entrada",
+    "meanOut": "Media de salida",
+    "noneFaulted": "Ninguna interfaz registró errores ni descartes en este intervalo.",
+    "noneRated": "En este intervalo no se midió ninguna interfaz con velocidad de línea conocida.",
+    "outDiscards": "Descartes de salida",
+    "outErrors": "Errores de salida",
+    "peak": "Máximo",
+    "title": "Estado de las interfaces"
+  },
+  "list": {
+    "more": "y {{count}} más; el informe JSON incluye la lista completa."
+  },
+  "name": "{{type}} - {{date}}",
+  "performance": {
+    "bandwidth": "Ancho de banda medio",
+    "loss": "Pérdida de paquetes",
+    "title": "Métricas de rendimiento"
+  },
+  "period": {
+    "critical": "Problemas críticos",
+    "devices": "Dispositivos detectados en el periodo",
+    "inventory": "Inventario de dispositivos",
+    "label": "Periodo del informe",
+    "latency": "Latencia media",
+    "title": "Resumen ejecutivo",
+    "uptime": "Disponibilidad",
+    "vulnerabilities": "Vulnerabilidades abiertas de esos dispositivos"
+  },
+  "probes": {
+    "available": "Disponibilidad",
+    "checks": "Pruebas",
+    "failed": "Fallidas",
+    "kind": "Tipo",
+    "latency": "Latencia media",
+    "none": "No se ejecutó ninguna sonda en este intervalo.",
+    "probe": "Sonda",
+    "title": "Resultados de las sondas"
+  },
+  "range": "del {{from}} al {{to}}",
+  "summary": {
+    "alerts": "Alertas generadas",
+    "alertsValue": "{{total}} ({{open}} sin resolver)",
+    "devices": "Dispositivos nuevos",
+    "faulty": "Interfaces con errores",
+    "group": "Grupo de dispositivos",
+    "links": "Enlaces nuevos",
+    "probes": "Pruebas de sonda fallidas",
+    "probesValue": "{{failed}} de {{checks}}",
+    "rated": "Interfaces medidas",
+    "title": "Resumen de la red",
+    "window": "Intervalo"
+  },
+  "topology": {
+    "address": "Dirección",
+    "device": "Dispositivo",
+    "from": "Origen",
+    "link": {
+      "unknown": "desconocido"
+    },
+    "noDevice": "No apareció ningún dispositivo nuevo en este intervalo.",
+    "noLink": "No apareció ningún enlace nuevo en este intervalo.",
+    "seen": "Visto por primera vez",
+    "title": "Cambios en la topología",
+    "to": "Destino",
+    "type": "Tipo"
+  },
+  "type": {
+    "capacity": "Informe de capacidad",
+    "compliance": "Informe de cumplimiento",
+    "custom": "Informe personalizado",
+    "detailed": "Informe detallado",
+    "executive": "Informe ejecutivo",
+    "incident": "Informe de incidentes",
+    "inventory": "Informe de inventario",
+    "performance": "Informe de rendimiento",
+    "summary": "Informe de resumen",
+    "vulnerability": "Informe de vulnerabilidades"
+  },
+  "vulnerability": {
+    "critical": "Crítica",
+    "descriptions": "Las descripciones de las vulnerabilidades proceden de los datos CVE y están en inglés.",
+    "high": "Alta",
+    "issue": "{{number}}. {{issue}} (dispositivos: {{devices}})",
+    "low": "Baja",
+    "medium": "Media",
+    "severities": "Distribución por gravedad",
+    "title": "Evaluación de vulnerabilidades",
+    "top": "Problemas principales"
+  }
+}

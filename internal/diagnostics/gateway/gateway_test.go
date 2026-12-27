@@ -101,6 +101,9 @@ func TestTesterPingNoGateway(t *testing.T) {
 	if result.Error != "no gateway configured" {
 		t.Errorf("expected 'no gateway configured' error, got %q", result.Error)
 	}
+	if result.Err == nil || result.Err.Error() != result.Error {
+		t.Errorf("Err = %v, want what Error says", result.Err)
+	}
 }
 
 func TestTesterDetermineStatus(t *testing.T) {
@@ -898,7 +901,7 @@ func TestTesterPingCount(t *testing.T) {
 
 // Additional tests for increased coverage.
 
-func TestPingErrorMessage(t *testing.T) {
+func TestPingError(t *testing.T) {
 	tests := []struct {
 		name     string
 		err      error
@@ -918,9 +921,9 @@ func TestPingErrorMessage(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			result := gateway.PingErrorMessage(tt.err)
+			result := gateway.PingError(tt.err).Error()
 			if result != tt.expected {
-				t.Errorf("PingErrorMessage() = %q, want %q", result, tt.expected)
+				t.Errorf("PingError() = %q, want %q", result, tt.expected)
 			}
 		})
 	}

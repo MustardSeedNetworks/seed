@@ -19,7 +19,8 @@ func TestAnAddressChangeOutlastsTheServersLimits(t *testing.T) {
 	for name, http2 := range map[string]bool{"HTTP/1.1": false, "HTTP/2.0": true} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
-			const limit = 200 * time.Millisecond
+			// The limits also hold for the TLS handshake, which a busy machine can take a while over.
+			const limit = time.Second
 			server := httptest.NewUnstartedServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 				_, _ = io.Copy(io.Discard, r.Body)
 				waitForAddressChange(w, r)

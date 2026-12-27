@@ -10,6 +10,7 @@ import (
 	"testing"
 
 	"github.com/MustardSeedNetworks/seed/internal/api"
+	"github.com/MustardSeedNetworks/seed/internal/identity/roles"
 	"github.com/MustardSeedNetworks/seed/internal/identity/tokens"
 )
 
@@ -36,7 +37,7 @@ func TestSupportBundleCarriesNoSecretInAnyForm(t *testing.T) {
 		recoveryToken = "RRRRR-SSSSS-TTTTT-VVVVV"
 		community     = "community-SENTINEL-snmp"
 	)
-	record, token, err := tokens.New("ana", "ci", "")
+	record, token, err := tokens.New("ana", "ci", roles.Admin)
 	if err != nil {
 		t.Fatal(err)
 	}

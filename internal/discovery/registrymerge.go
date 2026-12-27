@@ -56,12 +56,16 @@ func (r *DeviceRegistry) mergeNetworkIdentifiers(
 	changes map[string]any,
 ) {
 	// Update IP if new one provided
+	if incoming.IP != "" && incoming.IP == existing.IP && incoming.AddressSeen.After(existing.AddressSeen) {
+		existing.AddressSeen = incoming.AddressSeen
+	}
 	if incoming.IP != "" && incoming.IP != existing.IP {
 		if existing.IP != "" {
 			delete(r.byIP, existing.IP)
 		}
 		changes["ip"] = incoming.IP
 		existing.IP = incoming.IP
+		existing.AddressSeen = incoming.AddressSeen
 	}
 
 	// Add IPv6 addresses (merge, don't replace)

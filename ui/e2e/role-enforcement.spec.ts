@@ -116,7 +116,11 @@ test.describe('role enforcement', () => {
     );
     await expectRefused(await send(api, 'POST', '/api/v1/tokens', { name: forged }), 'operator');
     await expectRefused(
-      await send(api, 'POST', '/api/v1/reports/generate', { type: 'executive', format: 'pdf' }),
+      await send(api, 'POST', '/api/v1/reports/generate', {
+        type: 'executive',
+        format: 'pdf',
+        language: 'en',
+      }),
       'operator',
     );
 

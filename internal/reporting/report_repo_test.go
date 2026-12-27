@@ -10,6 +10,8 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/MustardSeedNetworks/roots/pkg/reporttext"
+
 	"github.com/MustardSeedNetworks/seed/internal/reporting"
 )
 
@@ -80,12 +82,13 @@ func TestGeneratorService_ReportCRUD_NoDB(t *testing.T) {
 	ctx := context.Background()
 
 	rep := &reporting.Report{
-		ID:        "r1",
-		Name:      "Quarterly",
-		Type:      reporting.ReportTypeExecutive,
-		Format:    reporting.FormatJSON,
-		Status:    reporting.StatusComplete,
-		CreatedAt: time.Now(),
+		Parameters: reporting.ReportParams{Language: reporttext.English},
+		ID:         "r1",
+		Name:       "Quarterly",
+		Type:       reporting.ReportTypeExecutive,
+		Format:     reporting.FormatJSON,
+		Status:     reporting.StatusComplete,
+		CreatedAt:  time.Now(),
 	}
 	require.NoError(t, gs.ExportSaveReport(ctx, rep))
 
@@ -126,12 +129,13 @@ func TestGeneratorService_DeletedReportIsNotResurrected(t *testing.T) {
 	ctx := context.Background()
 
 	rep := &reporting.Report{
-		ID:        "generating-1",
-		Name:      "In flight",
-		Type:      reporting.ReportTypeExecutive,
-		Format:    reporting.FormatJSON,
-		Status:    reporting.StatusGenerating,
-		CreatedAt: time.Now(),
+		Parameters: reporting.ReportParams{Language: reporttext.English},
+		ID:         "generating-1",
+		Name:       "In flight",
+		Type:       reporting.ReportTypeExecutive,
+		Format:     reporting.FormatJSON,
+		Status:     reporting.StatusGenerating,
+		CreatedAt:  time.Now(),
 	}
 	require.NoError(t, gs.ExportSaveReport(ctx, rep))
 	require.NoError(t, gs.DeleteReport(ctx, rep.ID))

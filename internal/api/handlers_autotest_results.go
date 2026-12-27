@@ -5,7 +5,7 @@ package api
 //   GET  /api/v1/autotest/results                         list, newest first
 //   POST /api/v1/autotest/results/import                  re-import a JSON export
 //   GET  /api/v1/autotest/results/{resultId}              fetch one
-//   GET  /api/v1/autotest/results/{resultId}/export       ?format=json|csv|pdf
+//   GET  /api/v1/autotest/results/{resultId}/export       ?format=json|csv|pdf[&language=en|es]
 //
 // Every AutoTest job keeps its run as a record. The JSON export is the record
 // itself, so importing it restores the same record, id and labels included, on
@@ -19,6 +19,7 @@ import (
 	"net/http"
 
 	"github.com/MustardSeedNetworks/roots/pkg/apierr"
+	"github.com/MustardSeedNetworks/roots/pkg/reporttext"
 
 	"github.com/google/uuid"
 
@@ -93,7 +94,10 @@ func (s *Server) handleAutotestResult(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) handleAutotestResultExport(w http.ResponseWriter, r *http.Request) {
 	format := r.URL.Query().Get("format")
-	var contentType string
+	var (
+		contentType string
+		language    reporttext.Language
+	)
 	switch format {
 	case "json":
 		contentType = "application/json"
@@ -107,6 +111,15 @@ func (s *Server) handleAutotestResultExport(w http.ResponseWriter, r *http.Reque
 			return
 		}
 		contentType = "application/pdf"
+		switch r.URL.Query().Get("language") {
+		case string(reporttext.English):
+			language = reporttext.English
+		case string(reporttext.Spanish):
+			language = reporttext.Spanish
+		default:
+			refuseReportLanguage(w, r)
+			return
+		}
 	default:
 		writeErr(w, r, apierr.New(apierr.InvalidInput, "The export format is not supported",
 			"Use `?format=json`, `?format=csv` or `?format=pdf`.").WithField("format"))
@@ -122,23 +135,14 @@ func (s *Server) handleAutotestResultExport(w http.ResponseWriter, r *http.Reque
 	)
 	switch format {
 	case "csv", "pdf":
-		// The run this record re-tests, for the before and after. One this
-		// Seed does not hold (an imported record's) leaves nothing to compare.
-		var prev *autotest.Report
-		if rep.PreviousID != "" {
-			p, prevErr := s.autotestResults.Get(r.Context(), rep.PreviousID)
-			switch {
-			case prevErr == nil:
-				prev = p
-			case !errors.Is(prevErr, autotest.ErrNotFound):
-				writeAutotestResultError(w, r, prevErr)
-				return
-			}
+		prev, readable := s.retestedRun(w, r, rep)
+		if !readable {
+			return
 		}
 		if format == "csv" {
 			body, err = autotest.CSV(rep, prev)
 		} else {
-			body, err = autotest.PDF(rep, prev)
+			body, err = autotest.PDF(rep, prev, language)
 		}
 	}
 	if err != nil {
@@ -157,6 +161,25 @@ func (s *Server) handleAutotestResultExport(w http.ResponseWriter, r *http.Reque
 	if _, writeErr := w.Write(body); writeErr != nil {
 		logging.FromContext(r.Context()).WarnContext(r.Context(), "autotest export truncated", "error", writeErr)
 	}
+}
+
+// retestedRun is the run rep re-tests, for the before and after, or nil where
+// there is none: one this Seed does not hold (an imported record's) leaves
+// nothing to compare. It writes the error and reports false when the record
+// cannot be read.
+func (s *Server) retestedRun(w http.ResponseWriter, r *http.Request, rep *autotest.Report) (*autotest.Report, bool) {
+	if rep.PreviousID == "" {
+		return nil, true
+	}
+	prev, err := s.autotestResults.Get(r.Context(), rep.PreviousID)
+	if errors.Is(err, autotest.ErrNotFound) {
+		return nil, true
+	}
+	if err != nil {
+		writeAutotestResultError(w, r, err)
+		return nil, false
+	}
+	return prev, true
 }
 
 func (s *Server) handleAutotestResultImport(w http.ResponseWriter, r *http.Request) {

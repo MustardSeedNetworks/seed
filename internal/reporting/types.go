@@ -2,6 +2,8 @@ package reporting
 
 import (
 	"time"
+
+	"github.com/MustardSeedNetworks/roots/pkg/reporttext"
 )
 
 // statusCritical is the shared "critical" value used by the vulnerability
@@ -78,6 +80,9 @@ type ReportParams struct {
 	// Group scopes a capacity forecast or a network summary to a device
 	// group's members.
 	Group *GroupScope `json:"group,omitempty"`
+	// Language is that of the user who asked for the report, or who set up
+	// the schedule it comes from. A report without one is refused.
+	Language reporttext.Language `json:"language,omitempty"`
 }
 
 // GroupScope is a device group as it stood when the report was requested,
@@ -130,12 +135,14 @@ type ScheduledReport struct {
 	Recipients []Recipient  `json:"recipients,omitempty"`
 	// GroupID scopes a capacity or summary schedule to a device group. Each
 	// run reads the group's members as they stand then.
-	GroupID   string     `json:"groupId,omitempty"`
-	Enabled   bool       `json:"enabled"`
-	LastRun   *time.Time `json:"lastRun,omitempty"`
-	NextRun   *time.Time `json:"nextRun,omitempty"`
-	CreatedAt time.Time  `json:"createdAt"`
-	UpdatedAt time.Time  `json:"updatedAt"`
+	GroupID string     `json:"groupId,omitempty"`
+	Enabled bool       `json:"enabled"`
+	LastRun *time.Time `json:"lastRun,omitempty"`
+	// Outcome is how the run of LastRun went, nil when nobody noted it.
+	Outcome   *RunOutcome `json:"outcome,omitempty"`
+	NextRun   *time.Time  `json:"nextRun,omitempty"`
+	CreatedAt time.Time   `json:"createdAt"`
+	UpdatedAt time.Time   `json:"updatedAt"`
 }
 
 // Schedule defines when a report runs.

@@ -3,6 +3,7 @@
 package license
 
 import (
+	"errors"
 	"os"
 	"time"
 
@@ -118,7 +119,12 @@ func Known(m *Manager) bool {
 const (
 	ReasonExpired      = "expired"
 	ReasonTrialExpired = "trialExpired"
-	ReasonOtherDevice  = "otherDevice"
+	// ReasonTrialStart is a trial whose start is missing or in the future, as
+	// when the clock was set back.
+	ReasonTrialStart  = "trialStart"
+	ReasonOtherDevice = "otherDevice"
+	// ReasonWithdrawn is a saved key that is no longer accepted.
+	ReasonWithdrawn = string(fnd.ReasonWithdrawn)
 	// ReasonMisplaced is a license file where Seed used to keep it, with none
 	// where Seed reads it now (seed#4408).
 	ReasonMisplaced = "misplaced"
@@ -133,10 +139,13 @@ const (
 // honour, in the order the manager refuses it. It is empty when there is no
 // state, which is a fresh install, or when the state is live.
 func InactiveReason(m *Manager) string {
-	if status := m.LoadStatus(); !status.Usable() {
-		return status.String()
-	}
 	st := m.GetState()
+	if status := m.LoadStatus(); !status.Usable() {
+		if st != nil && st.IsTrialMode {
+			return ReasonTrialStart
+		}
+		return unusableReason(status, m.LoadError())
+	}
 	switch {
 	case st == nil || m.IsActivated():
 		return ""
@@ -147,6 +156,21 @@ func InactiveReason(m *Manager) string {
 	default:
 		return ReasonOtherDevice
 	}
+}
+
+func unusableReason(status fnd.LoadStatus, cause error) string {
+	if RejectedFor(cause) == fnd.ReasonWithdrawn {
+		return ReasonWithdrawn
+	}
+	return status.String()
+}
+
+// RejectedFor is the reason roots gave for err, or empty when it gave none.
+func RejectedFor(err error) fnd.Reason {
+	if rejected, ok := errors.AsType[*fnd.RejectError](err); ok {
+		return rejected.Reason
+	}
+	return ""
 }
 
 // FormatKey returns a signed token trimmed for display.

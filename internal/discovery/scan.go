@@ -105,12 +105,18 @@ func (e *Engine) runScanPhases(ctx context.Context, logger *slog.Logger, opts *S
 	if opts.IncludeSNMP || opts.IncludePortScan || opts.IncludeProfiling {
 		logger.InfoContext(ctx, "Starting enrichment phase")
 		result.Phases = append(result.Phases, "enrichment")
+		hasAddress := func(device *DiscoveredDevice) bool { return device.IP != "" }
+		if e.wiredCollector != nil {
+			hasAddress = e.wiredCollector.HasAddress
+		}
 		var enrich Enricher = &enrichStage{
 			registry:      e.registry,
 			config:        e.config,
 			snmpCollector: e.snmpCollector,
 			portScanner:   e.portScanner,
 			profiler:      e.profiler,
+			hasAddress:    hasAddress,
+			anywhere:      e.wiredCollector == nil,
 		}
 		enrich.Enrich(ctx, opts, result.Stats)
 		complete("enrichment")

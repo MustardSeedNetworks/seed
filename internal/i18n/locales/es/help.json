@@ -162,7 +162,7 @@
         },
         "channel": {
           "term": "Canal",
-          "description": "Número de canal Wi-Fi (1-14 para 2.4GHz, 36-165 para 5GHz). Canales superpuestos causan interferencia."
+          "description": "Número de canal Wi-Fi (1-14 para 2,4 GHz, 36-165 para 5 GHz). Canales superpuestos causan interferencia."
         },
         "security": {
           "term": "Seguridad",
@@ -170,7 +170,7 @@
         },
         "frequency": {
           "term": "Frecuencia",
-          "description": "Banda de radio - 2.4GHz tiene mejor alcance, 5GHz tiene mejor velocidad y menos interferencia."
+          "description": "Banda de radio - 2,4 GHz tiene mejor alcance, 5 GHz tiene mejor velocidad y menos interferencia."
         }
       }
     },
@@ -279,11 +279,15 @@
       "terms": {
         "networkScan": {
           "term": "Escaneo de red",
-          "description": "Descubre dispositivos activos en su subred de red usando barridos de ping ARP/ICMP. A cada vecino IPv6 que el sistema ya conoce se le envía un paquete vacío."
+          "description": "Descubre dispositivos activos en su subred de red usando barridos de ping ARP/ICMP. A cada vecino IPv6 que el sistema o Seed ya conocen se le envía un paquete vacío, y un ping va a todos los dispositivos IPv6 del enlace."
         },
         "macAddress": {
           "term": "Dirección MAC",
           "description": "Dirección de hardware de la interfaz de red - identificador único para el dispositivo."
+        },
+        "anotherNetwork": {
+          "term": "En otra red",
+          "description": "Cuando lleva este equipo a otra red, Seed olvida los puertos, los datos SNMP y los nombres que encontró por dirección, porque allí la dirección puede ser de otro dispositivo. Distingue las redes por su rango de direcciones y la dirección MAC de la puerta de enlace. Si el rango es el mismo y la puerta de enlace no responde, o tiene una dirección que comparten routers redundantes, un dispositivo detrás de un router puede confundirse con el que tenía antes su dirección. Desde que se pierde el enlace, este equipo sale de la suspensión o cambia su rango de direcciones, Seed no consulta ningún dispositivo hasta que termina un escaneo. Si cambia de red sin que ocurra nada de esto, Seed lo nota por la puerta de enlace en el siguiente escaneo. Los dispositivos que solo tienen una dirección IPv6 no se consultan."
         },
         "vendor": {
           "term": "Fabricante",

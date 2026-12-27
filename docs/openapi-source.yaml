@@ -1201,6 +1201,13 @@ operations:
         schema:
           type: string
           enum: [json, csv, pdf]
+      - name: language
+        in: query
+        required: false
+        description: The language of the pdf, that of the user asking for it. A pdf without one is refused with 400. The csv and json carry codes and are the same in both.
+        schema:
+          type: string
+          enum: [en, es]
     responses:
       "200":
         description: The record as an attachment named autotest-<resultId>.<format>.
@@ -1756,7 +1763,8 @@ operations:
       device groups: the capacity forecast reads only the members'
       interfaces, and the summary only the members' interfaces, alerts, new
       links and probes. With any other report type it is 400; a group the
-      caller's client does not have is 404.
+      caller's client does not have is 404. language is required: a report
+      without one, or in one other than en and es, is refused with 400.
     requestBody:
       required: true
       content:

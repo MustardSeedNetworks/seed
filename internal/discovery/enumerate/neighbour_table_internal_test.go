@@ -105,7 +105,7 @@ func TestALeftoverARPEntryIsNoDevice(t *testing.T) {
 		"192.0.2.9": {IP: "192.0.2.9", MAC: known, State: neighStale},
 		"192.0.2.6": {IP: "192.0.2.6", MAC: mac, State: neighStale},
 	}
-	d.mergeARPResults()
+	d.mergeARPResults(time.Now(), map[string]bool{})
 	require.Len(t, d.devices, 1)
 	require.Equal(t, before, d.devices[known].LastSeen)
 	require.Equal(t, "192.0.2.5", d.devices[known].IP)

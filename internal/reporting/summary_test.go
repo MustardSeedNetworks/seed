@@ -16,6 +16,8 @@ import (
 
 	"github.com/MustardSeedNetworks/roots/pkg/pdfdoc/pdfdoctest"
 
+	"github.com/MustardSeedNetworks/roots/pkg/reporttext"
+
 	"github.com/MustardSeedNetworks/seed/internal/alerts"
 	"github.com/MustardSeedNetworks/seed/internal/database"
 	"github.com/MustardSeedNetworks/seed/internal/database/dbtest"
@@ -303,6 +305,7 @@ func TestScheduledDailySummaryMatchesTheStores(t *testing.T) {
 		ID: "daily", Name: "Daily summary", Template: "summary", Format: reporting.FormatPDF, Enabled: true,
 		Schedule: reporting.Schedule{Frequency: reporting.FrequencyDaily, Hour: 6, Timezone: "UTC"},
 		NextRun:  &due, CreatedAt: now, UpdatedAt: now,
+		Parameters: reporting.ReportParams{Language: reporttext.English},
 	}))
 	scheduler := reporting.NewSchedulerService(cfg, database.NewReportScheduleRepository(db), gen,
 		reporting.WithTickInterval(5*time.Millisecond))
@@ -343,7 +346,7 @@ func TestScheduledDailySummaryMatchesTheStores(t *testing.T) {
 		}
 		t.Errorf("PDF has no %q followed by %q", label, value)
 	}
-	follows("Window:", window.Start.Format("2006-01-02 15:04 UTC")+" to "+window.End.Format("2006-01-02 15:04 UTC"))
+	follows("Window:", window.Start.Format("Jan 2, 2006, 15:04 UTC")+" to "+window.End.Format("Jan 2, 2006, 15:04 UTC"))
 	follows("Interfaces rated:", strconv.Itoa(want.Interfaces.Rated))
 	follows("Interfaces with errors:", strconv.Itoa(want.Interfaces.Faulty))
 	follows("Alerts raised:", fmt.Sprintf("%d (%d still open)", want.Alerts.Total, want.Alerts.Open))
@@ -374,7 +377,12 @@ func TestSummaryJSONCarriesTheSummary(t *testing.T) {
 	gen := newGenerator(cfg, db, templates, aggregator)
 	gen.SetReportsPath(t.TempDir())
 
-	created, err := gen.GenerateFromTemplate(t.Context(), "summary", reporting.FormatJSON, nil)
+	created, err := gen.GenerateFromTemplate(
+		t.Context(),
+		"summary",
+		reporting.FormatJSON,
+		reporting.ReportParams{Language: reporttext.English},
+	)
 	require.NoError(t, err)
 	var report *reporting.Report
 	eventually(t, func() bool {
@@ -406,7 +414,7 @@ func TestSummaryReportScopedToAGroup(t *testing.T) {
 	now := time.Now().UTC()
 	targetID := seedSummaryStores(t, db, now.Add(-20*time.Hour), now.Add(-2*time.Hour))
 	gen, _ := newCapacityGenerator(t, db)
-	params := &reporting.ReportParams{Group: &reporting.GroupScope{
+	params := reporting.ReportParams{Language: reporttext.English, Group: &reporting.GroupScope{
 		ID: "g1", Name: "core", Targets: []string{targetID}, Addresses: []string{"10.0.0.1"},
 	}}
 
@@ -454,10 +462,20 @@ func TestSummaryRejectsFormatsItDoesNotRender(t *testing.T) {
 	)
 	gen.SetReportsPath(t.TempDir())
 
-	_, err := gen.GenerateFromTemplate(t.Context(), "summary", reporting.FormatHTML, nil)
+	_, err := gen.GenerateFromTemplate(
+		t.Context(),
+		"summary",
+		reporting.FormatHTML,
+		reporting.ReportParams{Language: reporttext.English},
+	)
 	require.Error(t, err)
 
-	created, err := gen.Generate(t.Context(), reporting.ReportTypeSummary, reporting.FormatCSV, nil)
+	created, err := gen.Generate(
+		t.Context(),
+		reporting.ReportTypeSummary,
+		reporting.FormatCSV,
+		reporting.ReportParams{Language: reporttext.English},
+	)
 	require.NoError(t, err)
 	eventually(t, func() bool {
 		r, getErr := gen.GetReport(context.Background(), created.ID)

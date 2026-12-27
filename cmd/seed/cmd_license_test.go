@@ -75,7 +75,10 @@ func TestLicenseStatusNamesOnlyTheLiveTier(t *testing.T) {
 		{
 			name:       "Pro licence for another device",
 			deviceHash: "another-device",
-			want:       []string{"Tier:        Free (the Pro license is not in force)\n", "another device"},
+			want: []string{
+				"Tier:        Free (the Pro license is not in force)\n",
+				"cannot be opened on this computer",
+			},
 		},
 	}
 
@@ -98,6 +101,22 @@ func TestLicenseStatusNamesOnlyTheLiveTier(t *testing.T) {
 				t.Errorf("output has %q:\n%s", tc.lacks, out.String())
 			}
 		})
+	}
+}
+
+// TestLicenseStatusOfAKeyOfAnEarlierSigningKey: the same key again would not help.
+func TestLicenseStatusOfAKeyOfAnEarlierSigningKey(t *testing.T) {
+	t.Parallel()
+	earlier, dir := licensetest.NewIssuer(t), t.TempDir()
+	if res := earlier.Manager(t, dir).Activate(earlier.Key(t, license.TierPro, time.Time{})); !res.Success {
+		t.Fatalf("Activate = %+v", res)
+	}
+	var out bytes.Buffer
+	writeLicenseStatus(&out, io.Discard, licensetest.NewIssuer(t).Manager(t, dir), false)
+	for _, want := range []string{"Free (license state is unverified)", "Next step:   Enter a new license key.", "activate -k"} {
+		if !strings.Contains(out.String(), want) {
+			t.Errorf("output lacks %q:\n%s", want, out.String())
+		}
 	}
 }
 
@@ -300,5 +319,47 @@ func TestStatusSaysWhyLicensingCouldNotStart(t *testing.T) {
 		if !strings.Contains(out.String(), want) {
 			t.Errorf("the status lacks %q:\n%s", want, out.String())
 		}
+	}
+}
+
+// A wrong clock is named as such, and not with a request for a key alone.
+func TestLicenseStatusOfATrialThatHasNotBegun(t *testing.T) {
+	t.Parallel()
+	dir := t.TempDir()
+	licensetest.WriteState(t, dir, license.ActivationState{
+		TrialStartedAt: time.Now().Add(24 * time.Hour), IsTrialMode: true,
+	})
+	mgr, err := license.NewManagerWithDir(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var out strings.Builder
+	writeLicenseStatus(&out, &out, mgr, false)
+	for _, want := range []string{"Tier:        Free", "no valid start date", "Set the date and time", "restart Seed"} {
+		if !strings.Contains(out.String(), want) {
+			t.Errorf("the status lacks %q:\n%s", want, out.String())
+		}
+	}
+}
+
+func TestLicenseStatusOfAWithdrawnKey(t *testing.T) {
+	t.Parallel()
+	var out strings.Builder
+	writeWithdrawnLicense(&out)
+	for _, want := range []string{"Tier:        Free", "no longer valid", "new key", "seed license activate"} {
+		if !strings.Contains(out.String(), want) {
+			t.Errorf("the status lacks %q:\n%s", want, out.String())
+		}
+	}
+}
+
+// On a host without an identity to bind a license to, the status says how to
+// give it one.
+func TestStatusSaysHowToGiveTheHostAnIdentity(t *testing.T) {
+	t.Parallel()
+	var out strings.Builder
+	writeNoLicensing(&out, &fnd.RejectError{Reason: fnd.ReasonNoMachineID, Message: "no machine ID"})
+	if !strings.Contains(out.String(), "systemd-machine-id-setup") {
+		t.Errorf("the status has no fix:\n%s", out.String())
 	}
 }

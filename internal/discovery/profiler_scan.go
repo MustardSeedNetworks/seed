@@ -20,21 +20,18 @@ import (
 
 // profileDevice performs the actual profiling.
 func (p *DeviceProfiler) profileDevice(ip string) {
-	defer func() {
-		p.mu.Lock()
-		delete(p.profiling, ip)
-		p.mu.Unlock()
-	}()
+	run, asking := p.begin(ip)
+	if run == nil {
+		return
+	}
+	defer p.keep(run, ip, func() { delete(p.profiling, ip) })
 
 	stopCh := p.checkShutdown()
 	if stopCh == nil {
 		return
 	}
-	p.mu.RLock()
-	network := p.network
-	p.mu.RUnlock()
 
-	ctx, _, cleanup := p.createProfilingContext(stopCh)
+	ctx, _, cleanup := p.createProfilingContext(asking, stopCh)
 	defer cleanup()
 
 	profile := &DeviceProfile{
@@ -47,13 +44,13 @@ func (p *DeviceProfiler) profileDevice(ip string) {
 	profile.SNMPInfo = p.probeSNMPAndLog(ctx, ip)
 
 	// Collect full SNMP MIB data if SNMP collector is available
-	p.collectFullSNMPData(ctx, network, ip)
+	p.collectFullSNMPData(ctx, run, ip)
 
 	// Perform name resolution (DNS, NetBIOS, mDNS)
-	p.resolveDeviceNames(ctx, network, ip)
+	p.resolveDeviceNames(ctx, run, ip)
 
 	p.inferDeviceType(profile)
-	p.storeProfileAndLog(ctx, network, ip, profile)
+	p.storeProfileAndLog(ctx, run, ip, profile)
 }
 
 // scanPorts scans the configured ports and returns open ports found.
@@ -150,11 +147,11 @@ func (p *DeviceProfiler) probeSNMPAndLog(ctx context.Context, ip string) *SNMPIn
 // storeProfileAndLog stores the profile and logs the result.
 func (p *DeviceProfiler) storeProfileAndLog(
 	ctx context.Context,
-	network int,
+	run *profilingRun,
 	ip string,
 	profile *DeviceProfile,
 ) {
-	p.keep(network, func() { p.profiles[ip] = profile })
+	p.keep(run, ip, func() { p.profiles[ip] = profile })
 
 	logging.GetLogger().InfoContext(ctx,
 		"Profiled device",
@@ -167,7 +164,7 @@ func (p *DeviceProfiler) storeProfileAndLog(
 
 // collectFullSNMPData performs full SNMP MIB collection for a device.
 // This is called automatically when SNMP credentials are configured.
-func (p *DeviceProfiler) collectFullSNMPData(ctx context.Context, network int, ip string) {
+func (p *DeviceProfiler) collectFullSNMPData(ctx context.Context, run *profilingRun, ip string) {
 	if p.snmpCollector == nil {
 		return
 	}
@@ -181,7 +178,7 @@ func (p *DeviceProfiler) collectFullSNMPData(ctx context.Context, network int, i
 	}
 
 	// Store the SNMP data
-	p.keep(network, func() { p.snmpData[ip] = data })
+	p.keep(run, ip, func() { p.snmpData[ip] = data })
 
 	// Log summary of what was collected
 	ifCount := len(data.Interfaces)

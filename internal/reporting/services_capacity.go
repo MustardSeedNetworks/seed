@@ -7,15 +7,13 @@ package reporting
 // nothing learned or tuned.
 
 import (
-	"bytes"
 	"cmp"
 	"context"
 	"fmt"
 	"slices"
-	"strconv"
 	"time"
 
-	"github.com/MustardSeedNetworks/roots/pkg/pdfdoc"
+	"github.com/MustardSeedNetworks/roots/pkg/reporttext"
 
 	"github.com/MustardSeedNetworks/seed/internal/timeseries/forecast"
 )
@@ -27,8 +25,10 @@ const (
 	capacityHistory = 90 * hoursPerDay * time.Hour
 	// CapacityThreshold is the busy-hour utilization, in percent of line
 	// rate, that a forecast estimates the arrival of.
-	CapacityThreshold  = 80.0
-	capacityDateLayout = "2006-01-02"
+	CapacityThreshold = 80.0
+	// forecastConfidence is the share of the trend's confidence band, in
+	// percent, that internal/timeseries/forecast computes.
+	forecastConfidence = 95
 )
 
 // InterfaceUtilization is one interface's hourly utilization. Each point is
@@ -187,78 +187,94 @@ func (s *GeneratorService) generateCapacity(ctx context.Context, report *Report)
 }
 
 func (s *GeneratorService) generateCapacityPDF(report *Report, fc *CapacityForecast) ([]byte, error) {
-	pdf, err := pdfdoc.New()
+	pdf, err := newDocument(report)
 	if err != nil {
 		return nil, err
 	}
-	pdf.SetAutoPageBreak(true, pdfPageMarginBottom)
+	say := pdf.words.Say
 
 	pdf.AddPage()
 	s.addPDFCover(pdf, report)
 
+	share, threshold := pdf.words.Percent(forecastConfidence, 0), pdf.percent(fc.Threshold)
 	counts := make(map[forecast.Outlook]int)
 	for _, f := range fc.Interfaces {
 		counts[f.Outlook]++
 	}
 	metrics := []pdfMetric{
-		{"History", fc.Window.Start.Format(capacityDateLayout) + " to " + fc.Window.End.Format(capacityDateLayout)},
+		{say("capacity.history"), say(
+			"range", "from", pdf.words.Date(fc.Window.Start), "to", pdf.words.Date(fc.Window.End),
+		)},
 	}
 	if fc.Group != "" {
-		metrics = append(metrics, pdfMetric{"Device group", fc.Group})
+		metrics = append(metrics, pdfMetric{say("summary.group"), fc.Group})
 	}
-	metrics = append(metrics,
-		pdfMetric{"Threshold", percent(fc.Threshold) + " of line rate in the busy hour"},
-		pdfMetric{"Interfaces forecast", strconv.Itoa(len(fc.Interfaces))},
-		pdfMetric{"Already over", strconv.Itoa(counts[forecast.Above])},
-		pdfMetric{"Reaching it", strconv.Itoa(counts[forecast.Rising])},
-		pdfMetric{"Too little history", strconv.Itoa(fc.ShortHistory)},
+	metrics = append(
+		metrics,
+		pdfMetric{
+			say("capacity.threshold"),
+			say("capacity.thresholdValue", "threshold", threshold),
+		},
+		pdfMetric{say("capacity.forecast"), pdf.words.Int(len(fc.Interfaces))},
+		pdfMetric{say("capacity.over"), pdf.words.Int(counts[forecast.Above])},
+		pdfMetric{say("capacity.reaching"), pdf.words.Int(counts[forecast.Rising])},
+		pdfMetric{say("capacity.short"), pdf.words.Int(fc.ShortHistory)},
 	)
 	pdf.AddPage()
-	s.addPDFSectionHeader(pdf, "Capacity Forecast")
+	s.addPDFSectionHeader(pdf, say("capacity.title"))
 	addPDFMetrics(pdf, metrics)
 
-	addPDFSubsection(pdf, "Interfaces, most pressing first")
+	addPDFSubsection(pdf, say("capacity.pressing"))
 	rows := make([][]string, 0, summaryListLimit)
 	for _, f := range fc.Interfaces[:min(len(fc.Interfaces), summaryListLimit)] {
-		reaches, between := capacityCells(&f)
+		reaches, between := capacityCells(pdf.words, &f)
 		rows = append(rows, []string{
-			f.label(), percent(f.BusyHour), fmt.Sprintf("%+.2f", f.TrendPerDay), reaches, between,
+			f.label(), pdf.percent(f.BusyHour), signed(pdf.words, f.TrendPerDay), reaches, between,
 		})
 	}
 	addPDFTable(pdf, []float64{70, 22, 22, 32, 44},
-		[]string{"Interface", "Busy hour", "Trend/day", "Reaches " + percent(fc.Threshold), "95% range"},
-		rows, fmt.Sprintf("No interface has %d days of utilization history yet.", forecast.MinPoints))
+		[]string{
+			say("interfaces.interface"),
+			say("capacity.busyHour"),
+			say("capacity.trend"),
+			say("capacity.reaches", "threshold", threshold),
+			say("capacity.confidence", "share", share),
+		},
+		rows, say("capacity.none", "days", pdf.words.Int(forecast.MinPoints)))
 	addPDFMore(pdf, len(fc.Interfaces))
 
 	pdf.Ln(pdfSectionSpacingSmall)
 	pdf.SetFont("I", pdfFontSizeSmall)
 	pdf.SetTextColor(pdfColorGrayMid, pdfColorGrayMid, pdfColorGrayMid)
-	pdf.MultiCell(0, pdfCellHeightSeverity, "Busy hour is a day's busiest hour, in the busier direction. "+
-		"The trend is a straight line fitted to the daily busy hours; the range is where its 95% confidence band "+
-		"reaches the threshold. A forecast reaches no further ahead than the interface's history reaches back.",
+	pdf.MultiCell(0, pdfCellHeightSeverity, say("capacity.method", "share", share),
 		"", "L", false)
 
-	var buf bytes.Buffer
-	if err = pdf.Output(&buf); err != nil {
-		return nil, fmt.Errorf("pdf output: %w", err)
-	}
-	return buf.Bytes(), nil
+	return pdf.bytes()
 }
 
-// capacityCells returns the "Reaches" and "95% range" cells for f.
-func capacityCells(f *InterfaceForecast) (string, string) {
-	day := func(t time.Time) string { return t.UTC().Format(capacityDateLayout) }
+// capacityCells returns the cells of f that say when it reaches the threshold,
+// and the range of that day.
+func capacityCells(words *reporttext.Texts, f *InterfaceForecast) (string, string) {
+	day := func(t time.Time) string { return words.ShortDate(t.UTC()) }
 	switch f.Outlook {
 	case forecast.Above:
-		return "already over", "-"
+		return words.Say("capacity.alreadyOver"), "-"
 	case forecast.Rising:
 		if f.Latest == nil {
-			return day(*f.Estimate), "from " + day(*f.Earliest)
+			return day(*f.Estimate), words.Say("capacity.fromDay", "day", day(*f.Earliest))
 		}
-		return day(*f.Estimate), day(*f.Earliest) + " to " + day(*f.Latest)
+		return day(*f.Estimate), words.Say("range", "from", day(*f.Earliest), "to", day(*f.Latest))
 	case forecast.Beyond:
-		return "after " + day(f.Horizon), "-"
+		return words.Say("capacity.afterDay", "day", day(f.Horizon)), "-"
 	case forecast.Steady:
 	}
-	return "not rising", "-"
+	return words.Say("capacity.steady"), "-"
+}
+
+// signed is v with its sign, to tell a trend from a level.
+func signed(words *reporttext.Texts, v float64) string {
+	if v < 0 {
+		return words.Number(v, exactDecimals)
+	}
+	return "+" + words.Number(v, exactDecimals)
 }

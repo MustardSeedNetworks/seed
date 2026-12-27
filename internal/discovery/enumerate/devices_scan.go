@@ -7,6 +7,9 @@ package enumerate
 
 import (
 	"context"
+	"errors"
+	"fmt"
+	"log/slog"
 	"maps"
 	"net/netip"
 	"slices"
@@ -65,18 +68,66 @@ func (d *DeviceDiscovery) scan(ctx context.Context, awaitAddress bool) error {
 
 // StartOver makes the scan that is running drop what it has found and begin again, as
 // the interface may lead to another network now. It reports false if no scan is running.
+// Until a sweep has ended, nothing is asked at the addresses of the network before.
 func (d *DeviceDiscovery) StartOver() bool {
 	d.mu.Lock()
+	d.leaveNetwork()
+	if d.passiveOnly {
+		d.forgetAddresses(d.linkUp) // no sweep will tell whether it is the same network
+	}
+	scanning := d.scanning
+	d.mu.Unlock()
+	d.arpScanner.noteLeftOvers(d.gateway())
+	return scanning
+}
+
+// setLink takes in whether an interface has a link. Without one, the scan that is running
+// and everything that is being asked end, as it would leave by another interface now, and
+// nothing is sent until the link is up or another interface is watched. It may be one that
+// SetInterface chooses only later. change is that of the event: setLink ignores one that is
+// older than the last, and reports false.
+func (d *DeviceDiscovery) setLink(iface string, up bool, change uint64) bool {
+	d.mu.Lock()
 	defer d.mu.Unlock()
-	if !d.scanning {
+	if change <= d.linkChange {
 		return false
 	}
-	d.startOver = true
-	if d.endRound != nil {
-		d.endRound()
+	d.linkChange = change
+	d.downInterface = ""
+	if !up {
+		d.downInterface = iface
+	}
+	if d.linkDown() {
+		d.leaveNetwork()
 	}
 	return true
 }
+
+// linkDown reports that the interface has lost its link. Must be called with mu held.
+func (d *DeviceDiscovery) linkDown() bool {
+	return d.downInterface != "" && d.downInterface == d.interfaceName
+}
+
+// leaveNetwork pauses until it is known which network the interface leads to. Must be
+// called with mu held.
+func (d *DeviceDiscovery) leaveNetwork() {
+	d.linkUp, d.undecided = time.Now(), true
+	d.changeNetwork()
+	d.arpScanner.doubtNeighbours()
+	d.mdnsListener.Forget()
+	if d.profiler != nil {
+		d.profiler.Pause()
+	}
+	if d.scanning {
+		d.startOver = true
+		if d.endRound != nil {
+			d.endRound()
+		}
+	}
+}
+
+// errLinkDown refuses a scan on an interface without a link.
+var errLinkDown = errors.New("the interface has no link")
 
 func (d *DeviceDiscovery) startsOver() bool {
 	d.mu.RLock()
@@ -84,12 +135,32 @@ func (d *DeviceDiscovery) startsOver() bool {
 	return d.startOver
 }
 
-// mayScan asks the scan gate. Must be called with d.mu held.
+// refusedError is why a scan was not begun. It says nothing about the network, and stays
+// the same until somebody plugs in a cable or approves the interface.
+type refusedError struct{ error }
+
+func (e refusedError) Unwrap() error { return e.error }
+
+// ScanFailureLevel is Debug for a scan that did not have to begin.
+func ScanFailureLevel(err error) slog.Level {
+	if _, refused := errors.AsType[refusedError](err); refused {
+		return slog.LevelDebug
+	}
+	return slog.LevelWarn
+}
+
+// mayScan asks for the link and the scan gate. Must be called with d.mu held.
 func (d *DeviceDiscovery) mayScan() error {
+	if d.linkDown() {
+		return refusedError{fmt.Errorf("%s: %w", d.interfaceName, errLinkDown)}
+	}
 	if d.scanGate == nil {
 		return nil
 	}
-	return d.scanGate(d.interfaceName)
+	if err := d.scanGate(d.interfaceName); err != nil {
+		return refusedError{err}
+	}
+	return nil
 }
 
 // scanRound sweeps the networks and keeps what it found, unless the scan starts over.
@@ -103,9 +174,17 @@ func (d *DeviceDiscovery) scanRound(ctx, life context.Context, awaitAddress bool
 		return nil
 	}
 
-	d.mdnsListener.Refresh()
 	if awaitAddress {
 		d.arpScanner.awaitAddress(ctx)
+	}
+	d.joinMDNS() // needs the address
+	d.mu.RLock()
+	iface, storedIPv6 := d.interfaceName, d.storedIPv6
+	d.mu.RUnlock()
+	site := d.arpScanner.networks(d.gateway(), ownAddresses()).gatewayMAC // as of the last scan
+	var stored func(context.Context) ([]discovery.IPv6Address, error)
+	if storedIPv6 != nil {
+		stored = func(ctx context.Context) ([]discovery.IPv6Address, error) { return storedIPv6(ctx, site) }
 	}
 	ndpCtx, endNDP := context.WithCancel(ctx)
 	var (
@@ -113,8 +192,9 @@ func (d *DeviceDiscovery) scanRound(ctx, life context.Context, awaitAddress bool
 		ipv6 sync.WaitGroup
 	)
 	defer ipv6.Wait()
-	ipv6.Go(func() { ndp = d.ndpScanner.sweep(ndpCtx, d.GetInterfaceName()) })
+	ipv6.Go(func() { ndp = d.ndpScanner.sweep(ndpCtx, iface, stored) })
 	defer endNDP()
+	began := time.Now()
 	if err := d.arpScanner.Scan(ctx); err != nil {
 		return err
 	}
@@ -130,7 +210,10 @@ func (d *DeviceDiscovery) scanRound(ctx, life context.Context, awaitAddress bool
 		return nil
 	}
 
-	d.aggregateResults(ndp)
+	ndp.gatewayMAC = site
+	if !d.aggregateResults(began, ndp) {
+		return nil
+	}
 
 	// NetBIOS for Windows, mDNS for Apple/Linux
 	d.startNameLookups(life)
@@ -172,19 +255,84 @@ func untilStopped(ctx, life context.Context) (context.Context, func()) {
 	}
 }
 
-// aggregateResults combines ARP scan results with protocol discovery.
-func (d *DeviceDiscovery) aggregateResults(ndp ndpSweep) {
+// judgeNetwork forgets the addresses of the network before if the sweep that began at
+// began was on another one. Must be called with mu held.
+func (d *DeviceDiscovery) judgeNetwork(networks sweepNetworks, gateway string, began time.Time) {
+	now := place{prefix: networks.own, gatewayMAC: networks.gatewayMAC}
+	if d.contested(gateway) {
+		now.gatewayMAC = "" // one of two
+	}
+	if d.place.another(now) {
+		logging.GetLogger().Info("The computer is on another network", "range", now.prefix, "gateway", gateway)
+		d.forgetAddresses(began)
+		if !d.undecided { // otherwise they were dropped when the link came up
+			d.mdnsListener.Forget()
+		}
+		if d.conflictProbe.Unavailable != "" {
+			d.conflicts = nil // of the network before
+		}
+	}
+	d.place = d.place.with(now)
+	d.undecided = false
+}
+
+// notePresent tells the profiler where somebody is. Must be called with mu held.
+func (d *DeviceDiscovery) notePresent(present map[string]bool) {
+	if d.profiler == nil {
+		return
+	}
+	for ip := range present {
+		if d.contested(ip) {
+			d.profiler.ForgetAddress(ip) // whose it is, nobody can say
+			delete(present, ip)
+		}
+	}
+	d.profiler.SetPresent(present)
+}
+
+// changeHolder records that the sweep that began at began heard mac at ip. If another
+// device had the address, what is known by it is forgotten. Must be called with mu held.
+func (d *DeviceDiscovery) changeHolder(ip, mac string, began time.Time) {
+	before, known := d.holders[ip]
+	if mac == "" || mac == before.mac || known && d.contested(ip) {
+		return
+	}
+	if !known {
+		d.holders[ip] = holder{mac: mac}
+		return
+	}
+	d.changes++
+	d.holders[ip] = holder{mac: mac, since: began, change: d.changes}
+	d.mdnsListener.ForgetAddress(ip)
+	if d.profiler != nil {
+		d.profiler.ForgetAddress(ip)
+	}
+}
+
+// gateway is the default gateway of the interface, "" if it is not known.
+func (d *DeviceDiscovery) gateway() string {
 	d.mu.RLock()
 	gatewayOf, iface := d.gatewayOf, d.interfaceName
 	d.mu.RUnlock()
-	gateway := ""
-	if gatewayOf != nil {
-		var err error
-		if gateway, err = gatewayOf(iface); err != nil {
-			logging.GetLogger().Debug("No gateway to tell the network by", "interface", iface, "error", err)
-		}
+	if gatewayOf == nil {
+		return ""
 	}
+	gateway, err := gatewayOf(iface)
+	if err != nil {
+		logging.GetLogger().Debug("No gateway to tell the network by", "interface", iface, "error", err)
+		return ""
+	}
+	return gateway
+}
+
+// aggregateResults combines the results of the ARP scan that began at began and of the IPv6
+// one with protocol discovery. It reports false if the scan starts over instead.
+func (d *DeviceDiscovery) aggregateResults(began time.Time, ndp ndpSweep) bool {
+	gateway := d.gateway()
 	networks := d.arpScanner.networks(gateway, ownAddresses())
+	if ndp.gatewayMAC != "" && ndp.gatewayMAC != networks.gatewayMAC {
+		networks.covered = nil // the devices here were not asked over IPv6
+	}
 	if ndp.err != nil {
 		logging.GetLogger().Warn("Cannot tell which IPv6 devices are there, so no device counts as missed",
 			"error", ndp.err)
@@ -192,10 +340,20 @@ func (d *DeviceDiscovery) aggregateResults(ndp ndpSweep) {
 	}
 
 	d.mu.Lock()
-	heard := d.mergeARPResults()
+	if d.startOver {
+		d.mu.Unlock()
+		return false
+	}
+	d.judgeNetwork(networks, gateway, began)
+	present := make(map[string]bool)
+	heard := d.mergeARPResults(began, present)
 	d.mergeLLDPResults()
 	d.mergeCDPResults()
 	d.mergeEDPResults()
+	for _, address := range d.neighborsHere(networks.scopes) {
+		present[address] = true
+	}
+	d.notePresent(present)
 	overIPv6 := d.mergeNDPNeighbors(ndp.neighbors)
 	d.mergeMDNSNames()
 	d.expireStaleDevices() // Remove old devices to prevent unbounded growth (fixes #829)
@@ -207,17 +365,20 @@ func (d *DeviceDiscovery) aggregateResults(ndp ndpSweep) {
 	sweep := discovery.DeviceSweep{
 		At: time.Now(), Heard: make(map[*DiscoveredDevice]discovery.Hearing, len(heard)),
 		Covered: networks.covered, NotAsked: append(d.arpScanner.addressesNotAsked(), ndp.notAsked...),
+		LinkLocalGone: ndp.linkLocalGone, AskedIPv6: ndp.asked,
 		NoSNMP: d.arpScanner.noSNMP(),
 	}
 	dbWriter := d.dbWriter
 	if dbWriter != nil {
 		sweep.Devices = slices.Collect(maps.Values(d.devices))
 		for device, snmpOnly := range heard {
-			sweep.Heard[device] = discovery.Hearing{Network: networks.of(device.IP), SNMPOnly: snmpOnly}
+			sweep.Heard[device] = discovery.Hearing{
+				Network: networks.of(device.IP), SNMPOnly: snmpOnly, IPv6: overIPv6[device],
+			}
 		}
-		for device := range overIPv6 {
+		for device, addresses := range overIPv6 {
 			if _, alsoOverIPv4 := heard[device]; !alsoOverIPv4 {
-				sweep.Heard[device] = discovery.Hearing{IPv6Only: true}
+				sweep.Heard[device] = discovery.Hearing{IPv6Only: true, IPv6: addresses}
 			}
 		}
 	}
@@ -232,6 +393,7 @@ func (d *DeviceDiscovery) aggregateResults(ndp ndpSweep) {
 				Warn("Failed to persist devices to database", "error", err, "count", len(sweep.Devices))
 		}
 	}
+	return true
 }
 
 // expireStaleDevices removes devices that haven't been seen within deviceTTL.
@@ -255,15 +417,21 @@ func (d *DeviceDiscovery) expireStaleDevices() {
 	}
 }
 
-// mergeARPResults merges ARP scan entries into devices, and returns the devices that
-// the sweep heard, each with whether it answered SNMP only. Must be called with mu held.
-func (d *DeviceDiscovery) mergeARPResults() map[*DiscoveredDevice]bool {
+// mergeARPResults merges the entries of the ARP scan that began at began into devices,
+// and returns the devices that the sweep heard, each with whether it answered SNMP only.
+// It adds the addresses at which they are to present. Must be called with mu held.
+func (d *DeviceDiscovery) mergeARPResults(began time.Time, present map[string]bool) map[*DiscoveredDevice]bool {
 	heard := make(map[*DiscoveredDevice]bool)
+	var own []string // the table has them as set by hand
+	for _, ip := range ownAddresses() {
+		own = append(own, ip.String())
+	}
 	for _, arp := range d.arpScanner.GetEntries() {
 		if arp.LastSeen.IsZero() {
 			continue // a neighbour of before; the device may be gone
 		}
 		mac := arp.MAC
+		d.changeHolder(arp.IP, mac, began)
 		// Use IP as key for PING_ONLY entries (no MAC available)
 		key := mac
 		if key == "" {
@@ -286,7 +454,7 @@ func (d *DeviceDiscovery) mergeARPResults() map[*DiscoveredDevice]bool {
 		device.LastSeen = discovery.LastHeard(device.LastSeen, arp.LastSeen, time.Now())
 		device.AddressSeen = arp.LastSeen
 		device.IsLocal = arp.IsLocal
-		if arp.Hostname != "" {
+		if arp.Hostname != "" && !d.contested(arp.IP) {
 			device.Hostname = arp.Hostname
 		}
 
@@ -302,6 +470,9 @@ func (d *DeviceDiscovery) mergeARPResults() map[*DiscoveredDevice]bool {
 			device.DiscoveryMethod = append(device.DiscoveryMethod, method)
 		}
 		heard[device] = arp.State == stateSNMPOnly
+		if d.arpScanner.wasHeard(arp) || slices.Contains(own, arp.IP) {
+			present[arp.IP] = true
+		}
 	}
 	return heard
 }
@@ -322,7 +493,7 @@ func (d *DeviceDiscovery) mergeLLDPResults() {
 			ManagementAddress: lldp.ManagementAddress,
 		}
 
-		mergeNeighbor(device, MethodLLDP, lldp.SystemName, lldp.ManagementAddress, lldp.LastSeen)
+		d.mergeNeighbor(device, MethodLLDP, lldp.SystemName, lldp.ManagementAddress, lldp.LastSeen)
 	}
 }
 
@@ -342,7 +513,7 @@ func (d *DeviceDiscovery) mergeCDPResults() {
 			NativeVLAN:        cdp.NativeVLAN,
 		}
 
-		mergeNeighbor(device, MethodCDP, cdp.DeviceID, cdp.ManagementAddress, cdp.LastSeen)
+		d.mergeNeighbor(device, MethodCDP, cdp.DeviceID, cdp.ManagementAddress, cdp.LastSeen)
 	}
 }
 
@@ -365,13 +536,15 @@ func (d *DeviceDiscovery) mergeEDPResults() {
 		if hostname == "" {
 			hostname = edp.DeviceID
 		}
-		mergeNeighbor(device, MethodEDP, hostname, edp.ManagementAddress, edp.LastSeen)
+		d.mergeNeighbor(device, MethodEDP, hostname, edp.ManagementAddress, edp.LastSeen)
 	}
 }
 
 // mergeNeighbor records that a neighbor's frame was heard at heard, and takes the
-// name and address from it that the device does not have yet.
-func mergeNeighbor(device *DiscoveredDevice, method Method, hostname, address string, heard time.Time) {
+// name and address from it that the device does not have yet. Must be called with mu held.
+func (d *DeviceDiscovery) mergeNeighbor(
+	device *DiscoveredDevice, method Method, hostname, address string, heard time.Time,
+) {
 	if device.Hostname == "" {
 		device.Hostname = hostname
 	}
@@ -379,6 +552,7 @@ func mergeNeighbor(device *DiscoveredDevice, method Method, hostname, address st
 		device.IP = address
 	}
 	device.LastSeen = discovery.LastHeard(device.LastSeen, heard, time.Now())
+	d.announced[device.MAC] = address
 	if device.IP == address {
 		device.AddressSeen = discovery.LastHeard(device.AddressSeen, heard, time.Now())
 	}
@@ -388,9 +562,10 @@ func mergeNeighbor(device *DiscoveredDevice, method Method, hostname, address st
 }
 
 // mergeNDPNeighbors folds IPv6 addresses into the device map, and returns the devices
-// heard at one. One that was not heard makes no device. Must be called with mu held.
-func (d *DeviceDiscovery) mergeNDPNeighbors(neighbors []NDPNeighbor) map[*DiscoveredDevice]bool {
-	heard := make(map[*DiscoveredDevice]bool)
+// heard, each with the addresses. One that was not heard makes no device. Must be called
+// with mu held.
+func (d *DeviceDiscovery) mergeNDPNeighbors(neighbors []NDPNeighbor) map[*DiscoveredDevice][]string {
+	heard := make(map[*DiscoveredDevice][]string)
 	for _, ndp := range neighbors {
 		if _, known := d.devices[ndp.MAC]; !known && ndp.LastSeen.IsZero() {
 			continue
@@ -398,7 +573,7 @@ func (d *DeviceDiscovery) mergeNDPNeighbors(neighbors []NDPNeighbor) map[*Discov
 		device := d.getOrCreateDevice(ndp.MAC)
 		d.mergeNDPNeighborIntoDevice(device, ndp)
 		if !ndp.LastSeen.IsZero() {
-			heard[device] = true
+			heard[device] = append(heard[device], ndp.IPv6)
 		}
 	}
 	return heard
@@ -542,7 +717,7 @@ func (d *DeviceDiscovery) detectDuplicateIPs() {
 	for _, device := range d.devices {
 		device.HasDuplicateIP, device.DuplicateMACs = false, nil
 		macs := d.conflicts[device.IP]
-		if device.MAC == "" || len(macs) == 0 || !d.hasAddress(device) {
+		if device.MAC == "" || len(macs) == 0 || !d.heardAtAddress(device) {
 			continue
 		}
 		device.HasDuplicateIP = true

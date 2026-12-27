@@ -68,7 +68,7 @@ func (s *Server) reportLicense(ctx context.Context, store license.Store, problem
 	}
 	if !lower {
 		if start.problem != nil {
-			log.ErrorContext(ctx, "the stored license is not in use", attrs...)
+			log.WarnContext(ctx, "the stored license is not in use", attrs...)
 		}
 		return
 	}

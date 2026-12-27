@@ -109,7 +109,7 @@ describe('ApiTokensSettings access', () => {
   it('says what each token may do', async () => {
     await openPanel();
     expect(
-      await screen.findByRole('cell', { name: /Access\s*Same as its owner/ }),
+      await screen.findByRole('cell', { name: /Access\s*None: this token no longer works/ }),
     ).toBeInTheDocument();
     expect(screen.getByRole('cell', { name: /Access\s*Operator/ })).toBeInTheDocument();
   });

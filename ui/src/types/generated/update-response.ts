@@ -24,6 +24,7 @@ export interface UpdateAvailability {
   latest?: string;
   available: boolean;
   notesUrl?: string;
+  failed: boolean;
   error?: string;
 }
 export interface UpdateAttempt {
@@ -44,6 +45,7 @@ export interface UpdateAttempt {
   cause?: 'start_limit' | 'start_silent' | 'cut_short' | 'no_room' | 'in_use' | 'failed';
   process?: number;
   cutShort: boolean;
+  detailsHidden?: boolean;
 }
 export interface UndoneUpdate {
   version: string;

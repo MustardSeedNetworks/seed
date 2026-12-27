@@ -870,8 +870,18 @@
       "signalUnknown": "El sistema no informó de la intensidad de la señal, por lo que no se evaluó el enlace",
       "weakSignal": "La señal es débil",
       "lowSnr": "La señal está demasiado cerca del nivel de ruido",
-      "slowerBand": "En 2,4 GHz mientras 5 o 6 GHz de esta red está al alcance",
+      "slowerBand": "Conectado en 2,4 GHz, aunque esta red también está al alcance en 5 o 6 GHz",
       "strongerBss": "Hay al alcance un punto de acceso más fuerte de esta red"
+    },
+    "cause": {
+      "addressInvalid": "La dirección de la puerta de enlace no es válida",
+      "interfaceMissing": "No se encontró la interfaz",
+      "locationServices": "Los servicios de localización de macOS no permiten a Seed ver los detalles de la red. Es posible que la conexión Wi-Fi siga activa.",
+      "nameNotFound": "El servidor DNS no conoce este nombre",
+      "noLease": "No se encontró ninguna concesión DHCP",
+      "notPermitted": "Seed no tiene el permiso que necesita esta comprobación",
+      "timeout": "No hubo respuesta a tiempo",
+      "windowsLocation": "Windows ocultó los detalles de la red a Seed, probablemente porque el ajuste de ubicación de Windows está desactivado o aún sin decidir. Es posible que la conexión Wi-Fi siga activa."
     },
     "reading": {
       "speed": "Velocidad",
@@ -917,7 +927,24 @@
     "exportLabel": "Exportar",
     "exportNeedsStarter": "La exportación CSV y JSON requiere la edición Starter.",
     "exportNeedsPro": "La exportación PDF requiere la edición Pro.",
-    "recordOf": "Registro de {{when}}"
+    "recordOf": "Registro de {{when}}",
+    "pair": "Par {{pair}}",
+    "value": {
+      "crosstalk": "diafonía",
+      "false": "desactivada",
+      "full": "completo",
+      "half": "semidúplex",
+      "impedance_mismatch": "desajuste de impedancia",
+      "lease": "concesión",
+      "ok": "correcto",
+      "open": "abierto",
+      "route": "ruta",
+      "short": "cortocircuito",
+      "split_pair": "par dividido",
+      "true": "activada",
+      "unknown": "no se sabe",
+      "unreachable": "sin respuesta"
+    }
   },
   "reports": {
     "description": "Panel de SLA agregado, seguimiento de cumplimiento e informes históricos.",

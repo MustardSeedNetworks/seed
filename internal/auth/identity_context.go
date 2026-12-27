@@ -47,10 +47,10 @@ func WithTokenScope(ctx context.Context, scope string) context.Context {
 }
 
 // TokenScopeFromContext returns the role cap of the personal access token that
-// authenticated the request, or "" when no token did.
-func TokenScopeFromContext(ctx context.Context) string {
-	scope, _ := ctx.Value(tokenScopeKey).(string)
-	return scope
+// authenticated the request. ok is false when the request has no cap.
+func TokenScopeFromContext(ctx context.Context) (string, bool) {
+	scope, ok := ctx.Value(tokenScopeKey).(string)
+	return scope, ok
 }
 
 const sessionKey contextKey = "session"

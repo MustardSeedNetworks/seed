@@ -28,3 +28,19 @@ func TestDevicesThatMayAnswerOnlySNMPAreMarked(t *testing.T) {
 		`SELECT group_concat(id ORDER BY id) FROM devices WHERE snmp_only`).Scan(&marked))
 	require.Equal(t, "empty MAC,no MAC", marked)
 }
+
+// Seed cannot tell how it heard a device before.
+func TestADeviceFromBeforeWasNotHeardOverIPv4(t *testing.T) {
+	t.Parallel()
+	db := migrateTo(t, 60)
+	_, err := db.ExecContext(t.Context(), `INSERT INTO devices (id, ip_address, first_seen, last_seen)
+		VALUES ('d', '192.0.2.1', '2026-12-01T00:00:00Z', '2026-12-01T00:00:00Z')`)
+	require.NoError(t, err)
+	require.NoError(t, runGoose(t, db, func(p *goose.Provider) error {
+		_, upErr := p.UpTo(t.Context(), 61)
+		return upErr
+	}))
+	var overIPv4 bool
+	require.NoError(t, db.QueryRowContext(t.Context(), `SELECT heard_over_ipv4 FROM devices`).Scan(&overIPv4))
+	require.False(t, overIPv4)
+}

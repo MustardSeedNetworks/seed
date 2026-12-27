@@ -33,6 +33,9 @@ const (
 	// Windows service. windows-service-check.ps1 sets it.
 	installedServiceEnv = "SEED_TEST_INSTALLED_SERVICE_SETUP_CODE"
 
+	// installedEditionEnv is the edition the installed service should run as.
+	installedEditionEnv = "SEED_TEST_INSTALLED_SERVICE_EDITION"
+
 	restartTestUser     = "restart-admin"
 	restartTestPassword = "Restart-check-4384-passphrase"
 	restartTestSecret   = "signing-secret-4384"
@@ -75,6 +78,23 @@ func TestInstalledServiceKeepsSecrets(t *testing.T) {
 		require.NoError(t, err, string(out))
 		return base
 	})
+}
+
+// TestInstalledServiceEdition asks the installed Windows service which edition it
+// runs as, with the account TestInstalledServiceKeepsSecrets set up. On Free it
+// also has to say what is wrong with the saved license.
+func TestInstalledServiceEdition(t *testing.T) {
+	want := os.Getenv(installedEditionEnv)
+	if want == "" {
+		t.Skip("run by scripts/windows-service-check.ps1 -Stage license")
+	}
+	client := newDaemonClient(t, "https://localhost:8443")
+	client.signIn()
+	answer := client.send(http.MethodGet, "/license", nil)
+	var got struct{ Tier, Reason string }
+	require.NoError(t, json.Unmarshal(answer, &got))
+	require.Equal(t, want, got.Tier, "%s", answer)
+	require.Equal(t, want == "Free", got.Reason != "", "%s", answer)
 }
 
 func requireSecretSurvives(t *testing.T, base, setupCodePath string, restart func() string) {

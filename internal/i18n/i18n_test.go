@@ -2,6 +2,7 @@ package i18n_test
 
 import (
 	"context"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"slices"
@@ -225,19 +226,33 @@ func TestMiddleware(t *testing.T) {
 	middleware := i18n.Middleware()
 
 	handler := middleware(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		localizer := i18n.FromRequest(r)
-		if localizer == nil {
-			t.Error("expected localizer to be set in context")
-			return
-		}
-		w.WriteHeader(http.StatusOK)
+		_, _ = io.WriteString(w, i18n.FromRequest(r).Language())
 	}))
 
 	tests := []struct {
 		name           string
 		acceptLanguage string
+		cookie         string
 		expectedLang   string
 	}{
+		{
+			name:           "the page's language wins over the browser's",
+			acceptLanguage: "es",
+			cookie:         "en",
+			expectedLang:   "en",
+		},
+		{
+			name:           "and the other way round",
+			acceptLanguage: "en-US,en;q=0.9",
+			cookie:         "es",
+			expectedLang:   "es",
+		},
+		{
+			name:           "a cookie with a language Seed does not have",
+			acceptLanguage: "es",
+			cookie:         "tlh",
+			expectedLang:   "es",
+		},
 		{
 			name:           "no accept-language header",
 			acceptLanguage: "",
@@ -266,12 +281,15 @@ func TestMiddleware(t *testing.T) {
 			if tt.acceptLanguage != "" {
 				req.Header.Set("Accept-Language", tt.acceptLanguage)
 			}
+			if tt.cookie != "" {
+				req.AddCookie(&http.Cookie{Name: "seed_language", Value: tt.cookie})
+			}
 			rec := httptest.NewRecorder()
 
 			handler.ServeHTTP(rec, req)
 
-			if rec.Code != http.StatusOK {
-				t.Errorf("expected status 200, got %d", rec.Code)
+			if got := rec.Body.String(); got != tt.expectedLang {
+				t.Errorf("language = %q, want %q", got, tt.expectedLang)
 			}
 		})
 	}

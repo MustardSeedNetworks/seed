@@ -4,11 +4,12 @@ package enumerate
 
 import (
 	"context"
+	"crypto/rand"
+	"encoding/binary"
 	"errors"
 	"fmt"
 	"net"
 	"net/netip"
-	"os"
 	"runtime"
 	"sync"
 	"sync/atomic"
@@ -22,11 +23,8 @@ import (
 )
 
 const (
-	// ICMP protocol numbers.
-	protocolICMP   = 1
-	protocolICMPv6 = 58
-
-	maxPacketSize = 1500
+	// protocolICMP is the ICMP protocol number.
+	protocolICMP = 1
 
 	// Sequence number mask for 16-bit ICMP sequence numbers.
 	seqNumMask = 0xffff
@@ -38,6 +36,7 @@ const (
 // pendingPing tracks an in-flight ping request.
 type pendingPing struct {
 	ip     string
+	to     netip.Addr // without its zone
 	seq    int
 	start  time.Time
 	result chan PingResult
@@ -85,7 +84,8 @@ func newICMPPinger(timeout time.Duration, ipv6Family bool, iface *net.Interface)
 
 	p := &ICMPPinger{
 		timeout: timeout,
-		id:      os.Getpid() & seqNumMask,
+		id:      int(randomNumber()),
+		seq:     uint32(randomNumber()),
 		ipv6:    ipv6Family,
 		pending: make(map[int]*pendingPing),
 		stopCh:  make(chan struct{}),
@@ -146,6 +146,14 @@ func newICMPPinger(timeout time.Duration, ipv6Family bool, iface *net.Interface)
 	return p, nil
 }
 
+// randomNumber is an ID or a first sequence number for the echoes of one pinger. With the same
+// ones, a pinger could take the reply to another for its own.
+func randomNumber() uint16 {
+	var number [2]byte
+	_, _ = rand.Read(number[:]) // never fails
+	return binary.NativeEndian.Uint16(number[:])
+}
+
 // Close closes the ICMP socket and stops the receiver.
 // Fixes #894: Drain pending pings to prevent goroutines waiting forever.
 func (p *ICMPPinger) Close() error {
@@ -204,11 +212,14 @@ func (p *ICMPPinger) nextSeq() int {
 type receiverReadResult struct {
 	n          int
 	ttl        int
+	from       netip.Addr // without its zone
 	shouldExit bool
 }
 
 // readPacket attempts to read a single ICMP packet from the connection.
 // Returns the read result and whether to continue the receiver loop.
+// It does not look at the interface the packet came in on: the sender, the ID and the
+// sequence number tell whose reply it is.
 func (p *ICMPPinger) readPacket(reply []byte) (receiverReadResult, bool) {
 	// Set a short read deadline so we can check stopCh periodically
 	if err := p.conn.SetReadDeadline(time.Now().Add(icmpReadDeadlineMs * time.Millisecond)); err != nil {
@@ -217,24 +228,38 @@ func (p *ICMPPinger) readPacket(reply []byte) (receiverReadResult, bool) {
 	}
 
 	if p.ipv6 {
-		n, cm, _, err := p.conn.IPv6PacketConn().ReadFrom(reply)
+		n, cm, from, err := p.conn.IPv6PacketConn().ReadFrom(reply)
 		if err != nil {
 			return p.handleReadError(err)
 		}
 		if cm == nil {
-			return receiverReadResult{n: n, ttl: -1}, true
+			return receiverReadResult{n: n, ttl: -1, from: senderOf(from)}, true
 		}
-		return receiverReadResult{n: n, ttl: cm.HopLimit}, true
+		return receiverReadResult{n: n, ttl: cm.HopLimit, from: senderOf(from)}, true
 	}
 
-	n, cm, _, err := p.conn.IPv4PacketConn().ReadFrom(reply)
+	n, cm, from, err := p.conn.IPv4PacketConn().ReadFrom(reply)
 	if err != nil {
 		return p.handleReadError(err)
 	}
 	if cm == nil {
-		return receiverReadResult{n: n, ttl: -1}, true
+		return receiverReadResult{n: n, ttl: -1, from: senderOf(from)}, true
 	}
-	return receiverReadResult{n: n, ttl: cm.TTL}, true
+	return receiverReadResult{n: n, ttl: cm.TTL, from: senderOf(from)}, true
+}
+
+// senderOf is the address in from without its zone, as the socket may name that otherwise
+// than who asked for the ping.
+func senderOf(from net.Addr) netip.Addr {
+	var ip net.IP
+	switch from := from.(type) {
+	case *net.IPAddr: // raw socket
+		ip = from.IP
+	case *net.UDPAddr: // datagram socket
+		ip = from.IP
+	}
+	addr, _ := netip.AddrFromSlice(ip)
+	return addr.Unmap()
 }
 
 // handleReadError processes errors from packet reads.
@@ -279,17 +304,19 @@ func (p *ICMPPinger) extractEchoReply(data []byte) (*icmp.Echo, bool) {
 	return echo, true
 }
 
-// completePendingPing finds and completes a pending ping by sequence number.
+// completePendingPing finds and completes the pending ping to from with a sequence number.
+// A reply of another device leaves the ping pending.
 // Returns the pending ping if found and removed from the map.
-func (p *ICMPPinger) completePendingPing(seq int) (*pendingPing, bool) {
+func (p *ICMPPinger) completePendingPing(seq int, from netip.Addr) (*pendingPing, bool) {
 	p.pendingMu.Lock()
 	defer p.pendingMu.Unlock()
 
 	pp, found := p.pending[seq]
-	if found {
-		delete(p.pending, seq)
+	if !found || pp.to != from {
+		return nil, false
 	}
-	return pp, found
+	delete(p.pending, seq)
+	return pp, true
 }
 
 // sendPingResult constructs and sends the ping result to the waiting goroutine.
@@ -314,7 +341,7 @@ func (p *ICMPPinger) processReceivedPacket(reply []byte, readResult receiverRead
 		return
 	}
 
-	pp, found := p.completePendingPing(echo.Seq)
+	pp, found := p.completePendingPing(echo.Seq, readResult.from)
 	if !found {
 		return
 	}
@@ -377,6 +404,7 @@ func (p *ICMPPinger) Ping(ctx context.Context, ipStr string) PingResult {
 	// Register pending ping
 	pp := &pendingPing{
 		ip:     ipStr,
+		to:     addr.WithZone(""),
 		seq:    seq,
 		start:  time.Now(),
 		result: resultCh,

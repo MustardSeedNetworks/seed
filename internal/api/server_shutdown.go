@@ -26,7 +26,7 @@ func (s *Server) onLinkStateChange(event netif.LinkEvent) {
 
 	switch event.State {
 	case netif.LinkStateUp:
-		s.rescanAfterLinkUp()
+		s.rescanAfterLinkUp(event)
 
 		// Notify clients with linkState message (SSE primary, WebSocket for backwards compat)
 		linkStateMsg := Message{
@@ -47,6 +47,8 @@ func (s *Server) onLinkStateChange(event netif.LinkEvent) {
 			s.sseHub().BroadcastCardUpdateForInterface("link", linkData, event.Interface)
 		}
 	case netif.LinkStateDown:
+		s.discoveryService().LinkDown(event.Interface, event.Change)
+
 		// Link went down - notify clients
 		logging.GetLogger().Info("Link down - notifying clients")
 		linkStateMsg := Message{
@@ -71,11 +73,9 @@ func (s *Server) onLinkStateChange(event netif.LinkEvent) {
 	}
 }
 
-// rescanAfterMove is rescanAfterLinkUp for a computer that slept, or whose interface has
-// another address range, without the link going down.
-func (s *Server) rescanAfterMove(string) { s.rescanAfterLinkUp() }
-
-// rescanAfterLinkUp re-enumerates the network a newly-connected link leads to.
+// rescanAfterLinkUp re-enumerates the network a newly-connected link leads to. A computer
+// that slept, or whose interface has another address range, can have a new one without the
+// link going down.
 //
 // This used to call discoveryService().Reload(), which stopped and restarted
 // device discovery -- and device discovery owns the LLDP/CDP/EDP packet
@@ -90,17 +90,18 @@ func (s *Server) rescanAfterMove(string) { s.rescanAfterLinkUp() }
 // genuinely does need redoing is the active scan, because the link may lead to
 // a different network than it did before -- so that is what happens now, and
 // the passive captures are left alone.
-func (s *Server) rescanAfterLinkUp() {
+func (s *Server) rescanAfterLinkUp(event netif.LinkEvent) {
 	logging.GetLogger().Info("Rescanning, as the network may be another; passive capture was never stopped")
 
 	go func() {
-		if err := s.discoveryService().Rescan(context.Background()); err != nil {
+		if err := s.discoveryService().LinkUp(context.Background(), event.Interface, event.Change); err != nil {
 			// One that has started since the link came up is on the right network.
 			if errors.Is(err, enumerate.ErrScanInProgress) {
 				logging.GetLogger().Debug("Link up - another scan has just started")
 				return
 			}
-			logging.GetLogger().Warn("Link up - rescan failed", "error", err)
+			logging.GetLogger().Log(context.Background(), enumerate.ScanFailureLevel(err),
+				"Link up - rescan failed", "error", err)
 		}
 	}()
 }

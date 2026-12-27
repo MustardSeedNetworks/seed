@@ -16,6 +16,7 @@ func scheduleBody(template, groupID string) ReportScheduleRequest {
 	return ReportScheduleRequest{
 		Name:     "weekly " + template,
 		Template: template,
+		Language: "en",
 		Format:   "json",
 		Schedule: reporting.Schedule{Frequency: reporting.FrequencyDaily, Hour: 6, Timezone: "UTC"},
 		Enabled:  new(true),

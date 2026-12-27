@@ -134,6 +134,10 @@ archives:
         dst: iperf3
         info:
           mode: 0o755
+      - src: "bin/iperf3-linux-{{ .Arch }}.LICENSE"
+        dst: iperf3.LICENSE
+        info:
+          mode: 0o644
 
   - id: darwin-archive
     ids: [seed-darwin]
@@ -213,10 +217,12 @@ nfpms:
       deb:
         dependencies:
           - systemd
+          - libc6 (>= 2.39)
           - libcap2-bin
       rpm:
         dependencies:
           - systemd
+          - glibc >= 2.39
           - libcap
     contents:
       - src: ./deploy/deb/seed.service

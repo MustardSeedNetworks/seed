@@ -15,6 +15,8 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/MustardSeedNetworks/roots/pkg/reporttext"
+
 	"github.com/MustardSeedNetworks/seed/internal/database"
 	"github.com/MustardSeedNetworks/seed/internal/reporting"
 )
@@ -403,6 +405,7 @@ func TestSchedulerService_Create_TableDriven(t *testing.T) {
 					Timezone:   "Europe/London",
 				},
 				Parameters: reporting.ReportParams{
+					Language: reporttext.English,
 					Filters: map[string]string{
 						"department": "engineering",
 					},
@@ -1104,11 +1107,12 @@ func TestScheduledReport_Parameters(t *testing.T) {
 	}{
 		{
 			name:   "empty parameters",
-			params: reporting.ReportParams{},
+			params: reporting.ReportParams{Language: reporttext.English},
 		},
 		{
 			name: "with date range",
 			params: reporting.ReportParams{
+				Language: reporttext.English,
 				DateRange: &reporting.DateRange{
 					Start: time.Now().AddDate(0, 0, -7),
 					End:   time.Now(),
@@ -1118,6 +1122,7 @@ func TestScheduledReport_Parameters(t *testing.T) {
 		{
 			name: "with filters",
 			params: reporting.ReportParams{
+				Language: reporttext.English,
 				Filters: map[string]string{
 					"severity":   "critical",
 					"department": "engineering",
@@ -1127,18 +1132,21 @@ func TestScheduledReport_Parameters(t *testing.T) {
 		{
 			name: "with include sections",
 			params: reporting.ReportParams{
+				Language:        reporttext.English,
 				IncludeSections: []string{"summary", "vulnerabilities", "devices"},
 			},
 		},
 		{
 			name: "with exclude sections",
 			params: reporting.ReportParams{
+				Language:        reporttext.English,
 				ExcludeSections: []string{"low-priority"},
 			},
 		},
 		{
 			name: "with custom data",
 			params: reporting.ReportParams{
+				Language: reporttext.English,
 				CustomData: map[string]any{
 					"logo":      "custom-logo.png",
 					"threshold": 95,
@@ -1148,6 +1156,7 @@ func TestScheduledReport_Parameters(t *testing.T) {
 		{
 			name: "with all parameters",
 			params: reporting.ReportParams{
+				Language: reporttext.English,
 				DateRange: &reporting.DateRange{
 					Start: time.Now().AddDate(0, -1, 0),
 					End:   time.Now(),

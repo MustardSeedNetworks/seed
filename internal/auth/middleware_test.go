@@ -30,7 +30,7 @@ func testSessions(t *testing.T) *session.Manager {
 		Issuer:       "seed",
 		CookiePrefix: "seed",
 		Lifetime:     session.AccessTTL * 4,
-		Epoch:        func(string) uint64 { return 1 },
+		Epoch:        func(context.Context, string) (uint64, error) { return 1, nil },
 		CSRF:         csrfMgr,
 	})
 	if err != nil {

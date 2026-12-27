@@ -80,10 +80,10 @@ func getCurrentLeasePlatform(interfaceName string) (*LeaseInfo, error) {
 		return nil, err
 	}
 	if lease == nil {
-		return nil, &InterfaceError{Message: "DHCP not enabled on " + interfaceName}
+		return nil, &InterfaceError{Message: "DHCP not enabled on " + interfaceName, Kind: KindNoLease}
 	}
 	if lease.ServerIP == "" {
-		return nil, &InterfaceError{Message: "no DHCP lease found for " + interfaceName}
+		return nil, &InterfaceError{Message: "no DHCP lease found for " + interfaceName, Kind: KindNoLease}
 	}
 	return lease, nil
 }

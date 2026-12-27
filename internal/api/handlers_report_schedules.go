@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/MustardSeedNetworks/roots/pkg/apierr"
+	"github.com/MustardSeedNetworks/roots/pkg/reporttext"
 
 	"github.com/MustardSeedNetworks/seed/internal/i18n"
 	"github.com/MustardSeedNetworks/seed/internal/logging"
@@ -29,22 +30,43 @@ type ReportScheduleRequest struct {
 	// GroupID scopes a capacity or summary schedule to one of the caller's
 	// device groups.
 	GroupID string `json:"groupId,omitempty"`
+	// Language is the language the reports are written in, en or es: that of
+	// the user setting the schedule up, because nobody is there to ask when it
+	// runs.
+	Language string `json:"language" validate:"required" jsonschema:"enum=en,enum=es"`
 }
 
 // ReportScheduleInfo is a scheduled report as the API presents it. Times are
 // RFC3339; nextRun is when the scheduler will next generate it.
 type ReportScheduleInfo struct {
-	ID        string             `json:"id"`
-	Name      string             `json:"name"`
-	Template  string             `json:"template"`
-	Format    string             `json:"format"`
-	Schedule  reporting.Schedule `json:"schedule"`
-	Enabled   bool               `json:"enabled"`
-	GroupID   string             `json:"groupId,omitempty"`
-	LastRun   string             `json:"lastRun,omitempty"`
-	NextRun   string             `json:"nextRun,omitempty"`
-	CreatedAt string             `json:"createdAt"`
-	UpdatedAt string             `json:"updatedAt"`
+	ID       string             `json:"id"`
+	Name     string             `json:"name"`
+	Template string             `json:"template"`
+	Format   string             `json:"format"`
+	Schedule reporting.Schedule `json:"schedule"`
+	Enabled  bool               `json:"enabled"`
+	GroupID  string             `json:"groupId,omitempty"`
+	Language string             `json:"language"          jsonschema:"enum=en,enum=es"`
+	LastRun  string             `json:"lastRun,omitempty"`
+	// LastOutcome is how the run of lastRun went, left out when nobody noted it.
+	LastOutcome *ReportRunOutcome `json:"lastOutcome,omitempty"`
+	NextRun     string            `json:"nextRun,omitempty"`
+	CreatedAt   string            `json:"createdAt"`
+	UpdatedAt   string            `json:"updatedAt"`
+}
+
+// ReportRunOutcome is how a scheduled run went.
+type ReportRunOutcome struct {
+	Result string `json:"result" jsonschema:"enum=running,enum=worked,enum=failed"`
+	// Due is when the run should have started; it starts later when Seed was
+	// not running then.
+	Due string `json:"due,omitempty"`
+	// Reason is why a run failed, as a code.
+	Reason string `json:"reason,omitempty" jsonschema:"enum=noLanguage,enum=groupUnavailable,enum=tookTooLong,enum=diskFull,enum=notWritable,enum=interrupted,enum=other"`
+	// Minutes is the time limit, for tookTooLong. Path is the folder or file
+	// that could not be written, for notWritable.
+	Minutes float64 `json:"minutes,omitempty"`
+	Path    string  `json:"path,omitempty"`
 }
 
 // ReportSchedulesResponse is the payload of GET /api/v1/report-schedules.
@@ -61,6 +83,7 @@ func toReportScheduleInfo(sr *reporting.ScheduledReport) ReportScheduleInfo {
 		Schedule:  sr.Schedule,
 		Enabled:   sr.Enabled,
 		GroupID:   sr.GroupID,
+		Language:  string(sr.Parameters.Language),
 		LastRun:   "",
 		NextRun:   "",
 		CreatedAt: sr.CreatedAt.Format(time.RFC3339),
@@ -68,6 +91,14 @@ func toReportScheduleInfo(sr *reporting.ScheduledReport) ReportScheduleInfo {
 	}
 	if sr.LastRun != nil {
 		info.LastRun = sr.LastRun.Format(time.RFC3339)
+	}
+	if o := sr.Outcome; o != nil {
+		info.LastOutcome = &ReportRunOutcome{
+			Result: string(o.Result), Reason: string(o.Reason), Minutes: o.Minutes, Path: o.Path,
+		}
+		if o.Due != nil {
+			info.LastOutcome.Due = o.Due.Format(time.RFC3339)
+		}
 	}
 	if sr.NextRun != nil {
 		info.NextRun = sr.NextRun.Format(time.RFC3339)
@@ -182,8 +213,12 @@ func (s *Server) handleReportScheduleByID(w http.ResponseWriter, r *http.Request
 // scheduler validates the schedule itself.
 func decodeScheduleRequest(w http.ResponseWriter, r *http.Request, req *ReportScheduleRequest) bool {
 	localizer := i18n.FromRequest(r)
-	return decodeJSONStrictLocalized(w, r, req, MaxBodySizeJSON, logging.FromContext(r.Context()), localizer) &&
-		validateStruct(w, r, req, localizer)
+	if !decodeJSONStrictLocalized(w, r, req, MaxBodySizeJSON, logging.FromContext(r.Context()), localizer) ||
+		!validateStruct(w, r, req, localizer) {
+		return false
+	}
+	_, ok := reportLanguage(w, r, req.Language)
+	return ok
 }
 
 func (req *ReportScheduleRequest) toScheduledReport(id string) *reporting.ScheduledReport {
@@ -195,6 +230,9 @@ func (req *ReportScheduleRequest) toScheduledReport(id string) *reporting.Schedu
 		Schedule: req.Schedule,
 		Enabled:  *req.Enabled,
 		GroupID:  req.GroupID,
+		Parameters: reporting.ReportParams{
+			Language: reporttext.Language(req.Language),
+		},
 	}
 }
 

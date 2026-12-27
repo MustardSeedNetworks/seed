@@ -2668,6 +2668,8 @@ components:
                     type: string
                 osGuess:
                     type: string
+                outsideScan:
+                    type: boolean
                 profile:
                     $ref: '#/components/schemas/DeviceProfile'
                 snmpData:
@@ -3879,11 +3881,17 @@ components:
                     type: string
                 groupId:
                     type: string
+                language:
+                    enum:
+                        - en
+                        - es
+                    type: string
                 type:
                     type: string
             required:
                 - type
                 - format
+                - language
             type: object
         GuestAuditReport:
             additionalProperties: false
@@ -6029,6 +6037,18 @@ components:
                 previousTier:
                     type: string
                 reason:
+                    enum:
+                        - unreadable
+                        - malformed
+                        - unverified
+                        - withdrawn
+                        - expired
+                        - trialExpired
+                        - trialStart
+                        - otherDevice
+                        - misplaced
+                        - missing
+                        - unavailable
                     type: string
                 restartFor:
                     type: string
@@ -8624,6 +8644,34 @@ components:
                 - status
                 - createdAt
             type: object
+        ReportRunOutcome:
+            additionalProperties: false
+            properties:
+                due:
+                    type: string
+                minutes:
+                    type: number
+                path:
+                    type: string
+                reason:
+                    enum:
+                        - noLanguage
+                        - groupUnavailable
+                        - tookTooLong
+                        - diskFull
+                        - notWritable
+                        - interrupted
+                        - other
+                    type: string
+                result:
+                    enum:
+                        - running
+                        - worked
+                        - failed
+                    type: string
+            required:
+                - result
+            type: object
         ReportScheduleInfo:
             additionalProperties: false
             properties:
@@ -8637,6 +8685,13 @@ components:
                     type: string
                 id:
                     type: string
+                language:
+                    enum:
+                        - en
+                        - es
+                    type: string
+                lastOutcome:
+                    $ref: '#/components/schemas/ReportRunOutcome'
                 lastRun:
                     type: string
                 name:
@@ -8656,6 +8711,7 @@ components:
                 - format
                 - schedule
                 - enabled
+                - language
                 - createdAt
                 - updatedAt
             type: object
@@ -8667,6 +8723,11 @@ components:
                 format:
                     type: string
                 groupId:
+                    type: string
+                language:
+                    enum:
+                        - en
+                        - es
                     type: string
                 name:
                     type: string
@@ -8680,6 +8741,7 @@ components:
                 - format
                 - schedule
                 - enabled
+                - language
             type: object
         ReportSchedulesResponse:
             additionalProperties: false
@@ -10298,6 +10360,17 @@ components:
         StageReport:
             additionalProperties: false
             properties:
+                cause:
+                    enum:
+                        - timeout
+                        - notPermitted
+                        - nameNotFound
+                        - noLease
+                        - interfaceMissing
+                        - addressInvalid
+                        - locationServices
+                        - windowsLocation
+                    type: string
                 durationMs:
                     type: integer
                 message:
@@ -11658,6 +11731,8 @@ components:
                     type: string
                 cutShort:
                     type: boolean
+                detailsHidden:
+                    type: boolean
                 error:
                     type: string
                 from:
@@ -11694,6 +11769,8 @@ components:
                     type: string
                 error:
                     type: string
+                failed:
+                    type: boolean
                 latest:
                     type: string
                 notesUrl:
@@ -11704,6 +11781,7 @@ components:
                 - checkedAt
                 - running
                 - available
+                - failed
             type: object
         UpdateChangelogResponse:
             additionalProperties: false
@@ -14618,6 +14696,15 @@ paths:
                         - json
                         - csv
                         - pdf
+                    type: string
+                - description: The language of the pdf, that of the user asking for it. A pdf without one is refused with 400. The csv and json carry codes and are the same in both.
+                  in: query
+                  name: language
+                  required: false
+                  schema:
+                    enum:
+                        - en
+                        - es
                     type: string
             responses:
                 "200":
@@ -19838,7 +19925,7 @@ paths:
     /api/v1/reports/generate:
         post:
             description: |
-                groupId scopes a capacity or summary report to one of the caller's device groups: the capacity forecast reads only the members' interfaces, and the summary only the members' interfaces, alerts, new links and probes. With any other report type it is 400; a group the caller's client does not have is 404.
+                groupId scopes a capacity or summary report to one of the caller's device groups: the capacity forecast reads only the members' interfaces, and the summary only the members' interfaces, alerts, new links and probes. With any other report type it is 400; a group the caller's client does not have is 404. language is required: a report without one, or in one other than en and es, is refused with 400.
             operationId: postApiV1ReportsGenerate
             requestBody:
                 content:

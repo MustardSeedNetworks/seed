@@ -140,7 +140,9 @@ type StageReport struct {
 	Outcome Outcome   `json:"outcome" jsonschema:"enum=pass,enum=warn,enum=fail,enum=unknown,enum=skipped"`
 	Reason  Reason    `json:"reason"  jsonschema:"enum=ok,enum=noCarrier,enum=halfDuplex,enum=linkUp,enum=unsupported,enum=cableFault,enum=incompleteLease,enum=noAddress,enum=leaseExpired,enum=noLeaseFound,enum=slow,enum=noResolvers,enum=noAnswer,enum=lossy,enum=noGateway,enum=unreachable,enum=notAdvertised,enum=vlanMismatch,enum=partial,enum=noTargets,enum=cancelled,enum=timeout,enum=error,enum=wired,enum=notAssociated,enum=withheld,enum=signalUnknown,enum=weakSignal,enum=lowSnr,enum=slowerBand,enum=strongerBss"`
 	// Message is the underlying check's own error text, when it gave one.
-	Message    string    `json:"message,omitempty"`
+	Message string `json:"message,omitempty"`
+	// Cause is what the message says, for the errors that have a code.
+	Cause      Cause     `json:"cause,omitempty"    jsonschema:"enum=timeout,enum=notPermitted,enum=nameNotFound,enum=noLease,enum=interfaceMissing,enum=addressInvalid,enum=locationServices,enum=windowsLocation"`
 	Readings   []Reading `json:"readings,omitempty"`
 	DurationMs int64     `json:"durationMs"`
 }

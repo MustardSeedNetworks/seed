@@ -107,8 +107,15 @@ require "if: \${{ !cancelled() && github.event_name == 'push' && !inputs.dry_run
 # the toolchain switch, so the version is gated before goreleaser runs and the
 # binaries are checked after it.
 require "- name: Assert release toolchain matches go.mod"
-require "checks: release-go"
-require "args: dist"
+# require_check asserts that the shared check $1 runs over $2.
+require_check() {
+  if [[ "$(<"$workflow")" != *"checks: $1"$'\n'"          args: $2"$'\n'* ]]; then
+    echo "release workflow contract missing: the check $1 over $2" >&2
+    exit 1
+  fi
+}
+require_check release-go dist
+require_check glibc "dist bin"
 
 # Publishing is reserved for pushed tags: only a push can satisfy the
 # verify-tag assertion that the commit passed CI Complete, and a v* tag can be

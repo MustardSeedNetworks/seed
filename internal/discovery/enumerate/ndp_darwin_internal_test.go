@@ -5,6 +5,7 @@ package enumerate
 import (
 	"maps"
 	"net"
+	"net/netip"
 	"os/exec"
 	"strings"
 	"syscall"
@@ -110,6 +111,14 @@ func TestNDPRowFromRoute(t *testing.T) {
 			if !got.ip.Equal(tt.want.ip) || got.zone != tt.want.zone || got.iface != tt.want.iface ||
 				got.mac != tt.want.mac {
 				t.Errorf("got %+v, want %+v", got, tt.want)
+			}
+			// Seed compares it with addresses that it stored, and with those that answer.
+			if addr, err := netip.ParseAddr(
+				got.ip.String(),
+			); err != nil ||
+				addr != netip.AddrFrom16([16]byte(got.ip)) ||
+				addr.String() != got.ip.String() {
+				t.Errorf("%v reads back as %v, %v", got.ip, addr, err)
 			}
 		})
 	}

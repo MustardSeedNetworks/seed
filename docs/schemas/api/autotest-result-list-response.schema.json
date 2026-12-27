@@ -155,6 +155,19 @@
         "message": {
           "type": "string"
         },
+        "cause": {
+          "type": "string",
+          "enum": [
+            "timeout",
+            "notPermitted",
+            "nameNotFound",
+            "noLease",
+            "interfaceMissing",
+            "addressInvalid",
+            "locationServices",
+            "windowsLocation"
+          ]
+        },
         "readings": {
           "items": {
             "$ref": "#/$defs/Reading"

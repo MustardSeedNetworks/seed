@@ -107,6 +107,20 @@ func TestNetRows(t *testing.T) {
 	}, got)
 }
 
+// Windows lists an address on which it gave up without a MAC address too. Only the IPv6
+// sweep wants to know.
+func TestARowWithoutAMACAddress(t *testing.T) {
+	table := windowsTable(0)
+	clear(table[netTableHeaderLen+netRowOffMAC : netTableHeaderLen+netRowOffMACLen+4])
+	rows, err := netRows(table, familyIPv4)
+	require.NoError(t, err)
+	require.Empty(t, rows)
+	table[netTableHeaderLen] = windowsIPv6
+	rows, err = netRows(table, windowsIPv6)
+	require.NoError(t, err)
+	require.Len(t, rows, 1)
+}
+
 func TestADamagedWindowsTableIsAnError(t *testing.T) {
 	whole := windowsTable(5, 5)
 	for _, size := range []int{0, 7, 8, len(whole) - 1} {

@@ -15,6 +15,7 @@ import (
 	"errors"
 	"net"
 	"net/http"
+	"slices"
 	"sync"
 	"time"
 
@@ -39,11 +40,21 @@ type DeviceProfiler struct {
 	profiles        map[string]*DeviceProfile // key by IP
 	snmpData        map[string]*SNMPFullData  // Full SNMP MIB data by IP
 	resolvedNames   map[string]*ResolvedNames // Resolved names by IP
-	profiling       map[string]bool           // track in-progress profiles
+	profiling       map[string]*profilingRun  // The runs that wait or are under way, by IP
 	queue           chan string               // IPs to profile
 	stopCh          chan struct{}
 	wg              sync.WaitGroup
-	network         int // Counts the calls of Forget
+	// present are the addresses where somebody is now. Nothing is asked at any other.
+	present map[string]bool
+	// asking ends, by endAsking, when the network may have changed.
+	asking    context.Context
+	endAsking context.CancelFunc
+}
+
+// profilingRun is one device being profiled. What it finds is kept only while it is the
+// run for its address.
+type profilingRun struct {
+	started bool
 }
 
 // NewDeviceProfiler creates a new device profiler.
@@ -77,9 +88,11 @@ func NewDeviceProfiler(cfg *ProfilerConfig, snmpCreds SNMPCredentialProvider) *D
 		profiles:      make(map[string]*DeviceProfile),
 		snmpData:      make(map[string]*SNMPFullData),
 		resolvedNames: make(map[string]*ResolvedNames),
-		profiling:     make(map[string]bool),
+		profiling:     make(map[string]*profilingRun),
 		queue:         make(chan string, profilerQueueSize),
 	}
+
+	p.asking, p.endAsking = context.WithCancel(context.Background())
 
 	// The collector is built whenever a credential source exists. Whether that
 	// source currently holds any credential is a question for probe time, not
@@ -220,12 +233,16 @@ func (p *DeviceProfiler) QueueProfile(ip string) error {
 		logging.GetLogger().Debug("QueueProfile skipped - already profiled", "ip", ip)
 		return nil // Not an error, just already done
 	}
-	if p.profiling[ip] {
+	if p.profiling[ip] != nil {
 		p.mu.Unlock()
 		logging.GetLogger().Debug("QueueProfile skipped - in progress", "ip", ip)
 		return nil // Not an error, already in progress
 	}
-	p.profiling[ip] = true
+	if !p.present[ip] {
+		p.mu.Unlock()
+		return errors.New("nobody was heard at the address")
+	}
+	p.profiling[ip] = &profilingRun{}
 	p.mu.Unlock()
 
 	select {
@@ -274,11 +291,81 @@ func (p *DeviceProfiler) ReprofileSNMPSilent() int {
 func (p *DeviceProfiler) Forget() {
 	p.mu.Lock()
 	defer p.mu.Unlock()
-	p.network++
+	p.endRuns()
 	p.profiles = make(map[string]*DeviceProfile)
 	p.snmpData = make(map[string]*SNMPFullData)
 	p.resolvedNames = make(map[string]*ResolvedNames)
-	// New ones, as a lookup under way still writes to the cache of the one it uses.
+	p.forgetLookups()
+}
+
+// ForgetAddress drops what is known by ip, as another device has the address now.
+func (p *DeviceProfiler) ForgetAddress(ip string) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	delete(p.profiling, ip)
+	delete(p.profiles, ip)
+	delete(p.snmpData, ip)
+	delete(p.resolvedNames, ip)
+	p.forgetLookups()
+}
+
+// SetPresent says at which addresses somebody is now. Nothing is asked at any
+// other.
+func (p *DeviceProfiler) SetPresent(present map[string]bool) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	p.present = present
+}
+
+// Pause ends every run and asks nothing until SetPresent, as the computer may be on
+// another network now.
+func (p *DeviceProfiler) Pause() {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	p.present = nil
+	p.endRuns()
+}
+
+// AskAll runs step with those of the addresses where somebody is now, if there are any.
+// Its context ends when the computer may be on another network. Whoever asks a device by
+// its address goes through this or Ask. A nil profiler knows of nobody.
+func (p *DeviceProfiler) AskAll(ctx context.Context, ips []string, step func(context.Context, []string)) {
+	if p == nil {
+		return
+	}
+	p.mu.RLock()
+	asking := p.asking
+	ips = slices.DeleteFunc(slices.Clone(ips), func(ip string) bool { return !p.present[ip] })
+	p.mu.RUnlock()
+	ctx, cancel := context.WithCancel(ctx)
+	defer cancel()
+	defer context.AfterFunc(asking, cancel)()
+	if len(ips) > 0 {
+		step(ctx, ips)
+	}
+}
+
+// Ask is AskAll for one address. It reports whether step ran to its end, so that what it
+// found counts.
+func (p *DeviceProfiler) Ask(ctx context.Context, ip string, step func(context.Context)) bool {
+	done := false
+	p.AskAll(ctx, []string{ip}, func(ctx context.Context, _ []string) {
+		step(ctx)
+		done = ctx.Err() == nil
+	})
+	return done
+}
+
+// endRuns ends what is being asked and drops the queue. Must be called with mu held.
+func (p *DeviceProfiler) endRuns() {
+	p.endAsking()
+	p.asking, p.endAsking = context.WithCancel(context.Background())
+	p.profiling = make(map[string]*profilingRun)
+}
+
+// forgetLookups replaces the name resolvers, as a lookup under way still writes to the
+// cache of the one it uses. Must be called with mu held.
+func (p *DeviceProfiler) forgetLookups() {
 	if p.netbiosResolver != nil {
 		p.netbiosResolver = resolve.NewNetBIOSResolver()
 	}
@@ -287,11 +374,28 @@ func (p *DeviceProfiler) Forget() {
 	}
 }
 
-// keep runs store under the lock, unless Forget was called since network was read.
-func (p *DeviceProfiler) keep(network int, store func()) {
+// begin starts the run that waits for ip. There is none if the address was forgotten
+// after it was queued.
+func (p *DeviceProfiler) begin(ip string) (*profilingRun, context.Context) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
-	if network == p.network {
+	run := p.profiling[ip]
+	if run == nil || run.started {
+		return nil, nil
+	}
+	if !p.present[ip] {
+		delete(p.profiling, ip)
+		return nil, nil
+	}
+	run.started = true
+	return run, p.asking
+}
+
+// keep runs store under the lock if run is still the one for ip.
+func (p *DeviceProfiler) keep(run *profilingRun, ip string, store func()) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if p.profiling[ip] == run {
 		store()
 	}
 }
@@ -318,9 +422,9 @@ func (p *DeviceProfiler) checkShutdown() chan struct{} {
 // createProfilingContext creates a context for profiling that respects shutdown signals.
 // Returns the context, a cancel function, and a cleanup function that must be called when done.
 func (p *DeviceProfiler) createProfilingContext(
-	stopCh chan struct{},
+	asking context.Context, stopCh chan struct{},
 ) (context.Context, context.CancelFunc, func()) {
-	ctx, cancel := context.WithTimeout(context.Background(), profilerDefaultTimeoutS*time.Second)
+	ctx, cancel := context.WithTimeout(asking, profilerDefaultTimeoutS*time.Second)
 
 	// Create cancellable context that respects shutdown (fixes #828)
 	ctx, cancelWithShutdown := context.WithCancel(ctx)

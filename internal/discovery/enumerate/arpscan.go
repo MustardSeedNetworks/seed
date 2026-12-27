@@ -22,7 +22,7 @@ func (s *ARPScanner) Scan(ctx context.Context) error {
 		return errors.New("scan already in progress")
 	}
 	s.scanning = true
-	s.swept, s.whole = make(map[string]bool), nil
+	s.swept, s.whole, s.doubtful = make(map[string]bool), nil, nil
 	targetNetworks := s.targetNetworks // Copy while holding lock
 	s.mu.Unlock()
 

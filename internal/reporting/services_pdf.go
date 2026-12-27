@@ -5,21 +5,18 @@ package reporting
 // one section.
 
 import (
-	"bytes"
-	"fmt"
 	"strconv"
 	"time"
 
-	"github.com/MustardSeedNetworks/roots/pkg/pdfdoc"
+	"github.com/MustardSeedNetworks/roots/pkg/reporttext"
 )
 
 // generatePDF creates a PDF report.
 func (s *GeneratorService) generatePDF(report *Report, data *AggregatedData) ([]byte, error) {
-	pdf, err := pdfdoc.New()
+	pdf, err := newDocument(report)
 	if err != nil {
 		return nil, err
 	}
-	pdf.SetAutoPageBreak(true, pdfPageMarginBottom)
 
 	// Cover page
 	pdf.AddPage()
@@ -47,18 +44,13 @@ func (s *GeneratorService) generatePDF(report *Report, data *AggregatedData) ([]
 		s.addPDFPerformanceSection(pdf, data)
 	}
 
-	var buf bytes.Buffer
-	if err = pdf.Output(&buf); err != nil {
-		return nil, fmt.Errorf("pdf output: %w", err)
-	}
-
-	return buf.Bytes(), nil
+	return pdf.bytes()
 }
 
-func (s *GeneratorService) addPDFCover(pdf *pdfdoc.Document, report *Report) {
+func (s *GeneratorService) addPDFCover(pdf *document, report *Report) {
 	pdf.SetFont("B", pdfFontSizeCoverTitle)
 	pdf.Ln(pdfCoverTopMargin)
-	pdf.CellFormat(0, pdfCellHeightTitle, "Network Report", "", 1, "C", false, 0, "")
+	pdf.CellFormat(0, pdfCellHeightTitle, pdf.words.Say("cover.title"), "", 1, "C", false, 0, "")
 
 	pdf.SetFont("", pdfFontSizeCoverName)
 	pdf.Ln(pdfSectionSpacingMed)
@@ -70,7 +62,7 @@ func (s *GeneratorService) addPDFCover(pdf *pdfdoc.Document, report *Report) {
 	pdf.CellFormat(
 		0,
 		pdfCellHeightBody,
-		fmt.Sprintf("Generated: %s", time.Now().Format("January 2, 2006 15:04")),
+		pdf.words.Say("cover.generated", "moment", pdf.words.Moment(time.Now())),
 		"",
 		1,
 		"C",
@@ -78,11 +70,12 @@ func (s *GeneratorService) addPDFCover(pdf *pdfdoc.Document, report *Report) {
 		0,
 		"",
 	)
-	pdf.CellFormat(0, pdfCellHeightBody, fmt.Sprintf("Type: %s", report.Type), "", 1, "C", false, 0, "")
+	kind := pdf.words.Say("cover.type", "type", pdf.words.Code("type", string(report.Type)))
+	pdf.CellFormat(0, pdfCellHeightBody, kind, "", 1, "C", false, 0, "")
 }
 
-func (s *GeneratorService) addPDFExecutiveSummary(pdf *pdfdoc.Document, data *AggregatedData) {
-	s.addPDFSectionHeader(pdf, "Executive Summary")
+func (s *GeneratorService) addPDFExecutiveSummary(pdf *document, data *AggregatedData) {
+	s.addPDFSectionHeader(pdf, pdf.words.Say("period.title"))
 
 	pdf.SetFont("", pdfFontSizeBody)
 	pdf.SetTextColor(0, 0, 0)
@@ -92,18 +85,14 @@ func (s *GeneratorService) addPDFExecutiveSummary(pdf *pdfdoc.Document, data *Ag
 		value string
 	}{
 		{
-			"Report Period",
-			fmt.Sprintf(
-				"%s to %s",
-				data.StartDate.Format("Jan 2"),
-				data.EndDate.Format("Jan 2, 2006"),
-			),
+			pdf.words.Say("period.label"),
+			pdf.words.Say("range", "from", pdf.words.Date(data.StartDate), "to", pdf.words.Date(data.EndDate)),
 		},
-		{labelDevices, strconv.Itoa(data.DeviceCount)},
-		{labelFindings, strconv.Itoa(data.VulnCount.Total)},
-		{"Critical Issues", strconv.Itoa(data.VulnCount.Critical)},
-		{"Average Latency", fmt.Sprintf("%.1f ms", data.Performance.AvgLatencyMs)},
-		{"Uptime", fmt.Sprintf("%.1f%%", data.Performance.UptimePercent)},
+		{pdf.words.Say("period.devices"), pdf.words.Int(data.DeviceCount)},
+		{pdf.words.Say("period.vulnerabilities"), pdf.words.Int(data.VulnCount.Total)},
+		{pdf.words.Say("period.critical"), pdf.words.Int(data.VulnCount.Critical)},
+		{pdf.words.Say("period.latency"), pdf.words.Number(data.Performance.AvgLatencyMs, 1) + " ms"},
+		{pdf.words.Say("period.uptime"), pdf.percent(data.Performance.UptimePercent)},
 	}
 
 	for _, m := range metrics {
@@ -114,15 +103,15 @@ func (s *GeneratorService) addPDFExecutiveSummary(pdf *pdfdoc.Document, data *Ag
 	}
 }
 
-func (s *GeneratorService) addPDFDeviceSection(pdf *pdfdoc.Document, data *AggregatedData) {
-	s.addPDFSectionHeader(pdf, "Device Inventory")
+func (s *GeneratorService) addPDFDeviceSection(pdf *document, data *AggregatedData) {
+	s.addPDFSectionHeader(pdf, pdf.words.Say("period.inventory"))
 
 	pdf.SetFont("", pdfFontSizeBody)
 	pdf.SetTextColor(0, 0, 0)
 	pdf.CellFormat(
 		0,
 		pdfCellHeightBody,
-		fmt.Sprintf(labelDevices+": %d", data.DeviceCount),
+		pdf.words.Say("period.devices")+": "+pdf.words.Int(data.DeviceCount),
 		"",
 		1,
 		"L",
@@ -132,12 +121,12 @@ func (s *GeneratorService) addPDFDeviceSection(pdf *pdfdoc.Document, data *Aggre
 	)
 }
 
-func (s *GeneratorService) addPDFVulnerabilitySection(pdf *pdfdoc.Document, data *AggregatedData) {
-	s.addPDFSectionHeader(pdf, "Vulnerability Assessment")
+func (s *GeneratorService) addPDFVulnerabilitySection(pdf *document, data *AggregatedData) {
+	s.addPDFSectionHeader(pdf, pdf.words.Say("vulnerability.title"))
 
 	// Severity breakdown
 	pdf.SetFont("B", pdfFontSizeSubsection)
-	pdf.CellFormat(0, pdfCellHeightBody, "Severity Distribution", "", 1, "L", false, 0, "")
+	pdf.CellFormat(0, pdfCellHeightBody, pdf.words.Say("vulnerability.severities"), "", 1, "L", false, 0, "")
 
 	pdf.SetFont("", pdfFontSizeBody)
 	severities := []struct {
@@ -145,35 +134,39 @@ func (s *GeneratorService) addPDFVulnerabilitySection(pdf *pdfdoc.Document, data
 		count int
 		color []int
 	}{
-		{"Critical", data.VulnCount.Critical, []int{220, 53, 69}},
-		{"High", data.VulnCount.High, []int{255, 128, 0}},
-		{"Medium", data.VulnCount.Medium, []int{255, 193, 7}},
-		{"Low", data.VulnCount.Low, []int{40, 167, 69}},
+		{pdf.words.Say("vulnerability.critical"), data.VulnCount.Critical, []int{220, 53, 69}},
+		{pdf.words.Say("vulnerability.high"), data.VulnCount.High, []int{255, 128, 0}},
+		{pdf.words.Say("vulnerability.medium"), data.VulnCount.Medium, []int{255, 193, 7}},
+		{pdf.words.Say("vulnerability.low"), data.VulnCount.Low, []int{40, 167, 69}},
 	}
 
 	for _, sev := range severities {
 		pdf.SetTextColor(sev.color[0], sev.color[1], sev.color[2])
 		pdf.CellFormat(pdfSeverityLabelWidth, pdfCellHeightSeverity, sev.label+":", "", 0, "L", false, 0, "")
 		pdf.SetTextColor(0, 0, 0)
-		pdf.CellFormat(0, pdfCellHeightSeverity, strconv.Itoa(sev.count), "", 1, "L", false, 0, "")
+		pdf.CellFormat(0, pdfCellHeightSeverity, pdf.words.Int(sev.count), "", 1, "L", false, 0, "")
 	}
 
 	// Top issues
 	if len(data.TopIssues) > 0 {
-		addPDFSubsection(pdf, "Top Issues")
+		addPDFSubsection(pdf, pdf.words.Say("vulnerability.top"))
 		pdf.SetFont("", pdfFontSizeSmall)
 		for i, issue := range data.TopIssues {
 			if i >= topIssuesDisplayLimit {
 				break
 			}
-			pdf.MultiCell(0, pdfCellHeightSeverity,
-				fmt.Sprintf("%d. %s (devices: %d)", i+1, issue.Description, issue.Count), "", "L", false)
+			pdf.MultiCell(0, pdfCellHeightSeverity, pdf.words.Say("vulnerability.issue",
+				"number", strconv.Itoa(i+1), "issue", issue.Description, "devices", pdf.words.Int(issue.Count),
+			), "", "L", false)
+		}
+		if pdf.words.Language() != reporttext.English {
+			pdf.MultiCell(0, pdfCellHeightSeverity, pdf.words.Say("vulnerability.descriptions"), "", "L", false)
 		}
 	}
 }
 
-func (s *GeneratorService) addPDFPerformanceSection(pdf *pdfdoc.Document, data *AggregatedData) {
-	s.addPDFSectionHeader(pdf, "Performance Metrics")
+func (s *GeneratorService) addPDFPerformanceSection(pdf *document, data *AggregatedData) {
+	s.addPDFSectionHeader(pdf, pdf.words.Say("performance.title"))
 
 	pdf.SetFont("", pdfFontSizeBody)
 	pdf.SetTextColor(0, 0, 0)
@@ -182,10 +175,13 @@ func (s *GeneratorService) addPDFPerformanceSection(pdf *pdfdoc.Document, data *
 		label string
 		value string
 	}{
-		{"Average Latency", fmt.Sprintf("%.2f ms", data.Performance.AvgLatencyMs)},
-		{"Packet Loss", fmt.Sprintf("%.2f%%", data.Performance.AvgPacketLoss)},
-		{"Average Bandwidth", fmt.Sprintf("%.2f Mbps", data.Performance.AvgBandwidthMbps)},
-		{"Uptime", fmt.Sprintf("%.2f%%", data.Performance.UptimePercent)},
+		{pdf.words.Say("period.latency"), pdf.words.Number(data.Performance.AvgLatencyMs, exactDecimals) + " ms"},
+		{pdf.words.Say("performance.loss"), pdf.words.Percent(data.Performance.AvgPacketLoss, exactDecimals)},
+		{
+			pdf.words.Say("performance.bandwidth"),
+			pdf.words.Number(data.Performance.AvgBandwidthMbps, exactDecimals) + " Mbps",
+		},
+		{pdf.words.Say("period.uptime"), pdf.words.Percent(data.Performance.UptimePercent, exactDecimals)},
 	}
 
 	for _, m := range metrics {
@@ -198,7 +194,7 @@ func (s *GeneratorService) addPDFPerformanceSection(pdf *pdfdoc.Document, data *
 
 // addPDFSectionHeader prints title with room below it for the start of a
 // subsection.
-func (s *GeneratorService) addPDFSectionHeader(pdf *pdfdoc.Document, title string) {
+func (s *GeneratorService) addPDFSectionHeader(pdf *document, title string) {
 	pdf.KeepTogether(pdfCellHeightSubtitle + pdfSectionSpacingSmall + pdfSubsectionStart)
 	pdf.SetFont("B", pdfFontSizeSection)
 	pdf.SetTextColor(0, 0, 0)

@@ -14,6 +14,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/MustardSeedNetworks/seed/internal/discovery"
+	"github.com/MustardSeedNetworks/seed/internal/license"
 	"github.com/MustardSeedNetworks/seed/internal/platform/jobs"
 )
 
@@ -156,16 +157,17 @@ func TestVulnScanKindRequiresComplianceAdvanced(t *testing.T) {
 	t.Parallel()
 
 	for _, tc := range []struct {
-		name, key string
-		gated     bool
+		name  string
+		tier  license.Tier
+		gated bool
 	}{
-		{"free", "", true},
-		{"starter", prodSeedStarterVector, true},
-		{"pro", prodSeedProVector, false},
+		{"free", license.TierFree, true},
+		{"starter", license.TierStarter, true},
+		{"pro", license.TierPro, false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
-			srv := newLicensedJobsServer(t, tc.key)
+			srv := newLicensedJobsServer(t, tc.tier)
 			srv.registerVulnScanKind(func() vulnScanService { return &fakeVulnScanService{} })
 			body, _ := json.Marshal(CreateJobRequest{
 				Kind:   vulnScanJobKind,

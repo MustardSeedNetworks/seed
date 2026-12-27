@@ -22,6 +22,13 @@
         },
         "groupId": {
           "type": "string"
+        },
+        "language": {
+          "type": "string",
+          "enum": [
+            "en",
+            "es"
+          ]
         }
       },
       "additionalProperties": false,
@@ -31,7 +38,8 @@
         "template",
         "format",
         "schedule",
-        "enabled"
+        "enabled",
+        "language"
       ]
     },
     "Schedule": {

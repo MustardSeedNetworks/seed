@@ -176,6 +176,12 @@ func TestLicenseStatusReportsOnlyTheLiveGrant(t *testing.T) {
 			wantReason: license.ReasonTrialExpired,
 		},
 		{
+			name:       "trial that has not begun",
+			mgr:        withState(func(t *testing.T) license.ActivationState { return trialState(t, -1) }),
+			wantTier:   license.TierFree.String(),
+			wantReason: license.ReasonTrialStart,
+		},
+		{
 			name: "live Pro licence",
 			mgr: func(t *testing.T) *license.Manager {
 				t.Helper()

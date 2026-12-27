@@ -11,6 +11,8 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/MustardSeedNetworks/roots/pkg/reporttext"
+
 	"github.com/MustardSeedNetworks/seed/internal/config"
 	"github.com/MustardSeedNetworks/seed/internal/database"
 	"github.com/MustardSeedNetworks/seed/internal/database/dbtest"
@@ -879,37 +881,38 @@ func TestGeneratorService_Generate(t *testing.T) {
 		name       string
 		reportType reporting.ReportType
 		format     reporting.ExportFormat
-		params     *reporting.ReportParams
+		params     reporting.ReportParams
 	}{
 		{
 			name:       "executive PDF",
 			reportType: reporting.ReportTypeExecutive,
 			format:     reporting.FormatPDF,
-			params:     nil,
+			params:     reporting.ReportParams{Language: reporttext.English},
 		},
 		{
 			name:       "vulnerability HTML",
 			reportType: reporting.ReportTypeVulnerability,
 			format:     reporting.FormatHTML,
-			params:     nil,
+			params:     reporting.ReportParams{Language: reporttext.English},
 		},
 		{
 			name:       "performance CSV",
 			reportType: reporting.ReportTypePerformance,
 			format:     reporting.FormatCSV,
-			params:     nil,
+			params:     reporting.ReportParams{Language: reporttext.English},
 		},
 		{
 			name:       "inventory JSON",
 			reportType: reporting.ReportTypeInventory,
 			format:     reporting.FormatJSON,
-			params:     nil,
+			params:     reporting.ReportParams{Language: reporttext.English},
 		},
 		{
 			name:       "with date range",
 			reportType: reporting.ReportTypeExecutive,
 			format:     reporting.FormatHTML,
-			params: &reporting.ReportParams{
+			params: reporting.ReportParams{
+				Language: reporttext.English,
 				DateRange: &reporting.DateRange{
 					Start: time.Now().AddDate(0, 0, -7),
 					End:   time.Now(),
@@ -920,7 +923,7 @@ func TestGeneratorService_Generate(t *testing.T) {
 			name:       "detailed PDF",
 			reportType: reporting.ReportTypeDetailed,
 			format:     reporting.FormatPDF,
-			params:     nil,
+			params:     reporting.ReportParams{Language: reporttext.English},
 		},
 	}
 
@@ -996,7 +999,12 @@ func TestGeneratorService_GenerateFromTemplate(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			report, err := gs.GenerateFromTemplate(ctx, tt.templateID, tt.format, nil)
+			report, err := gs.GenerateFromTemplate(
+				ctx,
+				tt.templateID,
+				tt.format,
+				reporting.ReportParams{Language: reporttext.English},
+			)
 			if tt.wantErr {
 				require.Error(t, err)
 				if tt.errSubstr != "" {
@@ -1026,7 +1034,12 @@ func TestGeneratorService_ListReports(t *testing.T) {
 
 	// Generate a few reports
 	for range 3 {
-		_, err := gs.Generate(ctx, reporting.ReportTypeExecutive, reporting.FormatPDF, nil)
+		_, err := gs.Generate(
+			ctx,
+			reporting.ReportTypeExecutive,
+			reporting.FormatPDF,
+			reporting.ReportParams{Language: reporttext.English},
+		)
 		require.NoError(t, err)
 	}
 
@@ -1052,7 +1065,12 @@ func TestGeneratorService_GetReport(t *testing.T) {
 	ctx := context.Background()
 
 	// Generate a report
-	report, err := gs.Generate(ctx, reporting.ReportTypeExecutive, reporting.FormatPDF, nil)
+	report, err := gs.Generate(
+		ctx,
+		reporting.ReportTypeExecutive,
+		reporting.FormatPDF,
+		reporting.ReportParams{Language: reporttext.English},
+	)
 	require.NoError(t, err)
 
 	// Wait for it to be saved
@@ -1085,7 +1103,12 @@ func TestGeneratorService_DeleteReport(t *testing.T) {
 	ctx := context.Background()
 
 	// Generate a report
-	report, err := gs.Generate(ctx, reporting.ReportTypeExecutive, reporting.FormatPDF, nil)
+	report, err := gs.Generate(
+		ctx,
+		reporting.ReportTypeExecutive,
+		reporting.FormatPDF,
+		reporting.ReportParams{Language: reporttext.English},
+	)
 	require.NoError(t, err)
 
 	// Wait for it to be saved
@@ -1253,7 +1276,12 @@ func TestGeneratorService_UnsupportedFormats(t *testing.T) {
 
 	for _, format := range unsupportedFormats {
 		t.Run(string(format), func(t *testing.T) {
-			report, err := gs.Generate(ctx, reporting.ReportTypeExecutive, format, nil)
+			report, err := gs.Generate(
+				ctx,
+				reporting.ReportTypeExecutive,
+				format,
+				reporting.ReportParams{Language: reporttext.English},
+			)
 			// Generation starts asynchronously, so no immediate error
 			require.NoError(t, err)
 			require.NotNil(t, report)
@@ -1334,7 +1362,8 @@ func TestReportParams_DateRangeCalculation(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			now := time.Now()
-			params := &reporting.ReportParams{
+			params := reporting.ReportParams{
+				Language: reporttext.English,
 				DateRange: &reporting.DateRange{
 					Start: now.AddDate(0, 0, -tt.daysRange),
 					End:   now,
@@ -1368,7 +1397,12 @@ func TestDatabaseInteraction_Reports(t *testing.T) {
 	// Generate multiple reports to test database operations
 	reportIDs := make([]string, 5)
 	for i := range 5 {
-		report, err := gs.Generate(ctx, reporting.ReportTypeExecutive, reporting.FormatPDF, nil)
+		report, err := gs.Generate(
+			ctx,
+			reporting.ReportTypeExecutive,
+			reporting.FormatPDF,
+			reporting.ReportParams{Language: reporttext.English},
+		)
 		require.NoError(t, err)
 		reportIDs[i] = report.ID
 	}
@@ -1464,7 +1498,12 @@ func TestGeneratorService_DownloadReport(t *testing.T) {
 	ctx := context.Background()
 
 	// Generate a report
-	report, err := gs.Generate(ctx, reporting.ReportTypeExecutive, reporting.FormatJSON, nil)
+	report, err := gs.Generate(
+		ctx,
+		reporting.ReportTypeExecutive,
+		reporting.FormatJSON,
+		reporting.ReportParams{Language: reporttext.English},
+	)
 	require.NoError(t, err)
 
 	// Synchronise on the report's own status rather than on a fixed sleep: a

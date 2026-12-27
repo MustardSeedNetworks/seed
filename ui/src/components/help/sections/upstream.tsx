@@ -395,6 +395,10 @@ export const upstreamSections: HelpSection[] = [
             description: 'content.networkDiscovery.terms.macAddress.description',
           },
           {
+            term: 'content.networkDiscovery.terms.anotherNetwork.term',
+            description: 'content.networkDiscovery.terms.anotherNetwork.description',
+          },
+          {
             term: 'content.networkDiscovery.terms.vendor.term',
             description: 'content.networkDiscovery.terms.vendor.description',
           },

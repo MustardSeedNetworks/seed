@@ -44,6 +44,8 @@ type PortInfo struct {
 type DeviceLocator interface {
 	GetDeviceByIP(ip string) *DiscoveredDevice
 	GetDevices() []*DiscoveredDevice
+	// Ask runs step if somebody is at ip now.
+	Ask(ctx context.Context, ip string, step func(context.Context)) bool
 }
 
 // L2PathBuilder builds Layer 2 paths between devices using LLDP/CDP and SNMP.
@@ -235,7 +237,9 @@ func (b *L2PathBuilder) findNextHop(
 ) *L2Hop {
 	// Query SNMP for more detailed port information if available
 	if currentHop.DeviceIP != "" && b.snmpCreds != nil {
-		b.enrichHopWithSNMP(ctx, currentHop)
+		b.deviceDiscovery.Ask(ctx, currentHop.DeviceIP, func(ctx context.Context) {
+			b.enrichHopWithSNMP(ctx, currentHop)
+		})
 	}
 
 	// Find next hop by looking for LLDP/CDP neighbors from current switch

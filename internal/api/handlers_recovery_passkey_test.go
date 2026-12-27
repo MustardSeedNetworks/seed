@@ -12,6 +12,7 @@ import (
 
 	"github.com/MustardSeedNetworks/seed/internal/api"
 	"github.com/MustardSeedNetworks/seed/internal/database"
+	"github.com/MustardSeedNetworks/seed/internal/identity/roles"
 	"github.com/MustardSeedNetworks/seed/internal/identity/tokens"
 )
 
@@ -55,7 +56,7 @@ func TestPasskeyRecoveryResetsPasswordAndEndsSessions(t *testing.T) {
 	f := newPasskeyFixture(t)
 	authenticator := enrolPasskey(t, f)
 	repo := database.NewAPITokenRepository(f.db)
-	token, _, err := tokens.New("admin", "ci", "")
+	token, _, err := tokens.New("admin", "ci", roles.Admin)
 	require.NoError(t, err)
 	require.NoError(t, repo.Insert(t.Context(), token))
 	grant, cookie := proveRecoveryPasskey(t, f, authenticator)

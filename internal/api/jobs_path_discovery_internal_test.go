@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/MustardSeedNetworks/seed/internal/discovery"
+	"github.com/MustardSeedNetworks/seed/internal/license"
 	"github.com/MustardSeedNetworks/seed/internal/platform/jobs"
 )
 
@@ -271,16 +272,17 @@ func TestPathDiscoveryKindsRequirePathAnalysis(t *testing.T) {
 
 	for _, kind := range []string{multiPathJobKind, pathMTUJobKind} {
 		for _, tc := range []struct {
-			name, key string
-			gated     bool
+			name  string
+			tier  license.Tier
+			gated bool
 		}{
-			{"free", "", true},
-			{"starter", prodSeedStarterVector, true},
-			{"pro", prodSeedProVector, false},
+			{"free", license.TierFree, true},
+			{"starter", license.TierStarter, true},
+			{"pro", license.TierPro, false},
 		} {
 			t.Run(kind+"/"+tc.name, func(t *testing.T) {
 				t.Parallel()
-				srv := newLicensedJobsServer(t, tc.key)
+				srv := newLicensedJobsServer(t, tc.tier)
 				srv.registerPathDiscoveryKinds((&fakeFlowTrace{}).trace, (&fakePathMTU{}).measure)
 				body, _ := json.Marshal(CreateJobRequest{
 					Kind:   kind,

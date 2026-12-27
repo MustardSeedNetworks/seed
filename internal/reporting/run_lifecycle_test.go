@@ -11,6 +11,8 @@ import (
 
 	"github.com/stretchr/testify/require"
 
+	"github.com/MustardSeedNetworks/roots/pkg/reporttext"
+
 	"github.com/MustardSeedNetworks/seed/internal/reporting"
 )
 
@@ -126,6 +128,10 @@ func (r *memScheduleRepo) ListSchedules(context.Context) ([]reporting.ScheduledR
 func (r *memScheduleRepo) SaveSchedule(context.Context, *reporting.ScheduledReport) error {
 	return nil
 }
+
+func (r *memScheduleRepo) FinishRun(context.Context, *reporting.ScheduledReport, string) (bool, error) {
+	return true, nil
+}
 func (r *memScheduleRepo) DeleteSchedule(context.Context, string) error { return nil }
 
 // TestSchedulerContainsAPanickingReport: two schedules come due in the same
@@ -144,8 +150,14 @@ func TestSchedulerContainsAPanickingReport(t *testing.T) {
 
 	past := time.Now().Add(-time.Hour)
 	schedules := &memScheduleRepo{rows: []reporting.ScheduledReport{
-		{ID: "boom", Template: "executive", Format: reporting.FormatHTML, Enabled: true, NextRun: &past},
-		{ID: "ok", Template: "inventory", Format: reporting.FormatHTML, Enabled: true, NextRun: &past},
+		{
+			ID: "boom", Template: "executive", Format: reporting.FormatHTML, Enabled: true, NextRun: &past,
+			Parameters: reporting.ReportParams{Language: reporttext.English},
+		},
+		{
+			ID: "ok", Template: "inventory", Format: reporting.FormatHTML, Enabled: true, NextRun: &past,
+			Parameters: reporting.ReportParams{Language: reporttext.English},
+		},
 	}}
 
 	ss := reporting.NewSchedulerService(cfg, schedules, gen,
@@ -224,7 +236,10 @@ func TestSchedulerSkipsDueReportsWithoutTheLicence(t *testing.T) {
 
 	past := time.Now().Add(-time.Hour)
 	schedules := &memScheduleRepo{rows: []reporting.ScheduledReport{
-		{ID: "inv", Template: "inventory", Format: reporting.FormatHTML, Enabled: true, NextRun: &past},
+		{
+			ID: "inv", Template: "inventory", Format: reporting.FormatHTML, Enabled: true, NextRun: &past,
+			Parameters: reporting.ReportParams{Language: reporttext.English},
+		},
 	}}
 
 	var licensed atomic.Bool

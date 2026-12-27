@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/MustardSeedNetworks/roots/pkg/apierr"
+	"github.com/MustardSeedNetworks/roots/pkg/reporttext"
 
 	"github.com/MustardSeedNetworks/seed/internal/devicegroups"
 	"github.com/MustardSeedNetworks/seed/internal/i18n"
@@ -54,6 +55,27 @@ type GenerateReportRequest struct {
 	// GroupID scopes a capacity or summary report to one of the caller's
 	// device groups.
 	GroupID string `json:"groupId,omitempty"`
+	// Language is the language the report is written in, en or es: that of
+	// the user asking for it, because Seed does not store it.
+	Language string `json:"language" validate:"required" jsonschema:"enum=en,enum=es"`
+}
+
+// reportLanguage reads the language a request asks for a report in. A request
+// that names none, or one Seed has no texts in, is refused: it writes the
+// refusal and reports false.
+func reportLanguage(w http.ResponseWriter, r *http.Request, name string) (reporttext.Language, bool) {
+	language, err := reporttext.Parse(name)
+	if err != nil {
+		refuseReportLanguage(w, r)
+		return "", false
+	}
+	return language, true
+}
+
+func refuseReportLanguage(w http.ResponseWriter, r *http.Request) {
+	writeErr(w, r, localErr(
+		r, apierr.InvalidInput, "errors.reports.languageUnsupported", "errors.reports.languageUnsupportedHint",
+	).WithField("language"))
 }
 
 func toReportInfo(r *reporting.Report) ReportInfo {
@@ -138,6 +160,10 @@ func (s *Server) handleReportGenerate(w http.ResponseWriter, r *http.Request) {
 		)
 		return
 	}
+	language, ok := reportLanguage(w, r, req.Language)
+	if !ok {
+		return
+	}
 	if req.GroupID != "" && reportType != reporting.ReportTypeCapacity && reportType != reporting.ReportTypeSummary {
 		writeErr(
 			w,
@@ -169,13 +195,13 @@ func (s *Server) handleReportGenerate(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	var params *reporting.ReportParams
+	params := reporting.ReportParams{Language: language}
 	if req.GroupID != "" {
 		group, resolved := s.reportGroup(w, r, req.GroupID)
 		if !resolved {
 			return
 		}
-		params = &reporting.ReportParams{Group: group}
+		params.Group = group
 	}
 
 	report, err := gen.Generate(r.Context(), reportType, format, params)

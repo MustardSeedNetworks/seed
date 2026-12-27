@@ -30,17 +30,41 @@ import (
 	"github.com/MustardSeedNetworks/seed/internal/logging"
 )
 
+// holder is the device that the ARP table names for an address.
+type holder struct {
+	mac    string
+	since  time.Time // When it took the address over; zero for the first
+	change int       // Of DeviceDiscovery.changes, when it took the address over
+}
+
 // DeviceDiscovery aggregates device discovery from all sources.
 type DeviceDiscovery struct {
-	interfaceName   string
-	interfaceSince  time.Time // When interfaceName replaced another; zero for the first
+	interfaceName string
+	// addressesSince is when the computer came to this network: who was heard before had
+	// an address of another one. Zero for the first network.
+	addressesSince  time.Time
+	place           place             // Of the last sweep that could tell
+	holders         map[string]holder // Who has an address, by the address
+	announced       map[string]string // The address in a neighbor's frames, by the neighbor's MAC
+	linkUp          time.Time         // Until a sweep has ended since, the network may be another
+	undecided       bool              // No sweep has ended since linkUp
+	downInterface   string            // The interface that has no link, see linkDown
+	linkChange      uint64            // The last event of the link, see setLink. LinkEvent.Change must never start again
+	passiveOnly     bool              // Nobody sweeps: who is there is known from frames only
+	changes         int               // Counts the times an address became another device's
+	networkChange   int               // Of changes, the last one that was of every address
+	profiler        *DeviceProfiler   // Keeps what is known by address; may be nil
 	oui             *resolve.OUIDatabase
 	arpScanner      *ARPScanner
 	ndpScanner      *NDPScanner
+	storedIPv6      func(ctx context.Context, gatewayMAC string) ([]discovery.IPv6Address, error)
 	protoManager    *Manager
 	netbiosResolver *resolve.NetBIOSResolver
 	mdnsResolver    *resolve.MDNSResolver // Active mDNS resolution
 	mdnsListener    *resolve.MDNSListener // Passive mDNS capture
+	joinMDNS        func()                // mdnsListener.Refresh
+	hearMu          sync.Mutex            // Held while hearNeighbors runs
+	heard           heardSoon
 	mu              sync.RWMutex
 	devices         map[string]*DiscoveredDevice // Key by MAC
 	lastScan        time.Time
@@ -116,11 +140,16 @@ func NewDeviceDiscoveryWithOUI(interfaceName, ouiPath string, opts ...Option) *D
 		mdnsResolver:    resolve.NewMDNSResolver(),
 		mdnsListener:    resolve.NewMDNSListener(interfaceName),
 		devices:         make(map[string]*DiscoveredDevice),
+		holders:         make(map[string]holder),
+		announced:       make(map[string]string),
+		undecided:       true,
 		nameResolution:  true,                       // Enabled by default
 		deviceTTL:       deviceTTLHours * time.Hour, // Default: expire stale devices after 24h (fixes #829)
 		opener:          resolveCapture(opts...),
 	}
+	d.joinMDNS = d.mdnsListener.Refresh
 	d.nameLookups = []func(context.Context){d.ResolveNetBIOSNames, d.ResolveMDNSNames}
+	d.protoManager.onHeard(d.hearNeighborsSoon)
 	return d
 }
 
@@ -182,6 +211,7 @@ func (d *DeviceDiscovery) SetDBWriter(w DBDeviceWriter) {
 	defer d.mu.Unlock()
 	d.dbWriter = w
 	d.arpScanner.setStoredAddresses(w.StoredAddresses)
+	d.storedIPv6 = w.StoredIPv6
 }
 
 // SetGatewayLookup sets how the default gateway of an interface is found. Its MAC
@@ -190,6 +220,29 @@ func (d *DeviceDiscovery) SetGatewayLookup(gatewayOf func(iface string) (string,
 	d.mu.Lock()
 	defer d.mu.Unlock()
 	d.gatewayOf = gatewayOf
+}
+
+// setPassiveOnly says whether nobody sweeps, so that a sweep never tells who is there.
+func (d *DeviceDiscovery) setPassiveOnly(passiveOnly bool) {
+	d.mu.Lock()
+	d.passiveOnly = passiveOnly
+	d.mu.Unlock()
+	d.hearNeighbors()
+}
+
+// awaitsSweep reports whether no sweep has ended yet on the network that the interface
+// leads to now.
+func (d *DeviceDiscovery) awaitsSweep() bool {
+	d.mu.RLock()
+	defer d.mu.RUnlock()
+	return d.undecided
+}
+
+// setProfiler sets who keeps what is known by address.
+func (d *DeviceDiscovery) setProfiler(profiler *DeviceProfiler) {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	d.profiler = profiler
 }
 
 // GetInterfaceName returns the current interface name.
@@ -209,9 +262,17 @@ func (d *DeviceDiscovery) SetInterface(name string) error {
 
 	d.mu.Lock()
 	if name != d.interfaceName {
-		d.interfaceName, d.interfaceSince = name, time.Now()
+		d.interfaceName = name
+		d.forgetAddresses(time.Now())
+		d.conflicts = nil
+		d.undecided = true
+		if d.profiler != nil {
+			d.profiler.Pause()
+		}
 	}
+	d.arpScanner.doubtNeighbours()
 	d.mu.Unlock()
+	d.arpScanner.noteLeftOvers("")
 
 	// Update all sub-components that can accept interface changes (fixes #840)
 	d.arpScanner.SetInterface(name)
@@ -223,9 +284,41 @@ func (d *DeviceDiscovery) SetInterface(name string) error {
 	return d.protoManager.SetInterface(name)
 }
 
-// HasAddress reports whether device was heard at its address since the interface was
-// chosen. The address of one heard only before may be another device's now, so nothing
-// found by address belongs to it.
+// forgetAddresses drops what is known by address, as the computer is on another network
+// since the given time. Must be called with mu held.
+//
+// Two sites cannot be told apart if they have the same range and the gateway was not
+// heard or has an address that redundant routers share. A device on the link is known by
+// its MAC even then. One behind a router has none, so it may be taken for the device
+// that had its address at the other site.
+func (d *DeviceDiscovery) forgetAddresses(since time.Time) {
+	d.addressesSince, d.place, d.holders = since, place{}, make(map[string]holder)
+	d.announced = make(map[string]string)
+	d.changeNetwork()
+	if d.profiler != nil {
+		d.profiler.Forget()
+	}
+}
+
+// changeNetwork records that every address may be another device's now. Must be called
+// with mu held.
+func (d *DeviceDiscovery) changeNetwork() {
+	d.changes++
+	d.networkChange = d.changes
+}
+
+// Ask runs step if somebody is at ip now, with a context that ends when the computer may
+// be on another network. It reports whether step ran to its end.
+func (d *DeviceDiscovery) Ask(ctx context.Context, ip string, step func(context.Context)) bool {
+	d.mu.RLock()
+	profiler := d.profiler
+	d.mu.RUnlock()
+	return profiler.Ask(ctx, ip, step)
+}
+
+// HasAddress reports whether device is the one at its address, as far as is known: it was
+// heard there on this network, no other was heard there later, and none answers there as
+// well. Otherwise nothing found by address belongs to it.
 func (d *DeviceDiscovery) HasAddress(device *DiscoveredDevice) bool {
 	d.mu.RLock()
 	defer d.mu.RUnlock()
@@ -234,11 +327,29 @@ func (d *DeviceDiscovery) HasAddress(device *DiscoveredDevice) bool {
 
 // hasAddress is HasAddress for a caller that holds mu.
 func (d *DeviceDiscovery) hasAddress(device *DiscoveredDevice) bool {
-	return device.IP != "" && !device.AddressSeen.Before(d.interfaceSince)
+	if !d.heardAtAddress(device) || d.contested(device.IP) {
+		return false
+	}
+	now, known := d.holders[device.IP]
+	if !known || now.mac == device.MAC {
+		return true
+	}
+	// A switch names its management address in frames from the MAC of a port.
+	return d.announced[device.MAC] == device.IP && !device.AddressSeen.Before(now.since)
 }
+
+// heardAtAddress reports whether device was heard at its address on this network. Must be
+// called with mu held.
+func (d *DeviceDiscovery) heardAtAddress(device *DiscoveredDevice) bool {
+	return device.IP != "" && !device.AddressSeen.Before(d.addressesSince)
+}
+
+// contested reports whether two devices answer at ip. Must be called with mu held.
+func (d *DeviceDiscovery) contested(ip string) bool { return len(d.conflicts[ip]) > 1 }
 
 // SetTargetNetworks configures extra subnets to scan.
 func (d *DeviceDiscovery) SetTargetNetworks(cidrs []string) error {
+	defer d.hearNeighbors() // a neighbor may be in one of them now, or no longer
 	return d.arpScanner.SetTargetNetworks(cidrs)
 }
 
@@ -415,7 +526,7 @@ func (d *DeviceDiscovery) ResolveNetBIOSNames(ctx context.Context) {
 	}
 
 	d.mu.RLock()
-	iface := d.interfaceName
+	changes, profiler := d.changes, d.profiler
 	var ips []string
 	for _, device := range d.devices {
 		// Resolve for all devices without a NetBIOS name (not just local)
@@ -425,24 +536,20 @@ func (d *DeviceDiscovery) ResolveNetBIOSNames(ctx context.Context) {
 	}
 	d.mu.RUnlock()
 
-	if len(ips) == 0 {
-		return
-	}
+	names := make(map[string]string, len(ips))
+	profiler.AskAll(ctx, ips, func(ctx context.Context, ips []string) {
+		logging.GetLogger().DebugContext(ctx, "NetBIOS: resolving names", "count", len(ips))
 
-	logging.GetLogger().DebugContext(ctx, "NetBIOS: resolving names", "count", len(ips))
-
-	// Only devices without a name are asked for, so a name kept for the address is
-	// that of another device.
-	d.netbiosResolver.ClearCache()
-	results := d.netbiosResolver.ResolveBatch(ctx, ips)
-
-	names := make(map[string]string, len(results))
-	for _, result := range results {
-		if result.Err == nil && result.Name != "" {
-			names[result.IP] = result.Name
+		// Only devices without a name are asked for, so a name kept for the address is
+		// that of another device.
+		d.netbiosResolver.ClearCache()
+		for _, result := range d.netbiosResolver.ResolveBatch(ctx, ips) {
+			if result.Err == nil && result.Name != "" {
+				names[result.IP] = result.Name
+			}
 		}
-	}
-	d.storeNames(iface, names, func(device *DiscoveredDevice, name string) { device.NetBIOSName = name })
+	})
+	d.storeNames(changes, names, func(device *DiscoveredDevice, name string) { device.NetBIOSName = name })
 }
 
 // ResolveMDNSNames triggers active mDNS name resolution for discovered devices.
@@ -453,7 +560,7 @@ func (d *DeviceDiscovery) ResolveMDNSNames(ctx context.Context) {
 	}
 
 	d.mu.RLock()
-	iface := d.interfaceName
+	changes, profiler := d.changes, d.profiler
 	var ips []string
 	for _, device := range d.devices {
 		// Resolve for all devices without an mDNS name
@@ -463,24 +570,20 @@ func (d *DeviceDiscovery) ResolveMDNSNames(ctx context.Context) {
 	}
 	d.mu.RUnlock()
 
-	if len(ips) == 0 {
-		return
-	}
+	names := make(map[string]string, len(ips))
+	profiler.AskAll(ctx, ips, func(ctx context.Context, ips []string) {
+		logging.GetLogger().DebugContext(ctx, "mDNS: resolving names", "count", len(ips))
 
-	logging.GetLogger().DebugContext(ctx, "mDNS: resolving names", "count", len(ips))
-
-	// Only devices without a name are asked for, so a name kept for the address is
-	// that of another device.
-	d.mdnsResolver.ClearCache()
-	results := d.mdnsResolver.ResolveBatch(ctx, ips)
-
-	names := make(map[string]string, len(results))
-	for _, result := range results {
-		if result.Err == nil && result.Name != "" {
-			names[result.IP] = result.Name
+		// Only devices without a name are asked for, so a name kept for the address is
+		// that of another device.
+		d.mdnsResolver.ClearCache()
+		for _, result := range d.mdnsResolver.ResolveBatch(ctx, ips) {
+			if result.Err == nil && result.Name != "" {
+				names[result.IP] = result.Name
+			}
 		}
-	}
-	d.storeNames(iface, names, func(device *DiscoveredDevice, name string) {
+	})
+	d.storeNames(changes, names, func(device *DiscoveredDevice, name string) {
 		device.MDNSName = name
 		if !containsMethod(device.DiscoveryMethod, MethodMDNS) {
 			device.DiscoveryMethod = append(device.DiscoveryMethod, MethodMDNS)
@@ -489,18 +592,20 @@ func (d *DeviceDiscovery) ResolveMDNSNames(ctx context.Context) {
 }
 
 // storeNames gives the devices the names found for their addresses. The lookups take
-// a while, so it asks the devices known now, not those of when they began (#987). Names
-// asked for on another interface are dropped: the address may be another device's here.
+// a while, so it asks the devices known now, not those of when they began (#987). A name
+// is dropped if its address may have become another device's since changes was read, and
+// asked for again after the next sweep.
 func (d *DeviceDiscovery) storeNames(
-	iface string, byIP map[string]string, store func(*DiscoveredDevice, string),
+	changes int, byIP map[string]string, store func(*DiscoveredDevice, string),
 ) {
 	d.mu.Lock()
 	defer d.mu.Unlock()
-	if iface != d.interfaceName {
+	if d.networkChange > changes {
 		return
 	}
 	for _, device := range d.devices {
-		if name, found := byIP[device.IP]; found && d.hasAddress(device) {
+		name, found := byIP[device.IP]
+		if found && d.holders[device.IP].change <= changes && d.hasAddress(device) {
 			store(device, name)
 			device.DisplayName = device.ComputeDisplayName()
 		}

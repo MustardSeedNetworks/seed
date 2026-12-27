@@ -46,6 +46,9 @@ export const languages = [
 
 export type LanguageCode = (typeof languages)[number]['code'];
 
+/** Named for the product: ports share cookies, and another product may run here too. */
+export const languageCookie = 'seed_language';
+
 /**
  * Translation namespaces.
  */
@@ -101,7 +104,7 @@ const lazyLanguageBackend: BackendModule = {
  */
 export const i18nReady: Promise<unknown> = i18n
   .use(lazyLanguageBackend)
-  // Detect user language from browser/localStorage
+  // The chosen language, or the browser's
   .use(LanguageDetector)
   // Pass i18n instance to react-i18next
   .use(initReactI18next)
@@ -129,14 +132,21 @@ export const i18nReady: Promise<unknown> = i18n
     defaultNS: defaultNs,
     ns: namespaces,
 
-    // Language detection options
+    // The cookie is the only place that keeps the language, because the daemon
+    // reads it too (internal/i18n/middleware.go): its texts, also those behind a
+    // link or a download, are in the language this page shows. It is written on
+    // the first visit as well.
     detection: {
-      // Order of language detection
-      order: ['localStorage', 'navigator', 'htmlTag'],
-      // Cache user language in localStorage
-      caches: ['localStorage'],
-      // Key to store language preference
-      lookupLocalStorage: 'language',
+      order: ['cookie', 'navigator', 'htmlTag'],
+      caches: ['cookie'],
+      lookupCookie: languageCookie,
+      cookieMinutes: 60 * 24 * 365,
+      cookieOptions: {
+        path: '/',
+        sameSite: 'lax',
+        secure: window.location.protocol === 'https:',
+      },
+      convertDetectedLanguage: (language) => language.split('-')[0] ?? language,
     },
 
     interpolation: {
@@ -165,5 +175,14 @@ if (typeof document !== 'undefined') {
     document.documentElement.lang = lng;
   });
 }
+
+// Every tab shares the cookie. A tab that kept the old language would show it
+// around the daemon's texts in the new one.
+window.addEventListener('focus', () => {
+  const kept = document.cookie.match(new RegExp(`(?:^|; )${languageCookie}=([^;]*)`))?.[1];
+  if (kept !== i18n.language && languages.some(({ code }) => code === kept)) {
+    void i18n.changeLanguage(kept);
+  }
+});
 
 export default i18n;

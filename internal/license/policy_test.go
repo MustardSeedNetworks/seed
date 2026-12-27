@@ -3,23 +3,16 @@
 package license_test
 
 import (
+	"errors"
 	"slices"
+	"strings"
 	"testing"
+	"time"
+
+	fnd "github.com/MustardSeedNetworks/roots/pkg/license"
 
 	"github.com/MustardSeedNetworks/seed/internal/license"
-)
-
-// Production-signed Seed tokens (serial 1234567), produced by the canonical
-// keygen tool against the embedded production public key. They MUST activate
-// through Seed's product policy — this pins the cross-tool signing contract
-// (product name "seed", codes 4001/4002, tier feature sets) the way stem/niac
-// pin theirs. If the production key rotates, regenerate these vectors and the
-// embedded key together. Generic crypto properties (forgery, tampering,
-// wrong-product, expiry, bad input) are covered in roots' pkg/license
-// tests; this file only exercises Seed's product-specific wiring.
-const (
-	prodSeedStarterVector = "MSN1.eyJjb2RlIjoiNDAwMSIsImlhdCI6MTc4MDg3NjgwMCwibWF4RGV2aWNlcyI6MywicHJvZHVjdCI6InNlZWQiLCJzZXJpYWwiOiIxMjM0NTY3IiwidGllciI6MSwidiI6MX0.KEv70KrphG0Y7ATG_OPJhf4I0YJNcF7KNAVY4GPSj_Mdvxkhi4aEi6_h4Ux2EV-vkiA3lV0l_Bo7yTN9zI29CA"
-	prodSeedProVector     = "MSN1.eyJjb2RlIjoiNDAwMiIsImlhdCI6MTc4MDg3NjgwMCwibWF4RGV2aWNlcyI6MywicHJvZHVjdCI6InNlZWQiLCJzZXJpYWwiOiIxMjM0NTY3IiwidGllciI6MiwidiI6MX0.wGtw4OLbVFHE19Zqt7ZK4_10P6sbmvdwa0pjoY_9U0ggR2w_Ix5Sy8KvIB3p4uO62p8tIhMon6hj_T60pK4VDA"
+	"github.com/MustardSeedNetworks/seed/internal/license/licensetest"
 )
 
 func TestTierString(t *testing.T) {
@@ -40,35 +33,72 @@ func TestTierString(t *testing.T) {
 	}
 }
 
-// TestKeygenContract pins the cross-tool signing contract end-to-end: each
-// production-signed vector activates through Seed's policy and yields the
-// expected tier. This catches a wrong product code, salt, or embedded key in
-// Seed's policy wiring.
-func TestKeygenContract(t *testing.T) {
+// TestTheKeysOnSale pins what a key says for each edition: the product, code and
+// tier are the values the key maker signs, not Seed's own constants, so a changed
+// mapping refuses them here and not a customer's key.
+func TestTheKeysOnSale(t *testing.T) {
 	t.Parallel()
-	cases := []struct {
-		name     string
-		vector   string
-		wantTier license.Tier
+	for name, tc := range map[string]struct {
+		product, code string
+		tier          int
+		want          license.Tier
+		reason        fnd.Reason
 	}{
-		{"starter", prodSeedStarterVector, license.TierStarter},
-		{"pro", prodSeedProVector, license.TierPro},
-	}
-	for _, c := range cases {
-		t.Run(c.name, func(t *testing.T) {
+		"Starter":              {"seed", "4001", 1, license.TierStarter, ""},
+		"Pro":                  {"seed", "4002", 2, license.TierPro, ""},
+		"Pro code, tier 1":     {"seed", "4002", 1, license.TierFree, fnd.ReasonCodeMismatch},
+		"Starter code, tier 2": {"seed", "4001", 2, license.TierFree, fnd.ReasonCodeMismatch},
+		"no such tier":         {"seed", "4003", 3, license.TierFree, fnd.ReasonUnknownTier},
+		"Stem Professional":    {"stem", "2001", 2, license.TierFree, fnd.ReasonWrongProduct},
+	} {
+		t.Run(name, func(t *testing.T) {
 			t.Parallel()
-			mgr, err := license.NewManagerWithDir(t.TempDir())
+			issuer := licensetest.NewIssuer(t)
+			mgr, err := license.NewManagerWith(issuer.Verifier, t.TempDir())
 			if err != nil {
-				t.Fatalf("NewManagerWithDir: %v", err)
+				t.Fatalf("NewManagerWith: %v", err)
 			}
-			res := mgr.Activate(c.vector)
-			if !res.Success {
-				t.Fatalf("production vector did not activate: %s", res.Message)
-			}
-			if res.Tier != int(c.wantTier) {
-				t.Errorf("Tier = %d, want %s (%d)", res.Tier, c.wantTier, c.wantTier)
+			res := mgr.Activate(issuer.Sign(t, fnd.Payload{
+				Version: 1, Product: tc.product, Code: tc.code, Serial: "TEST", Tier: tc.tier,
+				IssuedAt: time.Now().Unix(),
+			}))
+			if res.Success != (tc.reason == "") || res.Reason != tc.reason || license.EffectiveTier(mgr) != tc.want {
+				t.Errorf("Activate = %+v, in force %s", res, license.EffectiveTier(mgr))
 			}
 		})
+	}
+}
+
+// TestAKeyOfAnEarlierSigningKey: neither entering such a key nor a license file
+// that holds one gives anything, and a new key puts it right.
+func TestAKeyOfAnEarlierSigningKey(t *testing.T) {
+	t.Parallel()
+	earlier, current, dir := licensetest.NewIssuer(t), licensetest.NewIssuer(t), t.TempDir()
+	old := earlier.Key(t, license.TierPro, time.Time{})
+	if res := earlier.Manager(t, dir).Activate(old); !res.Success {
+		t.Fatalf("while it was valid: %+v", res)
+	}
+	mgr := current.Manager(t, dir)
+	reject, ok := errors.AsType[*fnd.RejectError](mgr.LoadError())
+	if mgr.LoadStatus().Usable() || license.EffectiveTier(mgr) != license.TierFree ||
+		!ok || !strings.HasPrefix(reject.Hint(), "Enter a new license key.") {
+		t.Errorf("the license file: %s, in force %s, %v", mgr.LoadStatus(), license.EffectiveTier(mgr), mgr.LoadError())
+	}
+	if res := mgr.Activate(old); res.Success || res.Reason != fnd.ReasonBadSignature {
+		t.Errorf("entered again: %+v", res)
+	}
+	if res := mgr.Activate(current.Key(t, license.TierPro, time.Time{})); !res.Success ||
+		license.EffectiveTier(mgr) != license.TierPro {
+		t.Errorf("a new key: %+v, in force %s", res, license.EffectiveTier(mgr))
+	}
+}
+
+// TestAKeySignedBySomebodyElse goes to the verifier that Seed ships with.
+func TestAKeySignedBySomebodyElse(t *testing.T) {
+	t.Parallel()
+	info := license.NewVerifier().Validate(licensetest.NewIssuer(t).Key(t, license.TierPro, time.Time{}))
+	if info.Valid || info.Reason != fnd.ReasonBadSignature {
+		t.Errorf("a key somebody else signed: %q", info.Reason)
 	}
 }
 

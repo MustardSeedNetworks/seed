@@ -14,17 +14,20 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+
+	"github.com/MustardSeedNetworks/seed/internal/discovery"
 )
 
 // TestTheStatesMatchGetNetNeighbor compares the reader with Windows' own tool, and sweeps.
 // The other computer is a second adapter on a virtual switch: Windows does not answer
-// itself for the address of another adapter. It changes this computer's network, so it
-// runs in CI only.
+// itself for the address of another adapter. It changes this computer's network, which
+// disturbs the tests of other packages, so CI runs it alone after them.
 func TestTheStatesMatchGetNetNeighbor(t *testing.T) {
-	if os.Getenv("CI") == "" {
-		t.Skip("it adds network adapters")
+	if os.Getenv("SEED_ADAPTER_TESTS") == "" {
+		t.Skip("it adds network adapters; set SEED_ADAPTER_TESTS=1 to run it, alone")
 	}
 	const here, other, byHand = "vEthernet (seedtest)", "vEthernet (seedother)", "fe80::5eed:1"
+	const third = "vEthernet (seedthird)" // somebody has to answer, or nobody's silence counts
 	powershell := func(command string) string {
 		t.Helper()
 		out, err := exec.CommandContext(context.WithoutCancel(t.Context()), "powershell", "-NoProfile", "-Command",
@@ -34,14 +37,15 @@ func TestTheStatesMatchGetNetNeighbor(t *testing.T) {
 	}
 	defer powershell("Get-VMSwitch | Where-Object Name -eq seedtest | Remove-VMSwitch -Force")
 	powershell("New-VMSwitch -Name seedtest -SwitchType Internal | Out-Null; " +
-		"Add-VMNetworkAdapter -ManagementOS -SwitchName seedtest -Name seedother")
-	var there string
+		"Add-VMNetworkAdapter -ManagementOS -SwitchName seedtest -Name seedother; " +
+		"Add-VMNetworkAdapter -ManagementOS -SwitchName seedtest -Name seedthird")
+	var there, stays string
 	require.Eventually(t, func() bool {
-		own := interfacePrefixes(other)
-		if len(own) == 0 || len(interfacePrefixes(here)) == 0 {
+		own, others := interfacePrefixes(other), interfacePrefixes(third)
+		if len(own) == 0 || len(others) == 0 || len(interfacePrefixes(here)) == 0 {
 			return false
 		}
-		there = own[0].Addr().String()
+		there, stays = own[0].Addr().String(), others[0].Addr().String()
 		return true
 	}, time.Minute, time.Second)
 	card, err := net.InterfaceByName(other)
@@ -79,18 +83,40 @@ func TestTheStatesMatchGetNetNeighbor(t *testing.T) {
 		}, time.Minute, 100*time.Millisecond)
 	}
 
-	require.NoError(t, sendEmpty(here, netip.MustParseAddr(there), discardPort))
+	for _, address := range []string{there, stays} {
+		question, sendErr := sendEmpty(here, netip.MustParseAddr(address), discardPort)
+		require.NoError(t, sendErr)
+		require.NoError(t, question.Close())
+	}
 	both(neighStale)
-	s := NewNDPScanner().sweep(t.Context(), here)
+	s := NewNDPScanner().sweep(t.Context(), here, nil)
 	require.NoError(t, s.err)
-	require.ElementsMatch(t, []string{there, byHand}, heardAddresses(s))
+	require.ElementsMatch(t, []string{there, stays, byHand}, heardAddresses(s))
 	require.Empty(t, s.notAsked)
+
+	remembered := func(context.Context) ([]discovery.IPv6Address, error) {
+		return []discovery.IPv6Address{{MAC: mac, Address: there}}, nil
+	}
+	forget := "Get-NetNeighbor -InterfaceAlias '" + here + "' | Where-Object IPAddress -eq '" + there +
+		"' | Remove-NetNeighbor -Confirm:$false"
+	powershell(forget)
+	s = NewNDPScanner().sweep(t.Context(), here, remembered)
+	require.NoError(t, s.err)
+	require.Contains(t, heardAddresses(s), there, "Seed remembered it")
 
 	both(neighStale)
 	powershell("Disable-NetAdapter '" + other + "' -Confirm:$false")
-	s = NewNDPScanner().sweep(t.Context(), here)
+	s = NewNDPScanner().sweep(t.Context(), here, nil)
 	require.NoError(t, s.err)
-	require.Equal(t, []string{byHand}, heardAddresses(s), "the other computer has gone")
+	require.ElementsMatch(t, []string{stays, byHand}, heardAddresses(s), "the other computer has gone")
 	require.NotContains(t, s.notAsked, mac, "so its silence counts")
 	both(neighFailed)
+
+	powershell(forget)
+	for range 2 { // the second time it is listed as unreachable
+		s = NewNDPScanner().sweep(t.Context(), here, remembered)
+		require.NoError(t, s.err)
+		require.ElementsMatch(t, []string{stays, byHand}, heardAddresses(s))
+		require.Empty(t, s.notAsked, "nobody is there")
+	}
 }

@@ -73,8 +73,8 @@ type TokenListItem struct {
 	CreatedAt  time.Time `json:"createdAt"`
 	LastUsedAt time.Time `json:"lastUsedAt,omitzero"`
 	RevokedAt  time.Time `json:"revokedAt,omitzero"`
-	// Scope is the per-token role cap, empty when inheriting the owner's
-	// role (#1255). Surfaced so the UI can show "viewer" / "operator" /
+	// Scope is the per-token role cap (#1255), empty for a token made before
+	// every token had one, which no longer works. Surfaced so the UI can show "viewer" / "operator" /
 	// "admin" badges next to each token.
 	Scope string `json:"scope,omitempty"`
 }
@@ -106,13 +106,15 @@ type LicenseStatusResponse struct {
 	// mistaken for "no features".
 	Features []string `json:"features"`
 	// Reason says why a licence that is present grants nothing: "expired",
-	// "trialExpired", "otherDevice", or the load status of a file that could
-	// not be used. "misplaced" is a file where Seed used to keep it, and
-	// "missing" none on a host whose last run had one. "unavailable" is a host
-	// on which licensing could not start. Absent when the licence
-	// is live or there never was one.
-	Reason string `json:"reason,omitempty"`
-	// Fix is the file Reason is about and the command to run on the host.
+	// "trialExpired", "trialStart" (a trial whose start is missing or in the
+	// future), "otherDevice", "withdrawn", or the load status of a file
+	// that could not be used. "misplaced" is a file where Seed used to keep it,
+	// "missing" none on a host whose last run had one, and "unavailable" a host
+	// on which licensing could not start. Absent when the licence is live or
+	// there never was one.
+	Reason string `json:"reason,omitempty" jsonschema:"enum=unreadable,enum=malformed,enum=unverified,enum=withdrawn,enum=expired,enum=trialExpired,enum=trialStart,enum=otherDevice,enum=misplaced,enum=missing,enum=unavailable"`
+	// Fix is the file Reason is about and the command to run on the host. Only
+	// an administrator gets it: it names a path.
 	Fix *securedir.HostStep `json:"fix,omitempty"`
 	// PreviousTier is the last run's edition when this run started below it.
 	PreviousTier string `json:"previousTier,omitempty"`
@@ -169,7 +171,10 @@ func (s *Server) handleLicenseStatus(w http.ResponseWriter, r *http.Request) {
 	// force; only the live grant reaches the fields below.
 	if !inForce {
 		if problem := s.licenseStart.currentProblem(mgr); problem != nil {
-			resp.Reason, resp.Fix = problem.Reason, problem.HostStep()
+			resp.Reason = problem.Reason
+			if s.callerIsAdmin(r) {
+				resp.Fix = problem.HostStep()
+			}
 		}
 		apierr.WriteJSON(w, r, logging.FromContext(r.Context()), http.StatusOK, resp)
 		return
@@ -485,6 +490,15 @@ func apiTokenMiddleware(
 			writeErr(w, r, apierr.New(apierr.Unauthenticated, "Invalid or revoked API token", patRejectedHint))
 			return
 		}
+		// Reads ask for no role, so a token without one is refused here and not
+		// only where one is needed.
+		if !roles.IsValid(rec.Scope) {
+			authlog.Forbidden(r.Context(),
+				logging.FromContext(r.Context()).With("cause", "token scope is not known"),
+				r, authlog.ReasonScope, proxies.ClientIP(r), rec.OwnerUsername)
+			writeErr(w, r, apierr.New(apierr.Unauthenticated, "Invalid or revoked API token", patRejectedHint))
+			return
+		}
 		// A PAT's tenancy is its owner's, resolved now rather than stored on
 		// the token: one source of truth, and moving a user between clients
 		// cannot leave their automation pointed at the old one.
@@ -504,13 +518,9 @@ func apiTokenMiddleware(
 		ctx = auth.WithAPITokenAuth(ctx)
 		ctx = auth.WithUsername(ctx, rec.OwnerUsername)
 		// #1255: thread the per-token scope so callerRole can clamp the
-		// effective role at min(owner.role, token.scope). Empty scope
-		// (legacy tokens / no-cap mints) leaves it unset and the owner's
-		// full role applies. #2632: on the context, not a header — the
-		// same reason the username moved.
-		if rec.Scope != "" {
-			ctx = auth.WithTokenScope(ctx, rec.Scope)
-		}
+		// effective role at min(owner.role, token.scope). #2632: on the
+		// context, not a header — the same reason the username moved.
+		ctx = auth.WithTokenScope(ctx, rec.Scope)
 		next.ServeHTTP(w, r.WithContext(ctx))
 	})
 }

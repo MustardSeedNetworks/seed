@@ -169,6 +169,7 @@
     "viewAll_other": "View all {{count}} devices",
     "viewAllDevices": "View all devices",
     "snmpInfo": "SNMP Details",
+    "outsideScan": "Seed doesn't ask {{ip}}, because it's outside the networks it scans. Add its network in Settings under Target Networks.",
     "scanningPhase": "Scanning — {{phase}}",
     "localMacHint": "Locally administered address: assigned locally rather than by the manufacturer.",
     "exportCSV": "Export CSV",
@@ -687,6 +688,43 @@
     "when": "When",
     "nextRun": "Next run",
     "paused": "Paused",
+    "outcome": {
+      "lastRun": "Last run",
+      "running": "{{time}} · running",
+      "worked": "{{time}} · worked",
+      "failed": "{{time}} · failed",
+      "late": "It was due {{due}} and ran {{ran}}.",
+      "reasons": {
+        "noLanguage": {
+          "message": "The last run failed: the schedule has no language.",
+          "hint": "Select Edit, then Save. Its reports are then in the language of this page."
+        },
+        "groupUnavailable": {
+          "message": "The last run failed: Seed could not read the schedule's device group.",
+          "hint": "Check that the group still exists. The next run tries again."
+        },
+        "tookTooLong": {
+          "message": "The last run failed: the report took more than {{minutes}} minutes and was stopped.",
+          "hint": "Choose a time when Seed is less busy. Capacity and summary reports can also be limited to one device group."
+        },
+        "diskFull": {
+          "message": "The last run failed: the disk is full.",
+          "hint": "Clear some space on the computer Seed runs on. The next run tries again."
+        },
+        "notWritable": {
+          "message": "The last run failed: Seed cannot write to {{path}}.",
+          "hint": "Check that the disk is not read-only and that Seed's service account may write there."
+        },
+        "interrupted": {
+          "message": "The last run failed: Seed stopped before the report was finished.",
+          "hint": "The next run makes a new report."
+        },
+        "other": {
+          "message": "The last run failed.",
+          "hint": "The service log has the cause under event=report.schedule.failed, schedule_id={{id}}."
+        }
+      }
+    },
     "templates": {
       "executive": "Executive summary",
       "vulnerability": "Vulnerability report",

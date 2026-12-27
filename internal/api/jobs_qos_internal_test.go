@@ -9,9 +9,11 @@ import (
 	"reflect"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/MustardSeedNetworks/seed/internal/diagnostics/qos"
 	"github.com/MustardSeedNetworks/seed/internal/license"
+	"github.com/MustardSeedNetworks/seed/internal/license/licensetest"
 	"github.com/MustardSeedNetworks/seed/internal/platform/jobs"
 )
 
@@ -177,13 +179,25 @@ func TestServerRegistersTheQoSKinds(t *testing.T) {
 	}
 }
 
-// prodSeedProVector is the production-signed Pro key internal/license pins its
-// keygen contract against; prodSeedStarterVector sits beside the reports gate.
-const prodSeedProVector = "MSN1.eyJjb2RlIjoiNDAwMiIsImlhdCI6MTc4MDg3NjgwMCwibWF4RGV2aWNlcyI6MywicHJvZHVjdCI6InNlZWQiLCJzZXJpYWwiOiIxMjM0NTY3IiwidGllciI6MiwidiI6MX0.wGtw4OLbVFHE19Zqt7ZK4_10P6sbmvdwa0pjoY_9U0ggR2w_Ix5Sy8KvIB3p4uO62p8tIhMon6hj_T60pK4VDA"
+// managerFor is a manager with a test license for tier, or none for Free.
+func managerFor(t *testing.T, tier license.Tier) *license.Manager {
+	t.Helper()
+	issuer := licensetest.NewIssuer(t)
+	mgr, err := license.NewManagerWith(issuer.Verifier, t.TempDir())
+	if err != nil {
+		t.Fatalf("license manager: %v", err)
+	}
+	if tier != license.TierFree {
+		if res := mgr.Activate(issuer.Key(t, tier, time.Time{})); !res.Success {
+			t.Fatalf("activate: %s", res.Message)
+		}
+	}
+	return mgr
+}
 
 // newLicensedJobsServer is a jobs server with the fake QoS halves and an
-// ungated echo kind registered, running under the licence key (none = Free).
-func newLicensedJobsServer(t *testing.T, key string) *Server {
+// ungated echo kind registered, running under a license for tier.
+func newLicensedJobsServer(t *testing.T, tier license.Tier) *Server {
 	t.Helper()
 	srv, runner := newJobsTestServer(t, jobs.Config{})
 	ApproveInterfacesForTest(t, srv, "wlan0", "eth0")
@@ -192,16 +206,7 @@ func newLicensedJobsServer(t *testing.T, key string) *Server {
 	if err := runner.Register("echo", okKind("ok")); err != nil {
 		t.Fatalf("Register: %v", err)
 	}
-	mgr, err := license.NewManagerWithDir(t.TempDir())
-	if err != nil {
-		t.Fatalf("license manager: %v", err)
-	}
-	if key != "" {
-		if res := mgr.Activate(key); !res.Success {
-			t.Fatalf("activate: %s", res.Message)
-		}
-	}
-	srv.licenseMgr = mgr
+	srv.licenseMgr = managerFor(t, tier)
 	return srv
 }
 
@@ -218,25 +223,27 @@ func TestQoSKindsRequireDSCPVerification(t *testing.T) {
 		local  = `{"sendInterface":"wlan0","captureInterface":"eth0"}`
 	)
 	cases := []struct {
-		name, key, kind, params string
-		gated                   bool
+		name         string
+		tier         license.Tier
+		kind, params string
+		gated        bool
 	}{
-		{"free send", "", qosSendJobKind, send, true},
-		{"free listen", "", qosListenJobKind, listen, true},
-		{"free single-host", "", qosSingleHostJobKind, local, true},
-		{"free echo", "", "echo", `{}`, false},
-		{"starter send", prodSeedStarterVector, qosSendJobKind, send, true},
-		{"starter listen", prodSeedStarterVector, qosListenJobKind, listen, true},
-		{"starter single-host", prodSeedStarterVector, qosSingleHostJobKind, local, true},
-		{"starter echo", prodSeedStarterVector, "echo", `{}`, false},
-		{"pro send", prodSeedProVector, qosSendJobKind, send, false},
-		{"pro listen", prodSeedProVector, qosListenJobKind, listen, false},
-		{"pro single-host", prodSeedProVector, qosSingleHostJobKind, local, false},
+		{"free send", license.TierFree, qosSendJobKind, send, true},
+		{"free listen", license.TierFree, qosListenJobKind, listen, true},
+		{"free single-host", license.TierFree, qosSingleHostJobKind, local, true},
+		{"free echo", license.TierFree, "echo", `{}`, false},
+		{"starter send", license.TierStarter, qosSendJobKind, send, true},
+		{"starter listen", license.TierStarter, qosListenJobKind, listen, true},
+		{"starter single-host", license.TierStarter, qosSingleHostJobKind, local, true},
+		{"starter echo", license.TierStarter, "echo", `{}`, false},
+		{"pro send", license.TierPro, qosSendJobKind, send, false},
+		{"pro listen", license.TierPro, qosListenJobKind, listen, false},
+		{"pro single-host", license.TierPro, qosSingleHostJobKind, local, false},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
-			srv := newLicensedJobsServer(t, tc.key)
+			srv := newLicensedJobsServer(t, tc.tier)
 			body, _ := json.Marshal(CreateJobRequest{Kind: tc.kind, Params: json.RawMessage(tc.params)})
 			w := httptest.NewRecorder()
 			srv.handleJobs(w, httptest.NewRequest(http.MethodPost, APIVersionPrefix+"/jobs", bytes.NewReader(body)))

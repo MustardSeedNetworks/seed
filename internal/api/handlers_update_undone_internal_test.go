@@ -113,7 +113,7 @@ func TestUpdateAttemptNamesItsCause(t *testing.T) {
 		if err := update.SaveStatus(s.updates.dir, st); err != nil {
 			t.Fatal(err)
 		}
-		_, resp := updateCall(t, s, http.MethodGet, "", "viewer1", "")
+		_, resp := updateCall(t, s, http.MethodGet, "", "admin", "")
 		if resp.LastAttempt == nil || resp.LastAttempt.Cause != string(cause) ||
 			resp.LastAttempt.Process != st.Process || resp.Undone != nil {
 			t.Errorf(
