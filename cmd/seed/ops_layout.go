@@ -56,7 +56,10 @@ type layout struct {
 	DBPath     string
 	CertFile   string
 	KeyFile    string
-	Port       int
+	// SetupCodeDir is where the daemon leaves its setup code. Empty for a config
+	// that is not the resolved install's: that daemon's --data-dir is not known here.
+	SetupCodeDir string
+	Port         int
 }
 
 // addWorkDirFlag registers --workdir on an operations command.
@@ -116,6 +119,9 @@ func findInstall(state *cliState, cmd *cobra.Command) (foundInstall, error) {
 		cfg, in.databaseNamed = config.LoadPlaces(configPath)
 	}
 	in.layout = layoutFor(cfg, configPath, workDir)
+	if configPath == system.ConfigFile {
+		in.SetupCodeDir = api.SetupCodeDir(system.DataDir)
+	}
 	return in, nil
 }
 

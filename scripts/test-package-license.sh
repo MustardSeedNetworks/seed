@@ -96,9 +96,14 @@ cd "$repo_dir"
 ./scripts/build-test-package.sh "$built/seed" 0.0.3 "$run_dir/newest.deb"
 
 package install "$run_dir/older.deb"
+wait_ready 'new'
 sudo systemctl stop seed
+code=/var/lib/seed/setup/setup-code
+sudo test -f "$code" || fail 'the service left no setup code; its removal would prove nothing'
 (umask 077 && sudo seed setup --generate-password --updates off --json |
   jq '{username, password}' >"$run_dir/signin.json")
+sudo test ! -e "$code" || fail 'seed setup left the setup code'
+printf '%s\n' 'ok: seed setup removed the setup code'
 license activate --key "$(cat "$built/key")" >/dev/null || fail 'the license is refused'
 sudo systemctl start seed
 wait_ready 'installed'
