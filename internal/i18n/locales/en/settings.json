@@ -408,7 +408,8 @@
   "about": {
     "title": "About",
     "appName": "Seed",
-    "description": "Network Diagnostic Tool"
+    "description": "Network Diagnostic Tool",
+    "licenses": "Licenses of the software built into Seed"
   },
   "cableTest": {
     "checkingSupport": "Checking driver support…",

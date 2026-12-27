@@ -38,6 +38,7 @@ fi
 prefix=$1
 shift
 
+text=$(cd "$(dirname "$0")" && pwd)/licenses/libpcap.txt
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
 cd "$work"
@@ -46,6 +47,12 @@ curl -fsSLO "https://www.tcpdump.org/release/libpcap-${LIBPCAP_VERSION}.tar.gz"
 echo "${LIBPCAP_SHA256}  libpcap-${LIBPCAP_VERSION}.tar.gz" | sha256sum -c -
 tar xzf "libpcap-${LIBPCAP_VERSION}.tar.gz"
 cd "libpcap-${LIBPCAP_VERSION}"
+
+# The text goes into the list of licenses, and must be this version's.
+if ! cmp LICENSE "$text"; then
+  echo "::error::$text is not the license of libpcap ${LIBPCAP_VERSION}; copy it from the release" >&2
+  exit 1
+fi
 
 ./configure --prefix="$prefix" --disable-shared --disable-rdma --disable-dbus \
   --without-libnl --disable-bluetooth --disable-usb --disable-netmap "$@"

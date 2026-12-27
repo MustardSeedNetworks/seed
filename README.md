@@ -304,6 +304,7 @@ seed restore FILE               # put a backup back; asks first, keeps a pre-res
 seed compact-database           # give unused space inside the database back to the disk
 seed reset-database             # last resort: move a damaged database aside
 seed version --json             # build metadata, same keys as /__version
+seed licenses                   # licenses of the software built into Seed
 ```
 
 `backup` and `restore` refuse while the daemon is running (exit 2): a database

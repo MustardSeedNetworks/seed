@@ -204,4 +204,5 @@ func initCommands(state *cliState) {
 	initUpdateCmd(state)
 	initValidateCmd(state)
 	initVersionCmd(state)
+	initLicensesCmd(state)
 }

@@ -408,7 +408,8 @@
   "about": {
     "title": "Acerca de",
     "appName": "Seed",
-    "description": "Herramienta de diagnóstico de red"
+    "description": "Herramienta de diagnóstico de red",
+    "licenses": "Licencias del software incluido en Seed"
   },
   "cableTest": {
     "checkingSupport": "Comprobando compatibilidad del controlador…",

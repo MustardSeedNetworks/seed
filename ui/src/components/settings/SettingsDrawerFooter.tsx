@@ -99,6 +99,15 @@ export function SettingsDrawerFooter({
           <br />
           {t('about.description')}
         </p>
+        <a
+          href="/licenses.txt"
+          target="_blank"
+          rel="noopener noreferrer"
+          data-testid="settings-built-in-licenses"
+          className={cn('caption text-brand-primary hover:underline', spacing.margin.top.inline)}
+        >
+          {t('about.licenses')}
+        </a>
       </section>
     </>
   );

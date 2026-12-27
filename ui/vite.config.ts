@@ -93,6 +93,8 @@ export default defineConfig(({ mode }) => {
       // Modern browser target — matches niac/stem. ES2022 covers all evergreen
       // browsers from 2023+; we don't support IE/legacy Safari.
       target: 'es2022',
+      // What is really in the bundle, for the list of licenses (G-99).
+      license: { fileName: '.vite/license.json' },
       // CSS code splitting: allow per-route CSS bundles for better caching.
       cssCodeSplit: true,
       // Module preload polyfill: not needed for evergreen browsers (ES2022 target).

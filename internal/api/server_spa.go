@@ -40,8 +40,9 @@ func openSPAFile(fsys http.FileSystem, path string) (http.File, error) {
 		return f, nil
 	}
 
-	// File doesn't exist - check if it's an API route (shouldn't happen, but be safe)
-	if isAPIRoute(path) {
+	// The page has no route of either kind: the list of licenses is a file, and a
+	// build without one says so instead of showing the page again.
+	if isAPIRoute(path) || path == "/"+licenseListFile {
 		return nil, err
 	}
 

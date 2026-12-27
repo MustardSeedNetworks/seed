@@ -47,3 +47,12 @@ describe('SettingsDrawerFooter — the service log', () => {
     );
   });
 });
+
+describe('SettingsDrawerFooter — About', () => {
+  it('links to the licenses of the software built in, in a tab of its own', () => {
+    render(footer);
+    const link = screen.getByTestId('settings-built-in-licenses');
+    expect(link).toHaveAttribute('href', '/licenses.txt');
+    expect(link).toHaveAttribute('target', '_blank');
+  });
+});

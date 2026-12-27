@@ -1,0 +1,59 @@
+# What is built into Seed besides the Go modules and npm packages, for the list of
+# licenses (`seed licenses`). The shared check built-in-licenses reads it.
+product = "Seed"
+package = "./cmd/seed"
+page = "internal/api/ui"
+node_modules = "ui/node_modules"
+list = "internal/api/ui/licenses.txt"
+
+[[system]]
+name = "Linux"
+goos = "linux"
+goarch = ["amd64", "arm64"]
+cgo = true
+
+[[system]]
+name = "macOS"
+goos = "darwin"
+goarch = ["arm64"]
+cgo = true
+
+[[system]]
+name = "Windows"
+goos = "windows"
+goarch = ["amd64", "arm64"]
+cgo = false
+
+# scripts/build-static-libpcap.sh builds it. On macOS it belongs to the system, and
+# Windows loads Npcap, which Seed does not ship.
+[[part]]
+name = "libpcap"
+version = "1.10.7"
+systems = ["Linux"]
+text = "scripts/licenses/libpcap.txt"
+mark = "libpcap version 1.10.7"
+
+# internal/discovery/resolve/oui.txt
+[[part]]
+name = "IEEE Registration Authority, public listing (MA-L)"
+note = "The manufacturers of network addresses, from https://standards-oui.ieee.org/oui/oui.txt."
+mark = "company_id"
+
+# Embedded by roots/pkg/release, to check the signature of an update.
+[[part]]
+name = "Sigstore public trusted root"
+note = "Public keys and certificates, from https://github.com/sigstore/root-signing."
+mark = "https://rekor.sigstore.dev"
+
+# The build-iperf3 job of release.yml makes it.
+[[part]]
+name = "iperf3"
+version = "3.22.2"
+systems = ["Linux"]
+in = "beside"
+text = "scripts/licenses/iperf3.txt"
+note = "Only in the downloads that hold a program named iperf3 beside Seed."
+
+# These packages ship no license text. Each is copied from the package's repository.
+[texts]
+wouter = "scripts/licenses/wouter.txt"

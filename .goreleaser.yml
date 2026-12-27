@@ -128,6 +128,9 @@ archives:
         dst: configs
       - src: internal/api/ui
         dst: ui
+      # Written by the build-ui job: the licenses of the software built into Seed.
+      - src: internal/api/ui/licenses.txt
+        dst: third-party-licenses.txt
       # iperf3 binary, pre-built by the build-iperf3 job and downloaded into
       # bin/ before goreleaser runs. One per arch.
       - src: "bin/iperf3-linux-{{ .Arch }}"
@@ -144,6 +147,9 @@ archives:
         dst: configs
       - src: internal/api/ui
         dst: ui
+      # Written by the build-ui job: the licenses of the software built into Seed.
+      - src: internal/api/ui/licenses.txt
+        dst: third-party-licenses.txt
       # `seed install` is systemd-only; these install the launchd daemon.
       # install.sh copies com.seed.plist from its own directory.
       - src: deploy/launchd/com.seed.plist
@@ -172,6 +178,9 @@ archives:
         dst: configs
       - src: internal/api/ui
         dst: ui
+      # Written by the build-ui job: the licenses of the software built into Seed.
+      - src: internal/api/ui/licenses.txt
+        dst: third-party-licenses.txt
 
 # Linux .deb + .rpm via nfpm (built into goreleaser).
 nfpms:
@@ -219,6 +228,10 @@ nfpms:
           - systemd
           - libcap
     contents:
+      - src: ./internal/api/ui/licenses.txt
+        dst: /usr/share/doc/seed/third-party-licenses.txt
+        file_info:
+          mode: 0o644
       - src: ./deploy/deb/seed.service
         dst: /usr/lib/systemd/system/seed.service
         file_info:
