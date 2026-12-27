@@ -647,6 +647,33 @@ func TestUpdateAttemptCutShort(t *testing.T) {
 	}
 }
 
+// TestUpdateAttemptWaiting: an update that waits for another program goes on by
+// itself, so however long that takes, nobody is told to run it again.
+func TestUpdateAttemptWaiting(t *testing.T) {
+	t.Parallel()
+
+	const why = "dpkg (process 4711) is changing packages"
+	s := newUpdateTestServer(t, newReleaseMirror(t, "v0.301.0", false), update.Settings{Mode: update.ModeOff})
+	if err := update.SaveStatus(s.updates.dir, update.Status{
+		At: time.Now().
+			Add(-time.Hour).
+			UTC(),
+		Outcome: update.OutcomeUnsettled,
+		From:    "0.300.0",
+		To:      "0.301.0",
+		Error:   why,
+	}); err != nil {
+		t.Fatal(err)
+	}
+	for user, reason := range map[string]string{"viewer1": "", "admin": why} {
+		_, resp := updateCall(t, s, http.MethodGet, "", user, "")
+		if a := resp.LastAttempt; a == nil || !a.Waiting || a.CutShort || a.Error != reason ||
+			a.DetailsHidden != (reason == "") {
+			t.Errorf("%s: lastAttempt = %+v, want it waiting, with the reason %q", user, a, reason)
+		}
+	}
+}
+
 func TestRunLock(t *testing.T) {
 	t.Parallel()
 

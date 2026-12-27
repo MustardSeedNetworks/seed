@@ -51,6 +51,9 @@ function outcomeText(
         ? t('update.outcome.heldUndone', { to })
         : t('update.outcome.held', { to });
     case 'unsettled':
+      if (attempt.waiting) {
+        return t('update.outcome.waiting', { to });
+      }
       return attempt.cutShort
         ? t('update.outcome.cutShort', { to })
         : t('update.outcome.unsettled', { to });

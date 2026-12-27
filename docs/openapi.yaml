@@ -11753,11 +11753,14 @@ components:
                     type: integer
                 to:
                     type: string
+                waiting:
+                    type: boolean
             required:
                 - at
                 - outcome
                 - from
                 - cutShort
+                - waiting
             type: object
         UpdateAvailability:
             additionalProperties: false

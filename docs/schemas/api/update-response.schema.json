@@ -88,6 +88,9 @@
         "cutShort": {
           "type": "boolean"
         },
+        "waiting": {
+          "type": "boolean"
+        },
         "detailsHidden": {
           "type": "boolean"
         }
@@ -98,7 +101,8 @@
         "at",
         "outcome",
         "from",
-        "cutShort"
+        "cutShort",
+        "waiting"
       ]
     },
     "UpdateAvailability": {

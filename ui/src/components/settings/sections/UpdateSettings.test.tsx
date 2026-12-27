@@ -155,6 +155,7 @@ describe('UpdateSettings', () => {
         from: '0.300.0',
         to: '0.301.0',
         cutShort: false,
+        waiting: false,
         detailsHidden: true,
       },
     });
@@ -276,6 +277,23 @@ describe('UpdateSettings', () => {
     expect(screen.queryByTestId('update-rollback')).not.toBeInTheDocument();
   });
 
+  it('shows an attempt that failed before it knew the release', async () => {
+    const error = 'the release source did not answer';
+    state = makeState({
+      lastAttempt: {
+        at: '2026-12-16T03:10:00Z',
+        outcome: 'failed',
+        from: '0.300.0',
+        cause: 'failed',
+        error,
+        cutShort: false,
+        waiting: false,
+      },
+    });
+    renderSection();
+    expect(await screen.findByTestId('update-last-attempt')).toHaveTextContent(error);
+  });
+
   const undone = {
     version: '0.302.0',
     at: '2026-12-15T03:10:00Z',
@@ -288,6 +306,7 @@ describe('UpdateSettings', () => {
     from: '0.300.0',
     to: '0.302.0',
     cutShort: false,
+    waiting: false,
   } as const;
   const automatic = { ...found, settings: { mode: 'automatic', source: '' } } as const;
 

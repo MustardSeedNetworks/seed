@@ -781,6 +781,7 @@
       "rollback_refused": "la vuelta a la versión anterior no se realizó",
       "held": "se omitió la versión que un administrador revirtió",
       "unsettled": "el cambio a {{to}} sigue en curso",
+      "waiting": "el cambio a {{to}} está en espera y continuará por sí solo. No tiene que hacer nada",
       "cutShort": "el cambio a {{to}} se interrumpió antes de terminar. Para completarlo, ejecute sudo seed update en el equipo de Seed, o seed update como administrador en Windows",
       "undone": "la actualización a {{to}} se deshizo",
       "heldUndone": "se omitió {{to}}, cuya actualización ya falló aquí",

@@ -46,6 +46,7 @@ export interface UpdateAttempt {
   cause?: 'start_limit' | 'start_silent' | 'cut_short' | 'no_room' | 'in_use' | 'failed';
   process?: number;
   cutShort: boolean;
+  waiting: boolean;
   detailsHidden?: boolean;
 }
 export interface UndoneUpdate {

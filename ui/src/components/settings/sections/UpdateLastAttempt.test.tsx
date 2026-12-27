@@ -4,28 +4,28 @@ import { UpdateLastAttempt } from './UpdateLastAttempt';
 
 describe('UpdateLastAttempt', () => {
   it.each([
-    [false, 'is still under way', 'text-text-muted'],
-    [true, 'run sudo seed update', 'text-status-error'],
-  ])(
-    'tells an attempt under way from one that was cut off (cutShort %s)',
-    (cutShort, text, color) => {
-      render(
-        <UpdateLastAttempt
-          attempt={{
-            at: '2026-12-22T03:10:00Z',
-            outcome: 'unsettled',
-            from: '0.300.0',
-            to: '0.301.0',
-            cutShort,
-          }}
-          undone={null}
-          data-testid="attempt"
-        />,
-      );
-      expect(screen.getByTestId('attempt')).toHaveTextContent(text);
-      expect(screen.getByTestId('attempt')).toHaveClass(color);
-    },
-  );
+    ['under way', {}, 'is still under way', 'text-text-muted'],
+    ['cut off', { cutShort: true }, 'run sudo seed update', 'text-status-error'],
+    ['waiting', { waiting: true }, 'is waiting and goes on by itself', 'text-text-muted'],
+  ])('tells an attempt that has not ended apart: %s', (_, state, text, color) => {
+    render(
+      <UpdateLastAttempt
+        attempt={{
+          at: '2026-12-22T03:10:00Z',
+          outcome: 'unsettled',
+          from: '0.300.0',
+          to: '0.301.0',
+          cutShort: false,
+          waiting: false,
+          ...state,
+        }}
+        undone={null}
+        data-testid="attempt"
+      />,
+    );
+    expect(screen.getByTestId('attempt')).toHaveTextContent(text);
+    expect(screen.getByTestId('attempt')).toHaveClass(color);
+  });
 
   it('says that a refused roll back did not run, and why', () => {
     render(
@@ -36,6 +36,7 @@ describe('UpdateLastAttempt', () => {
           from: '0.300.0',
           error: 'a run started first; ask again',
           cutShort: false,
+          waiting: false,
         }}
         undone={null}
         data-testid="attempt"

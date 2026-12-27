@@ -117,6 +117,7 @@ describe('UpdateNotice', () => {
         to: '0.301.0',
         error: 'health check',
         cutShort: false,
+        waiting: false,
       },
     });
     renderWith(<UpdateNotice />);
@@ -211,6 +212,7 @@ describe('UpdateNotice', () => {
         from: '0.300.0',
         to: '0.301.0',
         cutShort: false,
+        waiting: false,
       },
     });
     renderWith(<UpdateNotice />);

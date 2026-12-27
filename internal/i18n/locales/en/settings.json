@@ -781,6 +781,7 @@
       "rollback_refused": "the roll back did not run",
       "held": "skipped the release an administrator rolled back",
       "unsettled": "the change to {{to}} is still under way",
+      "waiting": "the change to {{to}} is waiting and goes on by itself. You don't need to do anything",
       "cutShort": "the change to {{to}} was cut off before it finished. To finish it, run sudo seed update on the Seed host, or seed update as an administrator on Windows",
       "undone": "the update to {{to}} was undone",
       "heldUndone": "skipped {{to}}, whose update failed here before",

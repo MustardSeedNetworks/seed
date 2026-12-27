@@ -119,6 +119,9 @@ type UpdateAttempt struct {
 	// CutShort is an attempt that started and never ended. The next run of
 	// `seed update` finishes it.
 	CutShort bool `json:"cutShort"`
+	// Waiting is an attempt that waits for another program and goes on by itself.
+	// Error says for what.
+	Waiting bool `json:"waiting"`
 	// DetailsHidden is an attempt with an error or a process this reader does not get.
 	DetailsHidden bool `json:"detailsHidden,omitempty"`
 }
@@ -584,7 +587,13 @@ func (resp UpdateResponse) withoutDetails() UpdateResponse {
 	}
 	if a := resp.LastAttempt; a != nil {
 		short.LastAttempt = &UpdateAttempt{
-			At: a.At, Outcome: a.Outcome, From: a.From, To: a.To, Cause: a.Cause, CutShort: a.CutShort,
+			At:            a.At,
+			Outcome:       a.Outcome,
+			From:          a.From,
+			To:            a.To,
+			Cause:         a.Cause,
+			CutShort:      a.CutShort,
+			Waiting:       a.Waiting,
 			DetailsHidden: a.Error != "" || a.Process != 0,
 		}
 	}
@@ -627,9 +636,11 @@ func (s *Server) updateState(ctx context.Context) (UpdateResponse, error) {
 	}
 	resp.Updater = u.down(ctx, st)
 	if found {
+		_, waiting := st.Waiting()
 		resp.LastAttempt = &UpdateAttempt{
 			At: st.At, Outcome: string(st.Outcome), From: st.From, To: st.To, Error: st.Error,
-			Cause: string(st.Cause), Process: st.Process, CutShort: st.CutShort(time.Now()),
+			Cause: string(st.Cause), Process: st.Process,
+			CutShort: !waiting && st.CutShort(time.Now()), Waiting: waiting,
 		}
 	}
 	if resp.Undone, err = u.undone(settings.CallsOut()); err != nil {

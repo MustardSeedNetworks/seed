@@ -38,7 +38,7 @@ function attemptBesideUndone({ lastAttempt, undone }: UpdateResponse): UpdateAtt
   const told =
     lastAttempt?.cause !== 'in_use' &&
     (lastAttempt?.outcome === 'held' || lastAttempt?.cause !== undefined);
-  return told && lastAttempt?.to === undone?.version ? null : lastAttempt;
+  return told && undone !== null && lastAttempt?.to === undone.version ? null : lastAttempt;
 }
 
 function CheckResult({ state }: { state: UpdateResponse }): JSX.Element | null {
