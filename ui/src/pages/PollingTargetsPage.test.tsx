@@ -3,14 +3,14 @@
  * actually drew: a target nobody is polling must not read as healthy. Green
  * for "we have not looked" is the one failure this shell exists to prevent.
  */
-import { render, screen, waitFor, within } from '@testing-library/react';
+import { cleanup, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 import { type CurrentUser, RoleProvider } from '../contexts/RoleContext';
 import type { PollingTargetResponse } from '../types/generated/polling-target-response';
 import type { SNMPWalkResponse } from '../types/generated/snmp-walk-response';
 
-const targets: PollingTargetResponse[] = [
+let targets: PollingTargetResponse[] = [
   {
     id: 'healthy',
     clientId: 'c',
@@ -99,12 +99,18 @@ const targets: PollingTargetResponse[] = [
   },
 ];
 
+const mockRemoveElsewhere = vi.fn<(ids: string[]) => Promise<void>>();
+const mockAskEverywhere = vi.fn<(id: string) => Promise<void>>();
+let license = { limit: 0, pastLimit: 0 };
 const mockPoll = vi.fn<(id: string) => Promise<PollingTargetResponse>>();
 const mockRemove = vi.fn<(id: string) => Promise<void>>();
 const mockWalk = vi.fn<(id: string, oid: string) => Promise<SNMPWalkResponse>>();
 vi.mock('../hooks/usePollingTargets', () => ({
   usePollingTargets: () => ({
     targets,
+    license,
+    removeElsewhere: mockRemoveElsewhere,
+    askEverywhere: mockAskEverywhere,
     loading: false,
     error: null,
     create: vi.fn(),
@@ -139,6 +145,9 @@ function renderAs(role: CurrentUser['role']): void {
 describe('PollingTargetsPage — list + detail', () => {
   beforeEach(() => {
     mockGet.mockReset();
+    license = { limit: 0, pastLimit: 0 };
+    mockRemoveElsewhere.mockReset().mockResolvedValue(undefined);
+    mockAskEverywhere.mockReset().mockResolvedValue(undefined);
     mockPoll.mockReset();
     mockRemove.mockReset();
     mockWalk.mockReset();
@@ -184,9 +193,76 @@ describe('PollingTargetsPage — list + detail', () => {
 
   it('says why a target rests, and does not count its last poll as a failure', async () => {
     await userEvent.click(screen.getByTestId('target-row-resting'));
-    expect(await screen.findByText('Resting: found on another network')).toBeInTheDocument();
+    // The status, and why it can neither be tested nor browsed.
+    expect(await screen.findAllByText('Resting: found on another network')).not.toHaveLength(0);
     await userEvent.click(screen.getByRole('button', { name: /failing/i }));
     expect(screen.queryByTestId('target-row-resting')).toBeNull();
+  });
+
+  it('counts what rests, and lists it alone', async () => {
+    await userEvent.click(screen.getByRole('button', { name: /resting.*1/i }));
+    expect(screen.getByTestId('target-row-resting')).toBeInTheDocument();
+    expect(screen.queryByTestId('target-row-healthy')).toBeNull();
+  });
+
+  it('does not test a resting target, and says why', async () => {
+    await userEvent.click(screen.getByTestId('target-row-resting'));
+    await waitFor(() =>
+      expect(screen.getByTestId('target-test')).toHaveAccessibleDescription(
+        /found on another network/,
+      ),
+    );
+    expect(screen.queryByText(/The test asks the device that has this address/)).toBeNull();
+    await userEvent.click(screen.getByTestId('target-row-healthy'));
+    expect(screen.getByText(/The test asks the device that has this address/)).toBeVisible();
+    expect(screen.queryByTestId('target-ask-everywhere')).toBeNull();
+  });
+
+  it('asks a resting target on every network after a warning', async () => {
+    mockAskEverywhere.mockRejectedValue(new Error('the address is taken'));
+    await userEvent.click(screen.getByTestId('target-row-resting'));
+    expect(screen.getByText(/After a router change/)).toBeVisible();
+    await waitFor(() =>
+      expect(screen.getByTestId('target-ask-everywhere')).not.toHaveAttribute('aria-disabled'),
+    );
+    await userEvent.click(screen.getByTestId('target-ask-everywhere'));
+    const dialog = await screen.findByTestId('confirm-dialog');
+    expect(dialog).toHaveTextContent('Ask 192.0.2.9 on every network?');
+    expect(dialog).toHaveTextContent('whichever device has this address');
+    expect(mockAskEverywhere).not.toHaveBeenCalled();
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Ask it on every network' }));
+    expect(mockAskEverywhere).toHaveBeenCalledExactlyOnceWith('resting');
+    expect(await screen.findByText('the address is taken')).toBeVisible();
+  });
+
+  it('deletes those of another network together after a confirmation, not the paused', async () => {
+    cleanup();
+    const before = targets;
+    onTestFinished(() => {
+      targets = before;
+    });
+    targets = before.map((target) =>
+      target.id === 'paused' ? { ...target, rest: 'elsewhere' } : target,
+    );
+    renderAs('operator');
+    await waitFor(() =>
+      expect(screen.getByTestId('targets-delete-elsewhere')).not.toHaveAttribute('aria-disabled'),
+    );
+    await userEvent.click(screen.getByTestId('targets-delete-elsewhere'));
+    const dialog = await screen.findByTestId('confirm-dialog');
+    expect(dialog).toHaveTextContent('Delete 1 device that was found on another network?');
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Delete' }));
+    expect(mockRemoveElsewhere).toHaveBeenCalledExactlyOnceWith(['resting']);
+  });
+
+  it('says what the license kept out', () => {
+    expect(screen.queryByTestId('targets-past-limit')).toBeNull();
+    cleanup();
+    license = { limit: 25, pastLimit: 3 };
+    renderAs('operator');
+    expect(screen.getByTestId('targets-past-limit')).toHaveTextContent(
+      'The device limit of your license is 25, resting ones included. The last scan found 3 more',
+    );
   });
 
   it('opens the add dialog from the keyboard and returns focus to its button on Escape', async () => {
@@ -260,6 +336,7 @@ describe('PollingTargetsPage — list + detail', () => {
 
     const dialog = await screen.findByTestId('confirm-dialog');
     expect(dialog).toHaveTextContent('Delete device "acc-sw-12"?');
+    expect(dialog).toHaveTextContent('To keep it off, pause it instead');
     expect(mockRemove).not.toHaveBeenCalled();
 
     await userEvent.click(within(dialog).getByRole('button', { name: 'Cancel' }));

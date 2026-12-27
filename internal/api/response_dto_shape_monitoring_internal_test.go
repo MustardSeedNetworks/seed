@@ -29,7 +29,7 @@ func TestPollingTargetResponseShape(t *testing.T) {
 	seeded := seedTarget(t, db, "router-1")
 
 	list := serveClaimed(t, s.handlePollingTargets, pollingTargetsPath)
-	require.Equal(t, []string{"count", "targets"}, topLevelKeys(t, list.Body.Bytes()))
+	require.Equal(t, []string{"count", "limit", "targets"}, topLevelKeys(t, list.Body.Bytes()))
 	var l struct {
 		Count   int               `json:"count"`
 		Targets []json.RawMessage `json:"targets"`
@@ -81,7 +81,7 @@ func TestDeviceCredentialListShape(t *testing.T) {
 // array, and the UI maps over it.
 func TestEmptyPollingListsAreArrays(t *testing.T) {
 	targets, _ := newPollingTargetsTestServer(t)
-	require.JSONEq(t, `{"count":0,"targets":[]}`,
+	require.JSONEq(t, `{"count":0,"limit":1,"targets":[]}`,
 		serveClaimed(t, targets.handlePollingTargets, pollingTargetsPath).Body.String())
 
 	creds, _ := newDeviceCredentialsTestServer(t)

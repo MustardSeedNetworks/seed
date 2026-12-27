@@ -29,6 +29,7 @@ import (
 	"encoding/json"
 	"errors"
 	"net/http"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -89,6 +90,20 @@ type PollingTargetResponse struct {
 type PollingTargetListResponse struct {
 	Count   int                     `json:"count"`
 	Targets []PollingTargetResponse `json:"targets"`
+	// Limit is how many targets the licence covers, resting ones included, absent if it
+	// covers any number. PastLimit is how many more the last scan found.
+	Limit     int `json:"limit,omitempty"`
+	PastLimit int `json:"pastLimit,omitempty"`
+}
+
+// PollingTargetDeleteRequest names the targets to delete.
+type PollingTargetDeleteRequest struct {
+	IDs []string `json:"ids"`
+}
+
+// PollingTargetDeleteResponse says how many were deleted.
+type PollingTargetDeleteResponse struct {
+	Deleted int `json:"deleted"`
 }
 
 // handlePollingTargets routes the collection-level endpoint
@@ -146,10 +161,15 @@ func (s *Server) listPollingTargets(w http.ResponseWriter, r *http.Request) {
 		writePollingError(w, r, err, "Failed to list polling targets")
 		return
 	}
-	apierr.WriteJSON(w, r, logger, http.StatusOK, PollingTargetListResponse{
+	resp := PollingTargetListResponse{
 		Count:   len(list),
 		Targets: s.encodePollingTargets(list),
-	})
+		Limit:   s.pollingTargetLimit(),
+	}
+	if resp.Limit > 0 {
+		resp.PastLimit = int(s.promotionHeld.Load())
+	}
+	apierr.WriteJSON(w, r, logger, http.StatusOK, resp)
 }
 
 func (s *Server) getPollingTarget(w http.ResponseWriter, r *http.Request, id string) {
@@ -248,6 +268,63 @@ func (s *Server) deletePollingTarget(w http.ResponseWriter, r *http.Request, id 
 	}
 	s.reloadSNMPPoller(r.Context())
 	w.WriteHeader(http.StatusNoContent)
+}
+
+// handlePollingTargetsElsewhere deletes those of the named targets that rest because they
+// were found on another network. The others stay: the network may have changed since the
+// person saw the list. So do paused ones: a scan there would add the device again, enabled.
+func (s *Server) handlePollingTargetsElsewhere(w http.ResponseWriter, r *http.Request) {
+	logger := logging.FromContext(r.Context())
+	clientID, ok := s.callerClient(w, r)
+	if !ok {
+		return
+	}
+	var req PollingTargetDeleteRequest
+	if !decodeJSONStrict(w, r, &req, MaxBodySizeJSON) {
+		return
+	}
+	list, err := s.pollingTargets.ListAll(r.Context(), clientID)
+	if err != nil {
+		writePollingError(w, r, err, "Failed to list polling targets")
+		return
+	}
+	defer s.reloadSNMPPoller(r.Context())
+	deleted := 0
+	for _, target := range list {
+		if !target.Enabled || !slices.Contains(req.IDs, target.ID) || s.targetRest(target) != polling.RestElsewhere {
+			continue
+		}
+		err = s.pollingTargets.Delete(r.Context(), clientID, target.ID)
+		if errors.Is(err, targets.ErrNotFound) {
+			continue // deleted by somebody else just now
+		}
+		if err != nil {
+			writePollingError(w, r, err, "Failed to delete target")
+			return
+		}
+		deleted++
+	}
+	logger.InfoContext(r.Context(), "Polling targets of other networks deleted",
+		"targets", deleted, "by", auth.UsernameFromContext(r.Context()))
+	apierr.WriteJSON(w, r, logger, http.StatusOK, PollingTargetDeleteResponse{Deleted: deleted})
+}
+
+// handlePollingTargetEverywhere makes a target that a scan added a person's own.
+func (s *Server) handlePollingTargetEverywhere(w http.ResponseWriter, r *http.Request) {
+	logger := logging.FromContext(r.Context())
+	clientID, ok := s.callerClient(w, r)
+	if !ok {
+		return
+	}
+	target, err := s.pollingTargets.AskEverywhere(r.Context(), clientID, r.PathValue("targetId"))
+	if err != nil {
+		writePollingError(w, r, err, "Failed to update target")
+		return
+	}
+	logger.InfoContext(r.Context(), "Polling target is asked on every network", "target_id", target.ID,
+		"address", target.IPAddress, "by", auth.UsernameFromContext(r.Context()))
+	s.reloadSNMPPoller(r.Context())
+	apierr.WriteJSON(w, r, logger, http.StatusOK, s.encodePollingTarget(target))
 }
 
 // pollNowTimeout bounds a "Test target" run. A healthy device answers the

@@ -77,7 +77,7 @@ export function RecordPane({ filter, chips, empty, children }: RecordPaneProps) 
     <div className="panel flex flex-col overflow-hidden">
       {filter ? <div className="pad-sm border-b border-surface-border">{filter}</div> : null}
       {chips ? (
-        <div className="flex items-center gap-tight px-cell py-2 border-b border-surface-border">
+        <div className="flex flex-wrap items-center gap-tight px-cell py-2 border-b border-surface-border">
           {chips}
         </div>
       ) : null}

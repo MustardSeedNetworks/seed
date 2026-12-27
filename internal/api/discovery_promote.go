@@ -70,6 +70,7 @@ func (s *Server) promoteDiscoveredDevices(
 	}
 
 	promoted, err := s.pollingTargets.CreateMissing(ctx, clientID, polling.Network(here), heard, candidates)
+	s.promotionHeld.Store(int64(promoted.PastLimit))
 	var limitErr targets.LimitError
 	switch {
 	case err == nil:
@@ -77,7 +78,7 @@ func (s *Server) promoteDiscoveredDevices(
 		// Expected below Pro on any estate larger than the licence, and every
 		// sweep finds it again, so it is not a warning.
 		logger.InfoContext(ctx, "Discovered devices past the licence's polling-target limit not promoted",
-			"limit", limitErr.Limit, "error", err)
+			"limit", limitErr.Limit, "addresses", promoted.PastLimit, "error", err)
 	default:
 		logger.WarnContext(ctx, "Some discovered devices could not be promoted",
 			"error", err)
