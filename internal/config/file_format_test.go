@@ -109,3 +109,15 @@ func TestTheAdviceNamesACommandThatExists(t *testing.T) {
 	require.Contains(t, err.Error(), "seed reset-config")
 	require.Contains(t, string(source), `Use:   "reset-config"`)
 }
+
+// A settings file of an earlier format is saved in this version's form, so with its number.
+func TestASaveWritesTheCurrentNumber(t *testing.T) {
+	t.Parallel()
+	path := settingsFile(t, `{"version": 1}`)
+	cfg, err := config.Load(path)
+	require.NoError(t, err)
+	require.NoError(t, cfg.Save(path))
+	data, err := os.ReadFile(path)
+	require.NoError(t, err)
+	require.Contains(t, string(data), `"version": 2,`)
+}

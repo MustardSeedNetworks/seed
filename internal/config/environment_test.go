@@ -80,7 +80,7 @@ func TestWhatTheOperatorChangedIsSaved(t *testing.T) {
 // The Windows service makes the paths absolute and saves a document of its own.
 func TestAnchoredPathsFromTheEnvironmentAreNotSaved(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "seed.json")
-	own := `{"server":{"port":8443,"cert_file":"own.crt","key_file":"own.key"}}`
+	own := `{"version":2,"server":{"port":8443,"cert_file":"own.crt","key_file":"own.key"}}`
 	require.NoError(t, os.WriteFile(path, []byte(own), 0o600))
 	environment(t, true)
 	cfg := load(t, path)

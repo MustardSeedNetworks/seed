@@ -28,7 +28,7 @@ func TestLoadRejectsRemovedTLSServerSettings(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
 			path := filepath.Join(t.TempDir(), "seed.json")
-			contents := []byte(`{"server": {` + tt.setting + `}}`)
+			contents := []byte(`{"version": 2, "server": {` + tt.setting + `}}`)
 			if err := os.WriteFile(path, contents, 0o600); err != nil {
 				t.Fatalf("write config: %v", err)
 			}
