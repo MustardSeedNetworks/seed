@@ -93,6 +93,9 @@ function CaptureControls({ capture }: { capture: WiFiCaptureResponse }) {
     capture.cards.find((c) => c.name === picked) ??
     capture.cards.find((c) => !c.refusal) ??
     capture.cards[0];
+  if (asking && card?.refusal) {
+    setAsking(false); // or the question would open by itself once the card is free
+  }
   // Not the state: a slow Stop answers after the capture is already shown off.
   const { error, run } = useApiActionError([card?.name]);
 
@@ -151,7 +154,7 @@ function CaptureControls({ capture }: { capture: WiFiCaptureResponse }) {
         <ApiActionError error={error} data-testid="wifi-capture-action-error" />
       </div>
       <ConfirmDialog
-        open={asking && !card.refusal}
+        open={asking}
         title={t(card.network ? 'wifi.capture.confirmTitle' : 'wifi.capture.confirmPlain', {
           card: card.name,
         })}

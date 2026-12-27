@@ -6,7 +6,7 @@
 // converting the managed interface, or leaving the P2P device running, leaves
 // some cards (Intel 8260) hearing one channel or none. NetworkManager keeps
 // the card throughout and reconnects when the link comes back. Sometimes it
-// brings the link up by itself meanwhile; TakeAgain is for that.
+// brings the link up by itself meanwhile, and that ends the capture.
 //
 // What to give back is written on the monitor interface itself, as its alias.
 // The kernel keeps it exactly as long as the interface, so another process can
@@ -208,7 +208,8 @@ func (m *monitor) NextChannel(ctx context.Context) error {
 		if err == nil {
 			return nil
 		}
-		if late || errors.Is(err, nl80211.ErrNoSuchDevice) || errors.Is(err, wificapture.ErrCardUp) {
+		if late || errors.Is(err, nl80211.ErrNoSuchDevice) ||
+			errors.Is(err, wificapture.ErrCardUp) || errors.Is(err, wificapture.ErrRadioBusy) {
 			return err
 		}
 		refused = err
@@ -217,67 +218,20 @@ func (m *monitor) NextChannel(ctx context.Context) error {
 }
 
 // tune moves the radio to mhz. The kernel calls it busy while the card is up
-// beside the monitor interface.
+// beside the monitor interface, or a P2P device runs on it.
 func (m *monitor) tune(ctx context.Context, mhz uint32) error {
 	err := m.host.TuneMonitor(ctx, m.iface, mhz)
 	if !errors.Is(err, syscall.EBUSY) {
 		return err
 	}
-	if card, linkErr := m.host.Link(m.card); linkErr != nil || !card.up {
+	card, linkErr := m.host.Link(m.card)
+	switch {
+	case linkErr != nil:
 		return errors.Join(err, linkErr)
+	case card.up:
+		return fmt.Errorf("%w: %w", wificapture.ErrCardUp, err)
 	}
-	return fmt.Errorf("%w: %w", wificapture.ErrCardUp, err)
-}
-
-// errGivenBack means the radio is no longer on loan.
-var errGivenBack = errors.New("the Wi-Fi card was given back already")
-
-// TakeAgain takes the card and what else came up on the radio down again. A P2P
-// device that ran is the one to start afterwards: the network service may have
-// made it new. It is written down before it is stopped, as in take. A card that is
-// on a network by then, or joining one, stays up.
-func (m *monitor) TakeAgain(ctx context.Context) error {
-	ctx, cancel := context.WithTimeout(ctx, stepLimit)
-	defer cancel()
-	was := m.radio.owed.get()
-	if was == nil {
-		return errGivenBack
-	}
-	if err := unconnected(ctx, m.host, nl80211.Interface{Index: was.index, Name: was.managed}); err != nil {
-		return err
-	}
-	if err := m.host.SetUp(was.index, false); err != nil {
-		return err
-	}
-	devices, err := m.host.P2PDevices(ctx)
-	if err != nil {
-		return err
-	}
-	for _, dev := range devices {
-		if dev.Wiphy != was.wiphy {
-			continue
-		}
-		before := was.p2p
-		if !slices.Contains(before, dev.ID) {
-			was.p2p = append([]uint64{dev.ID}, before...)
-			if err = m.radio.record(m.host, *was); err != nil {
-				return err
-			}
-		}
-		err = m.host.StopP2PDevice(ctx, dev)
-		switch {
-		case err == nil:
-			was.p2p = []uint64{dev.ID} // the kernel runs one at a time
-		case errors.Is(err, syscall.ENETDOWN):
-			was.p2p = before // it did not run
-		default:
-			return err
-		}
-		if err = m.radio.record(m.host, *was); err != nil {
-			return err
-		}
-	}
-	return nil
+	return fmt.Errorf("%w: %w", wificapture.ErrRadioBusy, err)
 }
 
 // removedPoll is how often Removed looks again at an interface that is down.

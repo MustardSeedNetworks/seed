@@ -212,8 +212,10 @@ The download is served at `/api/v1/certificate?format=macos|crt` without a
 session, because the warning appears before sign-in. That makes the first
 download trust on first use: before approving it, compare the SHA-256
 fingerprint your operating system's certificate viewer shows with the one
-`seed install-ca --print-fingerprint` prints on the Seed host. It refuses a certificate
-Seed did not generate: trust the authority that issued that one instead.
+`sudo seed install-ca --print-fingerprint` prints on the Seed host (on Windows, in an
+elevated prompt, without `sudo`). The download refuses a certificate Seed did not
+generate; `seed install-ca` doesn't trust one either. Trust the authority that issued
+that one instead.
 
 The installers also trust the certificate on the Seed host itself: the macOS
 package has a pre-selected "Trust Seed's certificate on this Mac" choice under
@@ -281,7 +283,7 @@ steps stay on the command line, each for a reason:
 | `installer`, `dpkg -i`, `dnf install`, `msiexec` | Installing software on the host is the host administrator's job, not Seed's.                                                                                                 |
 | `sudo cat .../setup/setup-code` (first run)      | The setup code proves you control the host. The wizard shows the exact command for your OS.                                                                                  |
 | The recovery trigger file                        | The same proof, for a lost admin password. The sign-in page shows the exact command.                                                                                         |
-| `seed install-ca --print-fingerprint`            | Checking the certificate needs a channel the browser connection cannot fake, so it runs on the host.                                                                         |
+| `sudo seed install-ca --print-fingerprint`       | Checking the certificate needs a channel the browser connection cannot fake, so it runs on the host.                                                                         |
 | `sudo seed install-ca` and `--uninstall`         | Adds or removes trust in the host's own store for curl and other command-line clients. Browsers use the download in the UI.                                                  |
 | `sudo seed install-ca --new-certificate`         | It cuts off every computer that trusted the old certificate, so it runs on the host, on purpose.                                                                             |
 | `sudo seed interface approve NAME`               | Only where the approval helper is off (`sudo systemctl enable --now seed-interface-approve.socket` turns it on); otherwise an administrator approves an interface in the UI. |

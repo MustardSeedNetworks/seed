@@ -129,6 +129,11 @@ describe('WiFiCaptureCard', () => {
     await client.invalidateQueries();
     expect(await screen.findByTestId('wifi-capture-refusal')).toBeInTheDocument();
     expect(screen.queryByTestId('wifi-capture-consequence')).not.toBeInTheDocument();
+
+    get.mockResolvedValue({ ...off, cards: [{ name: 'wlan0' }] });
+    await client.invalidateQueries();
+    await waitFor(() => expect(screen.getByTestId('wifi-capture-start')).toBeEnabled());
+    expect(screen.queryByTestId('wifi-capture-consequence')).not.toBeInTheDocument();
   });
 
   it('starts from the card that can be used', async () => {
@@ -144,11 +149,12 @@ describe('WiFiCaptureCard', () => {
     );
   });
 
-  it('says who took the card back during a capture', async () => {
-    show({ ...off, card: 'wlan0', problem: 'switched_on' });
-    expect(await screen.findByTestId('wifi-capture-problem')).toHaveTextContent(
-      /wlan0 was switched on again seven times within two minutes, by the network service .*NetworkManager/,
-    );
+  it.each([
+    ['switched_on', /three captures in a row, .*switched wlan0 on, .*NetworkManager/],
+    ['radio_busy', /another program .* used the radio of wlan0/],
+  ] as const)('says that something else cut the captures short: %s', async (problem, text) => {
+    show({ ...off, card: 'wlan0', problem });
+    expect(await screen.findByTestId('wifi-capture-problem')).toHaveTextContent(text);
     expect(screen.getByTestId('wifi-capture-start')).toBeEnabled();
   });
 
