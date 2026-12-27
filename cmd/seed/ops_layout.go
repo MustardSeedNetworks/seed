@@ -244,7 +244,7 @@ func (l layout) refuseWhileRunning(instead string) error {
 // installed tree must not add their own account;
 // any other install is the account's that runs it.
 func (l layout) keyTrust() securedir.Options {
-	return paths.ProcessTrust(filepath.Dir(l.ConfigPath))
+	return paths.InstallTrust(l.ConfigPath, filepath.Dir(l.KeyFile))
 }
 
 // missingHalf names the file that is missing when the install has only one of

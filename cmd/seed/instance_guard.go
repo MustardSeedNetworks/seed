@@ -7,8 +7,6 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
-	"runtime"
-	"strings"
 
 	"github.com/MustardSeedNetworks/roots/pkg/instance"
 	"github.com/MustardSeedNetworks/roots/pkg/securedir"
@@ -70,7 +68,7 @@ func (e *elevationRequiredError) Error() string {
 // the process is not elevated. It never falls back to the user profile: that
 // would configure something the service does not read.
 func checkElevation(configPath, systemConfig string, elevated bool) error {
-	if elevated || !sameConfigPath(configPath, systemConfig) {
+	if elevated || !paths.MayBeSameFile(configPath, systemConfig) {
 		return nil
 	}
 	return &elevationRequiredError{configPath: configPath}
@@ -92,22 +90,6 @@ func (e *untrustedDataDirError) Error() string {
 
 func (e *untrustedDataDirError) Unwrap() error { return e.err }
 
-// sameConfigPath reports whether a and b name one file: a link, a junction or a
-// short Windows name is another name for it. While either cannot be looked at,
-// their names are compared.
-func sameConfigPath(a, b string) bool {
-	first, firstErr := os.Stat(a)
-	second, secondErr := os.Stat(b)
-	if firstErr == nil && secondErr == nil && os.SameFile(first, second) {
-		return true
-	}
-	a, b = filepath.Clean(a), filepath.Clean(b)
-	if runtime.GOOS == windowsOS {
-		return strings.EqualFold(a, b)
-	}
-	return a == b
-}
-
 // checkSystemTree runs [verifyDataDir] over the system tree's config, data and
 // log directories when configPath is its config, so an elevated command never
 // works inside a directory someone else could have prepared. Verifying each
@@ -117,7 +99,7 @@ func sameConfigPath(a, b string) bool {
 // verifies the whole tree at start. Any other config path is the caller's own,
 // and a layout with no Root (everywhere but Windows) has no such tree.
 func checkSystemTree(configPath string, system *paths.Paths, opts securedir.Options) error {
-	if system.Root == "" || !sameConfigPath(configPath, system.ConfigFile) {
+	if system.Root == "" || !paths.MayBeSameFile(configPath, system.ConfigFile) {
 		return nil
 	}
 	for _, dir := range []string{system.ConfigDir, system.DataDir, system.LogDir} {
