@@ -48,14 +48,16 @@ func WiFiStage(link WiFiLink) Stage {
 		case wifi.StatusNotAssociated:
 			return StageReport{Outcome: OutcomeFail, Reason: ReasonNotAssociated}
 		case wifi.StatusDetailsWithheld:
-			return StageReport{Outcome: OutcomeUnknown, Reason: ReasonWithheld, Message: obs.Reason}
+			return StageReport{
+				Outcome: OutcomeUnknown, Reason: ReasonWithheld, Message: obs.Reason, Cause: CauseLocationServices,
+			}
 		case wifi.StatusAssociated:
 		}
 		th := link.Thresholds()
 		r := gradeWiFiLink(obs.Info, th)
 		nets, err := link.Scan(iface)
 		if err != nil {
-			r.Message = err.Error()
+			r.explain(err)
 			return r
 		}
 		if r.Outcome == OutcomePass {

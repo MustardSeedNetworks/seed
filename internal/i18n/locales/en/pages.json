@@ -872,6 +872,15 @@
       "slowerBand": "On 2.4 GHz while 5 or 6 GHz of this network is in reach",
       "strongerBss": "A stronger access point of this network is in reach"
     },
+    "cause": {
+      "addressInvalid": "The gateway address is not valid",
+      "interfaceMissing": "The interface was not found",
+      "locationServices": "macOS Location Services keeps the network details from Seed. The Wi-Fi connection may still be active.",
+      "nameNotFound": "The DNS server does not know this name",
+      "noLease": "No DHCP lease was found",
+      "notPermitted": "Seed does not have the permission this check needs",
+      "timeout": "No answer in time"
+    },
     "reading": {
       "speed": "Speed",
       "duplex": "Duplex",
@@ -916,7 +925,24 @@
     "exportLabel": "Export",
     "exportNeedsStarter": "CSV and JSON export need the Starter edition.",
     "exportNeedsPro": "PDF export needs the Pro edition.",
-    "recordOf": "Record of {{when}}"
+    "recordOf": "Record of {{when}}",
+    "pair": "Pair {{pair}}",
+    "value": {
+      "crosstalk": "crosstalk",
+      "false": "off",
+      "full": "full",
+      "half": "half",
+      "impedance_mismatch": "impedance mismatch",
+      "lease": "lease",
+      "ok": "OK",
+      "open": "open",
+      "route": "route",
+      "short": "short",
+      "split_pair": "split pair",
+      "true": "on",
+      "unknown": "unknown",
+      "unreachable": "no answer"
+    }
   },
   "reports": {
     "description": "Aggregated SLA dashboard, compliance tracking, and historical reporting.",

@@ -51,6 +51,14 @@ export interface StageReport {
     | 'slowerBand'
     | 'strongerBss';
   message?: string;
+  cause?:
+    | 'timeout'
+    | 'notPermitted'
+    | 'nameNotFound'
+    | 'noLease'
+    | 'interfaceMissing'
+    | 'addressInvalid'
+    | 'locationServices';
   readings?: Reading[];
   durationMs: number;
 }

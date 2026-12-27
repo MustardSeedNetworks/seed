@@ -4,6 +4,7 @@ package gateway
 // and detect gateway availability issues. Supports sequential and continuous gateway monitoring.
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -47,6 +48,15 @@ const (
 // not a failed read, and every detector returns it in place of an empty
 // address.
 var ErrNoGateway = errors.New("no gateway")
+
+// Why a ping has no answer, where the network gave no error of its own.
+var (
+	ErrNoReply    = errors.New("ping timeout")
+	ErrBadAddress = errors.New("invalid gateway address")
+	ErrNoPinger   = errors.New("ICMP pinger unavailable - requires CAP_NET_RAW")
+
+	errNotConfigured = errors.New("no gateway configured")
+)
 
 // Route families as RouteInfo.Family spells them.
 const (
@@ -93,6 +103,13 @@ type PingResult struct {
 	TimeMs   float64       `json:"timeMs"`
 	Success  bool          `json:"success"`
 	Error    string        `json:"error,omitempty"`
+	Err      error         `json:"-"` // what Error says
+}
+
+// fail records err as the ping's result.
+func (r *PingResult) fail(err error) *PingResult {
+	r.Success, r.Error, r.Err = false, err.Error(), err
+	return r
 }
 
 // PingStats contains aggregated ping statistics.
@@ -428,10 +445,7 @@ func (t *Tester) Ping(ctx context.Context) *PingResult {
 	t.mu.RUnlock()
 
 	if gateway == "" {
-		return &PingResult{
-			Success: false,
-			Error:   "no gateway configured",
-		}
+		return (&PingResult{}).fail(errNotConfigured)
 	}
 
 	result := &PingResult{
@@ -440,9 +454,7 @@ func (t *Tester) Ping(ctx context.Context) *PingResult {
 
 	addr, err := netip.ParseAddr(gateway)
 	if err != nil {
-		result.Success = false
-		result.Error = "invalid gateway address"
-		return result
+		return result.fail(ErrBadAddress)
 	}
 	if addr.Unmap().Is6() {
 		pinger = pinger6
@@ -450,9 +462,7 @@ func (t *Tester) Ping(ctx context.Context) *PingResult {
 
 	// Fallback: pinger unavailable (no CAP_NET_RAW)
 	if pinger == nil {
-		result.Success = false
-		result.Error = "ICMP pinger unavailable - requires CAP_NET_RAW"
-		return result
+		return result.fail(ErrNoPinger)
 	}
 
 	// Use raw ICMP pinger
@@ -461,9 +471,7 @@ func (t *Tester) Ping(ctx context.Context) *PingResult {
 
 	pingResult := pinger.Ping(ctx, gateway)
 	if !pingResult.Reachable {
-		result.Success = false
-		result.Error = pingErrorMessage(pingResult.Error)
-		return result
+		return result.fail(pingError(pingResult.Error))
 	}
 
 	result.Success = true
@@ -472,12 +480,9 @@ func (t *Tester) Ping(ctx context.Context) *PingResult {
 	return result
 }
 
-// pingErrorMessage returns an appropriate error message for a failed ping.
-func pingErrorMessage(err error) string {
-	if err != nil {
-		return err.Error()
-	}
-	return "ping timeout"
+// pingError is why a ping got no answer; silence has no error of its own.
+func pingError(err error) error {
+	return cmp.Or(err, ErrNoReply)
 }
 
 // Test performs a complete ping test with multiple packets. It returns nil as

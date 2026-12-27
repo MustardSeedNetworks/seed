@@ -297,7 +297,7 @@
     },
     "detailsWithheld": {
       "title": "Detalles de Wi-Fi ocultos",
-      "reason": "Los servicios de localización de macOS ocultaron los detalles de la red a Seed. La conexión Wi-Fi puede seguir activa.",
+      "reason": "Los servicios de localización de macOS ocultaron los detalles de la red a Seed. Es posible que la conexión Wi-Fi siga activa.",
       "remediation": "Comprueba la conexión en Ajustes del Sistema > Wi-Fi. Si el asistente de Wi-Fi de Seed está instalado, permite su acceso a los servicios de localización y mantén abierta su sesión de usuario. El archivo independiente no puede solicitar este permiso."
     }
   },

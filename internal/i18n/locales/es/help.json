@@ -162,7 +162,7 @@
         },
         "channel": {
           "term": "Canal",
-          "description": "Número de canal Wi-Fi (1-14 para 2.4GHz, 36-165 para 5GHz). Canales superpuestos causan interferencia."
+          "description": "Número de canal Wi-Fi (1-14 para 2,4 GHz, 36-165 para 5 GHz). Canales superpuestos causan interferencia."
         },
         "security": {
           "term": "Seguridad",
@@ -170,7 +170,7 @@
         },
         "frequency": {
           "term": "Frecuencia",
-          "description": "Banda de radio - 2.4GHz tiene mejor alcance, 5GHz tiene mejor velocidad y menos interferencia."
+          "description": "Banda de radio - 2,4 GHz tiene mejor alcance, 5 GHz tiene mejor velocidad y menos interferencia."
         }
       }
     },

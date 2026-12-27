@@ -92,9 +92,9 @@ func (t *Tester) TesterRunning() bool {
 	return t.running
 }
 
-// PingErrorMessage exposes pingErrorMessage for testing.
-func PingErrorMessage(err error) string {
-	return pingErrorMessage(err)
+// PingError exposes pingError for testing.
+func PingError(err error) error {
+	return pingError(err)
 }
 
 // ErrTest is a sentinel error for testing.

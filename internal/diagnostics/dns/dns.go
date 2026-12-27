@@ -73,6 +73,7 @@ type LookupResult struct {
 	TimeMs   float64       `json:"timeMs"`
 	Status   Status        `json:"status"`
 	Error    string        `json:"error,omitempty"`
+	Err      error         `json:"-"` // what Error says
 	Resolved []string      `json:"resolved,omitempty"`
 }
 
@@ -275,7 +276,7 @@ func (t *Tester) ForwardLookup(ctx context.Context, hostname string) *LookupResu
 	}
 
 	if err != nil {
-		result.Error = err.Error()
+		result.Error, result.Err = err.Error(), err
 		result.Outcome = OutcomeFailed
 		result.Status = StatusError
 		return result
@@ -335,7 +336,7 @@ func (t *Tester) forwardLookupIP(
 	}
 
 	if err != nil {
-		result.Error = err.Error()
+		result.Error, result.Err = err.Error(), err
 		result.Outcome = OutcomeNoRecord
 		result.Status = StatusWarning
 		return result
@@ -386,7 +387,7 @@ func (t *Tester) ReverseLookup(ctx context.Context, ip string) *LookupResult {
 	}
 
 	if err != nil {
-		result.Error = err.Error()
+		result.Error, result.Err = err.Error(), err
 		result.Outcome = OutcomeFailed
 		result.Status = StatusError
 		return result
