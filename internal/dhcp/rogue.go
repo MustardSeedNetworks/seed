@@ -64,7 +64,8 @@ type RogueDetectorConfig struct {
 // it stops: no offer from it for the detector's quiet window, it was
 // authorized, or alerting was turned off. It is called without the detector's
 // lock held, from the capture goroutine or from the caller of
-// UpdateKnownServers and SetAlertOnDetection.
+// UpdateKnownServers and SetAlertOnDetection. It must not call Stop or
+// SetInterface, which wait for the capture to end.
 type RogueListener interface {
 	OnRogueDetected(server RogueServer)
 	OnRogueResolved(server RogueServer)
@@ -72,12 +73,14 @@ type RogueListener interface {
 
 // RogueDetector monitors for unauthorized DHCP servers on the network.
 type RogueDetector struct {
+	lifecycle       sync.Mutex // held by Start, Stop and SetInterface, taken before mu
 	mu              sync.RWMutex
 	config          *RogueDetectorConfig
 	running         bool
 	opener          capture.Opener
 	handle          capture.Handle
 	cancel          context.CancelFunc
+	captureDone     chan struct{}
 	detectedServers map[string]*RogueServer // key is IP address
 	knownServerSet  map[string]bool         // for fast lookup
 	listener        RogueListener
@@ -144,13 +147,15 @@ func (rd *RogueDetector) Restore(ips []string) {
 // Start begins monitoring for DHCP OFFER packets.
 // Requires CAP_NET_RAW capability or root privileges.
 func (rd *RogueDetector) Start() error {
-	rd.mu.Lock()
-	defer rd.mu.Unlock()
-	return rd.startLocked()
+	rd.lifecycle.Lock()
+	defer rd.lifecycle.Unlock()
+	return rd.start()
 }
 
-// startLocked starts the detector. Caller must hold rd.mu.Lock().
-func (rd *RogueDetector) startLocked() error {
+// start is Start for a caller that holds rd.lifecycle.
+func (rd *RogueDetector) start() error {
+	rd.mu.Lock()
+	defer rd.mu.Unlock()
 	if rd.running {
 		return errors.New("rogue detector already running")
 	}
@@ -181,8 +186,8 @@ func (rd *RogueDetector) startLocked() error {
 	rd.cancel = cancel
 
 	// Start packet capture goroutine
-	linkType := handle.LinkType()
-	go rd.capturePackets(ctx, handle, linkType)
+	rd.captureDone = make(chan struct{})
+	go rd.capturePackets(ctx, handle, handle.LinkType(), rd.captureDone)
 
 	logging.GetLogger().Info("Rogue DHCP detector started", "interface", rd.config.Interface)
 	return nil
@@ -190,33 +195,36 @@ func (rd *RogueDetector) startLocked() error {
 
 // Stop stops the rogue detector.
 func (rd *RogueDetector) Stop() error {
-	rd.mu.Lock()
-	defer rd.mu.Unlock()
-	rd.stopLocked()
+	rd.lifecycle.Lock()
+	defer rd.lifecycle.Unlock()
+	rd.stop()
 	return nil
 }
 
-// stopLocked stops the detector. Caller must hold rd.mu.Lock().
-func (rd *RogueDetector) stopLocked() {
+// stop is Stop for a caller that holds rd.lifecycle. It reports whether the detector ran.
+func (rd *RogueDetector) stop() bool {
+	rd.mu.Lock()
 	if !rd.running {
-		return
+		rd.mu.Unlock()
+		return false
 	}
+	captureDone := rd.captureDone
+	rd.endLocked()
+	rd.mu.Unlock()
 
-	// Cancel the capture goroutine
-	if rd.cancel != nil {
-		rd.cancel()
-	}
-
-	// Close pcap handle
-	if rd.handle != nil {
-		rd.handle.Close()
-	}
-
-	rd.running = false
-	rd.handle = nil
-	rd.cancel = nil
-
+	// Without the lock, which the capture takes to record a server.
+	waitForCapture(captureDone)
 	logging.GetLogger().Info("Rogue DHCP detector stopped")
+	return true
+}
+
+// endLocked tells the capture to end. The caller holds rd.mu, and the detector runs.
+func (rd *RogueDetector) endLocked() {
+	rd.running = false
+	rd.cancel()
+	rd.cancel = nil
+	rd.handle.Close()
+	rd.handle = nil
 }
 
 // IsRunning returns whether the detector is currently running.
@@ -226,27 +234,20 @@ func (rd *RogueDetector) IsRunning() bool {
 	return rd.running
 }
 
-// capturePackets is the main packet capture loop.
-func (rd *RogueDetector) capturePackets(ctx context.Context, handle capture.Handle, linkType layers.LinkType) {
-	// Ensure cleanup happens if capturePackets exits unexpectedly (fixes #831)
+// capturePackets reads from handle until it is stopped. If the capture ends by itself, the
+// detector no longer runs.
+func (rd *RogueDetector) capturePackets(
+	ctx context.Context, handle capture.Handle, linkType layers.LinkType, done chan<- struct{},
+) {
+	defer close(done)
 	defer func() {
 		rd.mu.Lock()
-		if rd.running {
-			// goroutine exited unexpectedly, clean up resources
-			if rd.handle != nil {
-				rd.handle.Close()
-				rd.handle = nil
-			}
-			rd.running = false
-			rd.cancel = nil
+		defer rd.mu.Unlock()
+		if rd.handle == handle {
+			rd.endLocked()
 			logging.GetLogger().WarnContext(ctx, "Rogue DHCP detector capture loop exited unexpectedly")
 		}
-		rd.mu.Unlock()
 	}()
-
-	if handle == nil {
-		return
-	}
 
 	packetSource := gopacket.NewPacketSource(handle, linkType)
 	quietTick := time.NewTicker(min(rd.quiet/quietChecks, maxQuietTick))
@@ -561,22 +562,18 @@ func (rd *RogueDetector) SetAlertOnDetection(on bool) {
 
 // SetInterface changes the monitored network interface.
 // If the detector is running, it will be stopped and restarted on the new interface.
-// This ensures rogue DHCP detection continues on the correct network segment. (fixes #838)
-// Fixes #898: Hold lock through entire stop/update/restart to prevent race condition.
+// This ensures rogue DHCP detection continues on the correct network segment (fixes #838).
 func (rd *RogueDetector) SetInterface(iface string) error {
+	rd.lifecycle.Lock()
+	defer rd.lifecycle.Unlock()
+	wasRunning := rd.stop()
+
 	rd.mu.Lock()
-	defer rd.mu.Unlock()
-
-	wasRunning := rd.running
-
-	if wasRunning {
-		rd.stopLocked()
-	}
-
 	rd.config.Interface = iface
+	rd.mu.Unlock()
 
 	if wasRunning {
-		if err := rd.startLocked(); err != nil {
+		if err := rd.start(); err != nil {
 			return fmt.Errorf("failed to restart on new interface: %w", err)
 		}
 	}

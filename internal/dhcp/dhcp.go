@@ -87,6 +87,9 @@ const (
 	// transactionCleanupInterval is how often to clean up stale transactions.
 	transactionCleanupInterval = 30 * time.Second
 
+	// captureEndLimit is how long a stop waits for the capture to end.
+	captureEndLimit = time.Second
+
 	microsPerMilli = 1000
 )
 
@@ -136,6 +139,7 @@ type Transaction struct {
 
 // Monitor watches for DHCP transactions and records timing.
 type Monitor struct {
+	lifecycle     sync.Mutex // held by Start, Stop and SetInterface, taken before mu
 	mu            sync.RWMutex
 	running       bool
 	interfaceName string
@@ -146,6 +150,7 @@ type Monitor struct {
 	handle        capture.Handle
 	hardwareAddr  func(iface string) net.HardwareAddr
 	cleanupDone   chan struct{} // Signals cleanup goroutine exit (fixes #841)
+	captureDone   chan struct{}
 }
 
 // NewMonitor creates a new DHCP monitor. opts inject optional dependencies such
@@ -176,6 +181,13 @@ func (m *Monitor) Interface() string {
 // Start begins monitoring for DHCP packets.
 // Note: Requires root/CAP_NET_RAW for packet capture.
 func (m *Monitor) Start() error {
+	m.lifecycle.Lock()
+	defer m.lifecycle.Unlock()
+	return m.start()
+}
+
+// start is Start for a caller that holds m.lifecycle.
+func (m *Monitor) start() error {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 
@@ -200,17 +212,30 @@ func (m *Monitor) Start() error {
 	m.handle = handle
 	m.stopChan = make(chan struct{})
 	m.cleanupDone = make(chan struct{})
+	m.captureDone = make(chan struct{})
 	m.running = true
 
-	// Start capture and cleanup goroutines. Both receive stopChan as a
-	// parameter (not via m.stopChan) so Stop's m.stopChan = nil doesn't race
-	// against the goroutines' reads. cleanupStaleTransactions already used
-	// this pattern; capturePackets now matches.
-	linkType := handle.LinkType()
-	go m.capturePackets(handle, linkType, m.stopChan)
+	// Both goroutines get their channels as parameters: the fields are the next
+	// capture's once the monitor has been started again.
+	go m.capture(handle, handle.LinkType(), m.stopChan, m.captureDone)
 	go m.cleanupStaleTransactions(m.stopChan, m.cleanupDone)
 
 	return nil
+}
+
+// capture reads from handle until it is stopped. If the capture ends by itself, the monitor
+// no longer runs.
+func (m *Monitor) capture(
+	handle capture.Handle, linkType layers.LinkType, stopChan <-chan struct{}, done chan<- struct{},
+) {
+	defer close(done)
+	m.capturePackets(handle, linkType, stopChan)
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if m.handle == handle {
+		m.endLocked()
+		logging.GetLogger().Warn("The capture of DHCP messages ended by itself", "interface", m.interfaceName)
+	}
 }
 
 // capturePackets runs the packet capture loop. stopChan is passed as a
@@ -362,37 +387,43 @@ func findDHCPMessageType(options []byte) byte {
 
 // Stop stops monitoring and releases resources.
 func (m *Monitor) Stop() {
-	m.mu.Lock()
+	m.lifecycle.Lock()
+	defer m.lifecycle.Unlock()
+	m.stop()
+}
 
+// stop is Stop for a caller that holds m.lifecycle. It reports whether the monitor ran.
+func (m *Monitor) stop() bool {
+	m.mu.Lock()
 	if !m.running {
 		m.mu.Unlock()
-		return
+		return false
 	}
-
-	m.running = false
-
-	// Fixes #942: Capture cleanupDone reference before releasing lock
-	// to prevent deadlock (cleanup goroutine acquires lock in ticker loop)
-	cleanupDone := m.cleanupDone
-	m.cleanupDone = nil
-
-	// Signal capture goroutine to stop
-	if m.stopChan != nil {
-		close(m.stopChan)
-		m.stopChan = nil
-	}
-
-	// Close pcap handle
-	if m.handle != nil {
-		m.handle.Close()
-		m.handle = nil
-	}
-
+	cleanupDone, captureDone := m.cleanupDone, m.captureDone
+	m.endLocked()
 	m.mu.Unlock()
 
-	// Wait for cleanup goroutine to exit OUTSIDE the lock (fixes #841, #942)
-	if cleanupDone != nil {
-		<-cleanupDone
+	// Without the lock, which both goroutines take (fixes #841, #942).
+	<-cleanupDone
+	waitForCapture(captureDone)
+	return true
+}
+
+// endLocked tells the goroutines to end. The caller holds m.mu, and the monitor runs.
+func (m *Monitor) endLocked() {
+	m.running = false
+	close(m.stopChan)
+	m.handle.Close()
+	m.handle = nil
+}
+
+// waitForCapture waits until a capture that was stopped has handled its last frame. One
+// that hangs does not hold up the caller.
+func waitForCapture(done <-chan struct{}) {
+	select {
+	case <-done:
+	case <-time.After(captureEndLimit):
+		logging.GetLogger().Warn("A capture of DHCP messages did not end in time")
 	}
 }
 
@@ -430,35 +461,10 @@ func (m *Monitor) IsRunning() bool {
 // SetInterface changes the monitored interface.
 // Fixes #935: Restarts monitoring if it was previously running (like vlan/traffic.go).
 func (m *Monitor) SetInterface(name string) error {
-	m.mu.Lock()
-	wasRunning := m.running
+	m.lifecycle.Lock()
+	defer m.lifecycle.Unlock()
+	wasRunning := m.stop()
 
-	// Stop inline if running (while holding lock to prevent TOCTOU)
-	if wasRunning {
-		m.running = false
-		cleanupDone := m.cleanupDone
-		m.cleanupDone = nil
-
-		if m.stopChan != nil {
-			close(m.stopChan)
-			m.stopChan = nil
-		}
-		if m.handle != nil {
-			m.handle.Close()
-			m.handle = nil
-		}
-
-		m.mu.Unlock()
-
-		// Wait for cleanup goroutine outside lock
-		if cleanupDone != nil {
-			<-cleanupDone
-		}
-	} else {
-		m.mu.Unlock()
-	}
-
-	// Update interface (no lock needed for this atomic update)
 	m.mu.Lock()
 	if m.interfaceName != name {
 		// What was measured belongs to the interface before.
@@ -468,9 +474,8 @@ func (m *Monitor) SetInterface(name string) error {
 	m.interfaceName = name
 	m.mu.Unlock()
 
-	// Restart if was previously running
 	if wasRunning {
-		return m.Start()
+		return m.start()
 	}
 	return nil
 }

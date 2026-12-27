@@ -292,20 +292,6 @@ func (rd *RogueDetector) RecordDetectedServer(serverIP, serverMAC string) {
 	rd.recordDetectedServer(serverIP, serverMAC, false)
 }
 
-// StopLocked exports stopLocked for testing (used for partial coverage).
-func (rd *RogueDetector) StopLocked() {
-	rd.mu.Lock()
-	defer rd.mu.Unlock()
-	rd.stopLocked()
-}
-
-// StartLocked exports startLocked for testing.
-func (rd *RogueDetector) StartLocked() error {
-	rd.mu.Lock()
-	defer rd.mu.Unlock()
-	return rd.startLocked()
-}
-
 // GetServerIdentifier exports getServerIdentifier for testing.
 func (rd *RogueDetector) ExportGetServerIdentifier(dhcp *layers.DHCPv4) string {
 	return rd.getServerIdentifier(dhcp)
@@ -314,35 +300,6 @@ func (rd *RogueDetector) ExportGetServerIdentifier(dhcp *layers.DHCPv4) string {
 // ExportGetDHCPMessageType exports getDHCPMessageType for testing.
 func (rd *RogueDetector) ExportGetDHCPMessageType(dhcp *layers.DHCPv4) layers.DHCPMsgType {
 	return rd.getDHCPMessageType(dhcp)
-}
-
-// MonitorStop exports Stop without lock for testing internal behavior.
-func (m *Monitor) MonitorStopLocked() {
-	m.mu.Lock()
-	if !m.running {
-		m.mu.Unlock()
-		return
-	}
-
-	m.running = false
-	cleanupDone := m.cleanupDone
-	m.cleanupDone = nil
-
-	if m.stopChan != nil {
-		close(m.stopChan)
-		m.stopChan = nil
-	}
-
-	if m.handle != nil {
-		m.handle.Close()
-		m.handle = nil
-	}
-
-	m.mu.Unlock()
-
-	if cleanupDone != nil {
-		<-cleanupDone
-	}
 }
 
 // MockDHCPOption represents a DHCP option for testing.
