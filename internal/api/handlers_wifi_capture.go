@@ -42,7 +42,7 @@ type WiFiCaptureResponse struct {
 	State     string `json:"state"     jsonschema:"enum=off,enum=waiting,enum=on"`
 	// Card is the one capturing, or the one Problem is about.
 	Card    string `json:"card,omitempty"`
-	Problem string `json:"problem,omitempty" jsonschema:"enum=uplink,enum=no_route,enum=not_approved,enum=unlicensed,enum=gave_up,enum=switched_on,enum=removed,enum=not_given_back"`
+	Problem string `json:"problem,omitempty" jsonschema:"enum=uplink,enum=no_route,enum=not_approved,enum=unlicensed,enum=gave_up,enum=switched_on,enum=connected,enum=removed,enum=not_given_back"`
 	// RestoreCommand puts a card back on its network by hand.
 	RestoreCommand string            `json:"restoreCommand"`
 	Cards          []WiFiCaptureCard `json:"cards"`
@@ -51,10 +51,10 @@ type WiFiCaptureResponse struct {
 // WiFiCaptureCard is one Wi-Fi card of this host.
 type WiFiCaptureCard struct {
 	Name string `json:"name"`
-	// Network is the one a capture disconnects the card from.
+	// Network is the one the card is on, given with a Refusal.
 	Network string `json:"network,omitempty"`
 	// Refusal is why Start would be refused for this request.
-	Refusal string `json:"refusal,omitempty" jsonschema:"enum=not_approved,enum=own_connection,enum=unknown_connection"`
+	Refusal string `json:"refusal,omitempty" jsonschema:"enum=not_approved,enum=own_connection,enum=unknown_connection,enum=connected"`
 }
 
 // The refusals of a card besides a missing approval.
@@ -62,6 +62,7 @@ const (
 	refusalNotApproved       = "not_approved"
 	refusalOwnConnection     = "own_connection"
 	refusalUnknownConnection = "unknown_connection"
+	refusalConnected         = "connected"
 )
 
 // wifiCards is what the capture's routes ask this host.
@@ -70,6 +71,8 @@ type wifiCards interface {
 	Network(card string) string
 	RequestPath(card string, local, peer netip.Addr) radio.Path
 	OtherWayOut(card string) bool
+	// Connected reports whether card is on a network or joining one.
+	Connected(ctx context.Context, card string) bool
 }
 
 type hostWiFiCards struct{ radio.Radio }
@@ -113,9 +116,11 @@ func (s *Server) writeWiFiCapture(w http.ResponseWriter, r *http.Request) {
 			logging.FromContext(r.Context()).WarnContext(r.Context(), "the Wi-Fi cards cannot be listed", "error", err)
 		}
 		for _, name := range names {
-			resp.Cards = append(resp.Cards, WiFiCaptureCard{
-				Name: name, Network: s.wifiCards.Network(name), Refusal: s.wifiCardRefusal(r, name),
-			})
+			card := WiFiCaptureCard{Name: name, Refusal: s.wifiCardRefusal(r, name)}
+			if card.Refusal != "" { // one that can be used is on no network
+				card.Network = s.wifiCards.Network(name)
+			}
+			resp.Cards = append(resp.Cards, card)
 		}
 	}
 	apierr.WriteJSON(w, r, logging.FromContext(r.Context()), http.StatusOK, resp)
@@ -135,6 +140,9 @@ func (s *Server) wifiCardRefusal(r *http.Request, card string) string {
 			return refusalUnknownConnection
 		}
 	case radio.PathElsewhere:
+	}
+	if s.wifiCards.Connected(r.Context(), card) {
+		return refusalConnected
 	}
 	return ""
 }
@@ -189,6 +197,9 @@ func (s *Server) handleWiFiCaptureStart(w http.ResponseWriter, r *http.Request) 
 	case refusalUnknownConnection:
 		writeErr(w, r, apierr.New(apierr.Precondition,
 			loc.TWithData("errors.wifiCapture.unknownConnection", data), loc.T("errors.wifiCapture.cableHint")))
+		return
+	case refusalConnected:
+		writeErr(w, r, wifiCaptureErr(r, card, "", wificapture.ErrConnected, "failed"))
 		return
 	}
 	if !s.redeemStepUp(w, r) {
@@ -281,6 +292,10 @@ func wifiCaptureErr(r *http.Request, card, command string, err error, otherwise 
 		return say(apierr.Internal, "notGivenBack")
 	case errors.Is(err, wificapture.ErrNotSaved) && otherwise == "stopFailed":
 		return say(apierr.Internal, "notSaved")
+	case errors.Is(err, wificapture.ErrConnected):
+		return say(apierr.Precondition, "connected")
+	case errors.Is(err, wificapture.ErrReleased):
+		return say(apierr.Precondition, "released")
 	case errors.Is(err, wificapture.ErrTooSlow):
 		return say(apierr.Internal, "tooSlow")
 	case errors.Is(err, radio.ErrNotOurs):

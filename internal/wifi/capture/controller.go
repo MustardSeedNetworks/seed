@@ -70,6 +70,8 @@ const (
 	// ProblemSwitchedOn means NetworkManager or a person switched the card on
 	// more than maxTakenAgain times within takenWithin.
 	ProblemSwitchedOn Problem = "switched_on"
+	// ProblemConnected means the card is on a network, or joining one.
+	ProblemConnected Problem = "connected"
 	// ProblemRemoved means someone took the radio back, with `seed interface
 	// restore-wifi` or by hand.
 	ProblemRemoved Problem = "removed"
@@ -126,6 +128,10 @@ type Host struct {
 	// Owed is the command that gives card back after a capture on it, or "" when
 	// it is back.
 	Owed func(card string) string
+	// GivenBack records that card went back just now, and Rest is how much longer it
+	// is then not to be taken.
+	GivenBack func(card string)
+	Rest      func(card string) time.Duration
 	// PutBack tries again to give card back.
 	PutBack func(ctx context.Context, card string) error
 	// Ended records that a wanted capture on card went off, or stays off, with
@@ -285,6 +291,9 @@ func (c *Controller) load(ctx context.Context) error {
 	c.wanted = w
 	if w.Card == "" {
 		c.set(w.Ended.status())
+	} else {
+		// By now: the Seed that had it gave it back as it ended, or it is owed.
+		c.host.GivenBack(w.Card)
 	}
 	return nil
 }
@@ -353,18 +362,32 @@ func (c *Controller) work(ctx context.Context, req *start) {
 		}
 	}
 	for c.ready(ctx) {
-		w := c.want()
-		session, err := c.open(ctx, w)
-		if err != nil {
-			if !c.failAlone(ctx, w.Card, err) || !sleep(ctx, retryPause) {
-				return
-			}
-			continue
+		session, again := c.resume(ctx)
+		if session != nil {
+			again = c.hold(ctx, session)
 		}
-		if !c.hold(ctx, session) {
+		if !again {
 			return
 		}
 	}
+}
+
+// resume opens the wanted capture with no operator there. Without a session, it
+// reports whether to try again, and has waited for that.
+func (c *Controller) resume(ctx context.Context) (*Session, bool) {
+	w := c.want()
+	session, err := c.open(ctx, w)
+	switch {
+	case err == nil:
+		return session, true
+	case errors.Is(err, ErrReleased):
+		// Not a failure: ready waits until the card may be taken.
+		if err = c.save(ctx, w); err != nil {
+			c.log.WarnContext(ctx, "wifi monitor capture: its state was not saved", "error", err)
+		}
+		return nil, sleep(ctx, uplinkPoll)
+	}
+	return nil, c.failAlone(ctx, w.Card, err) && sleep(ctx, retryPause)
 }
 
 // open takes w's card. It counts a start as failed before it is tried, and
@@ -423,6 +446,9 @@ func (c *Controller) check(ctx context.Context, card string) func() error {
 
 // failAlone is fail with no operator there to be told.
 func (c *Controller) failAlone(ctx context.Context, card string, err error) bool {
+	if errors.Is(err, ErrConnected) {
+		err = errors.Join(endedError(ProblemConnected), err)
+	}
 	again := c.fail(ctx, card, err)
 	if errors.Is(err, ErrNotGivenBack) && ctx.Err() == nil {
 		c.host.Ended(ctx, card, ProblemNotGivenBack)
@@ -459,9 +485,25 @@ func (c *Controller) notGivenBack(card string) {
 
 // ready reports whether the wanted capture may start without the operator
 // there: that it still may at all, that the card is not still off from the last
-// one, and that the host reaches its network by another interface. It waits a
-// while for the last two.
+// one and has rested since, and that the host reaches its network by another
+// interface. It waits a while for all but the first.
 func (c *Controller) ready(ctx context.Context) bool {
+	for c.clear(ctx) {
+		card := c.want().Card
+		rest := c.host.Rest(card)
+		if rest == 0 {
+			return true
+		}
+		c.set(Status{State: StateWaiting, Card: card})
+		if !sleep(ctx, rest) {
+			return false
+		}
+	}
+	return false
+}
+
+// clear is ready but for the rest.
+func (c *Controller) clear(ctx context.Context) bool {
 	w := c.want()
 	switch {
 	case w.Card == "" || ctx.Err() != nil:

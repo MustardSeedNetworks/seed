@@ -51,6 +51,14 @@ concerns so the OS-specific surface stays tiny:
   its link is up, no bond or bridge holds it, NetworkManager or systemd-networkd manages it
   (they put its addresses and routes back), and it is not the host's only way out in IPv4 or
   IPv6.
+  **Amended 2026-12-27 (D-SEED-307):** for now a card is taken only while it is not connected.
+  One with a carrier, one that is still signing in, and one that NetworkManager has on a network
+  or on its way to or from one, is refused before anything changes. A capture whose card joins a
+  network meanwhile ends. The kernel's word comes first, because NetworkManager can go on
+  calling a card connected while a capture has it. Giving a card back asks none of this.
+  Before a card associates only NetworkManager tells that it is joining; beside systemd-networkd
+  nothing does. So Seed does not take a card within 30 seconds of its going back: a start is
+  refused, and a capture that resumes by itself waits, also after a restart of Seed.
   Capture stays 250 ms on each channel the card and the regulatory domain allow for
   listening, so an access point has two chances to be heard per visit; it sends nothing.
   NetworkManager can take the lost link for a failure and switch the card on during a capture.

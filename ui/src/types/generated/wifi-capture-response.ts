@@ -10,12 +10,20 @@ export interface WiFiCaptureResponse {
   state: 'off' | 'waiting' | 'on';
   card?: string;
   problem?:
-    'uplink' | 'no_route' | 'not_approved' | 'unlicensed' | 'gave_up' | 'switched_on' | 'removed' | 'not_given_back';
+    | 'uplink'
+    | 'no_route'
+    | 'not_approved'
+    | 'unlicensed'
+    | 'gave_up'
+    | 'switched_on'
+    | 'connected'
+    | 'removed'
+    | 'not_given_back';
   restoreCommand: string;
   cards: WiFiCaptureCard[];
 }
 export interface WiFiCaptureCard {
   name: string;
   network?: string;
-  refusal?: 'not_approved' | 'own_connection' | 'unknown_connection';
+  refusal?: 'not_approved' | 'own_connection' | 'unknown_connection' | 'connected';
 }

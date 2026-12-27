@@ -11,6 +11,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/gopacket/gopacket/layers"
 	"github.com/stretchr/testify/require"
@@ -37,6 +38,7 @@ type fakeWiFi struct {
 	card        string
 	path        radio.Path
 	otherWayOut bool
+	connected   bool
 	enableErr   error
 	backErr     error
 	saveErr     error
@@ -48,6 +50,8 @@ type fakeWiFi struct {
 func (f *fakeWiFi) Cards(context.Context) ([]string, error) { return []string{f.card}, nil }
 func (*fakeWiFi) Network(string) string                     { return "office" }
 func (f *fakeWiFi) OtherWayOut(string) bool                 { return f.otherWayOut }
+
+func (f *fakeWiFi) Connected(context.Context, string) bool { return f.connected }
 
 func (f *fakeWiFi) RequestPath(_ string, local, peer netip.Addr) radio.Path {
 	f.local, f.peer = local, peer
@@ -102,11 +106,13 @@ func addWiFiCapture(t *testing.T, s *Server, f *fakeWiFi, approved bool) *[]app.
 	ctl := wificapture.NewController(
 		wificapture.New(&capturetest.QuietOpener{LinkType: layers.LinkTypeIEEE80211Radio}, visibility.New(), f),
 		wificapture.Host{
-			Store:   f,
-			Allowed: s.wifiCaptureProblem,
-			Uplink:  func(string) (wificapture.Uplink, error) { return wificapture.UplinkNone, nil },
-			WaysOut: func(string) (wificapture.WaysOut, error) { return wificapture.WaysOut{}, nil },
-			Ended:   s.auditWiFiCaptureEnded,
+			Store:     f,
+			Allowed:   s.wifiCaptureProblem,
+			Uplink:    func(string) (wificapture.Uplink, error) { return wificapture.UplinkNone, nil },
+			WaysOut:   func(string) (wificapture.WaysOut, error) { return wificapture.WaysOut{}, nil },
+			Ended:     s.auditWiFiCaptureEnded,
+			GivenBack: func(string) {},
+			Rest:      func(string) time.Duration { return 0 },
 			Owed: func(string) string {
 				if f.backErr != nil {
 					return "sudo put it back"
@@ -146,7 +152,7 @@ func TestWiFiCaptureStartsAndStops(t *testing.T) {
 	got := readWiFiCapture(t, serveAs(s, authedRequest(t, s, http.MethodGet, wifiCapturePath, "viewer", "")))
 	require.Equal(t, WiFiCaptureResponse{
 		Supported: true, State: "off", RestoreCommand: radio.RestoreCommand,
-		Cards: []WiFiCaptureCard{{Name: f.card, Network: "office"}},
+		Cards: []WiFiCaptureCard{{Name: f.card}},
 	}, got)
 
 	got = readWiFiCapture(t, startWiFiCapture(t, s, startBody(f)))
@@ -223,6 +229,18 @@ func TestWiFiCaptureRefusals(t *testing.T) {
 			code: apierr.Precondition, message: "only way to its network",
 		},
 		{
+			name: "on a network", wifi: fakeWiFi{path: radio.PathElsewhere, connected: true},
+			listed: refusalConnected, code: apierr.Precondition, message: "not connected", hint: "second Wi-Fi adapter",
+		},
+		{
+			name: "it joined a network just now", wifi: fakeWiFi{path: radio.PathElsewhere, enableErr: wificapture.ErrConnected},
+			code: apierr.Precondition, message: "not connected", hint: "second Wi-Fi adapter",
+		},
+		{
+			name: "released moments ago", wifi: fakeWiFi{path: radio.PathElsewhere, enableErr: wificapture.ErrReleased},
+			code: apierr.Precondition, message: "released moments ago", hint: "half a minute",
+		},
+		{
 			name: "nothing manages the card", wifi: fakeWiFi{path: radio.PathElsewhere, enableErr: radio.ErrUnmanaged},
 			code: apierr.Precondition, message: "Nothing on the Seed host manages",
 		},
@@ -259,6 +277,7 @@ func TestWiFiCaptureRefusals(t *testing.T) {
 			s, audited := wifiCaptureServer(t, &tt.wifi, !tt.unapproved)
 			got := readWiFiCapture(t, serveAs(s, authedRequest(t, s, http.MethodGet, wifiCapturePath, "admin", "")))
 			require.Equal(t, tt.listed, got.Cards[0].Refusal)
+			require.Equal(t, tt.listed != "", got.Cards[0].Network != "", "the network only of a card that is refused")
 
 			body := tt.body
 			if body == "" {
