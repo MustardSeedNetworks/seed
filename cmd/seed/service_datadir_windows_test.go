@@ -316,3 +316,59 @@ func TestCommandsFollowNoLinkOfAnotherAccount(t *testing.T) {
 		t.Errorf("findInstall = %+v; want the link refused", in)
 	}
 }
+
+// Another way to write the service's configuration does not get a command past the
+// checks of the service's folders.
+func TestTheGuardsKnowTheServicesConfigByEveryName(t *testing.T) {
+	opts := testDirOptions(t)
+	base := privateTempDir(t)
+	system := servicePathsUnder(filepath.Join(base, "service"))
+	if _, err := prepareServiceDirs(system, opts); err != nil {
+		t.Fatal(err)
+	}
+	applyDACLForTest(t, system.LogDir, usersWrite)
+	link := filepath.Join(base, "link")
+	if out, err := exec.CommandContext(t.Context(), "cmd", "/c", "mklink", "/J", link, system.ConfigDir).
+		CombinedOutput(); err != nil {
+		t.Fatalf("mklink: %v: %s", err, out)
+	}
+	check := func(when string) {
+		for _, name := range []string{
+			system.ConfigFile, strings.ToUpper(system.ConfigFile), `\\?\` + system.ConfigFile,
+			filepath.Join(link, filepath.Base(system.ConfigFile)),
+		} {
+			if err := checkElevation(name, system.ConfigFile, false); err == nil {
+				t.Errorf("%s, %s: no elevation asked", when, name)
+			}
+			if err := checkSystemTree(name, system, opts); !errors.Is(err, securedir.ErrUnsafeAccess) {
+				t.Errorf("%s, %s: checkSystemTree = %v, want ErrUnsafeAccess", when, name, err)
+			}
+		}
+	}
+	check("before the first start")
+	if err := os.WriteFile(system.ConfigFile, nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	check("with a configuration")
+}
+
+// A restore gives the TLS key the access that the daemon asks for.
+func TestARestoredKeyTrustsWhatTheServiceDoes(t *testing.T) {
+	system := paths.Resolve(paths.ModeSystem)
+	own := t.TempDir()
+	ownConfig, ownKey := filepath.Join(own, "seed.json"), filepath.Join(own, "certs", "key.pem")
+	serviceKey := filepath.Join(system.CertDir, "key.pem")
+	for name, tt := range map[string]struct {
+		layout  layout
+		account bool
+	}{
+		"the service's":                    {layout{ConfigPath: system.ConfigFile, KeyFile: serviceKey}, false},
+		"its key elsewhere":                {layout{ConfigPath: system.ConfigFile, KeyFile: ownKey}, false},
+		"another configuration on its key": {layout{ConfigPath: ownConfig, KeyFile: serviceKey}, false},
+		"a user's own":                     {layout{ConfigPath: ownConfig, KeyFile: ownKey}, true},
+	} {
+		if got := tt.layout.keyTrust().ExtraTrustedSIDs; (len(got) > 0) != tt.account {
+			t.Errorf("%s: the key trusts %v", name, got)
+		}
+	}
+}

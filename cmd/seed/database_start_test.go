@@ -8,7 +8,6 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
-	"runtime"
 	"strconv"
 	"strings"
 	"testing"
@@ -27,9 +26,6 @@ const damagedDatabase = "this is not a SQLite database, but it is somebody's dat
 func TestServeRefusesADatabaseItCannotOpen(t *testing.T) {
 	if testing.Short() {
 		t.Skip("starts a real daemon; -short skips it")
-	}
-	if runtime.GOOS == "windows" {
-		t.Skip("the built binary is seed.exe there")
 	}
 	bin := buildSeedBinary(t)
 	runDir := t.TempDir()
@@ -70,9 +66,6 @@ func TestServeRefusesACredentialKeyItCannotRead(t *testing.T) {
 	if testing.Short() {
 		t.Skip("starts a real daemon; -short skips it")
 	}
-	if runtime.GOOS == "windows" {
-		t.Skip("the built binary is seed.exe there")
-	}
 	bin := buildSeedBinary(t)
 	runDir := t.TempDir()
 	writeQuietConfig(t, filepath.Join(runDir, "seed.json"), 19544)
@@ -94,9 +87,6 @@ func TestServeRefusesACredentialKeyItCannotRead(t *testing.T) {
 func TestServeRefusesAConfigItCannotRead(t *testing.T) {
 	if testing.Short() {
 		t.Skip("starts a real daemon; -short skips it")
-	}
-	if runtime.GOOS == "windows" {
-		t.Skip("the built binary is seed.exe there")
 	}
 	runDir := t.TempDir()
 	if err := os.WriteFile(filepath.Join(runDir, "seed.json"), []byte(`{"server":`), 0o600); err != nil {
@@ -131,13 +121,22 @@ func daemonCommand(ctx context.Context, bin, runDir string) *exec.Cmd {
 	cmd := exec.CommandContext(ctx, bin, "serve", "--config", filepath.Join(runDir, "seed.json"),
 		"--cert-dir", filepath.Join(runDir, "certs"), "--data-dir", filepath.Join(runDir, "state"))
 	cmd.Dir = runDir
-	cmd.Env = append(os.Environ(), "HOME="+runDir,
-		"XDG_CONFIG_HOME="+filepath.Join(runDir, "config"),
-		"XDG_DATA_HOME="+filepath.Join(runDir, "data"),
-		"XDG_STATE_HOME="+filepath.Join(runDir, "state"),
-		"XDG_CACHE_HOME="+filepath.Join(runDir, "cache"),
-	)
+	cmd.Env = homeIn(runDir)
 	return cmd
+}
+
+// homeIn is the environment of a program whose user has the home directory dir.
+func homeIn(dir string) []string {
+	return append(os.Environ(),
+		"HOME="+dir,
+		"XDG_CONFIG_HOME="+filepath.Join(dir, "config"),
+		"XDG_DATA_HOME="+filepath.Join(dir, "data"),
+		"XDG_STATE_HOME="+filepath.Join(dir, "state"),
+		"XDG_CACHE_HOME="+filepath.Join(dir, "cache"),
+		"USERPROFILE="+dir, // Windows
+		"APPDATA="+filepath.Join(dir, "config"),
+		"LOCALAPPDATA="+filepath.Join(dir, "data"),
+	)
 }
 
 // The status in the units and the one the daemon exits with are one contract

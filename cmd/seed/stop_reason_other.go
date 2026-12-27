@@ -13,7 +13,7 @@ import (
 // whyNotRunning names the command that shows why the installed service stopped: the
 // log keeps that here. It is empty for an install that is not the service's.
 func whyNotRunning(configPath string) string {
-	if !sameConfigPath(configPath, paths.Resolve(paths.ModeSystem).ConfigFile) {
+	if !paths.MayBeSameFile(configPath, paths.Resolve(paths.ModeSystem).ConfigFile) {
 		return ""
 	}
 	return logCommand(runtime.GOOS)

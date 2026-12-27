@@ -42,7 +42,7 @@ func whyNotRunning(configPath string) string {
 		return whereReason(err)
 	}
 	own := firstSet(winservice.Setting(env, "SEED_CONFIG_PATH"), paths.Resolve(paths.ModeSystem).ConfigFile)
-	if !sameConfigPath(configPath, own) {
+	if !paths.MayBeSameFile(configPath, own) {
 		return ""
 	}
 	line, err := stopReasonLine(seedService())

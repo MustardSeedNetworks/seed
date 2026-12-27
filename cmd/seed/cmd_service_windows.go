@@ -101,7 +101,11 @@ func (p *seedProgram) prepare() (func(context.Context) error, error) {
 		return nil, err
 	}
 	p.configPath = paths.ResolveConfigPath(p.state.cfgFile, paths.ModeSystem)
-	if sameConfigPath(p.configPath, system.ConfigFile) {
+	packaged, err := securedir.SameFile(p.configPath, system.ConfigFile)
+	if err != nil {
+		return nil, fmt.Errorf("look at the configuration file %s: %w", p.configPath, err)
+	}
+	if packaged {
 		p.configPath = sp.ConfigFile
 	}
 	// The single-instance lock is what `seed status` and the write guards read.

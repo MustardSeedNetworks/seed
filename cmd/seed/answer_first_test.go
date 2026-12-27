@@ -13,7 +13,6 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
-	"runtime"
 	"slices"
 	"strings"
 	"testing"
@@ -50,9 +49,6 @@ func logged(log, either string) bool {
 func TestNothingIsSavedBeforeSeedMayAnswer(t *testing.T) {
 	if testing.Short() {
 		t.Skip("starts a real daemon; -short skips it")
-	}
-	if runtime.GOOS == "windows" {
-		t.Skip("the built binary is seed.exe there")
 	}
 	bin := buildSeedBinary(t)
 	for i, mayAnswer := range []bool{true, false} {
