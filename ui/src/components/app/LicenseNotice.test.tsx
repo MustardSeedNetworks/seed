@@ -65,7 +65,7 @@ describe('LicenseNotice', () => {
     await i18n.changeLanguage('en');
   });
 
-  it.each([
+  it.each<[string, LicenseStatus | null]>([
     ['still loading', null],
     ['Free with no license', free],
     ['a live license', pro],
@@ -86,6 +86,16 @@ describe('LicenseNotice', () => {
     expect(screen.getByTestId('license-fix-command')).toHaveTextContent(
       'sudo -u seed seed license move --from',
     );
+  });
+
+  it.each([
+    ['en', 'Enter a new license key.'],
+    ['es', 'Escriba una clave de licencia nueva.'],
+  ])('asks for a new key when the saved one does not verify (%s)', async (language, text) => {
+    await i18n.changeLanguage(language);
+    status = { ...misplaced, reason: 'unverified' };
+    render(<LicenseNotice />);
+    expect(screen.getByTestId('license-notice')).toHaveTextContent(text);
   });
 
   it('says a run is on a lower edition than the last', () => {
@@ -252,6 +262,38 @@ describe('LicenseSettings', () => {
     expect(screen.queryByTestId('license-notice')).toBeNull();
     render(<LicenseSettings />);
     expect(screen.getByTestId('license-history')).toHaveTextContent('Jan 21, 2027');
+  });
+
+  it('sends the holder of a withdrawn key for a new one, and offers no command', () => {
+    status = {
+      ...free,
+      reason: 'withdrawn',
+      fix: { file: '/etc/seed/.license', command: 'sudo seed license activate', shell: 'posix' },
+    };
+    render(<LicenseSettings />);
+    const problem = screen.getByTestId('license-problem');
+    expect(problem).toHaveTextContent('This license key is no longer valid.');
+    expect(screen.getByTestId('license-new-key')).toHaveTextContent(
+      'Contact Mustard Seed Networks for a new key, then enter it in Settings > Account > License.',
+    );
+    expect(screen.queryByTestId('license-fix-command')).toBeNull();
+  });
+
+  it.each([
+    [true, 'Set the date and time of the computer Seed runs on, then restart Seed.'],
+    [false, 'Ask an administrator to set the date and time of the computer Seed runs on'],
+  ])('sends a trial without a valid start to the clock (administrator: %s)', (admin, step) => {
+    isAdmin = admin;
+    status = {
+      ...free,
+      reason: 'trialStart',
+      fix: { file: '/etc/seed/.license', command: 'sudo seed license activate', shell: 'posix' },
+    };
+    render(<LicenseNotice />);
+    const notice = screen.getByTestId('license-notice');
+    expect(notice).toHaveTextContent('Your trial has no valid start date');
+    expect(notice).toHaveTextContent(step);
+    expect(screen.queryByTestId('license-fix-command')).toBeNull();
   });
 
   it('opens on a problem and shows its fix', () => {

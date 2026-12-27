@@ -6,6 +6,7 @@ import (
 	"errors"
 	"net/http"
 	"sync"
+	"time"
 
 	"github.com/MustardSeedNetworks/roots/pkg/apierr"
 	fnd "github.com/MustardSeedNetworks/roots/pkg/license"
@@ -82,7 +83,7 @@ func (s *Server) handleLicenseActivate(w http.ResponseWriter, r *http.Request) {
 	s.saveLicense(w, r, auditLicenseActivated, func(m *license.Manager) (string, *licenseRefusal) {
 		key := s.keyVerifier().Validate(req.LicenseKey)
 		if !key.Valid {
-			return "", keyRefused(key.Reason, key.ErrorMsg, key.Hint)
+			return "", keyRefused(r, key.Reason, key.ExpiresAt)
 		}
 		if m.IsActivated() {
 			if !req.Replace {
@@ -94,7 +95,7 @@ func (s *Server) handleLicenseActivate(w http.ResponseWriter, r *http.Request) {
 		}
 		res := m.Activate(req.LicenseKey)
 		if !res.Success {
-			return "", keyNotSaved(r, res)
+			return "", keyNotSaved(r, res, key.ExpiresAt)
 		}
 		return license.Tier(res.Tier).String(), nil
 	})
@@ -126,6 +127,10 @@ func (s *Server) saveLicense(
 	mgr, err := s.newLicenseManager()
 	if err != nil {
 		logging.FromContext(r.Context()).ErrorContext(r.Context(), "license manager init failed", "error", err)
+		if reason := license.RejectedFor(err); reason != "" {
+			writeErr(w, r, reasonErr(r, apierr.Unavailable, reason, nil))
+			return
+		}
 		writeErr(w, r, localErr(r, apierr.Unavailable, "errors.license.unavailable", "errors.license.unavailableHint"))
 		return
 	}
@@ -167,27 +172,45 @@ func errReplacesLicense(r *http.Request, m *license.Manager, next license.Tier) 
 		loc.T(hint)).WithField(licenseReplaceField)
 }
 
-// keyRefused is why a key was not accepted.
-func keyRefused(reason fnd.Reason, message, hint string) *licenseRefusal {
-	return &licenseRefusal{reason: string(reason), err: apierr.Invalid("licenseKey", message, hint)}
+// keyRefused is why a key that ends at expires was not accepted.
+func keyRefused(r *http.Request, reason fnd.Reason, expires time.Time) *licenseRefusal {
+	date := map[string]any{"date": expires.UTC().Format(time.DateOnly)}
+	return &licenseRefusal{
+		reason: string(reason),
+		err:    reasonErr(r, apierr.InvalidInput, reason, date).WithField("licenseKey"),
+	}
+}
+
+// reasonErr is a refusal for a reason of roots, in the caller's language.
+func reasonErr(r *http.Request, code apierr.Code, reason fnd.Reason, data map[string]any) *apierr.Error {
+	key, loc := "errors.license.reason."+string(reason), i18n.FromRequest(r)
+	return apierr.New(code, loc.TWithData(key+".message", data), loc.T(key+".hint"))
 }
 
 // keyNotSaved is a key that passed the check and was not saved: refused after
 // all, such as one that ended in between, or not written.
-func keyNotSaved(r *http.Request, res *license.ActivationResult) *licenseRefusal {
+func keyNotSaved(r *http.Request, res *license.ActivationResult, expires time.Time) *licenseRefusal {
 	if res.Reason != "" {
-		return keyRefused(res.Reason, res.Message, res.Hint)
+		return keyRefused(r, res.Reason, expires)
 	}
 	return errLicenseNotSaved(r, res)
 }
 
 // trialRefused is why a trial was not started.
 func trialRefused(r *http.Request, m *license.Manager, res *license.ActivationResult) *licenseRefusal {
+	return trialRefusal(r, license.InactiveReason(m), m.LoadStatus().Usable(), res)
+}
+
+func trialRefusal(r *http.Request, saved string, usable bool, res *license.ActivationResult) *licenseRefusal {
 	switch {
-	case !m.LoadStatus().Usable():
-		return trialConflict(r, m.LoadStatus().String(), "errors.license.trialUnusable")
-	case license.InactiveReason(m) == license.ReasonOtherDevice:
-		return trialConflict(r, license.ReasonOtherDevice, "errors.license.trialOtherDevice")
+	case saved == license.ReasonWithdrawn:
+		return &licenseRefusal{reason: saved, err: reasonErr(r, apierr.Conflict, fnd.ReasonWithdrawn, nil)}
+	case !usable:
+		return trialConflict(r, saved, "errors.license.trialUnusable")
+	case saved == license.ReasonOtherDevice:
+		return trialConflict(r, saved, "errors.license.trialOtherDevice")
+	case res.Reason == fnd.ReasonTrialUsed:
+		return &licenseRefusal{reason: string(res.Reason), err: reasonErr(r, apierr.Conflict, res.Reason, nil)}
 	case res.Reason != "":
 		return trialConflict(r, string(res.Reason), "errors.license.trialEnded")
 	case res.IsTrialMode:

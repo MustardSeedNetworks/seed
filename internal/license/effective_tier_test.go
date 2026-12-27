@@ -4,8 +4,10 @@ package license_test
 
 import (
 	"bytes"
+	"encoding/base64"
 	"os"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	fnd "github.com/MustardSeedNetworks/roots/pkg/license"
@@ -20,6 +22,7 @@ type stateCase struct {
 	write      func(t *testing.T, dir string)
 	wantStatus fnd.LoadStatus
 	wantTier   license.Tier
+	wantReason string
 	wantTrial  bool
 }
 
@@ -42,24 +45,52 @@ func TestStateOnDiskFailsClosed(t *testing.T) {
 			write:      writeDirectory,
 			wantStatus: fnd.StatusUnreadable,
 			wantTier:   license.TierFree,
+			wantReason: fnd.StatusUnreadable.String(),
 		},
 		{
 			name:       "malformed state is Free and keeps its file",
 			write:      writeGarbage,
 			wantStatus: fnd.StatusMalformed,
 			wantTier:   license.TierFree,
+			wantReason: fnd.StatusMalformed.String(),
 		},
 		{
 			name:       "a Pro state no signature backs is Free, not below it",
 			write:      writeUnbackedPro,
 			wantStatus: fnd.StatusUnverified,
 			wantTier:   license.TierFree,
+			wantReason: fnd.StatusUnverified.String(),
 		},
 		{
 			name:       "an expired trial is Free and cannot start another",
 			write:      writeTrial(license.TrialDays + 1),
 			wantStatus: fnd.StatusLoaded,
 			wantTier:   license.TierFree,
+			wantReason: license.ReasonTrialExpired,
+		},
+		{
+			name:       "a trial that has not begun is Free and cannot start another",
+			write:      writeTrial(-1),
+			wantStatus: fnd.StatusUnverified,
+			wantTier:   license.TierFree,
+			wantReason: license.ReasonTrialStart,
+		},
+		{
+			name: "a trial without a start is Free and cannot start another",
+			write: func(t *testing.T, dir string) {
+				t.Helper()
+				licensetest.WriteState(t, dir, license.ActivationState{DeviceHash: thisDevice(t), IsTrialMode: true})
+			},
+			wantStatus: fnd.StatusUnverified,
+			wantTier:   license.TierFree,
+			wantReason: license.ReasonTrialStart,
+		},
+		{
+			name:       "a trial sealed on another device is not a trial with a wrong start",
+			write:      writeForeignTrial,
+			wantStatus: fnd.StatusMalformed,
+			wantTier:   license.TierFree,
+			wantReason: fnd.StatusMalformed.String(),
 		},
 		{
 			name:       "a live trial grants Pro",
@@ -78,6 +109,43 @@ func TestStateOnDiskFailsClosed(t *testing.T) {
 	}
 }
 
+// TestTheTrialGoesOnOnceTheClockIsRight starts a trial, loads it on a clock that
+// is a day behind and then on the right one: it is the same trial.
+func TestTheTrialGoesOnOnceTheClockIsRight(t *testing.T) {
+	t.Parallel()
+	dir := t.TempDir()
+	at := func(after time.Duration, do func(*testing.T, *license.Manager)) {
+		synctest.Test(t, func(t *testing.T) {
+			time.Sleep(after)
+			mgr, err := license.NewManagerWithDir(dir)
+			if err != nil {
+				t.Fatal(err)
+			}
+			do(t, mgr)
+		})
+	}
+	const day = 24 * time.Hour
+
+	at(day, func(t *testing.T, m *license.Manager) {
+		if res := m.StartTrial(); !res.Success {
+			t.Fatal(res.Message)
+		}
+	})
+	at(0, func(t *testing.T, m *license.Manager) {
+		if got := license.InactiveReason(m); got != license.ReasonTrialStart {
+			t.Errorf("reason %q, want %q", got, license.ReasonTrialStart)
+		}
+		if res := m.StartTrial(); res.Success {
+			t.Errorf("another trial started: %+v", res)
+		}
+	})
+	at(3*day, func(t *testing.T, m *license.Manager) {
+		if got := m.TrialDaysRemaining(); got != license.TrialDays-2 || !m.IsActivated() {
+			t.Errorf("%d days left, in force %v; want %d", got, m.IsActivated(), license.TrialDays-2)
+		}
+	})
+}
+
 func checkStateOnDisk(t *testing.T, tc stateCase) {
 	t.Helper()
 	dir := t.TempDir()
@@ -93,6 +161,9 @@ func checkStateOnDisk(t *testing.T, tc stateCase) {
 	}
 	if got := license.EffectiveTier(mgr); got != tc.wantTier {
 		t.Errorf("EffectiveTier = %s, want %s", got, tc.wantTier)
+	}
+	if got := license.InactiveReason(mgr); got != tc.wantReason {
+		t.Errorf("InactiveReason = %q, want %q", got, tc.wantReason)
 	}
 
 	res := mgr.StartTrial()
@@ -148,6 +219,21 @@ func writeTrial(daysAgo int) func(t *testing.T, dir string) {
 			TrialStartedAt: time.Now().AddDate(0, 0, -daysAgo),
 			IsTrialMode:    true,
 		})
+	}
+}
+
+// writeForeignTrial leaves a sealed trial that this device's key does not open.
+func writeForeignTrial(t *testing.T, dir string) {
+	t.Helper()
+	writeTrial(-1)(t, dir)
+	path := licensetest.Path(dir)
+	sealed, err := base64.StdEncoding.DecodeString(string(snapshot(t, path)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	sealed[len(sealed)-1] ^= 1
+	if err = os.WriteFile(path, []byte(base64.StdEncoding.EncodeToString(sealed)), 0o600); err != nil {
+		t.Fatal(err)
 	}
 }
 

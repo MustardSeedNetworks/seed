@@ -106,13 +106,15 @@ type LicenseStatusResponse struct {
 	// mistaken for "no features".
 	Features []string `json:"features"`
 	// Reason says why a licence that is present grants nothing: "expired",
-	// "trialExpired", "otherDevice", or the load status of a file that could
-	// not be used. "misplaced" is a file where Seed used to keep it, and
-	// "missing" none on a host whose last run had one. "unavailable" is a host
-	// on which licensing could not start. Absent when the licence
-	// is live or there never was one.
-	Reason string `json:"reason,omitempty"`
-	// Fix is the file Reason is about and the command to run on the host.
+	// "trialExpired", "trialStart" (a trial whose start is missing or in the
+	// future), "otherDevice", "withdrawn", or the load status of a file
+	// that could not be used. "misplaced" is a file where Seed used to keep it,
+	// "missing" none on a host whose last run had one, and "unavailable" a host
+	// on which licensing could not start. Absent when the licence is live or
+	// there never was one.
+	Reason string `json:"reason,omitempty" jsonschema:"enum=unreadable,enum=malformed,enum=unverified,enum=withdrawn,enum=expired,enum=trialExpired,enum=trialStart,enum=otherDevice,enum=misplaced,enum=missing,enum=unavailable"`
+	// Fix is the file Reason is about and the command to run on the host. Only
+	// an administrator gets it: it names a path.
 	Fix *securedir.HostStep `json:"fix,omitempty"`
 	// PreviousTier is the last run's edition when this run started below it.
 	PreviousTier string `json:"previousTier,omitempty"`
@@ -169,7 +171,10 @@ func (s *Server) handleLicenseStatus(w http.ResponseWriter, r *http.Request) {
 	// force; only the live grant reaches the fields below.
 	if !inForce {
 		if problem := s.licenseStart.currentProblem(mgr); problem != nil {
-			resp.Reason, resp.Fix = problem.Reason, problem.HostStep()
+			resp.Reason = problem.Reason
+			if s.callerIsAdmin(r) {
+				resp.Fix = problem.HostStep()
+			}
 		}
 		apierr.WriteJSON(w, r, logging.FromContext(r.Context()), http.StatusOK, resp)
 		return

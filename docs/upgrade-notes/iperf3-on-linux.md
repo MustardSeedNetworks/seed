@@ -1,0 +1,1 @@
+- **iperf3 tests on Linux:** install iperf3 from your system. The `.deb` and `.rpm` don't contain it yet, and `seed install` from the `.tar.gz` doesn't copy it along yet. Seed supports iperf3 3.17 or later.

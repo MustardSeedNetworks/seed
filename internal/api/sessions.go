@@ -6,6 +6,7 @@ package api
 // random per start for the same reason, which is why auth.jwt_secret is gone.
 
 import (
+	"context"
 	"fmt"
 	"time"
 
@@ -35,8 +36,10 @@ func newSessions(epoch func(account string) uint64, csrfMgr *csrf.Manager) (*ses
 		Issuer:       sessionIssuer,
 		CookiePrefix: sessionCookiePrefix,
 		Lifetime:     sessionLifetime,
-		Epoch:        epoch,
-		CSRF:         csrfMgr,
+		Epoch: func(_ context.Context, account string) (uint64, error) {
+			return epoch(account), nil
+		},
+		CSRF: csrfMgr,
 	})
 	if err != nil {
 		return nil, fmt.Errorf("session manager: %w", err)

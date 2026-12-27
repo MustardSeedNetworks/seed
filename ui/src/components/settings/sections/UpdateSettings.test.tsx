@@ -39,6 +39,7 @@ const found: Partial<UpdateResponse> = {
     running: '0.300.0',
     latest: '0.302.0',
     available: true,
+    failed: false,
     notesUrl: 'https://github.com/MustardSeedNetworks/seed/releases/tag/v0.302.0',
   },
 };
@@ -135,6 +136,38 @@ describe('UpdateSettings', () => {
     expect(screen.queryByTestId('update-check-now')).not.toBeInTheDocument();
     expect(await screen.findByTestId('update-changelog')).toBeInTheDocument();
     expect(screen.queryByTestId('update-rollback')).not.toBeInTheDocument();
+  });
+
+  it('tells a viewer that a check and an update failed, and who can see why', async () => {
+    role = 'viewer';
+    state = makeState({
+      settings: { mode: 'check', source: 'own' },
+      availability: {
+        checkedAt: '2026-12-14T12:00:00Z',
+        running: '0.300.0',
+        available: false,
+        failed: true,
+      },
+      lastAttempt: {
+        at: '2026-12-15T03:10:00Z',
+        outcome: 'failed',
+        from: '0.300.0',
+        to: '0.301.0',
+        cutShort: false,
+        detailsHidden: true,
+      },
+    });
+    renderSection();
+
+    const check = await screen.findByTestId('update-check-result');
+    expect(check).toHaveTextContent(/could not be read\. An administrator can see the details\.$/);
+    expect(check).toHaveClass('text-status-error');
+    expect(screen.getByTestId('update-source')).toHaveTextContent(
+      'a mirror or folder set on the Seed host',
+    );
+    expect(screen.getByTestId('update-last-attempt')).toHaveTextContent(
+      /: failed An administrator can see the details\.$/,
+    );
   });
 
   it('renders each release body as text, never as markup', async () => {

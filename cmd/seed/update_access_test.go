@@ -22,6 +22,7 @@ import (
 
 	"github.com/MustardSeedNetworks/seed/internal/api"
 	"github.com/MustardSeedNetworks/seed/internal/database"
+	"github.com/MustardSeedNetworks/seed/internal/license/licensetest"
 )
 
 // rolledBack is an install whose older state was just put back, and the
@@ -285,6 +286,53 @@ func TestUpdaterRollbackKeepsAccess(t *testing.T) {
 			assert.Equal(t, accessKept, in.accounts())
 			assert.Zero(t, in.validTokens())
 		})
+	}
+}
+
+// undoneUpdate updates in, calls since when the new version is up, and undoes the
+// update: because it fails, or because somebody asks for it.
+func undoneUpdate(t *testing.T, in *opsInstall, fails bool, since func()) {
+	t.Helper()
+	install := &fakeInstall{}
+	updater := updaterFor(in, testUpdateAccess(in), install, "1.0.0")
+	updater.HealthTimeout = time.Second
+	updater.Health = func(_ context.Context, version string) error {
+		if version == "1.0.0" {
+			return nil
+		}
+		since()
+		if fails {
+			return errors.New("not up")
+		}
+		return nil
+	}
+	_, err := updater.Run(t.Context())
+	if fails {
+		require.ErrorIs(t, err, update.ErrRolledBack)
+		return
+	}
+	require.NoError(t, err)
+	requestRollback(t, in)
+	_, err = updaterFor(in, testUpdateAccess(in), install, "1.1.0").Run(t.Context())
+	require.NoError(t, err)
+}
+
+// TestUpdaterRollbackKeepsTheLicense: with the database in the license's folder,
+// the license there is the current one after an undone and after a failed update.
+func TestUpdaterRollbackKeepsTheLicense(t *testing.T) {
+	for _, before := range []string{"", "before"} {
+		for _, fails := range []bool{false, true} {
+			t.Run(fmt.Sprintf("had one %v, failed %v", before != "", fails), func(t *testing.T) {
+				in, _ := backedUp(t, nil)
+				file := licensetest.Path(filepath.Dir(in.dbPath))
+				if before != "" {
+					in.writeFile(file, before)
+				}
+				undoneUpdate(t, in, fails, func() { in.writeFile(file, "since") })
+				got, _ := in.read(file)
+				assert.Equal(t, "since", got)
+			})
+		}
 	}
 }
 

@@ -87,6 +87,7 @@ export function UpdateLastAttempt({
       {attempt.error && attempt.cause !== 'in_use'
         ? t('update.lastAttemptError', { time, outcome, reason: attempt.error })
         : t('update.lastAttempt', { time, outcome })}
+      {attempt.detailsHidden ? <span className="block"> {t('update.detailsForAdmin')}</span> : null}
     </p>
   );
 }

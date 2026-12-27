@@ -178,9 +178,13 @@ func unusableLicenses(t *testing.T, issuer licensetest.Issuer) map[string]unusab
 		}
 	}
 	return map[string]unusableLicense{
-		"ended":          {state(time.Now().Add(-time.Hour), thisDevice(t), ""), "has ended", "expired"},
-		"another device": {state(time.Time{}, "another-device", ""), "activated on another one", "otherDevice"},
-		"tampered":       {state(time.Time{}, thisDevice(t), "x"), "cannot use", "unverified"},
+		"ended": {state(time.Now().Add(-time.Hour), thisDevice(t), ""), "has ended", "expired"},
+		"another device": {
+			state(time.Time{}, "another-device", ""),
+			"cannot be opened on this computer",
+			"otherDevice",
+		},
+		"tampered": {state(time.Time{}, thisDevice(t), "x"), "cannot use", "unverified"},
 		"damaged": {func(dir string) {
 			if err := os.WriteFile(licensetest.Path(dir), []byte("garbage"), 0o600); err != nil {
 				t.Fatal(err)
@@ -234,12 +238,12 @@ func TestLicenseTrialRefusedOverAWorkingLicense(t *testing.T) {
 func TestLicenseKeyRefusedWhenItIsSaved(t *testing.T) {
 	r := httptest.NewRequest(http.MethodPost, activatePath, http.NoBody)
 	refused := keyNotSaved(r, &license.ActivationResult{
-		Reason: fnd.ReasonExpired, Message: "The license expired on 2026-12-23.", Hint: "Renew it.",
-	})
+		Reason: fnd.ReasonExpired,
+	}, time.Date(2026, 12, 23, 0, 0, 0, 0, time.UTC))
 	w := httptest.NewRecorder()
 	writeErr(w, r, refused.err)
 	if w.Code != http.StatusBadRequest || refused.reason != "expired" ||
-		!strings.Contains(w.Body.String(), "2026-12-23") {
+		!strings.Contains(w.Body.String(), "The license expired on 2026-12-23 (UTC).") {
 		t.Errorf("%d %s, reason %s", w.Code, w.Body, refused.reason)
 	}
 }

@@ -6038,6 +6038,18 @@ components:
                 previousTier:
                     type: string
                 reason:
+                    enum:
+                        - unreadable
+                        - malformed
+                        - unverified
+                        - withdrawn
+                        - expired
+                        - trialExpired
+                        - trialStart
+                        - otherDevice
+                        - misplaced
+                        - missing
+                        - unavailable
                     type: string
                 restartFor:
                     type: string
@@ -11719,6 +11731,8 @@ components:
                     type: string
                 cutShort:
                     type: boolean
+                detailsHidden:
+                    type: boolean
                 error:
                     type: string
                 from:
@@ -11755,6 +11769,8 @@ components:
                     type: string
                 error:
                     type: string
+                failed:
+                    type: boolean
                 latest:
                     type: string
                 notesUrl:
@@ -11765,6 +11781,7 @@ components:
                 - checkedAt
                 - running
                 - available
+                - failed
             type: object
         UpdateChangelogResponse:
             additionalProperties: false

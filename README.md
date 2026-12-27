@@ -115,6 +115,10 @@ Or grab an artifact from the [releases page](https://github.com/MustardSeedNetwo
 `.zip` for Windows, or on macOS the `.pkg`. Packages are built only by `release.yml` on a tag — there is
 no local packaging target.
 
+Supported Linux systems: Ubuntu 24.04 LTS or later, Debian 13 or later, RHEL 10
+and its rebuilds (Rocky, AlmaLinux), and the Fedora releases that Fedora still
+supports; x86_64 and ARM64.
+
 On macOS, Seed supports **Apple silicon (arm64) only**; there is no Intel build.
 Install the `.pkg`, which puts Seed in `/usr/local/seed` and starts it as a
 launchd daemon. Upgrading keeps your config (`/etc/seed`), data and certificates
@@ -137,7 +141,8 @@ SYSTEM and Administrators. It adds a firewall rule for port 8443 on the Domain
 and Private profiles only (`FIREWALL=0` skips it), trusts Seed's certificate
 (`TRUSTCERT=0` skips it), and when Npcap is missing offers the official Npcap
 installer, which packet capture needs. Uninstalling keeps
-`C:\ProgramData\Seed` unless you pass `PURGE=1`. While an update is unfinished,
+`C:\ProgramData\Seed` unless you pass `PURGE=1`, which deletes the license with
+all other data, so keep the license key. While an update is unfinished,
 uninstalling fails: run `seed update` as administrator first, or uninstall with
 `msiexec /x <msi> PURGE=1` to delete everything without finishing it. For an unattended install:
 `msiexec /i seed-<version>-windows-amd64.msi /qn`. The MSI is not code-signed

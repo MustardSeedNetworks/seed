@@ -160,8 +160,10 @@ jobs:
       fail-fast: false
       matrix:
         include:
+          # It takes the C library from the system, and an iperf3 that was built on a
+          # newer Ubuntu asks for a newer one than the oldest supported Linux has.
           - arch: amd64
-            runner: ubuntu-latest
+            runner: ubuntu-24.04
           - arch: arm64
             runner: ubuntu-24.04-arm
     steps:
@@ -192,7 +194,7 @@ jobs:
       # apt-get it started (#1950).
       - name: Install missing build dependencies
         if: steps.probe-build-deps.outputs.needed == 'true'
-        uses: MustardSeedNetworks/.github/.github/actions/apt-install@ad1d898be85e55d36804f3a31345306b09fbe518 # v2.0.0
+        uses: MustardSeedNetworks/.github/.github/actions/apt-install@4489f0a63b82383e7eafde66f1b9f098e8945dd6 # v3.0.0
         timeout-minutes: 10
         with:
           packages: build-essential autoconf automake libtool
@@ -207,18 +209,35 @@ jobs:
           tar -xzf iperf3.tar.gz
           cd "iperf-${IPERF3_VERSION}"
           if [ ! -f configure ]; then ./bootstrap.sh || autoreconf -i; fi
-          ./configure --prefix=/tmp/iperf3-install --disable-shared --enable-static-bin
+          ./configure --prefix=/tmp/iperf3-install --disable-shared --without-openssl --without-sctp
           make -j"$(nproc)"
           make install
           mkdir -p ../dist
           cp /tmp/iperf3-install/bin/iperf3 ../dist/iperf3-linux-${{ matrix.arch }}
           chmod +x ../dist/iperf3-linux-${{ matrix.arch }}
+          cp LICENSE ../dist/iperf3-linux-${{ matrix.arch }}.LICENSE
+
+      - name: It needs the C library alone, and starts on the supported systems
+        shell: bash
+        env:
+          PROGRAM: dist/iperf3-linux-${{ matrix.arch }}
+        run: |
+          set -euo pipefail
+          needs=$(readelf --dynamic --wide "$PROGRAM" | sed -n 's/.*(NEEDED).*\[\(.*\)\]/\1/p')
+          echo "needs: ${needs//$'\n'/ }"
+          grep -qx 'libc\.so\.6' <<<"$needs" || { echo "::error::$PROGRAM is linked statically"; exit 1; }
+          other=$(grep -vxE '(libc|libm)\.so\.6|ld-linux[a-z0-9-]*\.so\.[0-9]' <<<"$needs") || true
+          [ -z "$other" ] || { echo "::error::$PROGRAM also needs $other"; exit 1; }
+          for image in ubuntu:24.04 debian:13 registry.fedoraproject.org/fedora:44; do
+            version=$(docker run --rm -v "$PWD/$PROGRAM:/iperf3:ro" "$image" /iperf3 --version)
+            echo "$image: ${version%%$'\n'*}"
+          done
 
       - name: Upload iperf3 artifact
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: iperf3-linux-${{ matrix.arch }}
-          path: dist/iperf3-linux-${{ matrix.arch }}
+          path: dist/iperf3-linux-${{ matrix.arch }}*
           retention-days: 1
 
   # =========================================================================
@@ -240,7 +259,7 @@ jobs:
       - name: Set up Node.js
         # The Node/npm pin lives in the composite action, same as ci.yml, so
         # the release path cannot drift from what CI tested against.
-        uses: MustardSeedNetworks/.github/.github/actions/setup-node@ad1d898be85e55d36804f3a31345306b09fbe518 # v2.0.0
+        uses: MustardSeedNetworks/.github/.github/actions/setup-node@4489f0a63b82383e7eafde66f1b9f098e8945dd6 # v3.0.0
         with:
           # No npm cache on the release path. This job's output is published
           # and attested, so a poisoned cache entry restored from a branch
@@ -326,7 +345,7 @@ jobs:
       # on (#1950). `update` stays on and strict, so an arch-mismatch drift
       # still fails loud rather than silently shipping a broken cross-build.
       - name: Install libpcap headers for amd64 + arm64
-        uses: MustardSeedNetworks/.github/.github/actions/apt-install@ad1d898be85e55d36804f3a31345306b09fbe518 # v2.0.0
+        uses: MustardSeedNetworks/.github/.github/actions/apt-install@4489f0a63b82383e7eafde66f1b9f098e8945dd6 # v3.0.0
         timeout-minutes: 10
         with:
           packages: libpcap-dev libpcap-dev:arm64 flex bison
@@ -396,10 +415,10 @@ jobs:
           install -m 0755 "$cosign_dir/cosign-linux-amd64" /usr/local/bin/cosign
 
       - name: Retry signing when Sigstore answers slowly
-        uses: MustardSeedNetworks/.github/.github/actions/cosign-retry@ad1d898be85e55d36804f3a31345306b09fbe518 # v2.0.0
+        uses: MustardSeedNetworks/.github/.github/actions/cosign-retry@4489f0a63b82383e7eafde66f1b9f098e8945dd6 # v3.0.0
 
       - name: Assert release toolchain matches go.mod
-        uses: MustardSeedNetworks/.github/.github/actions/repo-checks@ad1d898be85e55d36804f3a31345306b09fbe518 # v2.0.0
+        uses: MustardSeedNetworks/.github/.github/actions/repo-checks@4489f0a63b82383e7eafde66f1b9f098e8945dd6 # v3.0.0
         with:
           checks: release-go
 
@@ -423,10 +442,19 @@ jobs:
         run: goreleaser release --clean
 
       - name: Assert release binaries were built with the go.mod toolchain
-        uses: MustardSeedNetworks/.github/.github/actions/repo-checks@ad1d898be85e55d36804f3a31345306b09fbe518 # v2.0.0
+        uses: MustardSeedNetworks/.github/.github/actions/repo-checks@4489f0a63b82383e7eafde66f1b9f098e8945dd6 # v3.0.0
         with:
           checks: release-go
           args: dist
+
+      - name: Assert the programs run on the oldest supported Linux
+        uses: MustardSeedNetworks/.github/.github/actions/repo-checks@4489f0a63b82383e7eafde66f1b9f098e8945dd6 # v3.0.0
+        with:
+          checks: glibc
+          args: dist bin
+
+      - name: Assert Seed runs the iperf3 in its archive
+        run: ./scripts/test-archive-iperf3.sh dist/seed-*-linux-amd64.tar.gz
 
       - name: Verify release asset coverage
         run: go run ./cmd/verify-release-assets
@@ -512,7 +540,7 @@ jobs:
           "msi=seed-$version-windows-amd64.msi" >> $env:GITHUB_OUTPUT
 
       - name: Build the MSI
-        uses: MustardSeedNetworks/.github/.github/actions/windows-msi@ad1d898be85e55d36804f3a31345306b09fbe518 # v2.0.0
+        uses: MustardSeedNetworks/.github/.github/actions/windows-msi@4489f0a63b82383e7eafde66f1b9f098e8945dd6 # v3.0.0
         with:
           product-name: Seed
           version: ${{ steps.unpack.outputs.version }}
@@ -771,7 +799,7 @@ jobs:
 
       - name: Retry signing when Sigstore answers slowly
         if: ${{ github.event_name == 'push' && !inputs.dry_run }}
-        uses: MustardSeedNetworks/.github/.github/actions/cosign-retry@ad1d898be85e55d36804f3a31345306b09fbe518 # v2.0.0
+        uses: MustardSeedNetworks/.github/.github/actions/cosign-retry@4489f0a63b82383e7eafde66f1b9f098e8945dd6 # v3.0.0
 
       - name: SBOM, sign, and publish the .pkg
         if: ${{ github.event_name == 'push' && !inputs.dry_run }}
@@ -865,7 +893,7 @@ jobs:
 
       - name: Generate SLSA build-provenance attestation
         id: attest
-        uses: MustardSeedNetworks/.github/.github/actions/attest-provenance@ad1d898be85e55d36804f3a31345306b09fbe518 # v2.0.0
+        uses: MustardSeedNetworks/.github/.github/actions/attest-provenance@4489f0a63b82383e7eafde66f1b9f098e8945dd6 # v3.0.0
         with:
           subject-checksums: subjects.txt
 
@@ -884,7 +912,7 @@ jobs:
       # Fails when a breaking change is not on the page, which leaves the
       # release a draft.
       - name: Write the release page
-        uses: MustardSeedNetworks/.github/.github/actions/release-page@ad1d898be85e55d36804f3a31345306b09fbe518 # v2.0.0
+        uses: MustardSeedNetworks/.github/.github/actions/release-page@4489f0a63b82383e7eafde66f1b9f098e8945dd6 # v3.0.0
         with:
           tag: ${{ github.ref_name }}
 
@@ -901,7 +929,7 @@ jobs:
     permissions:
       contents: write       # GitHub shows a draft only to a token that can write
       id-token: write       # names the commit of the called workflow
-    uses: MustardSeedNetworks/.github/.github/workflows/release-gate.yml@ad1d898be85e55d36804f3a31345306b09fbe518 # v2.0.0
+    uses: MustardSeedNetworks/.github/.github/workflows/release-gate.yml@4489f0a63b82383e7eafde66f1b9f098e8945dd6 # v3.0.0
     with:
       product: seed
       tag: ${{ github.ref_name }}
@@ -942,7 +970,7 @@ jobs:
       # Last step on purpose: publishing makes the release immutable. Only the
       # files that the acceptance run tested are published.
       - name: Publish the tested release
-        uses: MustardSeedNetworks/.github/.github/actions/publish-tested-release@ad1d898be85e55d36804f3a31345306b09fbe518 # v2.0.0
+        uses: MustardSeedNetworks/.github/.github/actions/publish-tested-release@4489f0a63b82383e7eafde66f1b9f098e8945dd6 # v3.0.0
         with:
           tag: ${{ github.ref_name }}
           assets: ${{ needs.acceptance.outputs.assets }}

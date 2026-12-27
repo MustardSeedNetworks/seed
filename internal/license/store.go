@@ -3,6 +3,7 @@
 package license
 
 import (
+	"cmp"
 	"errors"
 	"fmt"
 	"io"
@@ -90,7 +91,12 @@ func (p *Problem) NextStep() string {
 	case fnd.StatusUnreadable.String():
 		return UnreadableStep(p.Cause)
 	case ReasonUnavailable:
-		return "fix the error, then restart Seed"
+		return cmp.Or(RejectedFor(p.Cause).Hint(), "fix the error, then restart Seed")
+	case ReasonTrialStart:
+		return "set the date and time of this computer, then restart Seed; if that does not help, run `" +
+			p.Command + "`, then restart Seed"
+	case ReasonWithdrawn:
+		return "contact Mustard Seed Networks for a new key, run `" + p.Command + "`, then restart Seed"
 	}
 	return "run `" + p.Command + "`, then restart Seed"
 }

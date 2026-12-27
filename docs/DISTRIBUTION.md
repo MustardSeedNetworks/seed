@@ -73,6 +73,10 @@ sudo dpkg -i seed_<version>_amd64.deb
 sudo rpm -i seed-<version>-1.x86_64.rpm
 ```
 
+Supported Linux systems: Ubuntu 24.04 LTS or later, Debian 13 or later, RHEL 10
+and its rebuilds (Rocky, AlmaLinux), and the Fedora releases that Fedora still
+supports; x86_64 and ARM64.
+
 Both install a systemd unit. Seed listens on `https://<host>:8443` and has
 no plaintext listener. A plaintext request to that port, such as a browser
 given `<host>:8443` without a scheme, gets a `308` redirect to the same URL
@@ -106,7 +110,8 @@ which installs the file again.
 
 `sudo apt remove seed` and `sudo dnf remove seed` keep the data in
 `/var/lib/seed`, the settings in `/etc/seed` and the logs in `/var/log/seed`,
-and a later install picks them up again. To delete them too:
+and a later install picks them up again. To delete them too (this deletes the
+license with all other data, so keep the license key):
 
 ```bash
 # Debian / Ubuntu
@@ -143,7 +148,8 @@ new version, and one you stopped or disabled stays so. The update jobs you disab
 stay disabled too. After you remove Seed, the next install starts them all again.
 
 To remove Seed, run `sudo /usr/local/seed/uninstall.sh`, which the package puts
-there. It keeps your configuration and data; add `--purge` to delete them.
+there. It keeps your configuration and data; add `--purge` to delete them, the
+license included, so keep the license key.
 An update that was cut off is finished first; if that fails, nothing is removed
 and the script says what to do.
 
