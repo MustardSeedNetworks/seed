@@ -29,6 +29,7 @@ import (
 	"encoding/json"
 	"errors"
 	"net/http"
+	"strings"
 	"time"
 
 	"github.com/MustardSeedNetworks/roots/pkg/apierr"
@@ -39,6 +40,7 @@ import (
 	"github.com/MustardSeedNetworks/seed/internal/polling"
 	snmppoller "github.com/MustardSeedNetworks/seed/internal/polling/snmp"
 	"github.com/MustardSeedNetworks/seed/internal/polling/targets"
+	"github.com/MustardSeedNetworks/seed/internal/validation"
 )
 
 const pollingTargetsPath = APIVersionPrefix + "/polling-targets"
@@ -58,12 +60,14 @@ type PollingTargetRequest struct {
 // PollingTargetResponse is one polling target on the wire. It is built
 // explicitly from the domain row so the wire format stays stable when DB
 // columns evolve. Timestamps are RFC 3339 UTC; lastPolledAt is absent until
-// the first poll, lastSuccessAt until the first successful one.
+// the first poll, lastSuccessAt until the first successful one. addressUsable is false for
+// an address stored before it was checked that Seed cannot poll.
 type PollingTargetResponse struct {
 	ID              string   `json:"id"`
 	ClientID        string   `json:"clientId"`
 	Name            string   `json:"name"`
 	IPAddress       string   `json:"ipAddress"`
+	AddressUsable   bool     `json:"addressUsable"`
 	SNMPVersion     string   `json:"snmpVersion"`
 	CredentialsID   string   `json:"credentialsId"`
 	PollIntervalSec int      `json:"pollIntervalSeconds"`
@@ -298,6 +302,10 @@ func pollerNotRunningErr(cause error) *apierr.Error {
 func writePollingError(w http.ResponseWriter, r *http.Request, err error, genericMsg string) {
 	var ve targets.ValidationError
 	switch {
+	case errors.Is(err, targets.ErrInvalidAddress):
+		writeErr(w, r, localErr(r, apierr.InvalidInput,
+			"errors.pollingTarget.invalidAddress",
+			"errors.pollingTarget.invalidAddressHint").WithField("ipAddress"))
 	case errors.Is(err, targets.ErrUnavailable):
 		writeErr(w, r, errDBNotOpen("Polling targets are unavailable: the database is not open"))
 	case errors.Is(err, targets.ErrNotFound):
@@ -356,7 +364,7 @@ func inputToTarget(in *PollingTargetRequest, id, clientID string) *polling.Targe
 		ID:              id,
 		ClientID:        clientID,
 		Name:            in.Name,
-		IPAddress:       in.IPAddress,
+		IPAddress:       strings.TrimSpace(in.IPAddress),
 		SNMPVersion:     in.SNMPVersion,
 		CredentialsID:   in.CredentialsID,
 		PollIntervalSec: in.PollIntervalSec,
@@ -377,6 +385,7 @@ func encodePollingTarget(t *polling.Target) PollingTargetResponse {
 		ClientID:        t.ClientID,
 		Name:            t.Name,
 		IPAddress:       t.IPAddress,
+		AddressUsable:   validation.IsValidTargetHost(t.IPAddress),
 		SNMPVersion:     t.SNMPVersion,
 		CredentialsID:   t.CredentialsID,
 		PollIntervalSec: t.PollIntervalSec,

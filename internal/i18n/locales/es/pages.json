@@ -478,6 +478,8 @@
     "label": "Dispositivos",
     "title": "Dispositivos",
     "addTarget": "Agregar dispositivo",
+    "addressUnusable": "Dirección no válida",
+    "addressUnusableDetail": "Seed no puede sondear la dirección \"{{address}}\". Edite el dispositivo e introduzca una dirección IP o un nombre de host, o elimínelo.",
     "pollingNormally": "Sondeo normal",
     "collectorChain": "Cadena de recolectores",
     "defaultChain": "Usando la cadena predeterminada para esta versión de SNMP.",

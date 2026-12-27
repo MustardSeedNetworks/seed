@@ -23,6 +23,7 @@ const healthy: PollingTargetResponse = {
   clientId: 'c',
   name: 'core-01',
   ipAddress: '10.44.10.2',
+  addressUsable: true,
   snmpVersion: 'v3',
   credentialsId: '',
   pollIntervalSeconds: 300,

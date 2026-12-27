@@ -24,6 +24,7 @@ import (
 	"io"
 	"net"
 	"net/http"
+	"net/url"
 	"strconv"
 	"strings"
 
@@ -125,9 +126,10 @@ func NewClient(e Endpoint) *Client {
 		MaxConnsPerHost: 1,
 		TLSClientConfig: verifyPinnedLeaf(e.Host, e.PinnedCert),
 	}
+	endpoint := url.URL{Scheme: "https", Host: net.JoinHostPort(e.Host, strconv.Itoa(e.Port)), Path: "/wsman"}
 	return &Client{
 		login:    e,
-		endpoint: "https://" + net.JoinHostPort(e.Host, strconv.Itoa(e.Port)) + "/wsman",
+		endpoint: endpoint.String(),
 		http: &http.Client{
 			Transport: ntlmssp.Negotiator{RoundTripper: transport},
 			CheckRedirect: func(*http.Request, []*http.Request) error {

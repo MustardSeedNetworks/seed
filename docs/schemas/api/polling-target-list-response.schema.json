@@ -36,6 +36,9 @@
         "ipAddress": {
           "type": "string"
         },
+        "addressUsable": {
+          "type": "boolean"
+        },
         "snmpVersion": {
           "type": "string"
         },
@@ -80,6 +83,7 @@
         "clientId",
         "name",
         "ipAddress",
+        "addressUsable",
         "snmpVersion",
         "credentialsId",
         "pollIntervalSeconds",

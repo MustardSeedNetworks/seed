@@ -8,9 +8,12 @@ import (
 	"net/http/httptest"
 	"testing"
 
+	"github.com/stretchr/testify/require"
+
 	"github.com/MustardSeedNetworks/seed/internal/app"
 	"github.com/MustardSeedNetworks/seed/internal/auth"
 	"github.com/MustardSeedNetworks/seed/internal/database"
+	"github.com/MustardSeedNetworks/seed/internal/i18n"
 	"github.com/MustardSeedNetworks/seed/internal/polling"
 )
 
@@ -169,6 +172,69 @@ func TestHandlePollingTargets_POSTMissingIPReturns400(t *testing.T) {
 	if w.Code != http.StatusBadRequest {
 		t.Errorf("status = %d, want 400", w.Code)
 	}
+}
+
+// The form shows the refusal at the field, in the language of the page.
+func TestAnAddressThatCannotBePolledIsRefused(t *testing.T) {
+	s, db := newPollingTargetsTestServer(t)
+	stored := seedTarget(t, db, "router-1")
+	// The Free licence has one target, so a new one is only looked at where there is none.
+	empty, emptyDB := newPollingTargetsTestServer(t)
+	for _, address := range []string{"10.0.0.1:161", "[2001:db8::1]", "core sw", "10.0.0.256"} {
+		for language, says := range map[string]string{"en": "Enter an IP address", "es": "Introduzca una dirección IP"} {
+			for _, method := range []string{http.MethodPost, http.MethodPut} {
+				req := postJSON(t, map[string]any{"name": "router-2", "ipAddress": address})
+				req.Method = method
+				req.Header.Set("Accept-Language", language)
+				w := httptest.NewRecorder()
+				handler := empty.handlePollingTargets
+				if method == http.MethodPut {
+					req.SetPathValue("targetId", stored.ID)
+					handler = s.handlePollingTargetByID
+				}
+				i18n.Middleware()(http.HandlerFunc(handler)).ServeHTTP(w, req)
+				require.Equal(t, http.StatusBadRequest, w.Code, "%s %q", method, address)
+				require.Contains(t, w.Body.String(), `"field":"ipAddress"`)
+				require.Contains(t, w.Body.String(), says)
+			}
+		}
+	}
+	list, err := db.PollingTargets().ListAll(t.Context(), testClientID)
+	require.NoError(t, err)
+	require.Len(t, list, 1)
+	require.Equal(t, stored.IPAddress, list[0].IPAddress)
+	list, err = emptyDB.PollingTargets().ListAll(t.Context(), testClientID)
+	require.NoError(t, err)
+	require.Empty(t, list)
+}
+
+func TestSpacesAroundAnAddressGo(t *testing.T) {
+	s, db := newPollingTargetsTestServer(t)
+	w := httptest.NewRecorder()
+	s.handlePollingTargets(w, postJSON(t, map[string]any{"name": "router-1", "ipAddress": " fe80::1%eth0 "}))
+	require.Equal(t, http.StatusOK, w.Code)
+	list, err := db.PollingTargets().ListAll(t.Context(), testClientID)
+	require.NoError(t, err)
+	require.Equal(t, "fe80::1%eth0", list[0].IPAddress)
+}
+
+// One stored before the address was checked stays in the list, marked.
+func TestTheListMarksAnAddressThatCannotBePolled(t *testing.T) {
+	s, db := newPollingTargetsTestServer(t)
+	seedTarget(t, db, "good")
+	bad := seedTarget(t, db, "bad")
+	_, err := db.Exec(t.Context(), "UPDATE polling_targets SET ip_address = '10.0.0.1:161' WHERE id = ?", bad.ID)
+	require.NoError(t, err)
+
+	w := httptest.NewRecorder()
+	s.handlePollingTargets(w, withClaim(httptest.NewRequest(http.MethodGet, pollingTargetsPath, http.NoBody)))
+	var list PollingTargetListResponse
+	require.NoError(t, json.Unmarshal(w.Body.Bytes(), &list))
+	usable := map[string]bool{}
+	for _, target := range list.Targets {
+		usable[target.Name] = target.AddressUsable
+	}
+	require.Equal(t, map[string]bool{"good": true, "bad": false}, usable)
 }
 
 func TestHandlePollingTargets_POSTUnknownFieldsReturns400(t *testing.T) {

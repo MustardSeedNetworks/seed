@@ -296,13 +296,14 @@ jobs:
         go test -race ./internal/netif/ ./internal/system/ ./internal/wifi/...
         SEED_NEIGHBOURS_VISIBLE=1 go test ./internal/discovery/enumerate/ -run 'StatesMatch|ReadARPTablePlatform|SenderIsTold' -v
         SEED_TEST_UPDATER=missing go test ./internal/api/ -run '^TestTheUpdaterOnThisHost$' -count=1 -v
+        SEED_NEEDS_LINK_LOCAL=1 go test ./internal/polling/snmp/snmpclient -run LinkLocal -v
         ./scripts/test-macos-untrust.sh
         go test ./internal/api/ -run GoingBackAVersion -v
       # The second run adds network adapters, which other packages' tests would
       # try to use. The grep fails the job when that test was skipped, renamed
       # or failed: tee hides go test's own exit code.
       windows-test-command: |
-        SKIP_NETWORK_TESTS=1 go test -v ./...
+        SKIP_NETWORK_TESTS=1 SEED_NEEDS_LINK_LOCAL=1 go test -v ./...
         SEED_ADAPTER_TESTS=1 go test -v -count=1 -run '^TestTheStatesMatchGetNetNeighbor$' ./internal/discovery/enumerate/ | tee "$RUNNER_TEMP/adapter-test.log"
         grep -q '^--- PASS: TestTheStatesMatchGetNetNeighbor ' "$RUNNER_TEMP/adapter-test.log"
       extra-command: |
@@ -1508,6 +1509,12 @@ jobs:
       # can be made. The test compares Seed's reader with `ip -6 neigh`.
       - name: Test the IPv6 neighbours against the kernel
         run: ./scripts/test-ipv6-neighbours.sh
+
+      # The host has a link-local address, the container of the backend job has none.
+      - name: Poll an SNMP agent at a link-local address
+        env:
+          SEED_NEEDS_LINK_LOCAL: "1"
+        run: go test -count=1 -run LinkLocal -v ./internal/polling/snmp/snmpclient
 
   # Phone width (owner 2026-09-15: everything works at 390x844). The fleet's one
   # definition of "works" lives in MustardSeedNetworks/.github; this job points

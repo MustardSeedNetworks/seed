@@ -43,7 +43,7 @@ func TestPollingTargetResponseShape(t *testing.T) {
 
 	// lastPolledAt is absent until the first poll; every other key is always sent.
 	require.Equal(t, []string{
-		"clientId", "collectorChain", "createdAt", "credentialsId", "enabled", "id",
+		"addressUsable", "clientId", "collectorChain", "createdAt", "credentialsId", "enabled", "id",
 		"ipAddress", "lastError", "lastStatus", "name", "pollIntervalSeconds",
 		"snmpVersion", "updatedAt",
 	}, topLevelKeys(t, one.Body.Bytes()))
@@ -52,6 +52,7 @@ func TestPollingTargetResponseShape(t *testing.T) {
 	require.Equal(t, seeded.ID, got["id"])
 	require.Equal(t, testClientID, got["clientId"])
 	require.Equal(t, "10.0.0.1", got["ipAddress"])
+	require.Equal(t, true, got["addressUsable"])
 	require.Equal(t, []any{"sys_info"}, got["collectorChain"])
 	require.InDelta(t, 60, got["pollIntervalSeconds"], 0)
 	require.Empty(t, got["credentialsId"])

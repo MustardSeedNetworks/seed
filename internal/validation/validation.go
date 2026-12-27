@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"net"
 	"net/http"
+	"net/netip"
 	"net/url"
 	"regexp"
 	"runtime"
@@ -73,6 +74,19 @@ func IsValidHostname(s string) bool {
 // IsValidHostOrIP checks if the string is a valid hostname or IP address.
 func IsValidHostOrIP(s string) bool {
 	return IsValidIP(s) || IsValidHostname(s)
+}
+
+// IsValidTargetHost checks if the string is the address or the name of a device that Seed
+// connects to. A link-local IPv6 address may have the zone it needs, by name or number. A
+// name may have what a resolver takes and IsValidHostname does not: underscores and a dot at
+// its end. It does not end in a number, as systems read such a one as an IPv4 address.
+func IsValidTargetHost(s string) bool {
+	if addr, err := netip.ParseAddr(s); err == nil {
+		return addr.Zone() == "" || addr.IsLinkLocalUnicast()
+	}
+	name := strings.ReplaceAll(strings.TrimSuffix(s, "."), "_", "x")
+	last := name[strings.LastIndex(name, ".")+1:]
+	return IsValidHostname(name) && strings.Trim(last, "0123456789") != ""
 }
 
 // ValidateServerAddress validates a server address (IP or hostname).

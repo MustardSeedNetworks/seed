@@ -50,8 +50,12 @@ type Facet = 'all' | 'failing' | 'paused';
  * merely fine — it is unmeasured, and says so rather than showing green.
  * A target that has never completed a poll is in the same position. A partial
  * poll — some collectors answered, some did not — is a warning, not a failure.
+ * One whose address Seed cannot poll is a failure even while it is paused.
  */
 function targetState(target: PollingTargetResponse): RecordState {
+  if (!target.addressUsable) {
+    return 'crit';
+  }
   if (!target.enabled) {
     return 'unknown';
   }
@@ -243,6 +247,13 @@ export function PollingTargetsPage(): JSX.Element {
               </>
             }
           >
+            {selected.addressUsable ? null : (
+              <div data-testid="target-address-unusable">
+                <Alert tone="error">
+                  {t('pollingTargets.addressUnusableDetail', { address: selected.ipAddress })}
+                </Alert>
+              </div>
+            )}
             <DetailFacts
               items={[
                 {
@@ -349,6 +360,9 @@ export function PollingTargetsPage(): JSX.Element {
 function TargetStatus({ target }: { target: PollingTargetResponse }): JSX.Element {
   const { t } = useTranslation(['pages', 'common']);
   const state = targetState(target);
+  if (!target.addressUsable) {
+    return <StatusPill tone="error" label={t('pollingTargets.addressUnusable')} />;
+  }
   if (state === 'crit') {
     return (
       <StatusPill tone="error" label={target.lastError || t('pollingTargets.lastPollFailed')} />

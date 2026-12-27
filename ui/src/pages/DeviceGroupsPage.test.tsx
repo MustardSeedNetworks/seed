@@ -22,6 +22,7 @@ function target(id: string, name: string, overrides: Partial<PollingTargetRespon
     clientId: 'c',
     name,
     ipAddress: `10.44.10.${name.length}`,
+    addressUsable: true,
     snmpVersion: 'v2c',
     credentialsId: 'cred',
     pollIntervalSeconds: 300,

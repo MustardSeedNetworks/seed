@@ -5,6 +5,8 @@ import (
 	"net"
 	"testing"
 
+	"github.com/stretchr/testify/require"
+
 	"github.com/MustardSeedNetworks/seed/internal/validation"
 )
 
@@ -216,6 +218,43 @@ func TestIsValidHostOrIP(t *testing.T) {
 				t.Errorf("IsValidHostOrIP(%q) = %v, want %v", tt.input, got, tt.expected)
 			}
 		})
+	}
+}
+
+func TestIsValidTargetHost(t *testing.T) {
+	t.Parallel()
+	for host, valid := range map[string]bool{
+		"192.0.2.9":           true,
+		"2001:db8::9":         true,
+		"core-sw":             true,
+		"core.example.net":    true,
+		"4core.example.net":   true,
+		"core_sw_01":          true,
+		"_x.example.net":      true,
+		"core.example.net.":   true,
+		"core.example.net..":  false,
+		".":                   false,
+		"192.0.2.":            false,
+		"192.0.2.9.":          false,
+		"fe80::9%en0":         true,
+		"fe80::9%14":          true,
+		"fe80::9%Ethernet 2":  true,
+		"2001:db8::9%en0":     false,
+		"fe80::9%":            false,
+		"":                    false,
+		" 192.0.2.9":          false,
+		"192.0.2.9:161":       false,
+		"[fe80::9]":           false,
+		"[fe80::9%en0]:161":   false,
+		"192.0.02.9":          false,
+		"192.0.2":             false,
+		"192.0.2.999":         false,
+		"9":                   false,
+		"core sw":             false,
+		"core.example.net:22": false,
+		"https://192.0.2.9":   false,
+	} {
+		require.Equal(t, valid, validation.IsValidTargetHost(host), "%q", host)
 	}
 }
 

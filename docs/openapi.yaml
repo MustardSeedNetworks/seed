@@ -7739,6 +7739,8 @@ components:
         PollingTargetResponse:
             additionalProperties: false
             properties:
+                addressUsable:
+                    type: boolean
                 clientId:
                     type: string
                 collectorChain:
@@ -7776,6 +7778,7 @@ components:
                 - clientId
                 - name
                 - ipAddress
+                - addressUsable
                 - snmpVersion
                 - credentialsId
                 - pollIntervalSeconds
