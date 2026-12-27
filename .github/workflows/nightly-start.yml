@@ -21,7 +21,7 @@ jobs:
   start:
     permissions:
       actions: write # dispatch ci.yml
-    uses: MustardSeedNetworks/.github/.github/workflows/nightly-start.yml@4489f0a63b82383e7eafde66f1b9f098e8945dd6 # v3.0.0
+    uses: MustardSeedNetworks/.github/.github/workflows/nightly-start.yml@15485b006c2bc0c8a2758e2c47a838124aaf9444 # v3.1.0
 
   missing:
     needs: start
@@ -30,6 +30,6 @@ jobs:
     permissions:
       contents: read
       issues: write
-    uses: MustardSeedNetworks/.github/.github/workflows/nightly-issue.yml@4489f0a63b82383e7eafde66f1b9f098e8945dd6 # v3.0.0
+    uses: MustardSeedNetworks/.github/.github/workflows/nightly-issue.yml@15485b006c2bc0c8a2758e2c47a838124aaf9444 # v3.1.0
     with:
       result: missing
