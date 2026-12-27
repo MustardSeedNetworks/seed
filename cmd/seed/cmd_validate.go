@@ -64,7 +64,7 @@ func runValidate(cmd *cobra.Command, _ []string, state *cliState) {
 	}
 
 	// Load config
-	cfg, loadErr := config.Load(configPath)
+	cfg, loadErr := config.LoadForCommand(configPath)
 	if loadErr != nil {
 		result.Valid = false
 		result.Errors = append(result.Errors, fmt.Sprintf("failed to parse config: %v", loadErr))

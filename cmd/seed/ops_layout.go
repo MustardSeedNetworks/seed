@@ -39,6 +39,8 @@ const (
 	// maxVersionBody bounds the /__version response read; it is a few hundred
 	// bytes.
 	maxVersionBody = 1 << 16
+	// maxCertificate bounds the read of the daemon's certificate chain.
+	maxCertificate = 1 << 20
 	loopbackHost   = "127.0.0.1"
 )
 
@@ -108,7 +110,7 @@ func findInstall(state *cliState, cmd *cobra.Command) (foundInstall, error) {
 		return foundInstall{}, err
 	}
 	in := foundInstall{databaseNamed: true}
-	cfg, err := config.Load(configPath)
+	cfg, err := config.LoadForCommand(configPath)
 	if err != nil {
 		in.problem = fmt.Errorf("load config %s: %w", configPath, err)
 		cfg, in.databaseNamed = config.LoadPlaces(configPath)
@@ -169,15 +171,70 @@ func (l layout) probe() (instance.Info, bool, error) {
 	return info, held, nil
 }
 
-// hold takes the install's instance lock, so that seed serve cannot start on
-// files a command is reading or replacing. The caller releases it. A machine
-// without the config's directory has no install to hold.
-func (l layout) hold(instead string) (func(), error) {
+// access is what a command does with the install's data.
+type access int
+
+const (
+	toRead access = iota
+	// toChange is refused while an update has to be finished.
+	toChange
+)
+
+// hold readies the install for a command that reads or replaces its files. Until
+// the process continues as the install's owner it only reads. From then on it
+// keeps updates away and holds the instance lock, so that neither they nor seed
+// serve can start underneath it. The caller releases both. A machine without the
+// config's directory has no install to hold.
+func (l layout) hold(instead string, how access) (func(), error) {
 	// First, because it names a running daemon even where the lock file may not
 	// be written.
 	if err := l.refuseWhileRunning(instead); err != nil {
 		return nil, err
 	}
+	releaseData, err := l.holdData(how)
+	if err != nil {
+		return nil, err
+	}
+	releaseInstance, err := l.lockInstance(instead)
+	if err != nil {
+		releaseData()
+		return nil, err
+	}
+	return func() { releaseInstance(); releaseData() }, nil
+}
+
+// holdData is the part of hold that is about updates. The process is the
+// install's owner afterwards.
+func (l layout) holdData(how access) (func(), error) {
+	var err error
+	if how == toChange {
+		err = l.checkFinished()
+	}
+	if err == nil {
+		err = l.actAsOwner()
+	}
+	var release func()
+	if err == nil {
+		release, err = update.HoldData(api.UpdateProduct(), filepath.Dir(l.DBPath))
+	}
+	if errors.Is(err, update.ErrDataInUse) {
+		err = withExitCode(exitRefused, err)
+	}
+	return release, err
+}
+
+// checkFinished refuses while an update is running or was cut off: finishing it
+// may put another copy of the data in place, and a change would be gone. It asks
+// with the caller's own rights, so root asks before it becomes the owner.
+func (l layout) checkFinished() error {
+	err := update.CheckFinished(api.UpdateProduct(), filepath.Dir(l.DBPath), l.dataTrust())
+	if errors.Is(err, update.ErrDataInUse) {
+		return withExitCode(exitRefused, err)
+	}
+	return err
+}
+
+func (l layout) lockInstance(instead string) (func(), error) {
 	if exists, err := fileExists(l.lockDir()); err != nil || !exists {
 		return func() {}, err
 	}
@@ -194,15 +251,11 @@ func (l layout) hold(instead string) (func(), error) {
 }
 
 // checkState refuses a data directory that an update was replacing when it was
-// cut off. Everything that opens or creates data there asks first: entries may
-// be missing, and the directory then looks like a new install.
+// cut off, for the service, which the update itself starts. Entries may be
+// missing, and the directory then looks like a new install.
 func checkState(dbPath string) error {
 	return update.CheckState(api.UpdateProduct(), filepath.Dir(dbPath))
 }
-
-// errUpdateUnfinished refuses a change that finishing an update would undo.
-var errUpdateUnfinished = errors.New("an update was cut off before it was finished: run " +
-	finishUpdateHint(runtime.GOOS) + " to finish it, then run this command again")
 
 // finishUpdateHint is how an operator finishes an update by hand on goos.
 func finishUpdateHint(goos string) string {
@@ -210,20 +263,6 @@ func finishUpdateHint(goos string) string {
 		return "`seed update` as administrator"
 	}
 	return "`sudo seed update`"
-}
-
-// checkSettled is for a command that changes the data. It also refuses while an
-// update or rollback still has to be finished: that may put another copy of the
-// data in place, and the change would be gone. The service does not ask this,
-// because the update starts it to see whether it comes up.
-func (l layout) checkSettled() error {
-	if err := checkState(l.DBPath); err != nil {
-		return err
-	}
-	if update.Unfinished(api.UpdateProduct(), filepath.Dir(l.DBPath), l.dataTrust()) {
-		return errUpdateUnfinished
-	}
-	return nil
 }
 
 // refuseWhileRunning returns a *daemonRunningError when seed serve holds the
@@ -447,12 +486,7 @@ func (l layout) fetchVersion(ctx context.Context, port int) (api.BuildVersionRes
 // daemon serves it from, so the request is verified rather than sent with
 // verification off. The daemon's default certificate is self-signed.
 func (l layout) trustDaemonCert() (*tls.Config, error) {
-	root, base, err := fsutil.RootAt(l.CertFile)
-	if err != nil {
-		return nil, fmt.Errorf("read the daemon certificate %s: %w", l.CertFile, err)
-	}
-	defer func() { _ = root.Close() }()
-	data, err := root.ReadFile(base)
+	data, err := config.ReadForCommand(l.CertFile, maxCertificate)
 	if err != nil {
 		return nil, fmt.Errorf("read the daemon certificate %s: %w", l.CertFile, err)
 	}

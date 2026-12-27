@@ -158,7 +158,9 @@ func TestBackupRestoreRoundTripWithPreRestoreCopy(t *testing.T) {
 		t.Error("a stale shared-memory file survived the restore")
 	}
 
-	preRestore, err := filepath.Glob(strings.TrimSuffix(archive, ".tar.gz") + ".pre-restore-*.tar.gz")
+	preRestore, err := filepath.Glob(
+		filepath.Join(restoreWorkDir(layout{DBPath: in.dbPath}, archive), "seed-backup.pre-restore-*.tar.gz"),
+	)
 	if err != nil || len(preRestore) != 1 {
 		t.Fatalf("pre-restore copies = %v (err %v), want exactly one", preRestore, err)
 	}
@@ -301,8 +303,7 @@ func TestRestoreRefusesTraversalThroughTheCommand(t *testing.T) {
 	if err := gz.Close(); err != nil {
 		t.Fatal(err)
 	}
-	archiveDir := t.TempDir()
-	archive := filepath.Join(archiveDir, "hostile.tar.gz")
+	archive := filepath.Join(t.TempDir(), "hostile.tar.gz")
 	if err := os.WriteFile(archive, buf.Bytes(), 0o600); err != nil {
 		t.Fatal(err)
 	}
@@ -317,12 +318,12 @@ func TestRestoreRefusesTraversalThroughTheCommand(t *testing.T) {
 	if _, err := os.Stat(outside); err == nil {
 		t.Error("the archive wrote outside the install")
 	}
-	entries, err := os.ReadDir(archiveDir)
+	left, err := filepath.Glob(filepath.Join(filepath.Dir(in.dbPath), "*restore*"))
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(entries) != 1 {
-		t.Errorf("a refused archive produced a pre-restore copy: %v", entries)
+	if len(left) != 0 {
+		t.Errorf("a refused archive produced a pre-restore copy: %v", left)
 	}
 }
 

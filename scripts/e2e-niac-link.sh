@@ -39,13 +39,15 @@ command -v niac >/dev/null || {
 run_dir=$(mktemp -d "${TMPDIR:-/tmp}/seed-niac-link.XXXXXX")
 # The daemons run as root, and securedir (roots) refuses a certificate
 # directory with an ancestor another account owns, so their working and
-# certificate directories live in a root-owned tree, not under run_dir.
+# certificate directories live in a root-owned tree, not under run_dir. Seed as
+# root refuses a folder of another account's for its config, database or log too.
 root_dir=$(sudo mktemp -d "${TMPDIR:-/tmp}/seed-niac-link-root.XXXXXX")
 netns=seed-e2e-$$
 seed_link=sdl$$
 niac_link=nil$$
 niac_pid=
 seed_pid=
+made_etc=
 exit_status=0
 
 # Each daemon starts under setsid, so it leads its own process group and
@@ -70,11 +72,15 @@ cleanup() {
   sudo ip link del "$seed_link" 2>/dev/null || true
   if [ "$exit_status" -ne 0 ]; then
     for log in niac.log seed.log; do
+      dir=$run_dir
+      [ "$log" = seed.log ] && dir=$root_dir
       printf '\n%s (last 60 lines):\n' "$log" >&2
-      sudo tail -60 "$run_dir/$log" >&2 || true
+      sudo tail -60 "$dir/$log" >&2 || true
     done
   fi
   sudo rm -rf "$run_dir" "$root_dir"
+  # Only the empty mount point that this run made.
+  [ -z "$made_etc" ] || sudo rmdir /etc/seed || true
   trap - EXIT HUP INT TERM
   exit "$exit_status"
 }
@@ -165,32 +171,36 @@ done
 
 port=$(python3 -c 'import socket; s=socket.socket(); s.bind(("127.0.0.1", 0)); print(s.getsockname()[1]); s.close()')
 printf '%s\n' \
-  "{\"server\":{\"port\":$port},\"interface\":{\"chosen\":{\"name\":\"$seed_link\"},\"fallbacks\":[],\"startup_retries\":0,\"startup_retry_wait\":0},\"database\":{\"path\":\"$run_dir/seed.db\"},\"logging\":{\"file\":\"$run_dir/seed.log\"}}" \
-  >"$run_dir/config.json"
+  "{\"server\":{\"port\":$port},\"interface\":{\"chosen\":{\"name\":\"$seed_link\"},\"fallbacks\":[],\"startup_retries\":0,\"startup_retry_wait\":0},\"database\":{\"path\":\"$root_dir/seed.db\"},\"logging\":{\"file\":\"$root_dir/seed.log\"}}" |
+  sudo tee "$root_dir/config.json" >/dev/null
 
-# Root for the raw sockets the sweep uses; HOME repointed so the host's own
-# licence file cannot change the tier under test (seed#2688). HOME is the
-# root-owned directory: the licence store refuses a directory with an ancestor
-# another account owns (roots v0.67.0 securedir), and a root daemon's licence
-# under this user's run directory is one. Started from that directory too,
-# because seed writes its certs/ and data/ relative to the working directory,
-# and as root they would land in the checkout.
+# Root for the raw sockets the sweep uses. Root's licence is in /etc/seed, so
+# Seed gets a mount namespace with an empty folder of its own there: the host's
+# licence cannot change the tier under test (seed#2688), and the trial never
+# reaches the host. HOME and the working directory are the root-owned directory
+# too, because seed unpacks iperf3 below HOME and writes its certs/ and data/
+# relative to the working directory, and as root they would land in the checkout.
 #
-# The tier under test is a Pro trial started in that HOME. Polling and the
+# The tier under test is a Pro trial started in that folder. Polling and the
 # topology reconcilers are Starter engines, registered only when the daemon
 # starts, so a Free daemon would promote the agents into targets nothing
 # polls. The first-run spec does not depend on the tier.
-sudo env HOME="$root_dir" sh -c 'cd "$1" && shift && exec "$@"' sh "$root_dir" \
+if sudo mkdir /etc/seed 2>/dev/null; then
+  made_etc=1
+fi
+sudo mkdir "$root_dir/etc"
+with_own_etc="mount --bind '$root_dir/etc' /etc/seed && cd '$root_dir' && exec \"\$@\""
+sudo unshare --mount sh -c "$with_own_etc" sh env HOME="$root_dir" \
   "$repo_dir/seed" license trial >/dev/null
 started_at=$(python3 -c 'import time; print(int(time.time() * 1000))')
 # Seed approves no interface on its own (D-SEED-128): approve only the veth
 # end it scans, in a root-owned file the root daemon trusts.
 printf '%s\n' "$seed_link" | sudo tee "$root_dir/interfaces" >/dev/null
 (
-  exec setsid sudo env HOME="$root_dir" SEED_LOGIN_MAX_ATTEMPTS=200 \
-    sh -c 'cd "$1" && shift && exec "$@"' sh "$root_dir" \
-    "$repo_dir/seed" --config "$run_dir/config.json" --data-dir "$root_dir/data" \
-    --interface-policy-file "$root_dir/interfaces" >"$run_dir/seed.out" 2>&1
+  exec setsid sudo unshare --mount sh -c "$with_own_etc" sh \
+    env HOME="$root_dir" SEED_LOGIN_MAX_ATTEMPTS=200 \
+    "$repo_dir/seed" --config "$root_dir/config.json" --data-dir "$root_dir/data" \
+    --cert-dir "$root_dir/certs" --interface-policy-file "$root_dir/interfaces" >"$run_dir/seed.out" 2>&1
 ) &
 seed_pid=$!
 
@@ -225,6 +235,7 @@ setup_token_file=$(curl -skf "$base_url/api/v1/setup/status" |
 sudo install -m 0600 -o "$(id -u)" -g "$(id -g)" "$setup_token_file" "$run_dir/setup-token"
 
 cd "$repo_dir/ui"
+# --no-deps: the specs that must run alone would use up the 90 s first.
 SEED_E2E_SETUP_TOKEN_FILE="$run_dir/setup-token" \
 SEED_E2E_NIAC_LINK=1 \
 SEED_E2E_STARTED_AT="$started_at" \
@@ -232,9 +243,9 @@ SEED_E2E_EXPECTED_IPS="$expected_ips" \
 E2E_BASE_URL="$base_url" \
 PLAYWRIGHT_IGNORE_HTTPS_ERRORS=true \
   node --disable-warning=DEP0205 ./node_modules/playwright/cli.js test \
-  e2e/first-run-niac-link.spec.ts --project=chromium
+  e2e/first-run-niac-link.spec.ts --project=chromium --no-deps
 
-methods=$(sudo grep -m1 'Starting discovery service' "$run_dir/seed.log" || true)
+methods=$(sudo grep -m1 'Starting discovery service' "$root_dir/seed.log" || true)
 for method in lldp cdp arp icmp; do
   case $methods in
     *"$method"*) ;;

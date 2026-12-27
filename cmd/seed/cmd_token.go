@@ -142,7 +142,13 @@ func withTokenStore(cmd *cobra.Command, state *cliState, fn func(*cobra.Command,
 	if err != nil {
 		return err
 	}
-	if err = l.checkSettled(); err != nil {
+	if err = l.checkFinished(); err != nil {
+		return err
+	}
+	if err = l.actAsOwner(); err != nil {
+		return err
+	}
+	if err = checkState(l.DBPath); err != nil {
 		return err
 	}
 	exists, err := fileExists(l.DBPath)
@@ -161,7 +167,7 @@ func withTokenStore(cmd *cobra.Command, state *cliState, fn func(*cobra.Command,
 			"seed serve is running version %s and this command is %s: restart seed serve, then run this again",
 			daemon.Version, version.GetVersion()))
 	}
-	cfg, err := config.Load(l.ConfigPath)
+	cfg, err := config.LoadForCommand(l.ConfigPath)
 	if err != nil {
 		return fmt.Errorf("load config %s: %w", l.ConfigPath, err)
 	}

@@ -38,7 +38,9 @@ func TestNothingOpensAMixedDataDirectory(t *testing.T) {
 		require.NoError(t, err)
 		list := make([]string, 0, len(entries))
 		for _, e := range entries {
-			list = append(list, e.Name())
+			if e.Name() != update.RunLockName {
+				list = append(list, e.Name())
+			}
 		}
 		return list
 	}
@@ -81,8 +83,8 @@ func (a *answerAfter) Read(p []byte) (int, error) {
 	return copy(p, "y\n"), nil
 }
 
-// TestCommandsHoldTheInstallWhileTheyAsk: seed serve cannot start behind the
-// question, and an update cut off meanwhile still stops the command.
+// TestCommandsHoldTheInstallWhileTheyAsk: neither seed serve nor an update can
+// start behind the question.
 func TestCommandsHoldTheInstallWhileTheyAsk(t *testing.T) {
 	for _, command := range []string{"reset-database", "restore"} {
 		t.Run(command, func(t *testing.T) {
@@ -91,7 +93,6 @@ func TestCommandsHoldTheInstallWhileTheyAsk(t *testing.T) {
 			if command == "restore" {
 				args = append(args, archive)
 			}
-			before, _ := in.read(in.dbPath)
 			asked := false
 			state := newCLIState()
 			initCommands(state)
@@ -103,16 +104,18 @@ func TestCommandsHoldTheInstallWhileTheyAsk(t *testing.T) {
 				_, err := instance.Acquire(filepath.Dir(in.configPath))
 				var held *instance.HeldError
 				require.ErrorAs(t, err, &held, "seed serve could start")
-				in.writeFile(filepath.Join(filepath.Dir(in.dbPath), update.MixedName), "{}")
+				_, err = update.NewRunGuard(filepath.Dir(in.dbPath)).Acquire()
+				require.ErrorIs(t, err, update.ErrRunLockHeld, "an update could start")
 			}})
-			require.ErrorIs(t, state.rootCmd.Execute(), update.ErrStateMixed)
+			require.NoError(t, state.rootCmd.Execute())
 			assert.True(t, asked)
-			after, _ := in.read(in.dbPath)
-			assert.Equal(t, before, after)
 
 			lock, err := instance.Acquire(filepath.Dir(in.configPath))
-			require.NoError(t, err, "the command kept the lock")
+			require.NoError(t, err, "the command kept the instance lock")
 			require.NoError(t, lock.Release())
+			release, err := update.NewRunGuard(filepath.Dir(in.dbPath)).Acquire()
+			require.NoError(t, err, "the command kept the run lock")
+			release()
 		})
 	}
 }
@@ -135,19 +138,15 @@ func cutAndChange(t *testing.T, rollback bool) {
 			in, _ := backedUp(t, nil)
 			install := &steppedInstall{version: "1.0.0"}
 			if rollback {
-				_, err := changeUpdater(in, install, nil).Run(t.Context())
-				require.NoError(t, err)
+				require.NoError(t, runToEnd(t, in, install, nil))
 				requestRollback(t, in)
 			} else {
 				install.broken = "1.1.0"
 			}
-			finished = cutAt(
-				install,
-				step,
-				func(after func()) { _, _ = changeUpdater(in, install, after).Run(t.Context()) },
-			)
+			finished = cutAt(install, step, func(after func()) { _ = runToEnd(t, in, install, after) })
 
-			if err := (layout{ConfigPath: in.configPath, DBPath: in.dbPath}).checkSettled(); err != nil {
+			release, err := layout{ConfigPath: in.configPath, DBPath: in.dbPath}.holdData(toChange)
+			if err != nil {
 				refused++
 				for _, command := range append(tokenCommands(), []string{"reset-database", "--force"}) {
 					code, _, stderr := in.run(command...)
@@ -156,6 +155,7 @@ func cutAndChange(t *testing.T, rollback bool) {
 				}
 				return
 			}
+			release()
 			let++
 			in.exec(`CREATE TABLE changed_after_the_cut (x)`)
 			_, _ = changeUpdater(in, install, nil).Run(t.Context())
@@ -212,6 +212,16 @@ func changeUpdater(in *opsInstall, install *steppedInstall, after func()) *updat
 	return u
 }
 
+// runToEnd records the outcome of a run that was not cut, as the update verb does.
+func runToEnd(t *testing.T, in *opsInstall, install *steppedInstall, after func()) error {
+	t.Helper()
+	running := install.version
+	installed, err := changeUpdater(in, install, after).Run(t.Context())
+	require.NoError(t, update.SaveStatus(filepath.Dir(in.dbPath),
+		update.StatusFor(time.Now(), running, installed, err)))
+	return err
+}
+
 // cutAt runs until its step-th change, and reports whether it ended before.
 func cutAt(install *steppedInstall, step int, run func(after func())) bool {
 	type cut struct{}
@@ -230,4 +240,29 @@ func cutAt(install *steppedInstall, step int, run func(after func())) bool {
 		}
 	})
 	return true
+}
+
+// TestCommandsWaitForAnUpdate: while one runs, a command neither reads data that
+// is being replaced nor makes a change that is about to be lost.
+func TestCommandsWaitForAnUpdate(t *testing.T) {
+	in, archive := backedUp(t, nil)
+	release, err := update.NewRunGuard(filepath.Dir(in.dbPath)).Acquire()
+	require.NoError(t, err)
+	before, _ := in.read(in.dbPath)
+	output := filepath.Join(t.TempDir(), "new.tar.gz")
+	commands := [][]string{
+		{"backup", "-o", output}, {"restore", "--yes", archive}, {"reset-database", "--force"}, {"compact-database"},
+	}
+	for _, args := range commands {
+		code, _, stderr := in.run(args...)
+		assert.Equal(t, exitRefused, code, "%v", args)
+		assert.Contains(t, stderr, "the data is in use by an update", "%v", args)
+	}
+	after, _ := in.read(in.dbPath)
+	assert.Equal(t, before, after)
+	assert.NoFileExists(t, output)
+
+	release()
+	code, _, stderr := in.run(commands[0]...)
+	assert.Zero(t, code, stderr)
 }

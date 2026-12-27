@@ -2,7 +2,6 @@ package main
 
 import (
 	"fmt"
-	"io"
 	"os"
 
 	"github.com/spf13/cobra"
@@ -51,7 +50,7 @@ func runExport(cmd *cobra.Command, _ []string, state *cliState) {
 	configPath := paths.ResolveConfigPath(state.cfgFile, paths.ModeAuto)
 
 	// Load config
-	cfg, err := config.Load(configPath)
+	cfg, err := config.LoadForCommand(configPath)
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "Error loading config: %v\n", err)
 		os.Exit(1)
@@ -85,11 +84,12 @@ func writeExport(output string, data []byte, secrets bool) error {
 	if !secrets {
 		return os.WriteFile(output, data, 0o600)
 	}
-	_, err := writeArchive(output, "", func(w io.Writer) error {
-		_, writeErr := w.Write(data)
-		return writeErr
-	})
-	return err
+	file, err := createOperatorFile(output, "")
+	if err != nil {
+		return err
+	}
+	_, err = file.Write(data)
+	return file.finish(err)
 }
 
 // redactSecrets removes every credential by the support bundle's rules, which

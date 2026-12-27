@@ -5,12 +5,17 @@ package config
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
+	"io/fs"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strconv"
 
 	"github.com/MustardSeedNetworks/roots/pkg/atomicfile"
+	"github.com/MustardSeedNetworks/roots/pkg/runas"
+	"github.com/MustardSeedNetworks/roots/pkg/securedir"
 
 	"github.com/MustardSeedNetworks/seed/internal/logging"
 )
@@ -19,17 +24,48 @@ import (
 // because it carries credentials.
 const configFileMode = 0o600
 
+// maxCommandConfig is more than any config the daemon writes.
+const maxCommandConfig = 16 << 20
+
+// LoadForCommand is [Load] for a command, which root may run before it can know
+// whose install it works on. It reads the config with [ReadForCommand].
+func LoadForCommand(path string) (*Config, error) {
+	return load(path, func(name string) ([]byte, error) { return ReadForCommand(name, maxCommandConfig) })
+}
+
+// ReadForCommand reads a file of the install, of up to limit bytes, with
+// [runas.ReadFile]. On Windows that refuses every link in the path, but the service
+// starts behind one that only administrators or the system control: that is how the
+// data is kept on another disk. Such a link is followed here too, until Seed takes
+// the version of roots whose ReadFile does it (plan row D-SEED-403).
+func ReadForCommand(path string, limit int64) ([]byte, error) {
+	data, err := runas.ReadFile(path, limit)
+	if runtime.GOOS != "windows" || !errors.Is(err, runas.ErrNotServiceFile) {
+		return data, err
+	}
+	target, linkErr := filepath.Abs(path)
+	if linkErr == nil {
+		target, linkErr = securedir.Canonical(target, securedir.Options{})
+	}
+	if linkErr != nil {
+		return nil, errors.Join(err, linkErr)
+	}
+	return runas.ReadFile(target, limit)
+}
+
 // Load reads configuration from a JSON file.
 // If the config has no version or an older version, it will be updated.
-func Load(path string) (*Config, error) {
+func Load(path string) (*Config, error) { return load(path, os.ReadFile) }
+
+func load(path string, read func(string) ([]byte, error)) (*Config, error) {
 	if err := rejectRemovedTLSEnvironment(); err != nil {
 		return nil, err
 	}
 	cfg := DefaultConfig()
 
-	data, readErr := os.ReadFile(path)
+	data, readErr := read(path)
 	if readErr != nil {
-		if !os.IsNotExist(readErr) {
+		if !errors.Is(readErr, fs.ErrNotExist) {
 			return nil, fmt.Errorf("read config file: %w", readErr)
 		}
 	} else if decodeErr := decodeAndMigrate(data, cfg); decodeErr != nil {
@@ -113,7 +149,7 @@ func writeFile(path string, data []byte) error {
 // database is.
 func LoadPlaces(path string) (*Config, bool) {
 	cfg := DefaultConfig()
-	data, err := os.ReadFile(path)
+	data, err := ReadForCommand(path, maxCommandConfig)
 	if err != nil {
 		return cfg, false
 	}

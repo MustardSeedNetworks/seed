@@ -286,7 +286,7 @@ func TestKeepAccessOnAnOlderSchema(t *testing.T) {
 func TestKeepAccessCarriesAReactivatedAdmin(t *testing.T) {
 	t.Parallel()
 	pair := newAccessPair(t)
-	run(t, pair.older, `UPDATE users SET is_active = 0 WHERE id = 2`)
+	run(t, pair.older, `UPDATE users SET is_active = 0, token_version = 9 WHERE id = 2`)
 	run(
 		t,
 		pair.current,
@@ -295,7 +295,12 @@ func TestKeepAccessCarriesAReactivatedAdmin(t *testing.T) {
 
 	changes := pair.keep(t, database.KeepAccessOptions{})
 	assert.Equal(t, []string{"alice"}, changes.AdminsCarried)
-	assert.Equal(t, "1new", one(t, pair.older, `SELECT is_active || password_hash FROM users WHERE id = 2`))
+	assert.Equal(
+		t,
+		"1new10",
+		one(t, pair.older, `SELECT is_active || password_hash || token_version FROM users WHERE id = 2`),
+		"a session of either database would be valid",
+	)
 }
 
 // TestKeepAccessReportsAnAdminItCannotCarry: the older schema refuses the row,

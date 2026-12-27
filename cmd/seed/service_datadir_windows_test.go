@@ -14,9 +14,12 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/spf13/cobra"
 	"golang.org/x/sys/windows"
 
+	"github.com/MustardSeedNetworks/roots/pkg/runas"
 	"github.com/MustardSeedNetworks/roots/pkg/securedir"
+	"github.com/MustardSeedNetworks/roots/pkg/update"
 
 	"github.com/MustardSeedNetworks/seed/internal/config"
 	"github.com/MustardSeedNetworks/seed/internal/license"
@@ -225,6 +228,92 @@ func TestPrepareServiceDirsNamesTheRepair(t *testing.T) {
 	}
 	if _, err = prepareServiceDirs(sp, securedir.Options{}); err != nil {
 		t.Errorf("after %s: %v", command, err)
+	}
+}
+
+// linkedInstall makes a folder, outside any user's own, and a junction to it that
+// owner controls.
+func linkedInstall(t *testing.T, owner string) string {
+	t.Helper()
+	if !update.Privileged() {
+		t.Skip("needs an administrator to give a link to another account")
+	}
+	base := filepath.Join(os.Getenv("ProgramData"), "seed-test-"+rand.Text())
+	if err := os.Mkdir(base, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.RemoveAll(base) })
+	moved, link := filepath.Join(base, "moved"), filepath.Join(base, "Seed")
+	if err := os.Mkdir(moved, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	for _, args := range [][]string{
+		{"icacls", base, "/inheritance:r", "/grant", "*S-1-5-32-544:(OI)(CI)F", "*S-1-5-18:(OI)(CI)F"},
+		{"icacls", base, "/setowner", "*S-1-5-32-544"},
+		{"cmd", "/c", "mklink", "/J", link, moved},
+		{"icacls", link, "/setowner", "*" + owner, "/L"},
+	} {
+		if out, runErr := exec.CommandContext(t.Context(), args[0], args[1:]...).CombinedOutput(); runErr != nil {
+			t.Fatalf("%v: %v: %s", args, runErr, out)
+		}
+	}
+	settings := []byte(`{"database":{"path":"named.db"}}`)
+	if err := os.WriteFile(filepath.Join(link, "seed.json"), settings, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	return link
+}
+
+func findBehind(t *testing.T, link string) foundInstall {
+	t.Helper()
+	cmd := &cobra.Command{}
+	addWorkDirFlag(cmd)
+	in, err := findInstall(&cliState{cfgFile: filepath.Join(link, "seed.json")}, cmd)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return in
+}
+
+// An administrator can keep the data on another disk and leave a junction, which the
+// service follows. The installer holds an uninstall back when `seed update
+// --unfinished` cannot read the config there.
+func TestCommandsReadTheInstallBehindAnAdministratorsLink(t *testing.T) {
+	link := linkedInstall(t, "S-1-5-32-544")
+	in := findBehind(t, link)
+	if in.problem != nil || !in.databaseNamed || filepath.Base(in.DBPath) != "named.db" {
+		t.Errorf("findInstall = %+v; want the database that the config names", in)
+	}
+	if cfg, whole := config.LoadPlaces(in.ConfigPath); !whole || cfg.Database.Path != "named.db" {
+		t.Errorf("LoadPlaces = %q, %v", cfg.Database.Path, whole)
+	}
+	if _, found, err := redactedConfig(in.ConfigPath); err != nil || !found {
+		t.Errorf("the support bundle has no config: %v, %v", found, err)
+	}
+	certFile, _ := writeFixtureCert(t)
+	data, err := os.ReadFile(certFile)
+	if err != nil {
+		t.Fatal(err)
+	}
+	in.CertFile = filepath.Join(link, "server.crt")
+	if err = os.WriteFile(in.CertFile, data, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err = in.trustDaemonCert(); err != nil {
+		t.Errorf("trustDaemonCert: %v", err)
+	}
+	if _, err = in.servedPin(); err != nil {
+		t.Errorf("servedPin: %v", err)
+	}
+	if _, err = config.ReadForCommand(filepath.Join(link, "absent"), 1); !errors.Is(err, os.ErrNotExist) {
+		t.Errorf("a file that is not there: %v", err)
+	}
+}
+
+func TestCommandsFollowNoLinkOfAnotherAccount(t *testing.T) {
+	in := findBehind(t, linkedInstall(t, "S-1-5-32-545"))
+	if !errors.Is(in.problem, runas.ErrNotServiceFile) || in.databaseNamed {
+		t.Errorf("findInstall = %+v; want the link refused", in)
 	}
 }
 

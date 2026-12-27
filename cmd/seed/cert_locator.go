@@ -71,7 +71,7 @@ func daemonCertDir(loc httpserver.Locator, goos string) (string, error) {
 					"The installed seed service keeps its certificate in %s, which this account cannot read.",
 					dir,
 				),
-				"Run seed as the service ("+serviceStartHint(goos)+"), or run this command with sudo.",
+				"Start "+serviceStartHint(goos)+", or name a directory of your own with --cert-dir.",
 			)
 		}
 		if _, dirErr := os.Stat(dir); dirErr == nil {

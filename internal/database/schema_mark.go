@@ -107,6 +107,9 @@ func refuseOlder(uriPath string) error {
 // path, which no process may have open, so that this one cannot use it. One that
 // cannot be read is left to whoever opens it next.
 func RefuseNewer(ctx context.Context, path string) error {
+	if _, err := fileSize(path); err != nil {
+		return fmt.Errorf("check database: %w", err)
+	}
 	logged, err := fileSize(path + "-wal")
 	if err != nil {
 		return fmt.Errorf("check database: %w", err)

@@ -11,12 +11,12 @@ import (
 	"path/filepath"
 
 	"github.com/MustardSeedNetworks/roots/pkg/httpserver"
-	"github.com/MustardSeedNetworks/roots/pkg/runas"
 	"github.com/MustardSeedNetworks/roots/pkg/update"
 	"github.com/MustardSeedNetworks/roots/pkg/winservice"
 	"github.com/spf13/cobra"
 
 	"github.com/MustardSeedNetworks/seed/internal/api"
+	"github.com/MustardSeedNetworks/seed/internal/config"
 	"github.com/MustardSeedNetworks/seed/internal/ifapproval"
 	"github.com/MustardSeedNetworks/seed/internal/logging"
 	"github.com/MustardSeedNetworks/seed/internal/paths"
@@ -262,7 +262,7 @@ const maxCertBytes = 1 << 20
 // release that does not publish the one it serves. The file may be in the
 // service's own directory.
 func (l layout) servedPin() (string, error) {
-	cert, err := runas.ReadFile(l.CertFile, maxCertBytes)
+	cert, err := config.ReadForCommand(l.CertFile, maxCertBytes)
 	if err != nil {
 		return "", err
 	}
