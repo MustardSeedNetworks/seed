@@ -287,7 +287,7 @@
     "InterfaceConfig": {
       "type": "object",
       "description": "Network interface settings",
-      "required": ["chosen", "fallbacks", "startup_retries", "startup_retry_wait"],
+      "required": ["fallbacks", "startup_retries", "startup_retry_wait"],
       "additionalProperties": false,
       "properties": {
         "chosen": {
