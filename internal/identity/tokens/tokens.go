@@ -41,10 +41,9 @@ type Record struct {
 	LastUsedAt    time.Time
 	RevokedAt     time.Time
 	// Scope caps the effective role of requests made with this token.
-	// Empty means inherit the owner's role (the default for tokens minted
-	// before #1255). When set, the effective role is min(owner.role,
-	// scope) at auth time so a less-privileged automation token can be
-	// minted from an admin owner.
+	// The effective role is min(owner.role, scope) at auth time so a
+	// less-privileged automation token can be minted from an admin owner.
+	// A token without one, made before every token had a scope, is refused.
 	Scope string
 }
 

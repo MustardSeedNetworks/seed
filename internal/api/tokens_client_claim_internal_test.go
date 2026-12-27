@@ -14,6 +14,7 @@ import (
 
 	"github.com/MustardSeedNetworks/seed/internal/auth"
 	"github.com/MustardSeedNetworks/seed/internal/database"
+	"github.com/MustardSeedNetworks/seed/internal/identity/roles"
 	"github.com/MustardSeedNetworks/seed/internal/identity/tokens"
 )
 
@@ -21,7 +22,7 @@ import (
 func insertPAT(t *testing.T, db *database.DB, owner string) string {
 	t.Helper()
 
-	rec, plaintext, err := tokens.New(owner, "ci", "")
+	rec, plaintext, err := tokens.New(owner, "ci", roles.Admin)
 	if err != nil {
 		t.Fatalf("generate token: %v", err)
 	}

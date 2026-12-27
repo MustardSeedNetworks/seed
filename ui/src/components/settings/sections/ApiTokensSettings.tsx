@@ -47,7 +47,7 @@ interface ApiToken {
   createdAt: string;
   lastUsedAt?: string;
   revokedAt?: string;
-  /** Absent on a token made before every token had a scope: it has its owner's role. */
+  /** Absent on a token made before every token had a scope: it no longer works. */
   scope?: string;
 }
 
@@ -112,7 +112,7 @@ export function ApiTokensSettings({
         const details = [
           {
             label: t('apiTokens.access'),
-            value: scope ? t(`users.roles.${scope}`) : t('apiTokens.accessOwner'),
+            value: scope ? t(`users.roles.${scope}`) : t('apiTokens.accessNone'),
           },
           { label: t('apiTokens.colCreated'), value: formatDate(token.createdAt, locale) },
           { label: t('apiTokens.lastUsed'), value: formatDate(token.lastUsedAt, locale) },

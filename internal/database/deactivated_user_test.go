@@ -31,7 +31,13 @@ func TestDeactivatedUserCannotSignIn(t *testing.T) {
 	}
 	repo := database.NewAPITokenRepository(db)
 	if err = repo.Insert(ctx, tokens.Record{
-		ID: "tok1", OwnerUsername: "oper", Name: "ci", TokenHash: "h1", Prefix: "sd_pat_1", CreatedAt: time.Now().UTC(),
+		ID:            "tok1",
+		OwnerUsername: "oper",
+		Name:          "ci",
+		Scope:         roles.Admin,
+		TokenHash:     "h1",
+		Prefix:        "sd_pat_1",
+		CreatedAt:     time.Now().UTC(),
 	}); err != nil {
 		t.Fatal(err)
 	}
