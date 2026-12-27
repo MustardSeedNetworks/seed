@@ -60,6 +60,15 @@ kill_group() {
 
 cleanup() {
   exit_status=$?
+  printf '\nwhat Seed holds, exit %s, CI=%s:\n' "$exit_status" "${CI:-}"
+  sudo find "$root_dir/data" -name '*.db' | while read -r db; do
+    printf '%s\n' "$db"
+    sudo sqlite3 -header "$db" "SELECT name, ip_address, enabled, snmp_version, credentials_id IS NOT NULL AS has_credential, last_status, last_error, last_polled_at, created_at FROM polling_targets ORDER BY created_at" || true
+    sudo sqlite3 "$db" .tables || true
+  done
+  printf '\nrequests that change something, and what discovery says of SNMP:\n'
+  sudo grep -E 'method=(POST|PUT|PATCH|DELETE)|level=(WARN|ERROR)|[Pp]romot|SNMP|snmp' "$root_dir/seed.log" | head -80 || true
+  printf '\n'
   for pid in $seed_pid $niac_pid; do
     kill_group "$pid"
   done

@@ -1,0 +1,75 @@
+# scripts/e2e-niac-link.sh on main, as it runs in CI and then with one Playwright
+# worker, as it runs by hand. This branch is not merged.
+name: Proof NIAC link
+
+on:
+  push:
+    branches: [proof/niac-link-main]
+
+permissions:
+  contents: read
+
+env:
+  NIAC_RELEASE: v0.159.0
+
+jobs:
+  link:
+    name: First run on one link against the pinned NIAC release
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    env:
+      GOMODCACHE: ${{ github.workspace }}/.cache/go/pkg/mod
+      GOCACHE: ${{ github.workspace }}/.cache/go/build
+
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up Go
+        uses: MustardSeedNetworks/.github/.github/actions/setup-go@15485b006c2bc0c8a2758e2c47a838124aaf9444 # v3.1.0
+
+      - name: Set up Node.js
+        uses: MustardSeedNetworks/.github/.github/actions/setup-node@15485b006c2bc0c8a2758e2c47a838124aaf9444 # v3.1.0
+
+      - name: Install libpcap-dev and PyYAML
+        uses: MustardSeedNetworks/.github/.github/actions/apt-install@15485b006c2bc0c8a2758e2c47a838124aaf9444 # v3.1.0
+        timeout-minutes: 10
+        with:
+          packages: libpcap-dev python3-yaml
+
+      - name: Install UI dependencies
+        working-directory: ui
+        run: npm ci
+
+      # Split from the browser download so apt runs under the fleet composite's
+      # timeout and lock handling; see the Storybook job in ci.yml.
+      - name: Install Chromium OS dependencies
+        uses: MustardSeedNetworks/.github/.github/actions/apt-install@15485b006c2bc0c8a2758e2c47a838124aaf9444 # v3.1.0
+        timeout-minutes: 10
+        with:
+          command: cd ui && node ./node_modules/playwright/cli.js install-deps chromium
+
+      - name: Install Chromium
+        working-directory: ui
+        timeout-minutes: 10
+        run: node ./node_modules/playwright/cli.js install chromium
+
+      - name: Install the NIAC release
+        uses: ./.github/actions/install-niac-release
+        with:
+          tag: ${{ env.NIAC_RELEASE }}
+          token: ${{ github.token }}
+
+      - name: Run the first-run E2E on one link
+        timeout-minutes: 20
+        run: ./scripts/e2e-niac-link.sh
+
+      # Playwright's config takes four workers with CI set, and one without.
+      - name: The same with one worker
+        if: always()
+        timeout-minutes: 20
+        env:
+          CI: ''
+          E2E_SKIP_BUILD: '1'
+        run: ./scripts/e2e-niac-link.sh
