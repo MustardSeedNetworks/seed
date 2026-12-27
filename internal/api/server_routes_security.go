@@ -218,6 +218,7 @@ func (s *Server) setupSecurityRoutes() {
 			Path:    APIVersionPrefix + "/security/wifi/discovery/scan",
 			Handler: s.handleWiFiDiscoveryScan,
 			Methods: post,
+			Limiter: limitEndpoint,
 			Auth:    true,
 			CSRF:    true,
 		},

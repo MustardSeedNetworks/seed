@@ -1358,7 +1358,7 @@ body:
       "POST"
     ],
     "path": "/api/v1/security/wifi/discovery/scan",
-    "rateLimited": false
+    "rateLimited": true
   },
   {
     "auth": true,
