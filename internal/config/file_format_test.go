@@ -121,3 +121,17 @@ func TestASaveWritesTheCurrentNumber(t *testing.T) {
 	require.NoError(t, err)
 	require.Contains(t, string(data), `"version": 2,`)
 }
+
+// Undoing an update does not bring the settings file back: it is outside the data
+// directory. So a Seed that reads formats up to 2 has to read what this one saves. When
+// ConfigVersion goes up, the file names 2 in readable_from, or the updater keeps a copy.
+func TestAnEarlierSeedReadsWhatThisOneSaves(t *testing.T) {
+	t.Parallel()
+	path := filepath.Join(t.TempDir(), "seed.json")
+	require.NoError(t, config.DefaultConfig().Save(path))
+	saved, err := os.ReadFile(path)
+	require.NoError(t, err)
+	earlier := fileformat.Format{Product: "Seed", Field: "version", Number: 2}
+	var fields map[string]any
+	require.NoError(t, earlier.Decode(saved, &fields))
+}
