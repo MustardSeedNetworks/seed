@@ -70,7 +70,7 @@ removed rather than kept as a convenience.
 sudo dpkg -i seed_<version>_amd64.deb
 
 # RHEL / Fedora
-sudo rpm -i seed-<version>-1.x86_64.rpm
+sudo dnf install ./seed-<version>-1.x86_64.rpm
 ```
 
 Supported Linux systems: Ubuntu 24.04 LTS or later, Debian 13 or later, RHEL 10

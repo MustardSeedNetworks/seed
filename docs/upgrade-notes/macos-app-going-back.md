@@ -1,0 +1,1 @@
+- **Going back on a Mac, once:** if you go back from this version to an earlier one, Seed in the Applications folder and the Seed Wi-Fi Helper stay at the newer version. From this version on, going back replaces everything.
