@@ -71,7 +71,10 @@ if [ "${stray:-0}" -gt 0 ]; then
   printf '        pkill -f "seed --config /tmp/seed-e2e.<id>/config.json"\n' >&2
 fi
 
-port=$(python3 -c 'import socket; s=socket.socket(); s.bind(("127.0.0.1", 0)); print(s.getsockname()[1]); s.close()')
+# Below the ports that the system gives to outgoing connections, which could take one before
+# Seed does. ui/e2e/helpers/own-daemon.ts has its ports above these. Seed tries the nine ports
+# after its own when that is taken, and its log says where it listens.
+port=$(python3 -c 'import random; print(random.randrange(10000, 20000, 10))')
 
 # A new session, so the daemon leads its own process group and cleanup can reap
 # its children as well as itself. Not `set -m`: dash turns job control off
@@ -84,15 +87,11 @@ server_pid=$!
 base_url=
 attempt=0
 while [ "$attempt" -lt 120 ]; do
-  offset=0
-  while [ "$offset" -le 9 ]; do
-    candidate_port=$((port + offset))
-    if curl -skf "https://127.0.0.1:$candidate_port/__version" >/dev/null 2>&1; then
-      base_url="https://127.0.0.1:$candidate_port"
-      break 2
-    fi
-    offset=$((offset + 1))
-  done
+  listening=$(sed -n 's/.*"Starting HTTPS server" addr=[^ ]*:\([0-9]*\) .*/\1/p' "$server_log")
+  if [ -n "$listening" ] && curl -skf "https://127.0.0.1:$listening/__version" >/dev/null 2>&1; then
+    base_url="https://127.0.0.1:$listening"
+    break
+  fi
   if ! kill -0 "$server_pid" 2>/dev/null; then
     wait "$server_pid" || true
     printf '%s\n' 'Seed exited before becoming ready' >&2

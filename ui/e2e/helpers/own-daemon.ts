@@ -1,9 +1,7 @@
 import { type ChildProcess, execFile, spawn } from 'node:child_process';
-import { createSocket } from 'node:dgram';
 import { once } from 'node:events';
 import { createWriteStream } from 'node:fs';
 import { chown, mkdtemp, readFile, rm } from 'node:fs/promises';
-import { type AddressInfo, createServer } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import {
@@ -30,6 +28,8 @@ import { SnmpAgent } from './snmp-agent';
 
 const REPO = resolve(import.meta.dirname, '../../..');
 const READY_MS = 30_000;
+/** The line Seed writes once it listens; an earlier one names only the port it will try. */
+const LISTENING = /"Starting HTTPS server" addr=\S*:(\d+) /;
 
 /**
  * Root keeps its licence in the machine's config directory whatever HOME says
@@ -38,22 +38,19 @@ const READY_MS = 30_000;
  */
 const ACCOUNT = process.getuid?.() === 0 ? { uid: 1000, gid: 1000 } : {};
 
-async function freeTCPPort(): Promise<number> {
-  const server = createServer().listen(0, '127.0.0.1');
-  await once(server, 'listening');
-  const { port } = server.address() as AddressInfo;
-  server.close();
-  await once(server, 'close');
-  return port;
-}
+/**
+ * Below the ports that Linux (32768) and macOS (49152) give to outgoing connections, which
+ * could take one before Seed does, and above those of scripts/run-e2e.sh. Each worker has
+ * its own. Seed tries the nine ports after its own when that is taken, so they are ten apart.
+ */
+const FIRST_PORT = 20_000;
+const PORTS_PER_WORKER = 500;
+const PORTS_PER_DAEMON = 10;
+let created = 0;
 
-async function freeUDPPort(): Promise<number> {
-  const socket = createSocket('udp4').bind(0, '127.0.0.1');
-  await once(socket, 'listening');
-  const { port } = socket.address();
-  socket.close();
-  await once(socket, 'close');
-  return port;
+function nextPort(): number {
+  const offset = (created++ * PORTS_PER_DAEMON) % PORTS_PER_WORKER;
+  return FIRST_PORT + Number(process.env.TEST_PARALLEL_INDEX) * PORTS_PER_WORKER + offset;
 }
 
 export interface CommandResult {
@@ -63,16 +60,17 @@ export interface CommandResult {
 
 export class OwnDaemon {
   readonly #dir: string;
-  readonly #port: number;
+  /** Where it listens, once it does; until then, where it tries first. */
+  #port: number;
   readonly syslogPort: number;
   readonly #snmpPort: number;
   #process: ChildProcess | null = null;
   #clients = 0;
 
-  private constructor(dir: string, port: number, syslogPort: number, snmpPort: number) {
+  private constructor(dir: string, port: number, snmpPort: number) {
     this.#dir = dir;
     this.#port = port;
-    this.syslogPort = syslogPort;
+    this.syslogPort = port;
     this.#snmpPort = snmpPort;
   }
 
@@ -82,7 +80,7 @@ export class OwnDaemon {
     if (ACCOUNT.uid !== undefined) {
       await chown(dir, ACCOUNT.uid, ACCOUNT.gid);
     }
-    return new OwnDaemon(dir, await freeTCPPort(), await freeUDPPort(), snmpPort);
+    return new OwnDaemon(dir, nextPort(), snmpPort);
   }
 
   get url(): string {
@@ -113,6 +111,8 @@ export class OwnDaemon {
   async start(requests: APIRequest, env: Record<string, string> = {}): Promise<void> {
     const log = createWriteStream(join(this.#dir, 'daemon.out'), { flags: 'a' });
     await once(log, 'open');
+    // A restart writes behind what the daemon wrote before it.
+    const before = (await this.#log()).length;
     // Its own process group: seed forks system helpers, and stop() must reach
     // them too (seed#2420).
     const child = spawn(join(REPO, 'scripts/e2e-daemon.sh'), [this.#dir, String(this.#port)], {
@@ -129,22 +129,28 @@ export class OwnDaemon {
       },
     });
     this.#process = child;
+    // Its own output says where it listens: another daemon could answer on the port it tried.
+    let port: string | undefined;
+    await expect
+      .poll(
+        async () => {
+          const output = (await this.#log()).slice(before);
+          if (child.exitCode !== null) {
+            throw new Error(`seed exited ${child.exitCode}:\n${output.slice(-4000)}`);
+          }
+          port = LISTENING.exec(output)?.[1];
+          return port;
+        },
+        { message: 'the daemon listens', timeout: READY_MS, intervals: [100, 250] },
+      )
+      .toBeDefined();
+    if (before > 0 && Number(port) !== this.#port) {
+      throw new Error(`the restarted seed listens on ${port}, not on ${this.#port} as before`);
+    }
+    this.#port = Number(port);
     const api = await requests.newContext({ baseURL: this.url, ignoreHTTPSErrors: true });
     try {
-      await expect
-        .poll(
-          async () => {
-            if (child.exitCode !== null) {
-              throw new Error(`seed exited ${child.exitCode}:\n${await this.#log()}`);
-            }
-            return api.get('/__version').then(
-              (r) => r.status(),
-              () => 0,
-            );
-          },
-          { message: 'the daemon answers', timeout: READY_MS, intervals: [100, 250] },
-        )
-        .toBe(200);
+      expect((await api.get('/__version')).status(), 'GET /__version').toBe(200);
     } finally {
       await api.dispose();
     }
@@ -167,7 +173,7 @@ export class OwnDaemon {
   }
 
   async #log(): Promise<string> {
-    return (await readFile(join(this.#dir, 'daemon.out'), 'utf8')).slice(-4000);
+    return await readFile(join(this.#dir, 'daemon.out'), 'utf8');
   }
 }
 
