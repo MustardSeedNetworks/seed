@@ -1307,8 +1307,10 @@ jobs:
             exit 1
           fi
           echo "Expected UIBuildHash: $EXPECTED"
+          TEXTS=$(mktemp)
           for bin in seed-linux-amd64 seed-linux-arm64; do
-            if grep -qF "$EXPECTED" < <(strings "$bin"); then
+            strings "$bin" > "$TEXTS"
+            if grep -qF "$EXPECTED" "$TEXTS"; then
               echo "  ✓ $bin: UIBuildHash embedded correctly"
             else
               echo "::error::$bin does not contain UIBuildHash $EXPECTED"
