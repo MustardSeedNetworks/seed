@@ -27,6 +27,7 @@ export interface DiscoveredDevice {
   lastSeen: string;
   isLocal: boolean;
   isRouter?: boolean;
+  outsideScan?: boolean;
   hasDuplicateIP?: boolean;
   duplicateMACs?: string[];
   lldpInfo?: LLDPDeviceInfo;

@@ -62,6 +62,8 @@ func TestRefreshIPAddressesRaisesAndResolvesAMaskChange(t *testing.T) {
 	// A device SNMP never answered is not walked.
 	p.snmpData["10.0.0.30"] = &SNMPFullData{Errors: []string{"system: request timeout"}}
 
+	p.SetPresent(map[string]bool{gateway: true, host: true})
+
 	d := NewProblemDetector()
 	d.SetGatewaySource(func() string { return gateway })
 	sweep := func() map[string]bool {

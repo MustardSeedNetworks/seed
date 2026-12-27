@@ -43,7 +43,7 @@ func TestAnOlderARPEntryDoesNotMakeADeviceOlder(t *testing.T) {
 	d.devices[mac] = &DiscoveredDevice{MAC: mac, LastSeen: heard}
 	for _, at := range []time.Time{heard.Add(-time.Hour), {}} {
 		d.arpScanner.entries = map[string]*ARPEntry{"192.0.2.5": {IP: "192.0.2.5", MAC: mac, LastSeen: at}}
-		d.mergeARPResults()
+		d.mergeARPResults(time.Now(), map[string]bool{})
 		require.True(t, d.devices[mac].LastSeen.Equal(heard), at)
 	}
 }

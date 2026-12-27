@@ -83,13 +83,18 @@ func (m *LinkMonitor) look() (LinkState, bool) {
 	return state, now.movedSince(before)
 }
 
+// notifyMoved reports that the interface may lead to another network, unless its link is
+// down.
 func (m *LinkMonitor) notifyMoved() {
-	m.mu.RLock()
-	name, callbacks := m.interfaceName, slices.Clone(m.moved)
-	m.mu.RUnlock()
-	logging.GetLogger().Info("The interface may lead to another network", "interface", name)
-	for _, callback := range callbacks {
-		go m.safeInvokeCallback(func(event LinkEvent) { callback(event.Interface) },
-			LinkEvent{Interface: name, State: LinkStateUp, Timestamp: time.Now()})
+	m.mu.Lock()
+	if m.lastState == LinkStateDown {
+		m.mu.Unlock()
+		return
 	}
+	m.changes++
+	event := LinkEvent{Interface: m.interfaceName, State: LinkStateUp, Timestamp: time.Now(), Change: m.changes}
+	callbacks := slices.Clone(m.moved)
+	m.mu.Unlock()
+	logging.GetLogger().Info("The interface may lead to another network", "interface", event.Interface)
+	m.notifyCallbacks(event, callbacks)
 }

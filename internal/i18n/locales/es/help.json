@@ -285,6 +285,10 @@
           "term": "Dirección MAC",
           "description": "Dirección de hardware de la interfaz de red - identificador único para el dispositivo."
         },
+        "anotherNetwork": {
+          "term": "En otra red",
+          "description": "Cuando lleva este equipo a otra red, Seed olvida los puertos, los datos SNMP y los nombres que encontró por dirección, porque allí la dirección puede ser de otro dispositivo. Distingue las redes por su rango de direcciones y la dirección MAC de la puerta de enlace. Si el rango es el mismo y la puerta de enlace no responde, o tiene una dirección que comparten routers redundantes, un dispositivo detrás de un router puede confundirse con el que tenía antes su dirección. Desde que se pierde el enlace, este equipo sale de la suspensión o cambia su rango de direcciones, Seed no consulta ningún dispositivo hasta que termina un escaneo. Si cambia de red sin que ocurra nada de esto, Seed lo nota por la puerta de enlace en el siguiente escaneo. Los dispositivos que solo tienen una dirección IPv6 no se consultan."
+        },
         "vendor": {
           "term": "Fabricante",
           "description": "Fabricante identificado desde el OUI de la dirección MAC (primeros 3 bytes)."

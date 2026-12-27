@@ -4,6 +4,7 @@ package api
 // server suggestions. A client test runs as the "iperf" job kind (ADR-0005).
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"net"
@@ -241,6 +242,18 @@ func (s *Server) handleIperfServerStatus(w http.ResponseWriter, r *http.Request)
 	apierr.WriteJSON(w, r, logger, http.StatusOK, status)
 }
 
+// iperfConnectTime is how long a connection to addr takes, in milliseconds.
+func iperfConnectTime(ctx context.Context, addr string) (float64, error) {
+	start := stopwatch.Start()
+	dialer := net.Dialer{Timeout: iperfSuggestionDialTimeoutMs * time.Millisecond}
+	conn, err := dialer.DialContext(ctx, "tcp", addr)
+	if err != nil {
+		return 0, err
+	}
+	latency := start.Elapsed().Seconds() * iperfMillisecondsPerSecond
+	return latency, conn.Close()
+}
+
 // handleIperfSuggestions returns discovered devices that respond on the iperf port.
 func (s *Server) handleIperfSuggestions(w http.ResponseWriter, r *http.Request) {
 	logger := logging.FromContext(r.Context())
@@ -269,15 +282,14 @@ func (s *Server) handleIperfSuggestions(w http.ResponseWriter, r *http.Request) 
 			continue
 		}
 
-		addr := net.JoinHostPort(d.IP, strconv.Itoa(port))
-		start := stopwatch.Start()
-		dialer := net.Dialer{Timeout: iperfSuggestionDialTimeoutMs * time.Millisecond}
-		conn, err := dialer.DialContext(r.Context(), "tcp", addr)
-		if err != nil {
+		var latency float64
+		var err error
+		asked := s.deviceDiscovery().Ask(r.Context(), d.IP, func(ctx context.Context) {
+			latency, err = iperfConnectTime(ctx, net.JoinHostPort(d.IP, strconv.Itoa(port)))
+		})
+		if !asked || err != nil {
 			continue
 		}
-		latency := start.Elapsed().Seconds() * iperfMillisecondsPerSecond
-		_ = conn.Close()
 
 		var source string
 		if len(d.DiscoveryMethod) > 0 {

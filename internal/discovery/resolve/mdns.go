@@ -310,6 +310,20 @@ func (l *MDNSListener) SetInterface(name string) {
 	l.refreshLocked()
 }
 
+// Forget drops the names heard so far: the same address can be another device now.
+func (l *MDNSListener) Forget() {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	clear(l.names)
+}
+
+// ForgetAddress drops the name heard for ip.
+func (l *MDNSListener) ForgetAddress(ip string) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	delete(l.names, ip)
+}
+
 // Refresh opens a started listener's socket if it has none, or if its interface
 // went away and came back, which ends the group membership.
 func (l *MDNSListener) Refresh() {

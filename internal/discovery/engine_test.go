@@ -182,9 +182,10 @@ func (c *blockingWiredCollector) Scan(ctx context.Context) error {
 	return nil
 }
 
-func (*blockingWiredCollector) GetDevices() []*discovery.DiscoveredDevice { return nil }
-func (*blockingWiredCollector) ResolveNetBIOSNames(context.Context)       {}
-func (*blockingWiredCollector) ResolveMDNSNames(context.Context)          {}
+func (*blockingWiredCollector) GetDevices() []*discovery.DiscoveredDevice   { return nil }
+func (*blockingWiredCollector) HasAddress(*discovery.DiscoveredDevice) bool { return true }
+func (*blockingWiredCollector) ResolveNetBIOSNames(context.Context)         {}
+func (*blockingWiredCollector) ResolveMDNSNames(context.Context)            {}
 
 func TestEngineScanAlreadyInProgress(t *testing.T) {
 	engine := discovery.NewEngine(&discovery.EngineConfig{

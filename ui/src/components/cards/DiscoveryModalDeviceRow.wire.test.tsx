@@ -75,11 +75,11 @@ const device: DiscoveredDevice = {
   },
 };
 
-function renderRow(expanded: boolean) {
+function renderRow(expanded: boolean, shown = device) {
   return render(
     <table>
       <DeviceRow
-        device={device}
+        device={shown}
         isExpanded={expanded}
         onToggle={() => {}}
         onShowVulnerabilities={() => {}}
@@ -99,6 +99,21 @@ describe('DeviceRow against the wire shape', () => {
     renderRow(true);
     expect(screen.getByText('Chassis')).toBeInTheDocument();
     expect(screen.queryByText('Temp sensor')).not.toBeInTheDocument();
+  });
+});
+
+describe('a device outside the scanned networks', () => {
+  const why = /Seed doesn't ask 10\.44\.10\.7/;
+
+  it('says why it has no SNMP details', () => {
+    renderRow(true, { ...device, snmpData: undefined, outsideScan: true });
+    expect(screen.getByText(why)).toBeInTheDocument();
+  });
+
+  it('says nothing while there are details, or if it is inside', () => {
+    renderRow(true, { ...device, outsideScan: true });
+    renderRow(true, { ...device, snmpData: undefined });
+    expect(screen.queryByText(why)).not.toBeInTheDocument();
   });
 });
 

@@ -11,6 +11,7 @@ import (
 	"testing"
 
 	"github.com/MustardSeedNetworks/seed/internal/ifaddress"
+	"github.com/MustardSeedNetworks/seed/internal/platform/linuxnet"
 )
 
 func TestWhatAnInterfaceIsSetTo(t *testing.T) {
@@ -45,8 +46,11 @@ func TestWhatAnInterfaceIsSetTo(t *testing.T) {
 	}
 }
 
-// Neither network manager runs the loopback interface.
+// Few systems have a network manager run the loopback interface.
 func TestAnInterfaceSaysThatItCannotBeSet(t *testing.T) {
+	if _, err := linuxnet.Of(t.Context(), "lo"); err == nil {
+		t.Skip("a network manager runs it here")
+	}
 	settings, err := settingsPlatform("lo")
 	if err != nil || settings.Mode != ModeOther ||
 		!errors.Is(settings.NoDHCP, ifaddress.ErrNoManager) || !errors.Is(settings.NoStatic, ErrNotPossible) {

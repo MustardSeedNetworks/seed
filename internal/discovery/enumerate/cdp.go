@@ -49,6 +49,7 @@ type CDPCapture struct {
 	ctx           context.Context
 	cancel        context.CancelFunc
 	started       bool
+	heard         func() // called after a frame was stored; may be nil
 }
 
 // NewCDPCapture creates a new CDP capture instance bound to the given capture
@@ -178,6 +179,9 @@ func (c *CDPCapture) processPacket(packet gopacket.Packet, vlan uint16) {
 	c.mu.Lock()
 	c.neighbors[key] = neighbor
 	c.mu.Unlock()
+	if c.heard != nil {
+		c.heard()
+	}
 }
 
 // populateCDPInfoFields extracts CDP Info layer fields into a neighbor struct.

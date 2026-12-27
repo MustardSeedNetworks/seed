@@ -169,6 +169,7 @@
     "viewAll_other": "View all {{count}} devices",
     "viewAllDevices": "View all devices",
     "snmpInfo": "SNMP Details",
+    "outsideScan": "Seed doesn't ask {{ip}}, because it's outside the networks it scans. Add its network in Settings under Target Networks.",
     "scanningPhase": "Scanning — {{phase}}",
     "localMacHint": "Locally administered address: assigned locally rather than by the manufacturer.",
     "exportCSV": "Export CSV",

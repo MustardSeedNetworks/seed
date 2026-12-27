@@ -255,6 +255,7 @@ func TestSavingACredentialAsksFoundDevicesAgain(t *testing.T) {
 			time.Sleep(20 * time.Millisecond)
 		}
 	}
+	s.profiler.SetPresent(map[string]bool{ip: true})
 	if err := s.profiler.QueueProfile(ip); err != nil {
 		t.Fatalf("QueueProfile: %v", err)
 	}

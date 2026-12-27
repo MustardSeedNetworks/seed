@@ -90,9 +90,9 @@ func TestANameGoesToTheDevicesAtItsAddress(t *testing.T) {
 	d.devices[other] = &DiscoveredDevice{MAC: other, IP: "192.0.2.6"}
 
 	store := func(device *DiscoveredDevice, name string) { device.NetBIOSName = name }
-	d.storeNames("test1", map[string]string{"192.0.2.5": "ELSEWHERE"}, store)
-	require.Empty(t, d.devices[mac].NetBIOSName, "a name asked for on another interface")
-	d.storeNames("test0", map[string]string{"192.0.2.5": "PRINTER"}, store)
+	d.storeNames(d.changes-1, map[string]string{"192.0.2.5": "ELSEWHERE"}, store)
+	require.Empty(t, d.devices[mac].NetBIOSName, "a name asked for on another network")
+	d.storeNames(d.changes, map[string]string{"192.0.2.5": "PRINTER"}, store)
 
 	for _, key := range []string{mac, "ip:192.0.2.5"} {
 		require.Equal(t, "PRINTER", d.devices[key].NetBIOSName)

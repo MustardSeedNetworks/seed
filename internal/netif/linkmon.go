@@ -66,6 +66,10 @@ type LinkEvent struct {
 	Interface string
 	State     LinkState
 	Timestamp time.Time
+	// Change is higher for each event, also of OnMoved. The callbacks run on their own, so
+	// that of an older event can come later. Whoever compares it needs one monitor for good:
+	// SetInterface goes on counting, a new monitor starts again.
+	Change uint64
 }
 
 // LinkStateCallback is called when link state changes.
@@ -75,7 +79,8 @@ type LinkStateCallback func(event LinkEvent)
 type LinkMonitor struct {
 	interfaceName string
 	callbacks     []LinkStateCallback
-	moved         []func(interfaceName string)
+	moved         []LinkStateCallback
+	changes       uint64
 	seen          sighting // at the last tick
 	lastState     LinkState
 	read          func(name string) (LinkState, []netip.Prefix, error)
@@ -117,7 +122,7 @@ func (m *LinkMonitor) OnStateChange(callback LinkStateCallback) {
 
 // OnMoved registers a callback for signs that the interface may lead to another network
 // although its link did not go down.
-func (m *LinkMonitor) OnMoved(callback func(interfaceName string)) {
+func (m *LinkMonitor) OnMoved(callback LinkStateCallback) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	m.moved = append(m.moved, callback)
@@ -206,7 +211,7 @@ func (m *LinkMonitor) handlePollTick() {
 
 	result, changed := m.processStateChange(newState)
 	if !changed {
-		if moved && m.GetState() != LinkStateDown {
+		if moved {
 			m.notifyMoved()
 		}
 		return
@@ -228,11 +233,13 @@ func (m *LinkMonitor) processStateChange(newState LinkState) (stateChangeResult,
 	}
 
 	m.lastState = newState
+	m.changes++
 
 	event := LinkEvent{
 		Interface: m.interfaceName,
 		State:     newState,
 		Timestamp: time.Now(),
+		Change:    m.changes,
 	}
 
 	m.recordEvent(event)
