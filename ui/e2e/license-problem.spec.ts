@@ -1,8 +1,8 @@
 import { skipSetupWizard } from '@mustardseednetworks/ui-shared/e2e/auth';
-import { setLanguage } from '@mustardseednetworks/ui-shared/e2e/languageLayout';
 import { expect, type Page } from '@playwright/test';
 import { test } from './fixtures';
 import { openAccountSettings } from './helpers/auth';
+import { setLanguage } from './helpers/language';
 
 /**
  * A license or a trial that grants nothing, on every page and in Settings, in
@@ -73,7 +73,7 @@ for (const language of LANGUAGES) {
   test.describe(`a license that does not work, in ${language}`, () => {
     test.beforeEach(async ({ page }) => {
       await skipSetupWizard(page);
-      await setLanguage(page, 'language', language);
+      await setLanguage(page, language);
     });
 
     test('is on every page with its next step', async ({ page }) => {
