@@ -306,7 +306,9 @@ func (t *Tracer) TraceICMPStreaming(
 
 	pconn := conn.IPv4PacketConn()
 	dst := icmpDestination(targetIP, privileged)
-	seq := 0
+	// Without a raw socket only the number tells our probes, so it begins at a random one.
+	// Half the range leaves room for all probes of a trace.
+	seq := newFlowID() >> 1
 
 	for ttl := 1; ttl <= t.maxHops; ttl++ {
 		if checkContextCanceled(ctx, result) {

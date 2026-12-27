@@ -4,8 +4,11 @@ package discovery
 
 import (
 	"context"
-	"fmt"
 	"net"
+	"net/netip"
+	"strconv"
+	"sync"
+	"sync/atomic"
 	"syscall"
 	"time"
 
@@ -34,20 +37,15 @@ type tcpProbeResult struct {
 	peer    net.Addr // For ICMP responses
 }
 
-// tcpDialChannels holds channels for async TCP dial results.
-type tcpDialChannels struct {
-	connCh chan net.Conn
-	errCh  chan error
-}
-
-// createTCPDialer creates a [net.Dialer] configured with the specified TTL.
-func (t *Tracer) createTCPDialer(ttl int) net.Dialer {
+// createTCPDialer creates a [net.Dialer] with the specified TTL. It stores the port that it
+// sends from, by which the ICMP errors about the probe are told, before anything is sent.
+func (t *Tracer) createTCPDialer(ttl int, fromPort *atomic.Int64) net.Dialer {
 	return net.Dialer{
 		Timeout: t.timeout,
 		Control: func(_, _ string, c syscall.RawConn) error {
 			var setErr error
 			if ctrlErr := c.Control(func(fd uintptr) {
-				setErr = syscall.SetsockoptInt(int(fd), syscall.IPPROTO_IP, syscall.IP_TTL, ttl)
+				setErr = prepareTCPProbe(int(fd), ttl, fromPort)
 			}); ctrlErr != nil {
 				return ctrlErr
 			}
@@ -56,59 +54,77 @@ func (t *Tracer) createTCPDialer(ttl int) net.Dialer {
 	}
 }
 
-// startTCPDial starts an asynchronous TCP connection attempt.
-func startTCPDial(
-	ctx context.Context,
-	dialer net.Dialer,
-	targetIP net.IP,
-	port int,
-) tcpDialChannels {
-	ch := tcpDialChannels{
-		connCh: make(chan net.Conn, 1),
-		errCh:  make(chan error, 1),
+func prepareTCPProbe(fd, ttl int, fromPort *atomic.Int64) error {
+	if err := syscall.SetsockoptInt(fd, syscall.IPPROTO_IP, syscall.IP_TTL, ttl); err != nil {
+		return err
 	}
-
-	go func() {
-		conn, err := dialer.DialContext(ctx, "tcp4", fmt.Sprintf("%s:%d", targetIP, port))
-		if err != nil {
-			ch.errCh <- err
-		} else {
-			ch.connCh <- conn
-		}
-	}()
-
-	return ch
+	if err := syscall.Bind(fd, &syscall.SockaddrInet4{}); err != nil {
+		return err
+	}
+	local, err := syscall.Getsockname(fd)
+	if err != nil {
+		return err
+	}
+	if ip4, ok := local.(*syscall.SockaddrInet4); ok {
+		fromPort.Store(int64(ip4.Port))
+	}
+	return nil
 }
 
-// waitForTCPProbeResult waits for TCP or ICMP response and returns the probe result.
-func (t *Tracer) waitForTCPProbeResult(
-	ch tcpDialChannels,
-	icmpConn *icmp.PacketConn,
-	start stopwatch.Watch,
+// sendTCPProbe tries to connect, and waits for whichever comes first: the answer of the
+// destination, or the ICMP error of the router where the TTL ran out.
+func (t *Tracer) sendTCPProbe(
+	ctx context.Context,
+	source icmpSource,
+	targetIP net.IP,
+	port, ttl int,
 ) tcpProbeResult {
-	icmpReply := make([]byte, traceICMPBufferSize)
+	if err := source.SetReadDeadline(time.Now().Add(t.timeout)); err != nil {
+		return tcpProbeResult{outcome: tcpProbeTimeout}
+	}
+	ctx, cancel := context.WithTimeout(ctx, t.timeout)
+	to, _ := netip.AddrFromSlice(targetIP.To4())
+	var (
+		fromPort atomic.Int64
+		asking   sync.WaitGroup
+	)
+	dialer := t.createTCPDialer(ttl, &fromPort)
+	const askers = 2
+	answers := make(chan tcpProbeResult, askers) // neither has to wait
+	start := stopwatch.Start()
+	asking.Go(func() {
+		conn, err := dialer.DialContext(ctx, "tcp4", net.JoinHostPort(to.String(), strconv.Itoa(port)))
+		switch {
+		case err == nil:
+			answers <- tcpProbeResult{outcome: tcpProbeConnected, rtt: start.Elapsed()}
+			_ = conn.Close()
+		case neterr.Refused(err):
+			answers <- tcpProbeResult{outcome: tcpProbeRefused, rtt: start.Elapsed()}
+		}
+	})
+	asking.Go(func() {
+		peer, msgType, ok := awaitICMPError(source, func(about flow) bool {
+			return about == flow{
+				protocol: syscall.IPPROTO_TCP, to: to,
+				fromPort: int(fromPort.Load()), toPort: port,
+			}
+		})
+		if ok && msgType == ipv4.ICMPTypeTimeExceeded {
+			answers <- tcpProbeResult{outcome: tcpProbeICMP, rtt: start.Elapsed(), peer: peer}
+		}
+	})
+	go func() {
+		asking.Wait()
+		close(answers) // which reads as tcpProbeTimeout, if neither had one
+	}()
+	defer asking.Wait()
+	defer func() { _ = source.SetReadDeadline(time.Now()) }() // ends the reading
+	defer cancel()
 
 	select {
-	case conn := <-ch.connCh:
-		_ = conn.Close()
-		return tcpProbeResult{outcome: tcpProbeConnected, rtt: start.Elapsed()}
-
-	case tcpErr := <-ch.errCh:
-		rtt := start.Elapsed()
-		if neterr.Refused(tcpErr) {
-			return tcpProbeResult{outcome: tcpProbeRefused, rtt: rtt}
-		}
-
-		n, peer, err := icmpConn.ReadFrom(icmpReply)
-		if err == nil {
-			rm, parseErr := icmp.ParseMessage(1, icmpReply[:n])
-			if parseErr == nil && rm.Type == ipv4.ICMPTypeTimeExceeded {
-				return tcpProbeResult{outcome: tcpProbeICMP, rtt: rtt, peer: peer}
-			}
-		}
-		return tcpProbeResult{outcome: tcpProbeTimeout}
-
-	case <-time.After(t.timeout):
+	case answer := <-answers:
+		return answer
+	case <-ctx.Done():
 		return tcpProbeResult{outcome: tcpProbeTimeout}
 	}
 }
@@ -155,16 +171,8 @@ func (t *Tracer) probeTCPWithRetries(
 	ttl int,
 	icmpConn *icmp.PacketConn,
 ) bool {
-	dialer := t.createTCPDialer(ttl)
-
 	for range t.retries {
-		if err := icmpConn.SetReadDeadline(time.Now().Add(t.timeout)); err != nil {
-			continue
-		}
-
-		start := stopwatch.Start()
-		ch := startTCPDial(ctx, dialer, targetIP, port)
-		probe := t.waitForTCPProbeResult(ch, icmpConn, start)
+		probe := t.sendTCPProbe(ctx, icmpConn, targetIP, port, ttl)
 
 		if probe.outcome == tcpProbeTimeout {
 			continue

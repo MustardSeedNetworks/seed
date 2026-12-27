@@ -50,45 +50,26 @@ func createUDPWithTTL(targetIP net.IP, port, ttl int) (*net.UDPConn, error) {
 	return udpConn, nil
 }
 
-// sendUDPProbe sends a UDP probe and waits for an ICMP response.
-func (t *Tracer) sendUDPProbe(
-	udpConn *net.UDPConn,
-	icmpConn *icmp.PacketConn,
-) udpProbeResult {
+// sendUDPProbe sends a UDP probe and waits for the ICMP error about it.
+func (t *Tracer) sendUDPProbe(udpConn *net.UDPConn, source icmpSource) udpProbeResult {
+	from, isUDP := udpConn.LocalAddr().(*net.UDPAddr)
+	to, toUDP := udpConn.RemoteAddr().(*net.UDPAddr)
+	if !isUDP || !toUDP {
+		return udpProbeResult{}
+	}
+	probe := flow{
+		protocol: syscall.IPPROTO_UDP, to: to.AddrPort().Addr().Unmap(),
+		fromPort: from.Port, toPort: to.Port,
+	}
+	if err := source.SetReadDeadline(time.Now().Add(t.timeout)); err != nil {
+		return udpProbeResult{}
+	}
 	start := stopwatch.Start()
-
 	if _, err := udpConn.Write([]byte("SEED")); err != nil {
 		return udpProbeResult{}
 	}
-
-	if err := icmpConn.SetReadDeadline(time.Now().Add(t.timeout)); err != nil {
-		return udpProbeResult{}
-	}
-
-	reply := make([]byte, traceICMPBufferSize)
-	n, peer, err := icmpConn.ReadFrom(reply)
-	rtt := start.Elapsed()
-
-	if err != nil {
-		return udpProbeResult{}
-	}
-
-	rm, err := icmp.ParseMessage(1, reply[:n])
-	if err != nil {
-		return udpProbeResult{}
-	}
-
-	msgType, ok := rm.Type.(ipv4.ICMPType)
-	if !ok {
-		return udpProbeResult{}
-	}
-
-	return udpProbeResult{
-		success:     true,
-		rtt:         rtt,
-		peer:        peer,
-		messageType: msgType,
-	}
+	peer, msgType, ok := awaitICMPError(source, func(about flow) bool { return about == probe })
+	return udpProbeResult{success: ok, rtt: start.Elapsed(), peer: peer, messageType: msgType}
 }
 
 // processUDPResponse updates hop state based on the UDP probe response.
