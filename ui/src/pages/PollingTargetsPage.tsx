@@ -28,12 +28,11 @@ import { KeyRound, Plus } from 'lucide-react';
 import { type JSX, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useRole } from '../contexts/RoleContext';
-import { type UsePollingTargetsResult, usePollingTargets } from '../hooks/usePollingTargets';
+import { usePollingTargets } from '../hooks/usePollingTargets';
 import { useUpgradeHint } from '../hooks/useUpgradeHint';
 import type { PollingTargetResponse } from '../types/generated/polling-target-response';
 import {
   DetailEmpty,
-  DetailFacts,
   DetailPane,
   FilterChip,
   ListDetail,
@@ -42,7 +41,9 @@ import {
   type RecordState,
 } from '../ui/ListDetail';
 import { CredentialsManager } from './pollingTargets/CredentialsManager';
+import { LicenseAlerts } from './pollingTargets/LicenseAlerts';
 import { MibBrowser } from './pollingTargets/MibBrowser';
+import { PollFacts } from './pollingTargets/PollFacts';
 import { emptyInput, TargetForm, targetToInput } from './pollingTargets/TargetForm';
 
 type Facet = 'all' | 'failing' | 'paused' | 'resting';
@@ -438,83 +439,6 @@ export function PollingTargetsPage(): JSX.Element {
         onCancel={(): void => setAsking(null)}
       />
     </>
-  );
-}
-
-/** What the license keeps from being polled. */
-function LicenseAlerts({
-  license,
-  upgradeHint,
-}: {
-  license: UsePollingTargetsResult['license'];
-  upgradeHint: string;
-}): JSX.Element {
-  const { t } = useTranslation('pages');
-  return (
-    <>
-      {license.needed ? (
-        <div data-testid="polling-needs-license">
-          <Alert tone="info">
-            {t('pollingTargets.needsLicense')} {upgradeHint}
-          </Alert>
-        </div>
-      ) : null}
-      {license.pastLimit > 0 ? (
-        <div data-testid="targets-past-limit">
-          <Alert tone="warning">
-            {t('pollingTargets.pastLimit', { count: license.pastLimit, limit: license.limit })}
-          </Alert>
-        </div>
-      ) : null}
-    </>
-  );
-}
-
-function PollFacts({
-  target,
-  unlicensed,
-}: {
-  target: PollingTargetResponse;
-  unlicensed: boolean;
-}): JSX.Element {
-  const { t } = useTranslation(['pages', 'common']);
-  const locale = useLocale();
-  return (
-    <DetailFacts
-      items={[
-        ...(unlicensed
-          ? []
-          : [
-              {
-                label: t('pollingTargets.labelInterval'),
-                value: `${target.pollIntervalSeconds}s`,
-              },
-            ]),
-        {
-          label: t('pollingTargets.labelEnabled'),
-          value: target.enabled ? t('common:status.yes') : t('common:status.no'),
-        },
-        {
-          label: t('pollingTargets.labelLastPoll'),
-          value: target.lastPolledAt
-            ? new Date(target.lastPolledAt).toLocaleString(locale)
-            : t('common:status.never'),
-        },
-        {
-          label: t('pollingTargets.labelLastSuccess'),
-          testId: 'target-last-success',
-          value: target.lastSuccessAt
-            ? new Date(target.lastSuccessAt).toLocaleString(locale)
-            : t('common:status.never'),
-        },
-        {
-          label: t('pollingTargets.labelLastStatus'),
-          testId: 'target-last-status',
-          value: target.lastError || target.lastStatus || '—',
-          prose: Boolean(target.lastError),
-        },
-      ]}
-    />
   );
 }
 
