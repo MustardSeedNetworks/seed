@@ -820,9 +820,9 @@ func TestRetention(t *testing.T) {
 		t.Errorf("expected 5 metrics after cleanup, got %d", count)
 	}
 
-	// Check result duration is reasonable
-	if result.Duration <= 0 {
-		t.Error("cleanup duration should be positive")
+	// Zero is right on Windows, whose clock moves in steps longer than this cleanup.
+	if result.Duration < 0 {
+		t.Errorf("cleanup duration = %v, want none below zero", result.Duration)
 	}
 }
 

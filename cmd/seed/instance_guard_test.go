@@ -217,12 +217,20 @@ func TestServeHoldsTheLockAndPublishesItsPort(t *testing.T) {
 	if err := cmd.Start(); err != nil {
 		t.Fatalf("start seed serve: %v", err)
 	}
-	t.Cleanup(cancel)
 
 	// The first start generates a 4096-bit self-signed certificate, so the port
 	// is published seconds after the lock is taken, not with it.
 	exited := make(chan error, 1)
-	go func() { exited <- cmd.Wait() }()
+	ended := make(chan struct{})
+	go func() {
+		exited <- cmd.Wait()
+		close(ended)
+	}()
+	// The daemon writes to runDir until it has ended, and runDir goes next.
+	t.Cleanup(func() {
+		cancel()
+		<-ended
+	})
 	info := awaitPublishedPort(t, runDir, logPath, exited)
 
 	if info.PID != cmd.Process.Pid {
