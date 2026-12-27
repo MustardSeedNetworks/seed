@@ -172,7 +172,7 @@ func TestSaveCurrentStateSaysWhatToDo(t *testing.T) {
 	in, _ := backedUp(t, nil)
 	missing := filepath.Join(t.TempDir(), "no-such-disk")
 	l := layout{ConfigPath: in.configPath, DBPath: filepath.Join(missing, "seed.db")}
-	_, err := saveCurrentState(l, filepath.Join(missing, "backup.tar.gz"))
+	_, err := saveCurrentState(l, filepath.Join(missing, "backup.tar.gz"), missing)
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "Nothing was changed")
 	assert.Contains(t, err.Error(), "make room and run this again")

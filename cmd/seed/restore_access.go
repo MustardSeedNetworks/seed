@@ -264,7 +264,7 @@ func (p *restorePlan) install(archive string, file io.ReadSeeker, out io.Writer)
 	restored, err := support.Restore(file, p.targets, p.to.keyTrust(), func() error {
 		staged = true
 		var saveErr error
-		saved, saveErr = saveCurrentState(p.from, archive)
+		saved, saveErr = saveCurrentState(p.from, archive, p.dir)
 		return saveErr
 	})
 	if err != nil {
@@ -293,15 +293,23 @@ func (p *restorePlan) install(archive string, file io.ReadSeeker, out io.Writer)
 }
 
 // saveCurrentState backs the install up into [restoreWorkDir], named after
-// archive, and returns where, or "" for a new machine with nothing to keep.
-func saveCurrentState(l layout, archive string) (string, error) {
+// archive, and returns where, or "" for a new machine with nothing to keep. The
+// archive is written in scratch and gets its name once it is whole: with one that a
+// killed restore left, an operator goes back.
+func saveCurrentState(l layout, archive, scratch string) (string, error) {
 	now := time.Now().UTC()
 	name := strings.TrimSuffix(filepath.Base(archive), archiveSuffix)
 	stem := filepath.Join(restoreWorkDir(l, archive), name+".pre-restore-"+now.Format(archiveTime))
-	file, err := createOperatorFile("", stem)
+	saved := freeArchive(stem)
+	file, err := createOperatorFile(filepath.Join(scratch, "previous"+archiveSuffix), "")
 	if err == nil {
-		_, err = writeBackup(l, file, now)
+		if _, err = writeBackup(l, file, now); err == nil {
+			err = file.Sync()
+		}
 		err = file.finish(err)
+	}
+	if err == nil {
+		err = os.Rename(file.path, saved)
 	}
 	switch {
 	case errors.Is(err, errNothingToBackUp):
@@ -310,7 +318,19 @@ func saveCurrentState(l layout, archive string) (string, error) {
 		return "", fmt.Errorf("save the current state: %w. Nothing was changed. If the disk is full, "+
 			"make room and run this again", err)
 	}
-	return file.path, nil
+	return saved, nil
+}
+
+// freeArchive is the first name after stem that nothing has: two restores within
+// the second that stem names would share one.
+func freeArchive(stem string) string {
+	path := stem + archiveSuffix
+	for number := 2; ; number++ {
+		if _, err := os.Lstat(path); err != nil {
+			return path
+		}
+		path = fmt.Sprintf("%s-%d%s", stem, number, archiveSuffix)
+	}
 }
 
 // describe says who can sign in after the restore, and with what.
