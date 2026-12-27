@@ -519,7 +519,7 @@ func TestRootCommandsServeOnlyRootsInstall(t *testing.T) {
 		assertRefused(t, p, p.configDir)
 	})
 	t.Run("started in a folder of the service's", func(t *testing.T) {
-		p := rootsInstall(t, "{}")
+		p := rootsInstall(t, `{"version":2}`)
 		p.giveToService(p.workDir)
 		assertRefused(t, p, filepath.Join(p.workDir, "certs"))
 		assert.Contains(t, serve(p), "Without --cert-dir")
@@ -536,7 +536,7 @@ func TestRootCommandsServeOnlyRootsInstall(t *testing.T) {
 		"log":         `{"version":2,"logging":{"file":"FOLDER/seed.log"}}`,
 		"certificate": `{"version":2,"server":{"cert_file":"FOLDER/a.crt","key_file":"/etc/a.key"}}`,
 		"key":         `{"version":2,"server":{"cert_file":"/etc/a.crt","key_file":"FOLDER/a.key"}}`,
-		"vendor list": `{"networkDiscovery":{"oui_file_path":"FOLDER/oui.txt"}}`,
+		"vendor list": `{"version":2,"networkDiscovery":{"oui_file_path":"FOLDER/oui.txt"}}`,
 	} {
 		t.Run("a "+name+" in a folder of the service's", func(t *testing.T) {
 			folder := filepath.Join(t.TempDir(), "theirs")
@@ -548,7 +548,7 @@ func TestRootCommandsServeOnlyRootsInstall(t *testing.T) {
 	}
 	for _, flag := range []string{"--data-dir", "--cert-dir"} {
 		t.Run(flag+" of the service's", func(t *testing.T) {
-			p := rootsInstall(t, "{}")
+			p := rootsInstall(t, `{"version":2}`)
 			folder := filepath.Join(filepath.Dir(p.workDir), "theirs")
 			require.NoError(t, os.Mkdir(folder, 0o700))
 			p.giveToService(folder)
@@ -556,14 +556,14 @@ func TestRootCommandsServeOnlyRootsInstall(t *testing.T) {
 		})
 	}
 	t.Run("--interface-policy-file of the service's", func(t *testing.T) {
-		p := rootsInstall(t, "{}")
+		p := rootsInstall(t, `{"version":2}`)
 		folder := filepath.Join(filepath.Dir(p.workDir), "theirs")
 		require.NoError(t, os.Mkdir(folder, 0o700))
 		p.giveToService(folder)
 		assertRefused(t, p, folder, "--interface-policy-file", filepath.Join(folder, "interfaces"))
 	})
 	t.Run("a home of the service's", func(t *testing.T) {
-		p := rootsInstall(t, "{}")
+		p := rootsInstall(t, `{"version":2}`)
 		p.giveToService(p.admin)
 		assertRefused(t, p, p.admin)
 	})
@@ -579,7 +579,7 @@ func TestRootCommandsServeOnlyRootsInstall(t *testing.T) {
 		"interface approval": "state/interfaces",
 	} {
 		t.Run("a "+name+" file of the service's in root's folder", func(t *testing.T) {
-			p := rootsInstall(t, "{}")
+			p := rootsInstall(t, `{"version":2}`)
 			path := filepath.Join(filepath.Dir(p.workDir), file)
 			require.NoError(t, os.MkdirAll(filepath.Dir(path), 0o700))
 			require.NoError(t, os.WriteFile(path, []byte("{}"), 0o600))
@@ -590,7 +590,7 @@ func TestRootCommandsServeOnlyRootsInstall(t *testing.T) {
 		})
 	}
 	t.Run("a link that the service made", func(t *testing.T) {
-		p := rootsInstall(t, "{}")
+		p := rootsInstall(t, `{"version":2}`)
 		theirs, roots := filepath.Join(filepath.Dir(p.workDir), "theirs"), filepath.Join(p.admin, "data")
 		for _, dir := range []string{theirs, roots} {
 			require.NoError(t, os.Mkdir(dir, 0o700))
@@ -602,7 +602,7 @@ func TestRootCommandsServeOnlyRootsInstall(t *testing.T) {
 	})
 	for _, variable := range []string{"SEED_CONFIG_PATH", "SEED_TLS_CERT_FILE", "SEED_TLS_KEY_FILE"} {
 		t.Run(variable+" in a folder of the service's", func(t *testing.T) {
-			p := rootsInstall(t, "{}")
+			p := rootsInstall(t, `{"version":2}`)
 			folder := filepath.Join(filepath.Dir(p.workDir), "theirs")
 			require.NoError(t, os.Mkdir(folder, 0o700))
 			p.giveToService(folder)
@@ -614,7 +614,7 @@ func TestRootCommandsServeOnlyRootsInstall(t *testing.T) {
 		})
 	}
 	t.Run("a new install of root's", func(t *testing.T) {
-		p := rootsInstall(t, "{}")
+		p := rootsInstall(t, `{"version":2}`)
 		require.NoError(t, os.Remove(filepath.Join(p.configDir, "seed.json")))
 		p.admin = filepath.Join(p.admin, "new")
 		before := created(t, p)
@@ -627,17 +627,17 @@ func TestRootCommandsServeOnlyRootsInstall(t *testing.T) {
 		assert.NotContains(t, string(plist), "<key>UserName</key>")
 		home := regexp.MustCompile(`<key>HOME</key>\s*<string>([^<]+)</string>`).FindSubmatch(plist)
 		require.Len(t, home, 2)
-		p := rootsInstall(t, "{}")
+		p := rootsInstall(t, `{"version":2}`)
 		p.configDir, p.admin = "", string(home[1])
 		assert.Contains(t, serve(p), letThrough+":")
 	})
 	t.Run("root's own", func(t *testing.T) {
-		out := serve(rootsInstall(t, "{}"))
+		out := serve(rootsInstall(t, `{"version":2}`))
 		assert.Contains(t, out, letThrough+":")
 		assert.NotContains(t, out, "Warning")
 	})
 	t.Run("root's, shared with everyone", func(t *testing.T) {
-		p := rootsInstall(t, "{}")
+		p := rootsInstall(t, `{"version":2}`)
 		require.NoError(t, os.Chmod(p.workDir, 0o777))
 		out := serve(p)
 		assert.Contains(t, out, letThrough+":")

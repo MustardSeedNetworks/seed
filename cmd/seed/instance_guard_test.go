@@ -302,6 +302,7 @@ func buildSeedBinary(t *testing.T) string {
 func writeQuietConfig(t *testing.T, path string, port int) {
 	t.Helper()
 	cfg := fmt.Sprintf(`{
+  "version": 2,
   "server": {"port": %d},
   "networkDiscovery": {"enabled": false},
   "database": {"path": "seed.db"}
