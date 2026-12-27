@@ -1078,7 +1078,7 @@
       "title": "Captura Wi-Fi",
       "subtitle": "Escuche todas las redes al alcance con una tarjeta Wi-Fi que no esté conectada. Mientras tanto, la tarjeta no puede conectarse a una red.",
       "off": "Inactiva",
-      "waiting": "Esperando para capturar en {{card}}. Tarda medio minuto, o hasta que el equipo de Seed tenga otra conexión.",
+      "waiting": "Esperando para capturar en {{card}}. Puede tardar medio minuto, o más si el equipo de Seed todavía no tiene otra conexión.",
       "on": "Capturando en {{card}}. No podrá conectarse a una red hasta que detenga la captura.",
       "card": "Tarjeta Wi-Fi",
       "start": "Iniciar captura",
