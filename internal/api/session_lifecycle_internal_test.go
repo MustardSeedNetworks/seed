@@ -1,9 +1,13 @@
 package api
 
 import (
+	"context"
 	"net/http"
 	"net/http/httptest"
 	"testing"
+	"time"
+
+	"github.com/MustardSeedNetworks/roots/pkg/session"
 )
 
 // cookiesOf indexes the cookies a response set by name.
@@ -93,6 +97,53 @@ func TestRefreshOfAnEndedSessionLeavesTheCookiesAlone(t *testing.T) {
 	}
 	if set := cookiesOf(w); len(set) != 0 {
 		t.Errorf("the refusal touched the shared cookies: %v", set)
+	}
+}
+
+// TestAnExpiredSignInIsRefused: an access token ends after its time and the refresh
+// token renews it, but never past the day the session may last.
+func TestAnExpiredSignInIsRefused(t *testing.T) {
+	s, _ := stepUpServer(t)
+	key, err := session.NewKey()
+	if err != nil {
+		t.Fatal(err)
+	}
+	now := time.Now()
+	s.sessions, err = session.New(session.Config{
+		Key: key, Issuer: sessionIssuer, CookiePrefix: sessionCookiePrefix, Lifetime: sessionLifetime,
+		Epoch: func(_ context.Context, account string) (uint64, error) { return s.authMgr.Epoch(account), nil },
+		CSRF:  s.csrf, Now: func() time.Time { return now },
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	s.setupRoutes() // the route-level guards hold the sessions they were built with
+	tokens := s.TestSession(t, "oper")
+
+	now = now.Add(session.AccessTTL - time.Second)
+	if !signedIn(t, s, tokens.Access) {
+		t.Error("the access token was refused before its time was up")
+	}
+	now = now.Add(time.Second)
+	if signedIn(t, s, tokens.Access) {
+		t.Error("an expired access token still admits a request")
+	}
+
+	w := postRefresh(s, tokens.Refresh)
+	if w.Code != http.StatusOK {
+		t.Fatalf("refresh after the access token expired = %d: %s", w.Code, w.Body)
+	}
+	renewed := cookiesOf(w)
+	if !signedIn(t, s, renewed[CookieAccess].Value) {
+		t.Error("the renewed access token does not admit a request")
+	}
+
+	now = now.Add(sessionLifetime - session.AccessTTL)
+	if signedIn(t, s, renewed[CookieAccess].Value) {
+		t.Error("an access token outlived the session")
+	}
+	if w = postRefresh(s, renewed[CookieRefresh].Value); w.Code != http.StatusUnauthorized {
+		t.Errorf("refresh of a session past its day = %d, want 401: %s", w.Code, w.Body)
 	}
 }
 

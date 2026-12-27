@@ -261,6 +261,7 @@ type fakeEnabler struct {
 	onRaise     func()
 	taken       int // how often it was switched off again
 	removed     bool
+	joined      bool // the card is on a network
 }
 
 func (e *fakeEnabler) Enable(context.Context, string) (wificapture.Monitor, error) {
@@ -291,9 +292,20 @@ func (e *fakeEnabler) NextChannel(context.Context) error {
 	return e.hopErr
 }
 
+// join is a card that joined a network during the capture.
+func (e *fakeEnabler) join() {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	e.raises++
+	e.joined = true
+}
+
 func (e *fakeEnabler) TakeAgain(context.Context) error {
 	e.mu.Lock()
 	defer e.mu.Unlock()
+	if e.joined {
+		return wificapture.ErrConnected
+	}
 	e.taken++
 	return nil
 }

@@ -124,6 +124,7 @@ archives:
     name_template: "seed-{{ .Version }}-{{ .Os }}-{{ .Arch }}"
     formats: [tar.gz]
     files:
+      - src: LICENSE
       - src: configs
         dst: configs
       - src: internal/api/ui
@@ -144,6 +145,7 @@ archives:
     name_template: "seed-{{ .Version }}-{{ .Os }}-{{ .Arch }}"
     formats: [tar.gz]
     files:
+      - src: LICENSE
       - src: configs
         dst: configs
       - src: internal/api/ui
@@ -172,6 +174,7 @@ archives:
     name_template: "seed-{{ .Version }}-{{ .Os }}-{{ .Arch }}"
     formats: [zip]
     files:
+      - src: LICENSE
       - src: configs
         dst: configs
       - src: internal/api/ui
@@ -193,7 +196,7 @@ nfpms:
       and instantly see link status, switch information, DHCP details, DNS
       health, gateway connectivity, Wi-Fi radio conditions, and
       vulnerability findings.
-    license: BSL-1.1
+    license: BUSL-1.1
     section: net
     priority: optional
     formats:
@@ -302,6 +305,10 @@ nfpms:
       # removing the package removes it.
       - src: ./deploy/nfpm/seed.desktop
         dst: /usr/share/applications/seed.desktop
+        file_info:
+          mode: 0o644
+      - src: ./LICENSE
+        dst: /usr/share/doc/seed/LICENSE
         file_info:
           mode: 0o644
       - src: ./ui/public/favicon.svg

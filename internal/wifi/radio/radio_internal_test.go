@@ -55,6 +55,8 @@ type fakeHost struct {
 	unread   bool  // the alias cannot be read
 	off      error // why no link or P2P device comes up
 	grouped  bool  // wlan0 is in a bond
+	joined   bool  // wlan0 is on a network whenever it is up
+	joining  bool  // NetworkManager is connecting wlan0 whenever it is up
 	onLink   func()
 }
 
@@ -107,6 +109,10 @@ func (f *fakeHost) Managed(context.Context, nl80211.Interface) error {
 		return ErrUnmanaged
 	}
 	return nil
+}
+
+func (f *fakeHost) Joining(_ context.Context, ifi nl80211.Interface) (bool, error) {
+	return f.joining && ifi.Name == "wlan0" && f.up["wlan0"], nil
 }
 
 func (f *fakeHost) step(name string, change func()) error {
@@ -196,6 +202,7 @@ func (f *fakeHost) Link(index uint32) (link, error) {
 	}
 	return link{
 		up: f.up[name], alias: f.alias[name], grouped: f.grouped && name == "wlan0", switchedOff: f.off != nil,
+		joined: f.joined && name == "wlan0" && f.up[name],
 	}, nil
 }
 
@@ -602,6 +609,11 @@ func TestEnableRefusesACardTheHostNeeds(t *testing.T) {
 		},
 		"a cable for IPv6 only": {
 			routes: []defaultRoute{{iface: card}, {iface: cable, ipv6: true}, {iface: card, ipv6: true}}, want: ErrOnlyWayOut,
+		},
+		"on a network":      {change: func(f *fakeHost) { f.joined = true }, want: wificapture.ErrConnected},
+		"joining a network": {change: func(f *fakeHost) { f.joining = true }, want: wificapture.ErrConnected},
+		"the only way out, joined": {
+			routes: []defaultRoute{{iface: card}}, change: func(f *fakeHost) { f.joined = true }, want: ErrOnlyWayOut,
 		},
 		"nothing manages the card": {change: func(f *fakeHost) { f.noKeeper = true }, want: ErrUnmanaged},
 		"the card is in a bond":    {change: func(f *fakeHost) { f.grouped = true }, want: ErrInGroup},

@@ -64,6 +64,7 @@ func (r Radio) PutBack(ctx context.Context, card string) error {
 		if off, linkErr := down(h, ifi); linkErr != nil || !off {
 			return linkErr
 		}
+		defer r.GivenBack(card)
 		return unlessSwitchedOff(h.SetUp(ifi.Index, true))
 	})
 	if err != nil {
@@ -87,7 +88,11 @@ func (r Radio) Owed(card string) string {
 	case err != nil && mine != nil:
 		return RestoreCommand
 	case err == nil && command == "":
-		r.owed.clear() // by hand, if it was not
+		if r.owed.clear(card) { // by hand, if it was not
+			r.GivenBack(card)
+		}
+	case command != "":
+		r.owed.missing(card)
 	}
 	return command
 }
@@ -228,7 +233,9 @@ func (r Radio) restore(ctx context.Context, force bool) error {
 	if err = errors.Join(err, r.undo(ctx, owed, all, left, present)); err != nil {
 		return fmt.Errorf("%w: %w", wificapture.ErrNotGivenBack, err)
 	}
-	r.owed.clear()
+	card, _ := owed.cardIn(all)
+	r.owed.clear(owed.managed)
+	r.GivenBack(cmp.Or(card.Name, owed.managed))
 	return nil
 }
 
@@ -307,6 +314,10 @@ func otherRuns(h host, owner string) bool { return owner != h.Self() && h.Runnin
 type ledger struct {
 	mu   sync.Mutex
 	loan *loan
+	// off is the card that was last seen to be owed.
+	off string
+	// back is when each card went back.
+	back map[string]time.Time
 }
 
 func (l *ledger) set(what loan) {
@@ -324,10 +335,19 @@ func (l *ledger) get() *loan {
 	return new(*l.loan)
 }
 
-func (l *ledger) clear() {
+func (l *ledger) missing(card string) {
 	l.mu.Lock()
 	defer l.mu.Unlock()
-	l.loan = nil
+	l.off = card
+}
+
+// clear forgets what is owed, and reports whether card was.
+func (l *ledger) clear(card string) bool {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	was := card != "" && l.off == card || l.loan != nil && l.loan.managed == card
+	l.loan, l.off = nil, ""
+	return was
 }
 
 // loan is what Seed took and owes back.

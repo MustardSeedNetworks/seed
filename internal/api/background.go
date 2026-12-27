@@ -11,6 +11,7 @@ import (
 	"github.com/MustardSeedNetworks/seed/internal/platform/outbox"
 	"github.com/MustardSeedNetworks/seed/internal/reporting"
 	wificapture "github.com/MustardSeedNetworks/seed/internal/wifi/capture"
+	"github.com/MustardSeedNetworks/seed/internal/wifi/radio"
 	"github.com/MustardSeedNetworks/seed/internal/wifi/visibility"
 )
 
@@ -31,7 +32,9 @@ type BackgroundComponents struct {
 	Reporting      *reporting.Service
 	WiFiVisibility *visibility.Service
 	WiFiCapture    *wificapture.Controller
-	Outbox         *outbox.Relay
+	// WiFiCards is what gave a card back at start-up, so that a capture knows.
+	WiFiCards *radio.Radio
+	Outbox    *outbox.Relay
 	// UpdateChecker looks for a newer release while the operator has turned
 	// checking on (ADR-0037). Built during server init, like Outbox.
 	UpdateChecker *update.Checker

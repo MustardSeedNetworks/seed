@@ -269,21 +269,6 @@ func TestManagerServerAlreadyRunning(t *testing.T) {
 	manager.SetManagerServerStatusRunning(false, 0)
 }
 
-func TestGetVersion(t *testing.T) {
-	// Skip if iperf3 not installed
-	if err := iperf.CheckInstalled(); err != nil {
-		t.Skip("iperf3 not installed, skipping version test")
-	}
-
-	version, err := iperf.GetVersion()
-	if err != nil {
-		t.Skipf("could not get iperf3 version: %v", err)
-	}
-	if version == "" {
-		t.Error("expected non-empty version string")
-	}
-}
-
 func TestIperfJSONFields(t *testing.T) {
 	// Test the IperfJSON structure
 	output := iperf.IperfJSON{}

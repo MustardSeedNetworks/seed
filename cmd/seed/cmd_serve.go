@@ -440,7 +440,9 @@ func initializeBackgroundComponents(cfg *config.Config, persist *app.Persistence
 	// The Linux package's service gives it back itself; this covers a daemon
 	// started any other way. The single-instance lock is held by now, and a Seed
 	// with another configuration keeps the capture it is running.
-	switch err := radio.New().RestoreAbandoned(context.Background()); {
+	cards := radio.New()
+	components.WiFiCards = &cards
+	switch err := cards.RestoreAbandoned(context.Background()); {
 	case errors.Is(err, radio.ErrInUse):
 		logging.GetLogger().Info("Another Seed on this host is capturing Wi-Fi frames; its card is left alone")
 	case err != nil:

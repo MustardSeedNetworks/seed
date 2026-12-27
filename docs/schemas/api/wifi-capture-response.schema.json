@@ -16,7 +16,8 @@
           "enum": [
             "not_approved",
             "own_connection",
-            "unknown_connection"
+            "unknown_connection",
+            "connected"
           ]
         }
       },
@@ -51,6 +52,7 @@
             "unlicensed",
             "gave_up",
             "switched_on",
+            "connected",
             "removed",
             "not_given_back"
           ]

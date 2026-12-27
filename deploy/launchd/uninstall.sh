@@ -429,7 +429,7 @@ else
     # Keep configs, logs, data - just remove binary
     if [[ -f "$INSTALL_DIR/$BINARY_NAME" ]]; then
         rm -f "$INSTALL_DIR/$BINARY_NAME"
-        rm -f "$INSTALL_DIR/${BINARY_NAME}.bak"
+        rm -f "$INSTALL_DIR/${BINARY_NAME}.bak" "$INSTALL_DIR/LICENSE"
         log_info "Removed binary"
     fi
 
