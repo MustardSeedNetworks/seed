@@ -184,8 +184,16 @@ func TestSupportBundleWithAConfigThatCannotBeUsed(t *testing.T) {
 			name: "of a later version that this one may read",
 			config: func(in *opsInstall) string {
 				raw, _ := in.read(in.configPath)
-				raw = strings.Replace(raw, `"version": 2,`, `"version": 99, "readable_from": 2,`, 1)
-				return strings.Replace(raw, "{", `{"of_a_later_version": "`+secret+`",`, 1)
+				doc := map[string]any{}
+				if err := json.Unmarshal([]byte(raw), &doc); err != nil {
+					t.Fatal(err)
+				}
+				doc["version"], doc["readable_from"], doc["of_a_later_version"] = 99, 2, secret
+				later, err := json.Marshal(doc)
+				if err != nil {
+					t.Fatal(err)
+				}
+				return string(later)
 			},
 			problem: "a later version of Seed saved it",
 			logged:  secret + "\n",
