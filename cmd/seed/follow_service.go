@@ -86,6 +86,7 @@ func topCommand(cmd *cobra.Command) string {
 
 // readsTheServicesConfig leaves out the daemon, which has its settings already, and an
 // update, which asks for them on its own: it writes down why it could not read them.
+// install-ca asks on its own, too, and only when it has to know the certificate.
 func readsTheServicesConfig(command string) bool {
 	switch command {
 	case "backup", "compact-database", "credentials", "export-config", "logs", "reset-config",

@@ -2,15 +2,21 @@ package main
 
 import (
 	"context"
+	"errors"
 	"flag"
 	"fmt"
+	"io"
+	"io/fs"
 	"os"
 	"runtime"
 
 	"github.com/MustardSeedNetworks/roots/pkg/truststore"
+	"github.com/MustardSeedNetworks/roots/pkg/winservice"
 	"github.com/spf13/cobra"
 
 	api "github.com/MustardSeedNetworks/seed/internal/api"
+	"github.com/MustardSeedNetworks/seed/internal/config"
+	"github.com/MustardSeedNetworks/seed/internal/paths"
 )
 
 // installCACommandName is the cobra subcommand name, shared by registration
@@ -50,6 +56,12 @@ directory you run it from:
 It never trusts a certificate from the working directory. Pass --cert to
 trust a different file.
 
+If the service serves a certificate of your own (server.cert_file in its
+configuration, or SEED_TLS_CERT_FILE), --print-fingerprint prints the fingerprint
+of that one, and install-ca trusts nothing. On Linux and macOS, set
+SEED_TLS_CERT_FILE and SEED_TLS_KEY_FILE for this command too if the service has
+them. Reading the service's configuration can need an administrator.
+
 Supported platforms (each needs an administrator):
   macOS    System Keychain
   Linux    System CA bundle via update-ca-certificates / update-ca-trust
@@ -71,7 +83,7 @@ The two values must match.`,
   # Install a non-default certificate file
   sudo seed install-ca --cert server.crt`,
 		Run: func(cmd *cobra.Command, _ []string) {
-			runInstallCA(cmd.Context(), flags)
+			runInstallCA(cmd.Context(), state, flags)
 		},
 	}
 	// roots owns the flags and the choice of action; cobra parses them.
@@ -130,11 +142,85 @@ func installCACLI() truststore.CLI {
 	}
 }
 
-// runInstallCA is the cobra Run callback for install-ca. roots' errors
+// runInstallCA is the cobra Run callback for install-ca. The errors
 // already say what failed, why and the next step, so they print unchanged.
-func runInstallCA(ctx context.Context, flags truststore.Flags) {
-	if err := installCACLI().Exec(ctx, os.Stdout, flags); err != nil {
+func runInstallCA(ctx context.Context, state *cliState, flags truststore.Flags) {
+	if err := installCA(ctx, os.Stdout, state, flags, winservice.InstalledEnvironment); err != nil {
 		fmt.Fprintf(os.Stderr, "Error: %v\n", err)
 		os.Exit(1)
+	}
+}
+
+// installCA runs the action flags name. Uninstall takes out what was recorded and
+// --cert names its file, so neither asks which certificate the service serves.
+func installCA(
+	ctx context.Context, w io.Writer, state *cliState, flags truststore.Flags,
+	installed func(string) ([]string, error),
+) error {
+	if flags.Cert == "" && !flags.Uninstall {
+		served, err := operatorsCertificate(state, installed)
+		switch {
+		case err != nil:
+			return cannotTellCertificate(err)
+		case served != "" && !flags.PrintFingerprint:
+			return notOurCertificate(served)
+		}
+		flags.Cert = served
+	}
+	return installCACLI().Exec(ctx, w, flags)
+}
+
+// operatorsCertificate is the certificate of the operator's own that the installed
+// service serves, or empty when it serves the one Seed generates.
+func operatorsCertificate(state *cliState, installed func(string) ([]string, error)) (string, error) {
+	if state.cfgFile == "" && os.Getenv(configPathEnv) == "" {
+		env, err := installed(paths.WindowsServiceName)
+		if err != nil {
+			return "", fmt.Errorf("read the settings of the installed service: %w", err)
+		}
+		if err = adoptSettings(installCACommandName, env); err != nil {
+			return "", err
+		}
+	}
+	configPath := paths.ResolveConfigPath(state.cfgFile, paths.ModeSystem)
+	cfg, err := config.LoadForCommand(configPath)
+	if err != nil {
+		return "", fmt.Errorf("load config %s: %w", configPath, err)
+	}
+	if cfg.Server.CertFile == "" && cfg.Server.KeyFile == "" {
+		return "", nil
+	}
+	if cfg.Server.CertFile == "" || cfg.Server.KeyFile == "" { // Seed does not start with that
+		return "", errors.New("server.cert_file and server.key_file must be configured together")
+	}
+	system := paths.Resolve(paths.ModeSystem)
+	return layoutFor(cfg, configPath, firstSet(system.Root, system.DataDir)).CertFile, nil
+}
+
+func cannotTellCertificate(err error) error {
+	next := "correct that"
+	if errors.Is(err, fs.ErrPermission) {
+		next = "run the command as root (sudo)"
+		if runtime.GOOS == "windows" {
+			next = "run the command in an elevated prompt (Run as administrator)"
+		}
+	}
+	return &truststore.Error{
+		What: "nothing was done, because install-ca cannot tell which certificate Seed serves",
+		Why:  err.Error(),
+		Next: next + ", or name the certificate with --cert",
+		Err:  err,
+	}
+}
+
+// notOurCertificate refuses to trust or replace the certificate that Seed generates
+// while the service serves the operator's own.
+func notOurCertificate(served string) error {
+	return &truststore.Error{
+		What: "nothing was changed",
+		Why: "Seed serves " + served + ", which you supplied (server.cert_file or " + certFileEnv + "), and " +
+			"install-ca trusts and replaces only the certificate that Seed generates",
+		Next: "trust the authority that issued yours; to use Seed's own certificate instead, clear " +
+			"server.cert_file and server.key_file, or unset " + certFileEnv + " and " + keyFileEnv + " for the service",
 	}
 }
