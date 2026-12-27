@@ -25,8 +25,8 @@ type ServerConfig struct {
 // a stand-in for a chosen one that is not there.
 type InterfaceConfig struct {
 	// Chosen is the interface an operator selected. Only selecting one writes
-	// it, never a start.
-	Chosen           ChosenInterface `json:"chosen"`
+	// it, never a start. The file has it only then: Seed 0.310.0 refuses a file with it.
+	Chosen           ChosenInterface `json:"chosen,omitzero"`
 	Fallbacks        []string        `json:"fallbacks"`
 	WiFi             string          `json:"wifi,omitempty"`      // Separate WiFi interface (optional)
 	Ethernet         []string        `json:"ethernet,omitempty"`  // Pro: additional ethernet interfaces to monitor (seed#1192)

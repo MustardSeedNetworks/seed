@@ -1,0 +1,5 @@
+- **Going back to 0.310.0 or an earlier version:** if you chose a network interface in this version, first choose **Automatic** in the interface menu, then go back. An earlier version does not start with a settings file that names a chosen interface. If you never chose one, there is nothing to do.
+- **If you already went back and Seed does not start:** open the settings file as administrator and delete the `"chosen"` entry under `"interface"`, with its braces and the comma after them. Then start Seed.
+  - Linux: `/etc/seed/seed.json`, then `sudo systemctl restart seed`
+  - macOS: `/etc/seed/seed.json`, then `sudo launchctl kickstart -k system/com.seed`
+  - Windows: `%ProgramData%\Seed\config\seed.json`, then `Start-Service SeedNetworkDiagnostics` in PowerShell as administrator
