@@ -8,7 +8,7 @@ import (
 
 	"github.com/MustardSeedNetworks/seed/internal/polling/snmp"
 	"github.com/MustardSeedNetworks/seed/internal/polling/snmp/collectors/iftable"
-	"github.com/MustardSeedNetworks/seed/internal/polling/snmp/snmpwalkfile"
+	"github.com/MustardSeedNetworks/seed/internal/polling/snmp/snmpwalktest"
 )
 
 // The tests in iftable_test.go drive the collector through a hand-written fake
@@ -28,7 +28,7 @@ func (p *capturingPublisher) PublishIfTable(_ context.Context, o iftable.Observa
 func walkFixtures(t *testing.T) []string {
 	t.Helper()
 	paths, err := filepath.Glob(filepath.Join(
-		"..", "..", "snmpwalkfile", "testdata", "*.walk"))
+		"..", "..", "snmpwalktest", "testdata", "*.walk"))
 	if err != nil {
 		t.Fatalf("glob fixtures: %v", err)
 	}
@@ -41,7 +41,7 @@ func walkFixtures(t *testing.T) []string {
 func collectFrom(t *testing.T, path string) iftable.Observation {
 	t.Helper()
 
-	walk, err := snmpwalkfile.Open(path)
+	walk, err := snmpwalktest.Open(path)
 	if err != nil {
 		t.Fatalf("open %s: %v", path, err)
 	}
@@ -166,7 +166,7 @@ func TestSpeedIsPlausible(t *testing.T) {
 func TestEtherLikeFromRecordedWalk(t *testing.T) {
 	const ethernetCsmacd = 6
 	obs := collectFrom(t, filepath.Join(
-		"..", "..", "snmpwalkfile", "testdata", "cisco-c3750-03.walk"))
+		"..", "..", "snmpwalktest", "testdata", "cisco-c3750-03.walk"))
 
 	var ports int
 	for _, row := range obs.Rows {
@@ -193,7 +193,7 @@ func TestEtherLikeFromRecordedWalk(t *testing.T) {
 // ten Ethernet ports, none of them linked when it was walked. Every one reads
 // as unknown, and no port the agent gave no duplex for reads as anything else.
 func TestRecordedWalkReadsDuplexStatus(t *testing.T) {
-	obs := collectFrom(t, filepath.Join("..", "..", "snmpwalkfile", "testdata", "cisco-c3750-03.walk"))
+	obs := collectFrom(t, filepath.Join("..", "..", "snmpwalktest", "testdata", "cisco-c3750-03.walk"))
 	counts := map[iftable.Duplex]int{}
 	for _, row := range obs.Rows {
 		counts[row.Duplex]++

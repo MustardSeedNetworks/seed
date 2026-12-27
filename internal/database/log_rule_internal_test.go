@@ -12,14 +12,14 @@ import (
 
 	"github.com/stretchr/testify/require"
 
-	"github.com/MustardSeedNetworks/seed/internal/testutil/tmpdir"
+	"github.com/MustardSeedNetworks/seed/internal/testutil/accesstest"
 )
 
 // SQLite would fill the disk first, and then nothing could be saved.
 func TestTheLogIsWrittenBackOnlyWithRoomForIt(t *testing.T) {
 	t.Parallel()
 	// Refusing to compact leaves the database open until the process ends.
-	path := crashedWithLargeLogIn(t, tmpdir.LeftOpen(t))
+	path := crashedWithLargeLogIn(t, accesstest.LeftOpen(t))
 	conn := openRaw(t, path)
 	stored, err := fileSize(path)
 	require.NoError(t, err)

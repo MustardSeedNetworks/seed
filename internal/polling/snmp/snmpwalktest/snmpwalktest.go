@@ -1,4 +1,4 @@
-// Package snmpwalkfile replays recorded SNMP walks as an [snmp.Client].
+// Package snmpwalktest replays recorded SNMP walks as an [snmp.Client].
 //
 // The collectors are otherwise tested against hand-written fakes, which return
 // whatever the test author believed a device emits. A recorded walk returns
@@ -14,7 +14,7 @@
 //	.1.3.6.1.2.1.2.2.1.5.1 = Gauge32: 1000000000
 //
 // Lines starting with '#' are comments; blank lines are ignored.
-package snmpwalkfile
+package snmpwalktest
 
 import (
 	"bufio"

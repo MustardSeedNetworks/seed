@@ -10,7 +10,7 @@ import (
 	"github.com/MustardSeedNetworks/seed/internal/polling/observation"
 	"github.com/MustardSeedNetworks/seed/internal/polling/snmp"
 	"github.com/MustardSeedNetworks/seed/internal/polling/snmp/collectors/sysinfo"
-	"github.com/MustardSeedNetworks/seed/internal/polling/snmp/snmpwalkfile"
+	"github.com/MustardSeedNetworks/seed/internal/polling/snmp/snmpwalktest"
 	"github.com/MustardSeedNetworks/seed/internal/topology"
 )
 
@@ -32,7 +32,7 @@ func (p *rolePublisher) PublishSysInfo(_ context.Context, o sysinfo.Observation)
 // marshalled the way the sink marshals it.
 func nodeFromWalk(t *testing.T, path string) *topology.Node {
 	t.Helper()
-	walk, err := snmpwalkfile.Open(path)
+	walk, err := snmpwalktest.Open(path)
 	if err != nil {
 		t.Fatalf("open %s: %v", path, err)
 	}
@@ -81,7 +81,7 @@ func nodeFromWalk(t *testing.T, path string) *topology.Node {
 func TestDeviceRole_RecordedWalkCorpus(t *testing.T) {
 	t.Parallel()
 	paths, err := filepath.Glob(filepath.Join(
-		"..", "polling", "snmp", "snmpwalkfile", "testdata", "*.walk"))
+		"..", "polling", "snmp", "snmpwalktest", "testdata", "*.walk"))
 	if err != nil {
 		t.Fatalf("glob fixtures: %v", err)
 	}
@@ -113,7 +113,7 @@ func TestDeviceRole_RecordedWalkCorpus(t *testing.T) {
 func TestDeviceRole_VendorMovesToMetadata(t *testing.T) {
 	t.Parallel()
 	node := nodeFromWalk(t, filepath.Join(
-		"..", "polling", "snmp", "snmpwalkfile", "testdata", "cisco-wc17-02-r01.walk"))
+		"..", "polling", "snmp", "snmpwalktest", "testdata", "cisco-wc17-02-r01.walk"))
 	var meta map[string]string
 	if err := json.Unmarshal([]byte(node.MetadataJSON), &meta); err != nil {
 		t.Fatalf("metadata: %v", err)

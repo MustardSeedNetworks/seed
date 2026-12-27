@@ -1,6 +1,4 @@
-// Package tmpdir gives tests the temporary directories that Windows needs to be
-// different from what [testing.T.TempDir] returns.
-package tmpdir
+package accesstest
 
 import (
 	"fmt"
@@ -14,9 +12,9 @@ import (
 	"github.com/MustardSeedNetworks/seed/internal/paths"
 )
 
-// AsUserEnv is set in a second process that runs one test without the rights of an
+// asUserEnv is set in a second process that runs one test without the rights of an
 // administrator, so it can neither need nor make the directories of RunAdminOnly.
-const AsUserEnv = "SEED_TESTS_AS_USER"
+const asUserEnv = "SEED_TESTS_AS_USER"
 
 // RunAdminOnly is [testing.M.Run] for a TestMain whose tests need directories
 // that only administrators can change, as Seed's own are. On Windows the user's
@@ -25,7 +23,7 @@ const AsUserEnv = "SEED_TESTS_AS_USER"
 // administrators can change the temporary directory, and like Seed's main they
 // give what they create to Administrators, so they need an elevated shell.
 func RunAdminOnly(m *testing.M) int {
-	if runtime.GOOS != "windows" || os.Getenv(AsUserEnv) != "" {
+	if runtime.GOOS != "windows" || os.Getenv(asUserEnv) != "" {
 		return m.Run()
 	}
 	name := fmt.Sprintf("seed-tests-%d", os.Getpid())

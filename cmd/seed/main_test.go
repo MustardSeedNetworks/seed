@@ -4,7 +4,7 @@ import (
 	"os"
 	"testing"
 
-	"github.com/MustardSeedNetworks/seed/internal/testutil/tmpdir"
+	"github.com/MustardSeedNetworks/seed/internal/testutil/accesstest"
 )
 
 // commandEnv makes the test binary run its arguments as the seed command, in a
@@ -15,5 +15,5 @@ func TestMain(m *testing.M) {
 	if os.Getenv(commandEnv) != "" {
 		os.Exit(runCLI(os.Args[1:], os.Stdout, os.Stderr))
 	}
-	os.Exit(tmpdir.RunAdminOnly(m))
+	os.Exit(accesstest.RunAdminOnly(m))
 }

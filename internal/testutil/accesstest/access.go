@@ -1,6 +1,8 @@
 // Package accesstest takes access to a file or directory away from the test that owns
 // it, or gives it to everybody, on every system: with the mode on Unix and with the
 // access list on Windows.
+// It also has the directories for tests on Windows, where [testing.T.TempDir] gives the
+// wrong access.
 package accesstest
 
 import "testing"
