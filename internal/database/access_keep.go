@@ -330,7 +330,12 @@ func (k *accessKeeper) carryAdmin(ctx context.Context, admin accessAccount) erro
 	}
 	keepsID := id == admin.id
 	admin.id = id
-	admin.tokenVersion++
+	var copyVersion int64
+	if err = k.tx.QueryRowContext(ctx, `SELECT token_version FROM users WHERE id = ?`, id).
+		Scan(&copyVersion); err != nil {
+		return err
+	}
+	admin.tokenVersion = max(copyVersion, admin.tokenVersion) + 1
 	if err = k.update(ctx, admin); err != nil {
 		return err
 	}

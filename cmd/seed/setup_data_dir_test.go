@@ -38,30 +38,8 @@ func TestSetupHeadlessCreatesTheDataDirectory(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if info.Mode().Perm() != ownedDirMode {
-			t.Errorf("%s is %o, want %o", dir, info.Mode().Perm(), ownedDirMode)
+		if info.Mode().Perm() != privateDirMode {
+			t.Errorf("%s is %o, want %o", dir, info.Mode().Perm(), privateDirMode)
 		}
-	}
-}
-
-func TestEnsureOwnedDirLeavesAnExistingDirectoryAlone(t *testing.T) {
-	dir := t.TempDir()
-	before, err := os.Stat(dir)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err = ensureOwnedDir(dir); err != nil {
-		t.Fatal(err)
-	}
-	// A config named without a directory lives in the current one.
-	if err = ensureOwnedDir("."); err != nil {
-		t.Fatal(err)
-	}
-	after, err := os.Stat(dir)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if after.Mode() != before.Mode() {
-		t.Errorf("mode changed from %v to %v", before.Mode(), after.Mode())
 	}
 }

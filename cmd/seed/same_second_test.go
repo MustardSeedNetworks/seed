@@ -44,13 +44,14 @@ func TestTwoArchivesInTheSameSecond(t *testing.T) {
 func TestTwoRestoresInTheSameSecond(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		in, archive := backedUp(t, nil)
-		stem := strings.TrimSuffix(archive, archiveSuffix) + ".pre-restore-"
+		stem := filepath.Join(restoreWorkDir(layout{DBPath: in.dbPath}, archive),
+			strings.TrimSuffix(filepath.Base(archive), archiveSuffix)+".pre-restore-")
 		var kept []string
 		for range 2 {
 			code, stdout, stderr := in.run("restore", "--yes", archive)
 			require.Zero(t, code, stderr)
 			_, after, _ := strings.Cut(stdout, "Kept the previous state in ")
-			name, _, _ := strings.Cut(after, "\n")
+			name, _, _ := strings.Cut(after, ". It holds")
 			kept = append(kept, name)
 		}
 		assert.Equal(t, strings.TrimSuffix(kept[0], archiveSuffix)+"-2"+archiveSuffix, kept[1])

@@ -157,9 +157,9 @@ See the main [README](https://github.com/MustardSeedNetworks/seed/blob/main/READ
 
 Packet capture needs an administrator.
 
-**Run with sudo:**
+A package grants them to its service. For a binary you built yourself on Linux:
 ```bash
-sudo seed
+sudo setcap cap_net_raw,cap_net_admin=+ep ./seed
 ```
 
 ## Uninstallation
@@ -410,7 +410,7 @@ Each discovered device shows:
 **No devices found:**
 - Check network interface (Settings → Network Interface)
 - Verify subnet (192.168.1.0/24 vs 192.168.0.0/24)
-- Try running with sudo (packet capture requires privileges)
+- Grant the binary its capabilities (packet capture requires them)
 
 **Some devices missing:**
 - Enable all discovery methods (ARP, ICMP, TCP)
@@ -574,7 +574,7 @@ Yes! Designed for healthcare:
 1. **Firewall blocking ICMP** - Enable TCP port scan
 2. **Wrong subnet** - Verify your subnet configuration
 3. **Insufficient timeout** - Increase to 60 seconds
-4. **Permissions** - Run with sudo or grant capabilities
+4. **Permissions** - Grant the binary its capabilities
 
 ### Web UI won't load
 

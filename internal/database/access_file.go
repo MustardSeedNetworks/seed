@@ -90,8 +90,8 @@ func openRegular(root *os.Root, name string) (*os.File, error) {
 	return file, nil
 }
 
-// recheck is for the moment SQLite has opened the database and has written
-// nothing: the name must still lead to the file that was judged, and no link may
+// recheck is for the moment SQLite has opened the database and has changed
+// nothing in it: the name must still lead to the file that was judged, and no link may
 // lie where SQLite puts a journal.
 func (h *heldDatabase) recheck() error {
 	judged, err := h.files[""].Stat()

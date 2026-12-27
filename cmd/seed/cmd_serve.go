@@ -134,6 +134,10 @@ func runServe(_ *cobra.Command, _ []string, state *cliState) error {
 		fmt.Fprintf(os.Stderr, "Error: %v\n", certErr)
 		os.Exit(1)
 	}
+	if err := refuseRootService(state, configPath, certDir, os.Stderr); err != nil {
+		fmt.Fprintf(os.Stderr, "Error: %v\n", err)
+		exitForOperator()
+	}
 
 	proxies, proxyErr := ratelimit.ParseTrustedProxies(state.trustedProxies)
 	if proxyErr != nil {
@@ -165,6 +169,7 @@ func runServe(_ *cobra.Command, _ []string, state *cliState) error {
 	if err := openCredentialKeyring(cfg, configPath); err != nil {
 		return err
 	}
+	clearRestoreLeftovers(filepath.Dir(databasePath(cfg)))
 
 	writeFirstSettings(configPath, func() error { return cfg.Save(configPath) })
 
@@ -235,6 +240,9 @@ func checkServicePlace(configPath, dataDir string) error {
 // `seed serve` that is not that service: it would leave files there that the service
 // then refuses. The configuration file is read only to see where it puts the data.
 func checkStartedByHand(configPath, dataDir, certDir string) error {
+	if runtime.GOOS != windowsOS {
+		return nil // and root opens no config there before refuseRootService
+	}
 	used := []string{configPath, ".", dataDir}
 	cfg, err := config.Load(configPath)
 	if err == nil {
@@ -299,6 +307,23 @@ func refuseMixedStart(cfg *config.Config) error {
 		return withExitCode(exitNeedsOperator, err)
 	}
 	return nil
+}
+
+// clearRestoreLeftovers removes what a restore that was killed left in dataDir.
+// serve holds the instance lock by now, so no restore is at work. It is no reason
+// not to start when something cannot be removed.
+func clearRestoreLeftovers(dataDir string) {
+	removed, err := removeRestoreLeftovers(dataDir)
+	if len(removed) > 0 {
+		logging.GetLogger().Warn("Removed the working files of an interrupted restore. If it had begun to replace "+
+			"files, it first saved the state before it here, in an archive with .pre-restore- in its name",
+			"event", "restore.leftovers_removed", "folder", dataDir, "names", removed)
+	}
+	if err != nil {
+		logging.GetLogger().Warn("Could not remove the working files of an interrupted restore. They hold a copy "+
+			"of the database: remove them by hand",
+			"event", "restore.leftovers_kept", "folder", dataDir, "error", err)
+	}
 }
 
 // initializeDatabase opens the database, retires old default passwords in it
@@ -434,15 +459,15 @@ func checkICMPCapabilities() bool {
 			os.Stderr,
 			"Warning: Running without ICMP privileges - ping features will be unavailable",
 		)
-		if runtime.GOOS == windowsOS {
+		switch runtime.GOOS {
+		case windowsOS:
 			fmt.Fprintln(os.Stderr, "For full functionality, run Seed as administrator")
-			return false
+		case "linux":
+			fmt.Fprintln(
+				os.Stderr,
+				"For full functionality, grant the binary its capabilities once: "+grantCapabilities,
+			)
 		}
-		fmt.Fprintln(os.Stderr, "For full functionality, run with: sudo ./seed")
-		fmt.Fprintln(
-			os.Stderr,
-			"Or grant capability: sudo setcap cap_net_raw,cap_net_admin=+ep ./seed",
-		)
 		return false
 	}
 	return true

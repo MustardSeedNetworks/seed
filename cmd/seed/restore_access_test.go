@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 	"time"
@@ -88,9 +89,9 @@ func TestRestoreAsksFirst(t *testing.T) {
 	assert.Contains(t, stderr, "nothing was changed")
 	after, _ := in.read(in.dbPath)
 	assert.Equal(t, before, after)
-	left, err := os.ReadDir(filepath.Dir(archive))
+	left, err := filepath.Glob(filepath.Join(restoreWorkDir(layout{DBPath: in.dbPath}, archive), "*restore*"))
 	require.NoError(t, err)
-	assert.Len(t, left, 1, "only the archive may be there")
+	assert.Empty(t, left)
 }
 
 // crash leaves the install's database as a killed Seed does: what statements
@@ -166,15 +167,15 @@ func TestRestoreOverAnUnreadableDatabase(t *testing.T) {
 	assert.Equal(t, "ann:hash-ann:true bob:hash-bob:true", in.accounts())
 }
 
-// TestSaveCurrentStateSaysWhatToDo: the current state is saved beside the
-// backup, so a disk that cannot take it is one the backup can be moved from.
+// TestSaveCurrentStateSaysWhatToDo when it cannot be saved.
 func TestSaveCurrentStateSaysWhatToDo(t *testing.T) {
 	in, _ := backedUp(t, nil)
-	l := layout{ConfigPath: in.configPath, DBPath: in.dbPath, CertFile: in.certFile, KeyFile: in.keyFile}
-	_, err := saveCurrentState(l, filepath.Join(t.TempDir(), "no-such-disk", "backup.tar.gz"))
+	missing := filepath.Join(t.TempDir(), "no-such-disk")
+	l := layout{ConfigPath: in.configPath, DBPath: filepath.Join(missing, "seed.db")}
+	_, err := saveCurrentState(l, filepath.Join(missing, "backup.tar.gz"))
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "Nothing was changed")
-	assert.Contains(t, err.Error(), "move the backup to one with room")
+	assert.Contains(t, err.Error(), "make room and run this again")
 }
 
 func TestRestoreRefusesABackupWhoseDatabaseIsDamaged(t *testing.T) {
@@ -359,9 +360,46 @@ func TestRestorePathsThatDiffer(t *testing.T) {
 // TestRestoreRemovesWhatAKilledOneLeft: it holds a whole database.
 func TestRestoreRemovesWhatAKilledOneLeft(t *testing.T) {
 	in, archive := backedUp(t, nil)
-	left := filepath.Join(filepath.Dir(archive), restoreDirPrefix+"1")
+	left := filepath.Join(restoreWorkDir(layout{DBPath: in.dbPath}, archive), restoreDirPrefix+"1")
 	in.writeFile(filepath.Join(left, "seed.db"), "everything")
 	code, _, stderr := in.run("restore", "--yes", archive)
 	require.Zero(t, code, stderr)
 	assert.NoDirExists(t, left)
+}
+
+// TestStartRemovesWhatAKilledRestoreLeft: only the folders a restore makes, and
+// nothing through a link.
+func TestStartRemovesWhatAKilledRestoreLeft(t *testing.T) {
+	in := newOpsInstall(t, nil)
+	dir, outside := filepath.Dir(in.dbPath), t.TempDir()
+	elsewhere := filepath.Join(outside, "seed.db")
+	in.writeFile(elsewhere, "another database")
+	left := filepath.Join(dir, restoreDirPrefix+"2847190")
+	in.writeFile(filepath.Join(left, "seed.db"), "everything")
+	kept := []string{
+		filepath.Join(dir, "seed.db"),
+		filepath.Join(dir, restoreDirPrefix+"mine", "file"),
+		filepath.Join(dir, restoreDirPrefix+"12x", "file"),
+		filepath.Join(dir, "kept"+restoreDirPrefix+"12", "file"),
+		filepath.Join(dir, "folder", restoreDirPrefix+"12", "file"),
+		filepath.Join(dir, restoreDirPrefix+"13"), // a file
+		elsewhere,
+	}
+	for _, path := range kept[:len(kept)-1] {
+		in.writeFile(path, "kept")
+	}
+	links := os.Symlink(outside, filepath.Join(dir, restoreDirPrefix+"14")) == nil &&
+		os.Symlink(outside, filepath.Join(left, "link")) == nil
+	require.True(t, links || runtime.GOOS == windowsOS)
+
+	removed, err := removeRestoreLeftovers(dir)
+	require.NoError(t, err)
+	assert.Equal(t, []string{filepath.Base(left)}, removed)
+	assert.NoDirExists(t, left)
+	for _, path := range kept {
+		assert.FileExists(t, path)
+	}
+	removed, err = removeRestoreLeftovers(filepath.Join(dir, "none"))
+	require.NoError(t, err)
+	assert.Empty(t, removed)
 }

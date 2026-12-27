@@ -5,12 +5,15 @@ package config
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"strconv"
 
 	"github.com/MustardSeedNetworks/roots/pkg/atomicfile"
+	"github.com/MustardSeedNetworks/roots/pkg/runas"
 
 	"github.com/MustardSeedNetworks/seed/internal/logging"
 )
@@ -19,17 +22,28 @@ import (
 // because it carries credentials.
 const configFileMode = 0o600
 
+// maxCommandConfig is more than any config the daemon writes.
+const maxCommandConfig = 16 << 20
+
+// LoadForCommand is [Load] for a command, which root may run before it can know
+// whose install it works on. It reads the config with [runas.ReadFile].
+func LoadForCommand(path string) (*Config, error) {
+	return load(path, func(name string) ([]byte, error) { return runas.ReadFile(name, maxCommandConfig) })
+}
+
 // Load reads configuration from a JSON file.
 // If the config has no version or an older version, it will be updated.
-func Load(path string) (*Config, error) {
+func Load(path string) (*Config, error) { return load(path, os.ReadFile) }
+
+func load(path string, read func(string) ([]byte, error)) (*Config, error) {
 	if err := rejectRemovedTLSEnvironment(); err != nil {
 		return nil, err
 	}
 	cfg := DefaultConfig()
 
-	data, readErr := os.ReadFile(path)
+	data, readErr := read(path)
 	if readErr != nil {
-		if !os.IsNotExist(readErr) {
+		if !errors.Is(readErr, fs.ErrNotExist) {
 			return nil, fmt.Errorf("read config file: %w", readErr)
 		}
 	} else if decodeErr := decodeAndMigrate(data, cfg); decodeErr != nil {
@@ -113,7 +127,7 @@ func writeFile(path string, data []byte) error {
 // database is.
 func LoadPlaces(path string) (*Config, bool) {
 	cfg := DefaultConfig()
-	data, err := os.ReadFile(path)
+	data, err := runas.ReadFile(path, maxCommandConfig)
 	if err != nil {
 		return cfg, false
 	}

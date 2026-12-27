@@ -70,13 +70,13 @@ capabilities it needs, and the macOS and Windows services run as root and
 SYSTEM. Only a binary you built yourself needs it, on Linux either:
 
 ```bash
-# run as root
-sudo ./seed
-
-# or grant capabilities once
+# once after each build
 sudo setcap cap_net_raw,cap_net_admin=+ep ./seed
 ./seed
 ```
+
+As root, Seed starts only where its files are all in folders of root's. In a
+checkout under your home it refuses, and says which folder is the reason.
 
 The ICMP ping sweep is the exception: where a raw socket is refused it falls back
 to the unprivileged datagram ICMP socket, which macOS always allows and Linux
@@ -107,7 +107,8 @@ Settings → Network & Discovery.
 git clone https://github.com/MustardSeedNetworks/seed.git
 cd seed
 make build            # builds frontend + backend in one step
-sudo ./seed           # listens on https://localhost:8443
+sudo setcap cap_net_raw,cap_net_admin=+ep ./seed   # Linux only
+./seed                # listens on https://localhost:8443
 ```
 
 Or grab an artifact from the [releases page](https://github.com/MustardSeedNetworks/seed/releases):
@@ -276,7 +277,7 @@ steps stay on the command line, each for a reason:
 
 | Step                                             | Why it stays a command                                                                                                                                                       |
 | ------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `sudo setcap ...` or `sudo ./seed`               | Only for a binary built from source; packages need no setup.                                                                                                                 |
+| `sudo setcap ...`                                | Only for a binary built from source; packages need no setup.                                                                                                                 |
 | `installer`, `dpkg -i`, `dnf install`, `msiexec` | Installing software on the host is the host administrator's job, not Seed's.                                                                                                 |
 | `sudo cat .../setup/setup-code` (first run)      | The setup code proves you control the host. The wizard shows the exact command for your OS.                                                                                  |
 | The recovery trigger file                        | The same proof, for a lost admin password. The sign-in page shows the exact command.                                                                                         |
@@ -411,10 +412,10 @@ and names the copy: install the newer version again, or run `seed restore` with
 that copy.
 
 Before it changes anything, `seed restore` saves the updated database, raw
-measurements included, beside the copy as
+measurements included, beside `seed.db` (on Windows, beside the copy) as
 `<copy>.pre-restore-<timestamp>.tar.gz`. If the disk has no room for that, it
-stops and changes nothing. Move the copy to a disk that has room and restore it
-from there.
+stops and changes nothing. Make room and run it again. You can delete the saved
+file once Seed works as it should.
 
 What was recorded since the update is not in the copy. Seed keeps the newest
 copy only. You can delete it once you are satisfied with the new version.

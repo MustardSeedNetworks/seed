@@ -58,7 +58,7 @@ type credentialsStatus struct {
 // anything: a status command must not create a config or its directory.
 // dataDir is the daemon's, under which recovery watches for its trigger.
 func readCredentialsStatus(configPath, dataDir string) (credentialsStatus, error) {
-	cfg, err := config.Load(configPath)
+	cfg, err := config.LoadForCommand(configPath)
 	if err != nil {
 		return credentialsStatus{}, fmt.Errorf("load %s: %w", configPath, err)
 	}

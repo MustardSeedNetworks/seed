@@ -4,8 +4,10 @@ import (
 	"bufio"
 	"fmt"
 	"os"
+	"path/filepath"
 	"strings"
 
+	"github.com/MustardSeedNetworks/roots/pkg/runas"
 	"github.com/spf13/cobra"
 
 	"github.com/MustardSeedNetworks/seed/internal/config"
@@ -96,9 +98,6 @@ func createConfigBackup(configPath string) {
 	const maxBackups = 10
 	backupMgr := config.NewBackupManager(configPath, "", maxBackups)
 	backupInfo, backupErr := backupMgr.CreateBackup()
-	if backupErr == nil {
-		backupErr = giveDirOwner(backupInfo.Path)
-	}
 	if backupErr != nil {
 		fmt.Fprintf(os.Stderr, "Warning: Failed to create backup: %v\n", backupErr)
 	} else {
@@ -117,6 +116,13 @@ func preserveExistingCredentials(newCfg, existingCfg *config.Config, flags reset
 	}
 }
 
+func saveNewConfig(cfg *config.Config, configPath string) error {
+	if err := os.MkdirAll(filepath.Dir(configPath), privateDirMode); err != nil {
+		return err
+	}
+	return cfg.Save(configPath)
+}
+
 func runReset(cmd *cobra.Command, _ []string, state *cliState) {
 	flags, err := parseResetFlags(cmd)
 	if err != nil {
@@ -125,11 +131,15 @@ func runReset(cmd *cobra.Command, _ []string, state *cliState) {
 	}
 
 	configPath := paths.ResolveConfigPath(state.cfgFile, paths.ModeAuto)
+	if err = runas.OwnerOf(lockDir(configPath)); err != nil {
+		fmt.Fprintf(os.Stderr, "Error: %v\n", err)
+		os.Exit(1)
+	}
 
 	// Load existing config if it exists (for preservation)
 	var existingCfg *config.Config
 	if _, statErr := os.Stat(configPath); statErr == nil {
-		existingCfg, _ = config.Load(configPath)
+		existingCfg, _ = config.LoadForCommand(configPath)
 	}
 
 	// Confirm unless --force
@@ -147,7 +157,7 @@ func runReset(cmd *cobra.Command, _ []string, state *cliState) {
 	newCfg := config.DefaultConfig()
 	preserveExistingCredentials(newCfg, existingCfg, flags)
 
-	if saveErr := saveOwnedConfig(newCfg, configPath); saveErr != nil {
+	if saveErr := saveNewConfig(newCfg, configPath); saveErr != nil {
 		fmt.Fprintf(os.Stderr, "Error saving config: %v\n", saveErr)
 		os.Exit(1)
 	}

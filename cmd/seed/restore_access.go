@@ -8,8 +8,11 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"io/fs"
 	"os"
 	"path/filepath"
+	"regexp"
+	"runtime"
 	"strings"
 	"time"
 
@@ -21,8 +24,10 @@ import (
 // restorePlan is a backup made ready to install: its database already carries
 // the access decisions made on this machine since the backup (ADR-0038).
 type restorePlan struct {
-	dir     string
-	targets []support.Target
+	dir string
+	// removeEmpty takes back the folders the restore made and left empty.
+	removeEmpty []func()
+	targets     []support.Target
 	// from is where this install keeps its files now, to where the restored
 	// config will have Seed look for them.
 	from, to layout
@@ -53,33 +58,70 @@ const (
 
 const restoreDirPrefix = ".seed-restore-"
 
-// removeRestoreLeftovers removes the working directory of a restore that was
-// killed. It holds a whole database, so it must not stay.
-func removeRestoreLeftovers(archive string) error {
-	left, err := filepath.Glob(filepath.Join(filepath.Dir(archive), restoreDirPrefix+"*"))
-	if err != nil {
-		return err
-	}
-	var problems []error
-	for _, dir := range left {
-		problems = append(problems, os.RemoveAll(dir))
-	}
-	return errors.Join(problems...)
-}
+// restoreDirName is what [os.MkdirTemp] makes of restoreDirPrefix.
+var restoreDirName = regexp.MustCompile("^" + regexp.QuoteMeta(restoreDirPrefix) + "[0-9]+$")
 
-// planRestore extracts archive into a private directory beside it and prepares
-// its database there. Nothing of the install changes.
-func planRestore(
-	ctx context.Context, l layout, archive string, file io.ReadSeeker, choice restorePaths,
-) (*restorePlan, error) {
-	if err := removeRestoreLeftovers(archive); err != nil {
-		return nil, fmt.Errorf("remove what an interrupted restore left: %w", err)
+// removeRestoreLeftovers removes from dir the working directories of restores that
+// were killed, and returns their names. One holds a whole database, so it must not
+// stay. The caller holds the instance lock, or it could be a restore's that runs.
+func removeRestoreLeftovers(dir string) ([]string, error) {
+	root, err := os.OpenRoot(dir)
+	if errors.Is(err, fs.ErrNotExist) {
+		return nil, nil
 	}
-	dir, err := os.MkdirTemp(filepath.Dir(archive), restoreDirPrefix)
 	if err != nil {
 		return nil, err
 	}
-	plan := &restorePlan{dir: dir, from: l, to: l}
+	defer func() { _ = root.Close() }()
+	entries, err := fs.ReadDir(root.FS(), ".")
+	if err != nil {
+		return nil, err
+	}
+	var removed []string
+	var problems []error
+	for _, entry := range entries {
+		if !entry.IsDir() || !restoreDirName.MatchString(entry.Name()) {
+			continue
+		}
+		if err = root.RemoveAll(entry.Name()); err != nil {
+			problems = append(problems, err)
+			continue
+		}
+		removed = append(removed, entry.Name())
+	}
+	return removed, errors.Join(problems...)
+}
+
+// restoreWorkDir is where a restore of archive keeps its own files: beside the
+// database, where the install's owner can write. On Windows, where the command
+// keeps the administrator's rights, it is beside the archive, since the service
+// starts on no data directory with a file that another account can open.
+func restoreWorkDir(l layout, archive string) string {
+	if runtime.GOOS == windowsOS {
+		return filepath.Dir(archive)
+	}
+	return filepath.Dir(l.DBPath)
+}
+
+// planRestore extracts the archive into a private directory under workDir and
+// prepares the backup's database there. Nothing of the install changes.
+func planRestore(
+	ctx context.Context, l layout, workDir string, file io.ReadSeeker, choice restorePaths,
+) (*restorePlan, error) {
+	removeEmpty, err := makeDirs(workDir)
+	if err != nil {
+		removeEmpty()
+		return nil, fmt.Errorf("create the data directory: %w", err)
+	}
+	if _, err = removeRestoreLeftovers(workDir); err != nil {
+		return nil, fmt.Errorf("remove what an interrupted restore left: %w", err)
+	}
+	dir, err := os.MkdirTemp(workDir, restoreDirPrefix)
+	if err != nil {
+		removeEmpty()
+		return nil, err
+	}
+	plan := &restorePlan{dir: dir, removeEmpty: []func(){removeEmpty}, from: l, to: l}
 	if err = plan.prepare(ctx, file, choice); err != nil {
 		plan.close()
 		return nil, err
@@ -87,7 +129,12 @@ func planRestore(
 	return plan, nil
 }
 
-func (p *restorePlan) close() { _ = os.RemoveAll(p.dir) }
+func (p *restorePlan) close() {
+	_ = os.RemoveAll(p.dir)
+	for _, remove := range p.removeEmpty {
+		remove()
+	}
+}
 
 func (p *restorePlan) prepare(ctx context.Context, file io.ReadSeeker, choice restorePaths) error {
 	extracted, err := support.Extract(file, p.dir)
@@ -201,29 +248,38 @@ func (p *restorePlan) approve(in io.Reader, out io.Writer, assumeYes bool) error
 	return nil
 }
 
-// install saves the current state beside archive and puts the backup in place.
+const savedHoldsSecrets = "It holds this install's secrets, such as the TLS private key and the key that opens " +
+	"stored passwords: keep it safe, and delete it when you no longer need it."
+
+// install saves the current state and puts the backup in place.
 func (p *restorePlan) install(archive string, file io.ReadSeeker, out io.Writer) error {
 	if p.hasDatabase {
-		if err := ensureOwnedDir(filepath.Dir(p.to.DBPath)); err != nil {
+		removeEmpty, err := makeDirs(filepath.Dir(p.to.DBPath))
+		p.removeEmpty = append(p.removeEmpty, removeEmpty)
+		if err != nil {
 			return fmt.Errorf("create the database's directory: %w", err)
 		}
 	}
-	saved := ""
+	saved, staged := "", false
 	restored, err := support.Restore(file, p.targets, p.to.keyTrust(), func() error {
+		staged = true
 		var saveErr error
 		saved, saveErr = saveCurrentState(p.from, archive)
 		return saveErr
 	})
 	if err != nil {
-		err = nothingChanged(err)
+		if staged {
+			err = nothingChanged(err)
+		} else {
+			err = fmt.Errorf("%w; nothing was changed", err)
+		}
 		if saved != "" {
-			err = fmt.Errorf("%w\nThe state before the restore was saved in %s. It holds this install's secrets, "+
-				"such as the TLS private key: keep it safe, or delete it", err, saved)
+			err = fmt.Errorf("%w\nThe state before the restore was saved in %s. %s", err, saved, savedHoldsSecrets)
 		}
 		return err
 	}
 	if saved != "" {
-		if _, err = fmt.Fprintf(out, "Kept the previous state in %s\n", saved); err != nil {
+		if _, err = fmt.Fprintf(out, "Kept the previous state in %s. %s\n", saved, savedHoldsSecrets); err != nil {
 			return err
 		}
 	}
@@ -236,20 +292,25 @@ func (p *restorePlan) install(archive string, file io.ReadSeeker, out io.Writer)
 	return err
 }
 
-// saveCurrentState backs the install up beside archive and returns where, or ""
-// for a new machine with nothing to keep.
+// saveCurrentState backs the install up into [restoreWorkDir], named after
+// archive, and returns where, or "" for a new machine with nothing to keep.
 func saveCurrentState(l layout, archive string) (string, error) {
 	now := time.Now().UTC()
-	stem := strings.TrimSuffix(archive, archiveSuffix) + ".pre-restore-" + now.Format(archiveTime)
-	path, _, err := writeBackup(l, "", stem, now)
+	name := strings.TrimSuffix(filepath.Base(archive), archiveSuffix)
+	stem := filepath.Join(restoreWorkDir(l, archive), name+".pre-restore-"+now.Format(archiveTime))
+	file, err := createOperatorFile("", stem)
+	if err == nil {
+		_, err = writeBackup(l, file, now)
+		err = file.finish(err)
+	}
 	switch {
 	case errors.Is(err, errNothingToBackUp):
 		return "", nil
 	case err != nil:
-		return "", fmt.Errorf("save the current state beside the backup: %w. Nothing was changed. If that disk is "+
-			"full, move the backup to one with room and restore it from there", err)
+		return "", fmt.Errorf("save the current state: %w. Nothing was changed. If the disk is full, "+
+			"make room and run this again", err)
 	}
-	return path, nil
+	return file.path, nil
 }
 
 // describe says who can sign in after the restore, and with what.
