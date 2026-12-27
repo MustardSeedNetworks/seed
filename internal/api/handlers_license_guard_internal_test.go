@@ -18,6 +18,7 @@ import (
 	"github.com/MustardSeedNetworks/seed/internal/identity/roles"
 	"github.com/MustardSeedNetworks/seed/internal/license"
 	"github.com/MustardSeedNetworks/seed/internal/license/licensetest"
+	"github.com/MustardSeedNetworks/seed/internal/testutil/accesstest"
 )
 
 const (
@@ -285,18 +286,13 @@ func TestLicenseChangesWithAnAPIToken(t *testing.T) {
 
 // What a failed save tells the caller, the audit log and the file's mode.
 func TestLicenseKeyStaysOutOfErrorsAndLogs(t *testing.T) {
-	if runtime.GOOS == "windows" {
-		t.Skip("file modes mean nothing on Windows")
-	}
 	issuer, db, dir := licensetest.NewIssuer(t), newTestDB(t), t.TempDir()
 	s := auditedServer(t, db, dir)
 	s.licenseVerifier = issuer.Verifier
 	key := issuer.Key(t, license.TierPro, time.Time{})
 
 	// The store refuses a directory that others can write to.
-	if err := os.Chmod(dir, 0o777); err != nil {
-		t.Fatal(err)
-	}
+	restore := accesstest.Everybody(t, dir)
 	foreign := licensetest.NewIssuer(t).Key(t, license.TierPro, time.Time{})
 	var failed, forged *httptest.ResponseRecorder
 	logged := captureLogs(t, func() {
@@ -325,14 +321,12 @@ func TestLicenseKeyStaysOutOfErrorsAndLogs(t *testing.T) {
 		}
 	}
 
-	if err := os.Chmod(dir, 0o700); err != nil {
-		t.Fatal(err)
-	}
+	restore()
 	if saved := postLicense(t, s.handleLicenseActivate, activateBody(t, key, false)); saved.Code != http.StatusOK {
 		t.Fatalf("saved: %d %s", saved.Code, saved.Body)
 	}
 	info, err := os.Stat(licensetest.Path(dir))
-	if err != nil || info.Mode().Perm() != 0o600 {
+	if err != nil || (runtime.GOOS != "windows" && info.Mode().Perm() != 0o600) {
 		t.Errorf("the license file: %v, %v", info, err)
 	}
 }
