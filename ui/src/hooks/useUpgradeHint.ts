@@ -14,7 +14,10 @@ import { useRole } from '../contexts/RoleContext';
 type Step =
   | [step: 'restartFor', values: { edition: string }]
   | [step: 'trialHint' | 'keyHint', values: { tier: string }]
-  | [step: 'renewHint' | 'newKeyHint' | 'clockHint', values?: Record<string, never>];
+  | [
+      step: 'renewHint' | 'newKeyHint' | 'newerVersionHint' | 'clockHint',
+      values?: Record<string, never>,
+    ];
 
 /** The text of a step, for an administrator or for someone who has to ask one. */
 export function useLicenseStep(): (...step: Step) => string {
