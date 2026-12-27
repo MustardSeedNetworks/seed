@@ -263,7 +263,7 @@ func TestLicenseUnreadableStateNamesTheFix(t *testing.T) {
 func linkedLicenseDir(t *testing.T) string {
 	t.Helper()
 	if runtime.GOOS == "windows" {
-		t.Skip("a symlink needs a privilege on Windows")
+		t.Skip("the tests run as an administrator there, whose links are trusted like root's on Linux")
 	}
 	link := filepath.Join(t.TempDir(), "seed")
 	if err := os.Symlink(t.TempDir(), link); err != nil {

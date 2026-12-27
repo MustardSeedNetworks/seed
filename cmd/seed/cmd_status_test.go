@@ -11,6 +11,8 @@ import (
 
 	"github.com/MustardSeedNetworks/roots/pkg/instance"
 	"github.com/MustardSeedNetworks/roots/pkg/update"
+
+	"github.com/MustardSeedNetworks/seed/internal/testutil/accesstest"
 )
 
 func TestStatusExitCodes(t *testing.T) {
@@ -97,15 +99,8 @@ func TestStatusExitCodes(t *testing.T) {
 		{
 			name: "an unreadable lock is 2, not not-running",
 			setup: func(t *testing.T, in *opsInstall) {
-				if !canBreakLock() {
-					t.Skip("cannot make the lock file unreadable here")
-				}
 				in.holdLock(0)
-				lockPath := filepath.Join(filepath.Dir(in.configPath), instance.LockFileName)
-				if err := os.Chmod(lockPath, 0); err != nil {
-					t.Fatal(err)
-				}
-				t.Cleanup(func() { _ = os.Chmod(lockPath, 0o600) })
+				accesstest.Nobody(t, filepath.Join(filepath.Dir(in.configPath), instance.LockFileName))
 			},
 			wantCode:   2,
 			wantStderr: []string{"check whether seed serve is running"},
