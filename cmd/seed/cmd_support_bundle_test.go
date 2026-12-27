@@ -155,6 +155,7 @@ func TestSupportBundleWithAConfigThatCannotBeUsed(t *testing.T) {
 		name    string
 		config  func(in *opsInstall) string
 		problem string
+		logged  string
 		wantLog bool
 	}{
 		{
@@ -171,11 +172,29 @@ func TestSupportBundleWithAConfigThatCannotBeUsed(t *testing.T) {
 			config:  func(*opsInstall) string { return `{"auth": {"jwt_secret": "` + secret + `",}` },
 			problem: "invalid character",
 		},
+		{
+			name: "of a later version",
+			config: func(*opsInstall) string {
+				return `{"version": 99, "of_a_later_version": "` + secret + `"}`
+			},
+			problem: "later version",
+			logged:  secret + "\n",
+		},
+		{
+			name: "of a later version that this one may read",
+			config: func(in *opsInstall) string {
+				raw, _ := in.read(in.configPath)
+				raw = strings.Replace(raw, `"version": 2,`, `"version": 99, "readable_from": 2,`, 1)
+				return strings.Replace(raw, "{", `{"of_a_later_version": "`+secret+`",`, 1)
+			},
+			problem: "a later version of Seed saved it",
+			logged:  secret + "\n",
+		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			in := newOpsInstall(t, func(doc map[string]any) { setPath(doc, "logging.file", "") })
 			in.writeFile(in.configPath, tc.config(in))
-			in.writeFile(in.logFile, "level=ERROR msg=\"cannot start\"\n")
+			in.writeFile(in.logFile, "level=ERROR msg=\"cannot start\"\n"+tc.logged)
 			out := filepath.Join(t.TempDir(), "bundle.tar.gz")
 			code, _, stderr := in.run("support-bundle", "-o", out)
 			if code != 0 || !strings.Contains(stderr, tc.problem) {

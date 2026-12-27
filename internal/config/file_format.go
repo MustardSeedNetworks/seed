@@ -41,7 +41,7 @@ func decode(data []byte, cfg *Config) error {
 	if err := checkNumber(data); err != nil {
 		return err
 	}
-	if numberOf(data) > ConfigVersion {
+	if OfLaterVersion(data) {
 		if err := json.Unmarshal(data, (*configJSON)(cfg)); err != nil {
 			return fmt.Errorf("%w: %w", fileformat.ErrUnreadable, err)
 		}
@@ -72,6 +72,12 @@ func numberOf(data []byte) int {
 		return 0
 	}
 	return file.Version
+}
+
+// OfLaterVersion reports whether a later Seed wrote the settings file in data, so that
+// it can hold a secret under a name that this version does not know.
+func OfLaterVersion(data []byte) bool {
+	return numberOf(data) > ConfigVersion
 }
 
 // MayReplace refuses to save over a settings file that this version cannot use.
