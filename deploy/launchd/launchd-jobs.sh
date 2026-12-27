@@ -79,9 +79,23 @@ noted_service() {
     fi
 }
 
+# The jobs that update the product may be what runs this installation, and unloading one
+# ends its updater before it has checked the new version. The daily job is never unloaded,
+# the boot job only while launchd says that it is not running.
+may_unload() {
+    case "$1" in
+        "$SERVICE") return 0 ;;
+        "$SERVICE.update-boot")
+            launchctl print "system/$1" 2>/dev/null | grep 'state = not running' >/dev/null
+            ;;
+        *) return 1 ;;
+    esac
+}
+
 # unload_job JOB SECONDS unloads the job. launchd lists it until its process has ended,
 # and cannot load it again before that. It fails if the job is still listed by then.
 unload_job() {
+    may_unload "$1" || return 1
     launchctl bootout "system/$1" 2>/dev/null || true
     local _
     for _ in $(seq "$2"); do
@@ -117,15 +131,16 @@ start_service() {
 }
 
 # start_boot_job loads the job that finishes an update that was cut off, so that it goes by
-# what its file says now and not only from the next restart on. It runs at once. One that
-# is running may be what runs this installation, so it is left alone.
+# what its file says now and not only from the next restart on. It runs at once.
 start_boot_job() {
     local job="$SERVICE.update-boot"
-    if [ ! -f "$PLISTS/$job.plist" ] || job_disabled "$job" ||
-        launchctl print "system/$job" 2>/dev/null | grep 'state = running' >/dev/null; then
+    if [ ! -f "$PLISTS/$job.plist" ] || job_disabled "$job"; then
         return 0
     fi
-    unload_job "$job" 10 || true
+    if job_loaded "$job"; then
+        may_unload "$job" || return 0
+        unload_job "$job" 10 || true
+    fi
     launchctl bootstrap system "$PLISTS/$job.plist" && return 0
     sleep 2
     launchctl bootstrap system "$PLISTS/$job.plist" ||
