@@ -323,12 +323,7 @@ export function PollingTargetsPage(): JSX.Element {
                 </Alert>
               </div>
             )}
-            {selected.rest ? null : (
-              <p className="text-xs text-text-muted">{t('pollingTargets.testTargetAsks')}</p>
-            )}
-            {selected.rest === 'elsewhere' ? (
-              <p className="text-xs text-text-muted">{t('pollingTargets.restElsewhereHint')}</p>
-            ) : null}
+            <TargetHint rest={selected.rest} />
             <DetailFacts
               items={[
                 {
@@ -483,6 +478,19 @@ function unpolledLabel(target: PollingTargetResponse, t: TFunction<['pages', 'co
     return t('pollingTargets.pollingPaused');
   }
   return restLabel(target, t) ?? t('pollingTargets.noPollYet');
+}
+
+/** What a test asks, or what becomes of a target of another network. */
+function TargetHint({ rest }: Pick<PollingTargetResponse, 'rest'>): JSX.Element | null {
+  const { t } = useTranslation('pages');
+  if (rest && rest !== 'elsewhere') {
+    return null;
+  }
+  return (
+    <p className="text-xs text-text-muted">
+      {t(rest ? 'pollingTargets.restElsewhereHint' : 'pollingTargets.testTargetAsks')}
+    </p>
+  );
 }
 
 /** The record's own state, spelled out rather than left to the colour bar. */
