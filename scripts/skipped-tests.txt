@@ -1,0 +1,76 @@
+# Go tests that skip themselves in some job, and the job that runs them. CI checks it:
+# a skip that is not here is red, and so is a test here that its job does not run.
+# "none:" is for a test that no job runs, with the reason.
+
+./cmd/seed TestRootCommandsWorkAsTheServiceAccount iperf3
+./cmd/seed TestRootCommandsFollowNothingTheServicePlanted iperf3
+./cmd/seed TestRootCommandsNeedTheServicesFolders iperf3
+./cmd/seed TestRootCommandsLeaveNoFolderOfARefusedRestore iperf3
+./cmd/seed TestRootCommandsLeaveNoFileOfAKnownRefusal iperf3
+./cmd/seed TestRootCommandsRestoreAllOrNothing iperf3
+./cmd/seed TestRootCommandsServeOnlyRootsInstall iperf3
+./internal/support TestRestoreRefusesFilesOwnedByAnotherUser iperf3
+./internal/capture/pcap TestDHCPMonitorStartStop iperf3
+./internal/polling/snmp/snmpclient TestAnAgentAtALinkLocalAddressAnswers iperf3
+
+./internal/api TestTraceWithoutAProtocolUsesICMP windows
+./internal/api TestTCPAndUDPTracesAreRefusedWhereTheyCannotWork windows
+./internal/ifapproval TestEveryAdapterHasALine windows
+./internal/ifapproval TestEveryAdapterKeepsItsApproval windows-package
+./internal/discovery/enumerate TestTheStatesMatchGetNetNeighbor windows
+
+# Run by a script, by a step of its own or by another test.
+./cmd/seed TestInstalledServiceEdition none: scripts/windows-service-check.ps1 runs it on the installed service
+./cmd/seed TestInstalledServiceKeepsSecrets none: scripts/windows-service-check.ps1 runs it on the installed service
+./internal/api TestTheUpdaterOnThisHost none: scripts/windows-admin-files-check.ps1 runs it on the installed Seed
+./internal/api TestUpdateReplacesTheInstalledPackage none: the job windows-service runs it on the installed Seed
+./internal/discovery/enumerate TestIPv6NeighboursOnLinux none: scripts/test-ipv6-neighbours.sh runs it in a network namespace
+./internal/database TestMigrationCrashChild none: the child of TestMigrationSurvivesDyingBeforeItsVersionIsRecorded
+./internal/system TestWaitForStdin none: the child of TestAProcessIsNamedByItsFile
+./cmd/seed TestServiceHelper none: the service of TestServiceStatusSaysWhyItStopped
+./internal/wifi TestRealAdapter none: no runner has a Wi-Fi adapter, scripts/windows-wifi-check.ps1 runs it
+
+# A pull request must not wait for the IEEE's server.
+./internal/discovery/resolve TestOUIDownloadDatabase none: asks the IEEE's server
+./internal/discovery/resolve TestOUIUpdateIfNeeded none: asks the IEEE's server
+
+./internal/diagnostics/iperf TestExtractEmbeddedBinaryPlatformCheck none: no build carries an iperf3 of its own
+
+# From here on: tests that skip themselves on Windows.
+
+# Windows has no mode bits; there the access list of the directory protects a file.
+./internal/config TestConfigSavePermissions backend
+./internal/config TestCredentialKeyFilePerms backend
+./internal/config TestSaveKeepsOwnerOnlyMode backend
+./internal/database TestOpenRestrictsFileMode backend
+./internal/database/dbtest TestPathIsOwnerOnly backend
+./internal/diagnostics/packetcapture TestStoreFilesAreOwnerOnly backend
+./internal/api TestSetupCodeFileIsOwnerOnly backend
+./internal/diagnostics/iperf TestIsValidExtractedBinaryAllScenarios/non-executable_binary backend
+./internal/diagnostics/iperf TestIsValidExtractedBinaryPermissions backend
+
+# What they check is not on Windows: sudo, systemd, a file name with a question mark, driver
+# statistics, and an address that leaves the neighbour table after an unanswered question.
+./internal/license TestCommandRunsAsTheStoreOwner backend
+./cmd/seed TestDaemonCertDirUnreadableInstall backend
+./internal/paths TestResolve_ModeAuto_WithSystemd backend
+./internal/database TestOpenKeepsURIReservedPathsDistinct/query backend
+./internal/api TestDriverStatsRejectsAnInterfaceNameThatCouldForgeALogEntry backend
+./internal/discovery/enumerate TestAnAddressThatDisappearsAfterTheQuestionHasGone backend
+
+# On Windows scripts/windows-service-check.ps1 checks this on the installed service.
+./cmd/seed TestAFirstStartWritesTheSettings backend
+./cmd/seed TestStoredSecretSurvivesARestart backend
+
+# The Windows pinger asks the system's echo service. It keeps no socket and no receiver open,
+# so there is nothing that a closing server could leave behind.
+./internal/api TestServerCloseStopsTheGatewayPinger backend
+./internal/api TestShutdownStopsTheGatewayPinger backend
+
+# The job runs as an administrator, whose links are trusted there like root's on Linux.
+./cmd/seed TestLicenseUnreadableStateNamesTheFix/a_linked_directory backend
+
+# Could run on Windows, but nobody has made them: a link, and a file that Windows refuses a
+# reader for a moment while it is replaced.
+./internal/diagnostics/iperf TestIsValidExtractedBinaryEdgeCases/symlink_to_nonexistent backend
+./internal/config TestSaveIsNeverObservedPartial backend

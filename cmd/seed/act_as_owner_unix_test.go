@@ -36,6 +36,14 @@ import (
 
 const testServiceUID = 12345
 
+// needsRoot goes first in a test, so that one without root skips as a whole.
+func needsRoot(t *testing.T) {
+	t.Helper()
+	if os.Geteuid() != 0 {
+		t.Skip("needs root to act as another account")
+	}
+}
+
 // packagedInstall is an install as a package leaves it: directories of the
 // service's account, below one only root can write.
 type packagedInstall struct {
@@ -45,9 +53,6 @@ type packagedInstall struct {
 
 func newPackagedInstall(t *testing.T) packagedInstall {
 	t.Helper()
-	if os.Geteuid() != 0 {
-		t.Skip("needs root to act as another account")
-	}
 	base := t.TempDir()
 	// As /var/lib and /etc, which the account can enter.
 	for _, dir := range []string{filepath.Dir(base), base} {
@@ -124,6 +129,7 @@ func ownerUID(t *testing.T, path string) int {
 // TestRootCommandsWorkAsTheServiceAccount: what they leave is the service's, or
 // it could not start, and the archives are the administrator's.
 func TestRootCommandsWorkAsTheServiceAccount(t *testing.T) {
+	needsRoot(t)
 	for _, elsewhere := range []bool{false, true} {
 		t.Run(fmt.Sprintf("behind links of root's=%v", elsewhere), func(t *testing.T) {
 			p := newPackagedInstall(t)
@@ -192,6 +198,7 @@ type planted struct {
 // nothing, reads and changes nothing that account could not, and leaves no
 // half-written archive: at most an empty one, where the account may not remove it.
 func TestRootCommandsFollowNothingTheServicePlanted(t *testing.T) {
+	needsRoot(t)
 	for _, place := range []planted{
 		{"state/data/seed.db", false},
 		{"state/data", true},
@@ -314,6 +321,7 @@ func archiveText(t *testing.T, path string) string {
 // for the service, and names a folder that only a package or the administrator
 // can make.
 func TestRootCommandsNeedTheServicesFolders(t *testing.T) {
+	needsRoot(t)
 	setup := []string{"setup", "--generate-password", "--updates", "off"}
 	t.Run("no data directory yet", func(t *testing.T) {
 		p := newPackagedInstall(t)
@@ -333,6 +341,7 @@ func TestRootCommandsNeedTheServicesFolders(t *testing.T) {
 // TestRootCommandsLeaveNoFolderOfARefusedRestore: on a new machine a refused
 // archive changes nothing.
 func TestRootCommandsLeaveNoFolderOfARefusedRestore(t *testing.T) {
+	needsRoot(t)
 	p := newPackagedInstall(t)
 	archive := filepath.Join(p.admin, "broken.tar.gz")
 	require.NoError(t, os.WriteFile(archive, []byte("not an archive"), 0o600))
@@ -344,6 +353,7 @@ func TestRootCommandsLeaveNoFolderOfARefusedRestore(t *testing.T) {
 // TestRootCommandsLeaveNoFileOfAKnownRefusal: what can be known while the process
 // is root leaves no empty archive, which would be in the way of the next try.
 func TestRootCommandsLeaveNoFileOfAKnownRefusal(t *testing.T) {
+	needsRoot(t)
 	const otherUID = testServiceUID + 1
 	for name, tc := range map[string]struct {
 		commands []string
@@ -412,6 +422,7 @@ func TestRootCommandsLeaveNoFileOfAKnownRefusal(t *testing.T) {
 // TestRootCommandsRestoreAllOrNothing: the certificate and key are in a folder of
 // root's, where the service's account can read them and cannot write.
 func TestRootCommandsRestoreAllOrNothing(t *testing.T) {
+	needsRoot(t)
 	p := newPackagedInstall(t)
 	p.setUp()
 	certs := filepath.Join(filepath.Dir(p.workDir), "certs")
@@ -467,6 +478,7 @@ func TestRootCommandsRestoreAllOrNothing(t *testing.T) {
 // refuses every folder that another account controls, and has created nothing by
 // then. A bad --trusted-proxies ends a start that was let through.
 func TestRootCommandsServeOnlyRootsInstall(t *testing.T) {
+	needsRoot(t)
 	const letThrough = "--trusted-proxies"
 	serve := func(p packagedInstall, args ...string) string {
 		out, ok := p.asRoot(append([]string{"serve", letThrough, "nonsense"}, args...)...)

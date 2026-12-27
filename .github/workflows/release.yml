@@ -456,6 +456,20 @@ jobs:
       - name: Assert Seed runs the iperf3 in its archive
         run: ./scripts/test-archive-iperf3.sh dist/seed-*-linux-amd64.tar.gz
 
+      - name: Find the license in every package
+        shell: bash
+        run: |
+          for package in dist/*.{tar.gz,zip,deb,rpm}; do
+            case "$package" in
+              *.deb) files=$(dpkg-deb -c "$package") ;;
+              *) files=$(bsdtar -tf "$package") ;;
+            esac
+            if ! grep -qE '(^|/)LICENSE$' <<<"$files"; then
+              echo "::error::$package has no LICENSE"
+              exit 1
+            fi
+          done
+
       - name: Verify release asset coverage
         run: go run ./cmd/verify-release-assets
 
@@ -715,6 +729,7 @@ jobs:
           codesign -d --entitlements - "${helper}" 2>&1 | grep -F "com.apple.security.personal-information.location"
           daemon="$(find "${expanded}" -type f -path '*/usr/local/seed/seed')"
           test "$(echo "${daemon}" | wc -l)" -eq 1
+          cmp LICENSE "$(dirname "${daemon}")/LICENSE"
           codesign --verify --strict "${daemon}"
           codesign -dvv "${daemon}" 2>&1 | grep -F "Authority=Developer ID Application"
           codesign -dvv "${daemon}" 2>&1 | grep -F "flags=0x10000(runtime)"

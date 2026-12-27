@@ -40,32 +40,6 @@ func TestNewMonitor(t *testing.T) {
 	}
 }
 
-func TestMonitorStartStop(t *testing.T) {
-	monitor := dhcp.NewMonitor("lo0") // Use loopback interface
-
-	// Start monitoring - requires root/CAP_NET_RAW for pcap
-	err := monitor.Start()
-	if err != nil {
-		// Permission denied is expected without root access
-		t.Skipf("skipping test: packet capture requires root permissions: %v", err)
-	}
-	if !monitor.IsRunning() {
-		t.Error("expected IsRunning() to be true after Start()")
-	}
-
-	// Start again should be no-op
-	err = monitor.Start()
-	if err != nil {
-		t.Errorf("unexpected error on second Start(): %v", err)
-	}
-
-	// Stop monitoring
-	monitor.Stop()
-	if monitor.IsRunning() {
-		t.Error("expected IsRunning() to be false after Stop()")
-	}
-}
-
 func TestMonitorSetInterface(t *testing.T) {
 	monitor := dhcp.NewMonitor("eth0")
 
