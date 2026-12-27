@@ -127,7 +127,7 @@ func TestCompletePendingPingRemovesExactlyOnce(t *testing.T) {
 	a.AddPending(1, "192.0.2.1")
 	a.AddPending(2, "192.0.2.2")
 
-	ip, completed := a.CompletePendingPing(1)
+	ip, completed := a.CompletePendingPing(1, "192.0.2.1")
 	if !completed || ip != "192.0.2.1" {
 		t.Errorf("first completion: ip=%q completed=%v", ip, completed)
 	}
@@ -137,16 +137,29 @@ func TestCompletePendingPingRemovesExactlyOnce(t *testing.T) {
 
 	// A duplicate reply — the network can deliver one — must not complete the
 	// entry a second time.
-	_, again := a.CompletePendingPing(1)
+	_, again := a.CompletePendingPing(1, "192.0.2.1")
 	if again {
 		t.Error("completed the same sequence twice")
 	}
-	_, unknown := a.CompletePendingPing(999)
+	_, unknown := a.CompletePendingPing(999, "192.0.2.2")
 	if unknown {
 		t.Error("completed a sequence that was never pending")
 	}
 	if got := a.PendingCount(); got != 1 {
 		t.Errorf("pending after spurious completions = %d, want 1", got)
+	}
+}
+
+func TestAReplyOfAnotherDeviceLeavesThePingPending(t *testing.T) {
+	t.Parallel()
+	a := enumerate.NewICMPPingerWithoutSocket(1)
+	a.AddPending(1, "192.0.2.1")
+
+	if ip, completed := a.CompletePendingPing(1, "198.51.100.1"); completed {
+		t.Errorf("the reply of 198.51.100.1 completed the ping to %s", ip)
+	}
+	if _, completed := a.CompletePendingPing(1, "192.0.2.1"); !completed {
+		t.Error("the reply of the device itself no longer completes the ping")
 	}
 }
 
