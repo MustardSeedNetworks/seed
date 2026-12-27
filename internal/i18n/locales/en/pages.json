@@ -1101,7 +1101,8 @@
         "not_approved": "The capture is off: {{card}} is no longer an approved interface. Once it is approved, start the capture again.",
         "unlicensed": "The capture is off: the license does not include it. Once you have a license that includes it, start the capture again.",
         "gave_up": "The capture on {{card}} failed three times within ten minutes, so Seed stopped trying. The service log names the cause.",
-        "switched_on": "During the capture, {{card}} was switched on again seven times within two minutes, by the network service of the Seed host (such as NetworkManager) or by a person. Seed stopped the capture and left the card on. To go on, start the capture again.",
+        "switched_on": "The capture is off: during three captures in a row, something other than Seed switched {{card}} on, such as the network service of the Seed host (for example NetworkManager) or a person. Seed stopped the captures and no longer uses the card. To go on, start the capture again.",
+        "radio_busy": "The capture is off: three captures in a row were cut short, the last one because another program on the Seed host used the radio of {{card}}, for example for Wi-Fi Direct. To go on, stop that program from using it, then start the capture again.",
         "connected": "The capture is off: {{card}} is on a network or joining one, and Seed captures only on a Wi-Fi card that is not connected. Disconnect it on the Seed host, or use a second Wi-Fi adapter, then start the capture again.",
         "removed": "The capture on {{card}} ended because its monitor interface was removed on the Seed host, for example with the command seed interface restore-wifi. To go on, start the capture again.",
         "not_given_back": "{{card}} was not put back on its network."

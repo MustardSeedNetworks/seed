@@ -15,7 +15,6 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
-	"slices"
 	"time"
 
 	"github.com/gopacket/gopacket/layers"
@@ -38,15 +37,6 @@ const readTimeout = 100 * time.Millisecond
 // about every 100 ms, so each has two chances to be heard per visit, and a
 // round of some forty channels takes ten seconds.
 const dwell = 250 * time.Millisecond
-
-// maxTakenAgain is how often within takenWithin a capture switches off a card
-// that was switched on meanwhile. NetworkManager does that when it takes the
-// lost link for a failure: four times in 67 s as measured, and hardly after
-// that. A person does it when they want their Wi-Fi back.
-const (
-	maxTakenAgain = 6
-	takenWithin   = 2 * time.Minute
-)
 
 // Sink receives decoded frames and capture-source lifecycle signals. The
 // visibility service satisfies it.
@@ -120,7 +110,6 @@ type Session struct {
 	card    string
 	monitor Monitor
 	handle  capture.Handle
-	taken   []time.Time // when the card was switched off again, lately
 }
 
 // Open takes the radio of card and opens a capture on it. A card it cannot
@@ -223,8 +212,8 @@ func (s *Session) loop(ctx context.Context) error {
 	var moved time.Time
 	for ctx.Err() == nil {
 		if time.Since(moved) >= dwell {
-			if err := s.hop(ctx); err != nil {
-				return err
+			if err := s.monitor.NextChannel(ctx); err != nil {
+				return fmt.Errorf("change the channel of %s: %w", s.card, err)
 			}
 			moved = time.Now()
 		}
@@ -243,32 +232,4 @@ func (s *Session) loop(ctx context.Context) error {
 		c.sink.Ingest(frame, c.now())
 	}
 	return nil
-}
-
-// hop moves to the next channel. A card that was switched on again goes off
-// again, unless that happened too often lately.
-func (s *Session) hop(ctx context.Context) error {
-	for {
-		err := s.monitor.NextChannel(ctx)
-		if err == nil {
-			return nil
-		}
-		if !errors.Is(err, ErrCardUp) {
-			return fmt.Errorf("change the channel of %s: %w", s.card, err)
-		}
-		if ctx.Err() != nil {
-			return ctx.Err() // the card is about to go back anyway
-		}
-		now := s.capture.now()
-		s.taken = slices.DeleteFunc(s.taken, func(at time.Time) bool { return now.Sub(at) >= takenWithin })
-		if len(s.taken) == maxTakenAgain {
-			return endedError(ProblemSwitchedOn)
-		}
-		s.taken = append(s.taken, now)
-		s.capture.log.WarnContext(ctx, "the Wi-Fi card was switched on during the capture; switching it off again",
-			"iface", s.card, "time", len(s.taken), "of", maxTakenAgain, "within", takenWithin)
-		if err = s.monitor.TakeAgain(ctx); err != nil {
-			return fmt.Errorf("switch %s off again: %w", s.card, err)
-		}
-	}
 }

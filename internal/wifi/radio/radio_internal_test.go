@@ -716,71 +716,18 @@ func TestACardThatComesUpDuringACapture(t *testing.T) {
 			f.p2p = append(f.p2p, nl80211.P2PDevice{ID: 9})
 			f.up["wlan0"], f.running[9] = true, true
 
+			f.steps = nil
+
 			require.ErrorIs(t, lent.NextChannel(t.Context()), wificapture.ErrCardUp)
-			require.NoError(t, lent.TakeAgain(t.Context()))
-			require.False(t, f.up["wlan0"] || f.running[9])
-			require.NoError(t, lent.NextChannel(t.Context()))
+			require.Empty(t, f.steps, "it stays up")
 
 			require.NoError(t, giveBack(f, lent))
 			require.True(t, f.up["wlan0"] && f.running[9])
+			require.False(t, f.running[7])
+			require.Len(t, f.ifaces, 2)
+			require.NotContains(t, f.steps, "wlan0 up=false")
 		})
 	}
-}
-
-// Whatever cuts TakeAgain short, the P2P device that ran is started again.
-func TestTakeAgainIsCutShort(t *testing.T) {
-	cuts := map[string]func(*fakeHost){
-		"the answer to the P2P stop is lost": func(f *fakeHost) { f.lost = "pause 9" },
-	}
-	for i, after := range []string{"wlan0 up=false", "the first mark", "pause 9"} {
-		cuts["after "+after] = func(f *fakeHost) { f.killAt = len(f.steps) + i + 1 }
-	}
-	for name, cut := range cuts {
-		for _, killed := range []bool{false, true} {
-			t.Run(fmt.Sprintf("%s, killed %t", name, killed), func(t *testing.T) {
-				f := newFakeHost()
-				lent, err := f.radio().Enable(t.Context(), "wlan0")
-				require.NoError(t, err)
-				f.p2p = append(f.p2p, nl80211.P2PDevice{ID: 9})
-				f.up["wlan0"], f.running[9] = true, true
-				cut(f)
-				require.Error(t, lent.TakeAgain(t.Context()))
-
-				f.killAt = 0
-				if killed {
-					err = f.radio().Restore(t.Context())
-				} else {
-					err = lent.GiveBack()
-				}
-				require.NoError(t, err)
-				require.True(t, f.up["wlan0"] && f.running[9])
-				require.False(t, f.running[7])
-				require.Len(t, f.ifaces, 2)
-			})
-		}
-	}
-}
-
-func TestTakeAgainAfterTheGiveBack(t *testing.T) {
-	f := newFakeHost()
-	lent, err := f.radio().Enable(t.Context(), "wlan0")
-	require.NoError(t, err)
-	require.NoError(t, lent.GiveBack())
-	require.ErrorIs(t, lent.TakeAgain(t.Context()), errGivenBack)
-	f.requireGivenBack(t)
-}
-
-// One that did not run stays stopped, and the one from before is still owed.
-func TestTakeAgainLeavesAStoppedP2PDevice(t *testing.T) {
-	f := newFakeHost()
-	lent, err := f.radio().Enable(t.Context(), "wlan0")
-	require.NoError(t, err)
-	f.p2p = append(f.p2p, nl80211.P2PDevice{ID: 9})
-	f.up["wlan0"] = true
-	require.NoError(t, lent.TakeAgain(t.Context()))
-	require.NoError(t, f.radio().Restore(t.Context()))
-	require.True(t, f.up["wlan0"] && f.running[7])
-	require.False(t, f.running[9])
 }
 
 func TestWhetherTheMonitorInterfaceWasRemoved(t *testing.T) {
@@ -817,7 +764,7 @@ func TestWhetherTheMonitorInterfaceWasRemoved(t *testing.T) {
 	}
 }
 
-// Busy for another reason is an error like any other: the card stays as it is.
+// Only the P2P device was started again: that has a reason of its own.
 func TestABusyRadioWhoseCardIsDown(t *testing.T) {
 	f := newFakeHost()
 	lent, err := f.radio().Enable(t.Context(), "wlan0")
@@ -825,8 +772,10 @@ func TestABusyRadioWhoseCardIsDown(t *testing.T) {
 	f.running[7] = true
 	err = lent.NextChannel(t.Context())
 	require.ErrorIs(t, err, syscall.EBUSY)
+	require.ErrorIs(t, err, wificapture.ErrRadioBusy)
 	require.NotErrorIs(t, err, wificapture.ErrCardUp)
-	require.True(t, f.running[7])
+	require.NoError(t, lent.GiveBack())
+	f.requireGivenBack(t)
 }
 
 func TestNextChannelFailsWhenEveryChannelIsRefused(t *testing.T) {

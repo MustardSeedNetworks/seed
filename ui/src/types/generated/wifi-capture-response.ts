@@ -16,6 +16,7 @@ export interface WiFiCaptureResponse {
     | 'unlicensed'
     | 'gave_up'
     | 'switched_on'
+    | 'radio_busy'
     | 'connected'
     | 'removed'
     | 'not_given_back';
