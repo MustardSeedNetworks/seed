@@ -5,7 +5,7 @@ set -e
 # package's %preun and %postun, so nothing can stop seed after this starts it.
 # postinstall.sh leaves the service to this script on RPM (#2861).
 if command -v systemctl >/dev/null 2>&1; then
-    systemctl daemon-reload || true
+    [ ! -d /run/systemd/system ] || systemctl daemon-reload || true
     SERVICE=seed
     # shellcheck source=deploy/nfpm/service-units.sh
     . /usr/share/seed/service-units.sh
@@ -22,19 +22,29 @@ if command -v systemctl >/dev/null 2>&1; then
     keep_unit seed-interface-address.socket enable --now || true
     keep_unit seed-interface-check.service enable --now || true
     keep_unit seed.service enable || true
+    # Such as in a system image that is being built: the units are enabled for its first
+    # boot, and there is nothing to start.
+    if [ ! -d /run/systemd/system ]; then
+        rm -f "$NOTE"
+        if systemctl is-enabled --quiet seed.service 2>/dev/null; then
+            echo "systemd is not running here, so Seed was not started. It starts at the next boot."
+            echo "Then \`sudo seed setup link\` prints the link that finishes setup."
+        fi
+        exit 0
+    fi
     state=$(service_state)
     if [ "$state" = start ] && systemctl is-active --quiet seed.service 2>/dev/null; then
         systemctl stop seed.service || true
     fi
     # See postinstall.sh: the service recreates its setup-code directory.
     [ "$state" = masked ] || /usr/bin/seed setup reset >/dev/null || true
+    [ "$state" != start ] || systemctl start seed.service || true
+    restart_timer seed-update-boot.timer
+    rm -f "$NOTE"
     if [ "$state" != start ]; then
         say_state "$state"
-        rm -f "$NOTE"
         exit 0
     fi
-    rm -f "$NOTE"
-    systemctl start seed.service || true
 
     # `systemctl start` returns before the service can refuse to run, so watch it for a
     # moment before saying that it is there.

@@ -784,7 +784,8 @@
       "rollback_refused": "la vuelta a la versión anterior no se realizó",
       "held": "se omitió la versión que un administrador revirtió",
       "unsettled": "el cambio a {{to}} sigue en curso",
-      "cutShort": "el cambio a {{to}} se interrumpió antes de terminar. Para completarlo, ejecute sudo seed update en el equipo de Seed, o seed update como administrador en Windows",
+      "waiting": "el cambio a {{to}} está en espera y continuará por sí solo. No tiene que hacer nada",
+      "cutShort": "el cambio a {{to}} se interrumpió antes de terminar. Seed lo termina, o vuelve a la versión anterior, en unos minutos; en Windows, después del próximo arranque del equipo de Seed. Para hacerlo ahora, ejecute en ese equipo sudo seed update (en Windows, seed update como administrador)",
       "undone": "la actualización a {{to}} se deshizo",
       "heldUndone": "se omitió {{to}}, cuya actualización ya falló aquí",
       "in_use": "Otra copia de Seed se estaba ejecutando en este equipo, por lo que no se pudieron modificar sus datos. Detenga esa copia y vuelva a intentarlo. Las actualizaciones automáticas lo intentarán de nuevo la próxima vez.",
@@ -814,6 +815,16 @@
     "requestPending": "Instalación solicitada. Seed se reinicia cuando se aplica la actualización.",
     "runActive": "Hay una prueba, captura o escaneo en curso. La actualización espera a que termine.",
     "loadFailed": "No se pudo cargar el estado de actualización: {{reason}}",
+    "updater": {
+      "title": "En este momento no se pueden instalar actualizaciones desde esta página",
+      "missing": "Falta el componente de Seed que instala las actualizaciones ({{name}}). Vuelva a instalar el paquete más reciente de Seed en el equipo de Seed.",
+      "off": "El componente de Seed que instala las actualizaciones está desactivado ({{name}}). Para activarlo:",
+      "failed": "El componente de Seed que instala las actualizaciones no se inició ({{name}}). No se cambió nada.",
+      "log": "Para ver el motivo:",
+      "again": "Después, inicie de nuevo ese componente:",
+      "retry": "Cuando esté resuelto, repita aquí la instalación o la vuelta a la versión anterior.",
+      "unavailable": "Un administrador puede ver el motivo aquí."
+    },
     "changelog": {
       "title": "Novedades hasta {{target}}",
       "loading": "Cargando las notas de la versión...",

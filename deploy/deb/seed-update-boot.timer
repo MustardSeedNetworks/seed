@@ -1,11 +1,13 @@
 [Unit]
-Description=Seed - finish a cut-off update after a boot
+Description=Seed - finish a cut-off update after a boot, and every five minutes
 Documentation=https://github.com/MustardSeedNetworks/seed/blob/main/docs/DISTRIBUTION.md#5-updating
 
 # A timer of its own: seed-update.timer spreads its run over an hour, and that
 # delay would apply here too.
 [Timer]
 OnBootSec=2min
+# Not OnActiveSec: every daemon-reload starts that again.
+OnUnitInactiveSec=5min
 AccuracySec=10s
 
 [Install]

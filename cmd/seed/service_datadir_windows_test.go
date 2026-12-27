@@ -9,6 +9,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strings"
 	"testing"
@@ -17,6 +18,7 @@ import (
 
 	"github.com/MustardSeedNetworks/roots/pkg/securedir"
 
+	"github.com/MustardSeedNetworks/seed/internal/config"
 	"github.com/MustardSeedNetworks/seed/internal/license"
 	"github.com/MustardSeedNetworks/seed/internal/paths"
 )
@@ -113,6 +115,53 @@ func TestPrepareServiceDirsClosesAUsersReadGrant(t *testing.T) {
 	}
 	if sddl := dirSDDL(t, sp.Root); strings.Contains(sddl, ";BU)") || !strings.Contains(sddl, "D:P") {
 		t.Errorf("root still grants Users access or inherits: %s", sddl)
+	}
+}
+
+// The key that the stored credentials are sealed with is a file like any other in the
+// service's folder: whoever may read that folder may read it, until the service starts.
+func TestPrepareServiceDirsClosesTheCredentialKey(t *testing.T) {
+	sp := servicePathsUnder(privateTempDir(t))
+	key := filepath.Join(sp.ConfigDir, "credential.key")
+	makeKey := func() {
+		var cfg config.Config
+		if err := cfg.InitCredentialKeyring(sp.ConfigDir); err != nil {
+			t.Fatal(err)
+		}
+	}
+	applyDACLForTest(t, sp.Root, usersRead)
+	if err := os.Mkdir(sp.ConfigDir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	makeKey()
+	if sddl := dirSDDL(t, key); !strings.Contains(sddl, ";BU)") {
+		t.Fatalf("users could not read the key before, so this proves nothing: %s", sddl)
+	}
+	if _, err := prepareServiceDirs(sp, securedir.Options{}); err != nil {
+		t.Fatal(err)
+	}
+	requireClosed(t, key)
+
+	if err := os.Remove(key); err != nil {
+		t.Fatal(err)
+	}
+	makeKey()
+	requireClosed(t, key)
+}
+
+var granteePattern = regexp.MustCompile(`;;;([^;)]+)\)`)
+
+// requireClosed: the access list of path names SYSTEM and Administrators only.
+func requireClosed(t *testing.T, path string) {
+	t.Helper()
+	sddl := dirSDDL(t, path)
+	var who []string
+	for _, m := range granteePattern.FindAllStringSubmatch(sddl, -1) {
+		who = append(who, m[1])
+	}
+	slices.Sort(who)
+	if !slices.Equal(who, []string{"BA", "SY"}) {
+		t.Errorf("SECURITY: %s is open to %v, want SYSTEM and Administrators only: %s", path, who, sddl)
 	}
 }
 

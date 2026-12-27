@@ -130,6 +130,12 @@ sudo userdel seed
 Installing a newer `.deb` or `.rpm` leaves the service as you set it: a running one runs
 the new version, and one you stopped, disabled or masked stays so. The update units you
 disabled stay disabled too. After you remove Seed, the next install starts them all again.
+An update that you start with `sudo seed update` or in Settings starts a stopped service,
+and so does finishing one that was cut off. To keep the service down, use
+`sudo systemctl mask seed`.
+
+Installed into a system image, the service starts at the first boot. To keep it down there,
+use `systemctl mask seed` in the image: the first boot may enable a disabled unit again.
 
 Seed refuses to be removed while an update or a rollback is unfinished, because only
 the installed version can finish it. It names the command that does, and says how to
@@ -319,10 +325,19 @@ The root-owned job that installs:
 | macOS | `com.seed.update` (`/usr/local/seed/logs/update.log`) | Starts within seconds |
 | Windows | Scheduled task `Seed Update` | Starts within seconds |
 
-A power failure can cut an update off. Two minutes after the next boot a second
-job (`seed-update-boot.timer`, on macOS `com.seed.update-boot`) finishes or
-undoes it. `sudo seed update` does the same by hand. Until then Seed may refuse to
-start, and its log names that command.
+When Settings or the update notice says that updates cannot be installed from the
+page, that job is missing, switched off or failed, so nothing would take the
+request. Seed leaves none behind, and refuses to roll back the same way. If the job
+is missing, install the newest package again. Otherwise the page shows the command
+for this host, such as `sudo systemctl enable --now seed-update.path`.
+`sudo seed update` works either way.
+
+A power failure can cut an update off. A second job (`seed-update-boot.timer`, on
+macOS `com.seed.update-boot`) finishes or undoes it. It runs shortly after a boot
+and every five minutes from then on. While another program is installing packages on
+Linux it waits for that, so a stopped service can stay down for longer.
+`sudo seed update` does the same by hand. Until then Seed may refuse to start, and its
+log names that command.
 
 On Windows an update installs the release's `.msi`, so the service, the
 scheduled task and folder permissions move to the new version. It keeps your

@@ -15,6 +15,7 @@ import { useRole } from '../../contexts/RoleContext';
 import { useUpdateActions, useUpdateState } from '../../hooks/useUpdate';
 import { cn, layout, radius, spacing } from '../../styles/theme';
 import { UpdateLastAttempt } from '../settings/sections/UpdateLastAttempt';
+import { UpdaterDown } from '../settings/sections/UpdaterDown';
 import { ApiActionError, useApiActionError } from '../ui/ApiActionError';
 
 export function UpdateNotice(): JSX.Element | null {
@@ -95,6 +96,7 @@ export function UpdateNotice(): JSX.Element | null {
         undone={state.undone}
         data-testid="update-notice-last-attempt"
       />
+      {state.updater ? <UpdaterDown down={state.updater} testId="update-notice-updater" /> : null}
       <ApiActionError error={action.error} data-testid="update-install-error" />
     </div>
   );

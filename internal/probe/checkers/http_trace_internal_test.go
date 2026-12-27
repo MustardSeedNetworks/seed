@@ -35,13 +35,13 @@ func TestHTTPTraceTCPPhaseIsTheSuccessfulDial(t *testing.T) {
 	t.Parallel()
 	h := &httpTrace{began: stopwatch.Start()}
 	trace := h.clientTrace()
-	start := time.Now()
+	start := stopwatch.Start() // the trace's clock: on Windows time.Now is coarser
 
 	trace.ConnectStart("tcp6", "[::1]:443")
 	trace.ConnectStart("tcp4", "127.0.0.1:443")
 	time.Sleep(5 * time.Millisecond)
 	trace.ConnectDone("tcp4", "127.0.0.1:443", nil)
-	won := time.Since(start)
+	won := start.Elapsed()
 	time.Sleep(50 * time.Millisecond)
 	trace.ConnectDone("tcp6", "[::1]:443", errors.New("operation was canceled"))
 

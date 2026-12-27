@@ -38,6 +38,26 @@ keep_unit() {
     esac
 }
 
+# restart_timer UNIT: starts a new timer, and has one that ran go by its new file. A timer
+# that has fired since the boot does not do that after a daemon-reload, nor with "enable
+# --now": it would not come again before the next boot. One that was stopped, disabled or
+# masked is left as it is. One that was never started since the boot was stopped by
+# nobody: releases up to now only enabled it. A system that does not run systemd, such as
+# an image being built, has nothing to start.
+restart_timer() {
+    [ -d /run/systemd/system ] || return 0
+    case "$(noted "$1")" in
+        "enabled active") ;;
+        # New, but masked since an earlier installation: a purge leaves that too.
+        "") systemctl is-enabled --quiet "$1" 2>/dev/null || return 0 ;;
+        "enabled inactive")
+            [ "$(systemctl show -p ActiveEnterTimestampMonotonic --value "$1")" = 0 ] || return 0
+            ;;
+        *) return 0 ;;
+    esac
+    systemctl restart "$1" || echo "warning: could not start $1; run: sudo systemctl restart $1" >&2
+}
+
 # service_state prints what is to become of the service: start, stopped, or masked for one
 # that runs although it is masked. systemd could not start that one again.
 service_state() {

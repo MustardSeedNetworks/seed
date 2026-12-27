@@ -59,7 +59,7 @@ if [ "$automatic_updates" = true ] && [ ! -L /var/lib/seed/data ] &&
 fi
 
 if [ "$start_service" = yes ] && command -v systemctl >/dev/null 2>&1; then
-    systemctl daemon-reload || true
+    [ ! -d /run/systemd/system ] || systemctl daemon-reload || true
     SERVICE=seed
     # shellcheck source=deploy/nfpm/service-units.sh
     . /usr/share/seed/service-units.sh
@@ -73,8 +73,8 @@ if [ "$start_service" = yes ] && command -v systemctl >/dev/null 2>&1; then
     # The service starts this one. enable only adds links; reenable makes them match
     # the [Install] section of the unit installed now.
     keep_unit seed-update.path reenable || true
-    # Enabled, not started: its time since the boot has passed, so it would run
-    # at once, in the middle of this installation.
+    # Finishes an update that was cut off. It runs at once when it is started, so
+    # that comes last.
     keep_unit seed-update-boot.timer enable || true
     # The root helper that records interface approvals for the seed account
     # (ADR 0036): socket-activated, so nothing runs until one is asked for.
@@ -86,14 +86,18 @@ if [ "$start_service" = yes ] && command -v systemctl >/dev/null 2>&1; then
     keep_unit seed-interface-check.service enable --now || true
     keep_unit seed.service enable || true
     state=$(service_state)
+    # Such as in a system image that is being built: the units are enabled for its first
+    # boot, and there is nothing to start.
+    [ -d /run/systemd/system ] || state=image
     if [ "$state" = start ] && systemctl is-active --quiet seed.service 2>/dev/null; then
         systemctl stop seed.service || true
     fi
     # The service creates its setup-code directory afresh, under its own
     # account, when it starts: this repairs one an earlier manual run left
     # with the wrong owner.
-    [ "$state" = masked ] || "$BINARY" setup reset >/dev/null || true
+    [ "$state" = masked ] || [ "$state" = image ] || "$BINARY" setup reset >/dev/null || true
     [ "$state" != start ] || systemctl start seed.service || true
+    restart_timer seed-update-boot.timer
 
     # `systemctl start` returns before the service can refuse to run, so watch it for a
     # moment before saying that it is there.
@@ -125,6 +129,11 @@ EOF
 if [ "$start_service" = yes ] && [ "${running:-}" = no ]; then
     echo "Seed is installed, but its service is not running. The end of its log:"
     journalctl --unit=seed.service --lines=4 --output=cat --no-pager 2>/dev/null || true
+elif [ "$start_service" = yes ] && [ "${running:-}" = image ]; then
+    if systemctl is-enabled --quiet seed.service 2>/dev/null; then
+        echo "systemd is not running here, so Seed was not started. It starts at the next boot."
+        echo "Then \`sudo seed setup link\` prints the link that finishes setup."
+    fi
 elif [ "$start_service" = yes ] && [ "${running:-yes}" != yes ]; then
     say_state "$running"
 elif [ "$start_service" = yes ]; then

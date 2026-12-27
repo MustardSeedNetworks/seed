@@ -28,6 +28,7 @@ function makeState(over: Partial<UpdateResponse> = {}): UpdateResponse {
     requestPending: false,
     runActive: false,
     rollback: null,
+    updater: null,
     ...over,
   };
 }
@@ -154,6 +155,7 @@ describe('UpdateSettings', () => {
         from: '0.300.0',
         to: '0.301.0',
         cutShort: false,
+        waiting: false,
         detailsHidden: true,
       },
     });
@@ -242,12 +244,54 @@ describe('UpdateSettings', () => {
     await waitFor(() => expect(screen.getByTestId('update-rollback-open')).toBeDisabled());
   });
 
+  it('says beside Roll back why nothing would start it', async () => {
+    state = makeState({
+      rollback: rollbackPoint,
+      updater: { state: 'off', name: 'seed-update.path', fix: 'sudo enable-it', shell: 'posix' },
+    });
+    renderSection();
+
+    expect(await screen.findByTestId('update-rollback-updater')).toHaveTextContent(
+      'sudo enable-it',
+    );
+    expect(screen.getByTestId('update-rollback-open')).toBeEnabled();
+  });
+
+  it('sends who may not roll back to an administrator', async () => {
+    role = 'viewer';
+    state = makeState({ rollback: rollbackPoint, updater: { state: 'unavailable' } });
+    renderSection();
+
+    expect(await screen.findByTestId('update-rollback-updater')).toHaveTextContent(
+      /An administrator can see the reason here\.$/,
+    );
+    expect(screen.queryByTestId('update-rollback-open')).not.toBeInTheDocument();
+  });
+
   it('offers no Roll back without a point to return to', async () => {
-    state = makeState();
+    state = makeState({ updater: { state: 'missing', name: 'seed-update.path' } });
     renderSection();
 
     await waitFor(() => expect(screen.getByTestId('update-mode-off')).toBeEnabled());
+    expect(screen.queryByTestId('update-rollback-updater')).not.toBeInTheDocument();
     expect(screen.queryByTestId('update-rollback')).not.toBeInTheDocument();
+  });
+
+  it('shows an attempt that failed before it knew the release', async () => {
+    const error = 'the release source did not answer';
+    state = makeState({
+      lastAttempt: {
+        at: '2026-12-16T03:10:00Z',
+        outcome: 'failed',
+        from: '0.300.0',
+        cause: 'failed',
+        error,
+        cutShort: false,
+        waiting: false,
+      },
+    });
+    renderSection();
+    expect(await screen.findByTestId('update-last-attempt')).toHaveTextContent(error);
   });
 
   const undone = {
@@ -262,6 +306,7 @@ describe('UpdateSettings', () => {
     from: '0.300.0',
     to: '0.302.0',
     cutShort: false,
+    waiting: false,
   } as const;
   const automatic = { ...found, settings: { mode: 'automatic', source: '' } } as const;
 

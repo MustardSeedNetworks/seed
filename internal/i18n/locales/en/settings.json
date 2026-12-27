@@ -784,7 +784,8 @@
       "rollback_refused": "the roll back did not run",
       "held": "skipped the release an administrator rolled back",
       "unsettled": "the change to {{to}} is still under way",
-      "cutShort": "the change to {{to}} was cut off before it finished. To finish it, run sudo seed update on the Seed host, or seed update as an administrator on Windows",
+      "waiting": "the change to {{to}} is waiting and goes on by itself. You don't need to do anything",
+      "cutShort": "the change to {{to}} was cut off before it finished. Seed finishes it, or puts the previous version back, within a few minutes; on Windows, after the Seed host starts the next time. To do it now, run sudo seed update on that host (on Windows, seed update as administrator)",
       "undone": "the update to {{to}} was undone",
       "heldUndone": "skipped {{to}}, whose update failed here before",
       "in_use": "Another copy of Seed was running on this computer, so its data could not be changed. Stop that copy, then try again. Automatic updates try again next time.",
@@ -814,6 +815,16 @@
     "requestPending": "Install requested. Seed restarts when the update is applied.",
     "runActive": "A test, capture or scan is running. The update waits until it ends.",
     "loadFailed": "Could not load the update state: {{reason}}",
+    "updater": {
+      "title": "Updates cannot be installed from this page at the moment",
+      "missing": "The part of Seed that installs updates is missing ({{name}}). Install the newest Seed package again on the Seed host.",
+      "off": "The part of Seed that installs updates is switched off ({{name}}). Switch it on:",
+      "failed": "The part of Seed that installs updates did not start ({{name}}). Nothing was changed.",
+      "log": "To see why:",
+      "again": "Then start it again:",
+      "retry": "Once that is solved, install the update or roll back here again.",
+      "unavailable": "An administrator can see the reason here."
+    },
     "changelog": {
       "title": "What's new up to {{target}}",
       "loading": "Loading the release notes...",

@@ -304,19 +304,6 @@ func TestEndpointAuthWithInvalidToken(t *testing.T) {
 	}
 }
 
-// TestEndpointAuthWithExpiredToken verifies that expired tokens are rejected.
-func TestEndpointAuthWithExpiredToken(t *testing.T) {
-	server := createAuthTestServer(t)
-	defer server.cleanup()
-
-	// Create a token with 0 duration (immediately expired)
-	// Note: This requires access to the auth manager's GenerateTokenWithDuration method
-	// For now, we'll skip this test if the method doesn't exist
-	t.Skip(
-		"Expired token test requires GenerateTokenWithDuration method - implement in auth package",
-	)
-}
-
 // TestStaticFilesNoAuth verifies that static files don't require authentication.
 func TestStaticFilesNoAuth(t *testing.T) {
 	server := createAuthTestServer(t)

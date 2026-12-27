@@ -159,6 +159,7 @@ func TestSettingsChangesAreAudited(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			s, db := ssoGateServerWithDB(t)
 			s.updates.dir = t.TempDir()
+			s.updates.useStarter(&fakeStarter{})
 			ApproveInterfacesForTest(t, s, "eth0")
 			s.choice.names = adapterNames{}
 			sendAuditCase(t, s, tc)

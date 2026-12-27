@@ -88,6 +88,9 @@
         "cutShort": {
           "type": "boolean"
         },
+        "waiting": {
+          "type": "boolean"
+        },
         "detailsHidden": {
           "type": "boolean"
         }
@@ -98,7 +101,8 @@
         "at",
         "outcome",
         "from",
-        "cutShort"
+        "cutShort",
+        "waiting"
       ]
     },
     "UpdateAvailability": {
@@ -185,6 +189,16 @@
               "type": "null"
             }
           ]
+        },
+        "updater": {
+          "oneOf": [
+            {
+              "$ref": "#/$defs/UpdaterDown"
+            },
+            {
+              "type": "null"
+            }
+          ]
         }
       },
       "additionalProperties": false,
@@ -196,7 +210,8 @@
         "undone",
         "requestPending",
         "runActive",
-        "rollback"
+        "rollback",
+        "updater"
       ]
     },
     "UpdateRollback": {
@@ -239,6 +254,40 @@
       "required": [
         "mode",
         "source"
+      ]
+    },
+    "UpdaterDown": {
+      "properties": {
+        "state": {
+          "type": "string",
+          "enum": [
+            "missing",
+            "off",
+            "failed",
+            "unavailable"
+          ]
+        },
+        "name": {
+          "type": "string"
+        },
+        "fix": {
+          "type": "string"
+        },
+        "log": {
+          "type": "string"
+        },
+        "shell": {
+          "type": "string",
+          "enum": [
+            "posix",
+            "powershell-admin"
+          ]
+        }
+      },
+      "additionalProperties": false,
+      "type": "object",
+      "required": [
+        "state"
       ]
     }
   },

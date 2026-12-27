@@ -53,8 +53,9 @@ version if the new one does not report itself healthy within 60 seconds. Only a
 newer version is ever installed, and never while a measurement, capture, scan
 or device change is running: an update that is due then waits for it to end.
 
-A power failure can cut an update off. Two minutes after the next boot Seed
-finishes or undoes it by itself, in any mode; "seed update" does the same first.
+A power failure can cut an update off. Within five minutes, on Windows at the next
+boot, Seed finishes or undoes it by itself, in any mode; "seed update" does the
+same first.
 Neither needs a valid config, but a new release is installed only with one.
 
 Sources:

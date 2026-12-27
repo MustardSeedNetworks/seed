@@ -12,6 +12,7 @@ import type { UpdateResponse } from '../../types/generated/update-response';
 
 let role: CurrentUser['role'] = 'admin';
 let state: UpdateResponse;
+let refused: UpdateResponse['updater'] = null;
 const posts: string[] = [];
 
 function makeState(over: Partial<UpdateResponse> = {}): UpdateResponse {
@@ -30,6 +31,7 @@ function makeState(over: Partial<UpdateResponse> = {}): UpdateResponse {
     requestPending: false,
     runActive: false,
     rollback: null,
+    updater: null,
     ...over,
   };
 }
@@ -47,6 +49,10 @@ vi.mock('../../api/client', async (importOriginal) => {
       },
       post: async (path: string): Promise<unknown> => {
         posts.push(path);
+        if (refused) {
+          state = { ...state, updater: refused };
+          throw new Error('The updater is switched off');
+        }
         state = { ...state, requestPending: true };
         return state;
       },
@@ -72,6 +78,7 @@ describe('UpdateNotice', () => {
   beforeEach(() => {
     role = 'admin';
     state = makeState();
+    refused = null;
     posts.length = 0;
   });
 
@@ -110,6 +117,7 @@ describe('UpdateNotice', () => {
         to: '0.301.0',
         error: 'health check',
         cutShort: false,
+        waiting: false,
       },
     });
     renderWith(<UpdateNotice />);
@@ -120,6 +128,47 @@ describe('UpdateNotice', () => {
       'data-outcome',
       'rolled_back',
     );
+  });
+
+  it.each([
+    [
+      { state: 'missing', name: 'seed-update.path' },
+      /is missing \(seed-update\.path\)\. Install the newest/,
+    ],
+    [
+      { state: 'off', name: 'seed-update.path', fix: 'sudo enable-it', shell: 'posix' },
+      /is switched off \(seed-update\.path\).*in a terminal.*sudo enable-it/,
+    ],
+    [
+      {
+        state: 'failed',
+        name: 'Seed Update',
+        fix: 'schtasks /Run',
+        log: 'schtasks /Query',
+        shell: 'powershell-admin',
+      },
+      /To see why:.*administrator.*schtasks \/Query.*start it again:.*schtasks \/Run/,
+    ],
+  ] as const)('gives a refused install one message, and what helps: %o', async (down, text) => {
+    refused = down;
+    renderWith(<UpdateNotice />);
+    await userEvent.click(await screen.findByTestId('update-install'));
+
+    expect(await screen.findByTestId('update-notice-updater')).toHaveTextContent(text);
+    expect(screen.queryByTestId('update-install-error')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('update-request-pending')).not.toBeInTheDocument();
+    // It is asked anew at the next press, so nobody has to reload the page.
+    expect(screen.getByTestId('update-install')).toBeEnabled();
+  });
+
+  it('sends who may not install to an administrator', async () => {
+    role = 'viewer';
+    state = makeState({ updater: { state: 'unavailable' } });
+    renderWith(<UpdateNotice />);
+
+    const notice = await screen.findByTestId('update-notice-updater');
+    expect(notice).toHaveTextContent('Updates cannot be installed from this page at the moment');
+    expect(notice).toHaveTextContent(/An administrator can see the reason here\.$/);
   });
 
   it.each([
@@ -163,6 +212,7 @@ describe('UpdateNotice', () => {
         from: '0.300.0',
         to: '0.301.0',
         cutShort: false,
+        waiting: false,
       },
     });
     renderWith(<UpdateNotice />);

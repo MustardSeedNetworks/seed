@@ -9,6 +9,7 @@
 
 import { type UseQueryResult, useQuery, useQueryClient } from '@tanstack/react-query';
 import { api } from '../api';
+import { LogComponents, logger } from '../lib/logger';
 import type { UpdateChangelogResponse } from '../types/generated/update-changelog-response';
 import type { UpdateResponse, UpdateSettings } from '../types/generated/update-response';
 import type { UpdateUndoneLogResponse } from '../types/generated/update-undone-log-response';
@@ -61,19 +62,41 @@ interface UpdateActions {
   rollback: (version: string) => Promise<UpdateResponse>;
 }
 
-/** The admin's changes. Each resolves with the new state, already cached. */
+/**
+ * The admin's changes. Each resolves with the new state, already cached; its
+ * `updater` says why an install or a rollback was refused, if that is why.
+ */
 export function useUpdateActions(): UpdateActions {
   const queryClient = useQueryClient();
   const accept = (state: UpdateResponse): UpdateResponse => {
     queryClient.setQueryData(updateKey, state);
     return state;
   };
+  // A refusal because nothing on the host would start the update is part of the
+  // state, which says what helps in the user's language: the pages show that.
+  const request = async (path: string, body?: { version: string }): Promise<UpdateResponse> => {
+    try {
+      return accept(await api.post<UpdateResponse>(`${UPDATE_PATH}/${path}`, body));
+    } catch (error) {
+      const now = await api.get<UpdateResponse>(UPDATE_PATH).catch((unread: unknown) => {
+        logger.warn(
+          LogComponents.SYSTEM,
+          'Could not read the update state after a refusal',
+          unread,
+        );
+        return null;
+      });
+      if (now?.updater) {
+        return accept(now);
+      }
+      throw error;
+    }
+  };
   return {
     setMode: async (mode) =>
       accept(await api.put<UpdateResponse>(`${UPDATE_PATH}/settings`, { mode })),
     checkNow: async () => accept(await api.post<UpdateResponse>(`${UPDATE_PATH}/check`)),
-    install: async () => accept(await api.post<UpdateResponse>(`${UPDATE_PATH}/install`)),
-    rollback: async (version) =>
-      accept(await api.post<UpdateResponse>(`${UPDATE_PATH}/rollback`, { version })),
+    install: () => request('install'),
+    rollback: (version) => request('rollback', { version }),
   };
 }

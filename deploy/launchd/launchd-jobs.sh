@@ -79,16 +79,35 @@ noted_service() {
     fi
 }
 
-# stop_service unloads the service. launchd lists it until its process has ended, and
-# cannot load it again before that. It kills one that has not ended after 20 seconds.
-stop_service() {
-    launchctl bootout "system/com.$PRODUCT" 2>/dev/null || true
+# The jobs that update the product may be what runs this installation, and unloading one
+# ends its updater before it has checked the new version. The daily job is never unloaded,
+# the boot job only while launchd says that it is not running.
+may_unload() {
+    case "$1" in
+        "$SERVICE") return 0 ;;
+        "$SERVICE.update-boot")
+            launchctl print "system/$1" 2>/dev/null | grep 'state = not running' >/dev/null
+            ;;
+        *) return 1 ;;
+    esac
+}
+
+# unload_job JOB SECONDS unloads the job. launchd lists it until its process has ended,
+# and cannot load it again before that. It fails if the job is still listed by then.
+unload_job() {
+    may_unload "$1" || return 1
+    launchctl bootout "system/$1" 2>/dev/null || true
     local _
-    for _ in $(seq 30); do
-        job_loaded "$SERVICE" || return 0
+    for _ in $(seq "$2"); do
+        job_loaded "$1" || return 0
         sleep 1
     done
-    log "Warning: the service has not ended after 30 seconds"
+    return 1
+}
+
+# stop_service unloads the service. launchd kills it if it has not ended after 20 seconds.
+stop_service() {
+    unload_job "$SERVICE" 30 || log "Warning: the service has not ended after 30 seconds"
 }
 
 # start_service loads the service, which starts it. One that ran although it was
@@ -109,6 +128,23 @@ start_service() {
         log "Error: launchd could not start the service. Try: sudo launchctl bootstrap system $PLISTS/$SERVICE.plist"
     fi
     return "$failed"
+}
+
+# start_boot_job loads the job that finishes an update that was cut off, so that it goes by
+# what its file says now and not only from the next restart on. It runs at once.
+start_boot_job() {
+    local job="$SERVICE.update-boot"
+    if [ ! -f "$PLISTS/$job.plist" ] || job_disabled "$job"; then
+        return 0
+    fi
+    if job_loaded "$job"; then
+        may_unload "$job" || return 0
+        unload_job "$job" 10 || true
+    fi
+    launchctl bootstrap system "$PLISTS/$job.plist" && return 0
+    sleep 2
+    launchctl bootstrap system "$PLISTS/$job.plist" ||
+        log "Warning: could not load $PLISTS/$job.plist; macOS loads it at the next restart"
 }
 
 # start_jobs puts the jobs back as they were noted, and starts the new ones. It sets
@@ -132,18 +168,17 @@ start_jobs() {
     esac
     # The update trigger exits before any network call until an operator turns
     # updates on, so a new one is always loaded. During an update it is the job
-    # that runs the installer: never unload it, nor the next one.
+    # that runs the installer: never unload it.
     if job_new "$SERVICE.update" && [ -f "$PLISTS/$SERVICE.update.plist" ]; then
         launchctl enable "system/$SERVICE.update"
         job_loaded "$SERVICE.update" ||
             launchctl bootstrap system "$PLISTS/$SERVICE.update.plist" ||
             log "Warning: could not load the update trigger; check $PLISTS/$SERVICE.update.plist"
     fi
-    # Not loaded here: it would run at once, in the middle of this installation.
-    # launchd loads it at the next restart.
     if job_new "$SERVICE.update-boot"; then
         launchctl enable "system/$SERVICE.update-boot"
     fi
+    start_boot_job
     # Another try goes by the note. An updater goes back to the old version instead.
     if [ "$failed" -eq 0 ] || updating; then
         rm -f "$NOTE"

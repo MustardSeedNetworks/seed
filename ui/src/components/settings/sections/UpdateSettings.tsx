@@ -24,6 +24,7 @@ import { RefreshCw } from '../../ui/Icons';
 import { UpdateChangelog } from './UpdateChangelog';
 import { UpdateLastAttempt } from './UpdateLastAttempt';
 import { UpdateRollback } from './UpdateRollback';
+import { UpdaterDown } from './UpdaterDown';
 import { UpdateUndone } from './UpdateUndone';
 
 function isUpdateMode(value: string): value is UpdateMode {
@@ -37,7 +38,7 @@ function attemptBesideUndone({ lastAttempt, undone }: UpdateResponse): UpdateAtt
   const told =
     lastAttempt?.cause !== 'in_use' &&
     (lastAttempt?.outcome === 'held' || lastAttempt?.cause !== undefined);
-  return told && lastAttempt?.to === undone?.version ? null : lastAttempt;
+  return told && undone !== null && lastAttempt?.to === undone.version ? null : lastAttempt;
 }
 
 function CheckResult({ state }: { state: UpdateResponse }): JSX.Element | null {
@@ -207,6 +208,10 @@ export function UpdateSettings(): JSX.Element {
 
         {callsOut && latest ? (
           <UpdateChangelog target={latest} notesUrl={state.availability?.notesUrl} />
+        ) : null}
+
+        {state?.rollback && state.updater ? (
+          <UpdaterDown down={state.updater} testId="update-rollback-updater" />
         ) : null}
 
         {isAdmin && state?.rollback ? (

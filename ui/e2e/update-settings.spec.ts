@@ -30,6 +30,7 @@ const AVAILABLE = {
   requestPending: false,
   runActive: false,
   rollback: null,
+  updater: null,
 };
 
 async function openUpdates(page: Page): Promise<void> {
@@ -174,6 +175,40 @@ test.describe('In-place update', () => {
       });
       expect(below).toBe(16);
     });
+
+  test('an install the updater would not take is refused, and works after', async ({ page }) => {
+    let on = false;
+    let state: Record<string, unknown> = AVAILABLE;
+    await page.route('**/api/v1/update', (route) => route.fulfill({ json: state }));
+    await page.route('**/api/v1/update/install', (route) => {
+      if (on) {
+        state = { ...AVAILABLE, requestPending: true };
+        return route.fulfill({ status: 202, json: state });
+      }
+      const fix = 'sudo systemctl enable --now seed-update.path';
+      state = {
+        ...AVAILABLE,
+        updater: { state: 'off', name: 'seed-update.path', fix, shell: 'posix' },
+      };
+      return route.fulfill({
+        status: 409,
+        json: { error: { code: 'conflict', message: 'The updater is switched off.' } },
+      });
+    });
+    await page.goto('/');
+
+    await page.getByTestId('update-install').click();
+    const why = page.getByTestId('update-notice-updater');
+    await expect(why).toContainText('switched off (seed-update.path)');
+    await expect(why).toContainText('sudo systemctl enable --now seed-update.path');
+    await expect(page.getByTestId('update-install-error')).toHaveCount(0);
+    await expect(page.getByTestId('update-request-pending')).toHaveCount(0);
+
+    on = true;
+    await page.getByTestId('update-install').click();
+    await expect(page.getByTestId('update-request-pending')).toBeVisible();
+    await expect(why).toHaveCount(0);
+  });
 
   test('the notice offers a viewer no Install', async ({ page }) => {
     await page.route('**/api/v1/users/me', (route) =>

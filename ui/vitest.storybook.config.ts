@@ -1,5 +1,6 @@
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { steadyPage } from '@mustardseednetworks/ui-shared/test/storybookPage';
 import babel from '@rolldown/plugin-babel';
 import { storybookTest } from '@storybook/addon-vitest/vitest-plugin';
 import { reactCompilerPreset } from '@vitejs/plugin-react';
@@ -73,7 +74,7 @@ export default defineConfig({
           browser: {
             enabled: true,
             headless: true,
-            provider: playwright({}),
+            provider: steadyPage(playwright),
             instances: [{ browser: 'chromium' }],
           },
         },

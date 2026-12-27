@@ -92,13 +92,14 @@ verifies. The trigger depends on the platform:
 | --- | --- |
 | systemd | `seed-update.path` (`PathChanged=`) starts `seed-update.service` (`Type=oneshot`, `seed update --scheduled`, `DEBIAN_FRONTEND=noninteractive`). `seed-update.timer` runs it daily at 03:00 with up to an hour of random delay, `Persistent=true`. |
 | launchd | `com.seed.update`, with `WatchPaths` on the request file plus `StartCalendarInterval` 03:00. |
-| Windows | Scheduled task `Seed Update`, run as SYSTEM daily at 03:00. It has no file trigger, so an Install waits for the next run (#4173). |
+| Windows | Scheduled task `Seed Update`, run as SYSTEM daily at 03:00. It has no file trigger, so the daemon starts it after it writes a request. |
 
-A second job finishes an update or rollback that a power failure cut off. It runs
+A second job finishes an update or rollback that was cut off. It runs
 `seed update --settle` after a boot: `seed-update-boot.timer` two minutes after
-the start, `com.seed.update-boot` at load, and a startup task on Windows. It
-needs no network and runs whatever the mode is. Package scripts enable it but
-never start it, because it would then run in the middle of the installation.
+the start, `com.seed.update-boot` at load, and a startup task on Windows. The
+timer and the macOS job run it again every five minutes. It needs no network and
+runs whatever the mode is. Package scripts start it last. They restart a timer
+that has run, because it does not go by its new file otherwise.
 
 Until it is finished, `setup`, `restore`, `reset-database` and `compact-database`
 refuse, because finishing may put another copy of the data in place and undo
@@ -114,6 +115,11 @@ between. It names the version the administrator was shown, and is refused during
 a run, or when the updater keeps another version by then. While one request
 waits, Install and Roll back answer 409 rather than replace it. With
 `PathExists=` the waiting file would retrigger the unit in a loop.
+
+Before it writes a request, the daemon asks the platform whether the trigger is there
+and switched on. If it is not, or does not start, the daemon leaves no request behind
+and Settings says what helps: a request that waits for a trigger to come back would run
+unattended later.
 
 Package scripts never start, stop or boot out the update job. When an update
 installs the package, those scripts run inside that job. For the same reason
@@ -178,13 +184,13 @@ The shape is shared with NIAC:
 
 | Route | Access | Behavior |
 | --- | --- | --- |
-| `GET /api/v1/update` | Any authenticated user | Returns settings, availability (only while checking is on), the last attempt from `update-status.json`, `requestPending` and `runActive`. While updates are not off, `undone` names a newer release whose update was undone, why, and whether automatic runs leave it alone. |
+| `GET /api/v1/update` | Any authenticated user | Returns settings, availability (only while checking is on), the last attempt from `update-status.json`, `requestPending`, `runActive`, and `updater`: why the trigger would not take a request, or null. While updates are not off, `undone` names a newer release whose update was undone, why, and whether automatic runs leave it alone. |
 | `PUT /api/v1/update/settings` | Admin, CSRF | |
 | `POST /api/v1/update/check` | Admin, CSRF, endpoint rate limit | 409 when checking is off. |
-| `POST /api/v1/update/install` | Admin, CSRF, endpoint rate limit | 409 unless a newer release was found. 202 once the request is written. |
+| `POST /api/v1/update/install` | Admin, CSRF, endpoint rate limit | 409 unless a newer release was found and the trigger is ready. 202 once the request is written. |
 | `GET /api/v1/update/changelog` | Any authenticated user, endpoint rate limit | The notes up to the newer release. 409, with no request, while the mode is off or nothing newer was found. |
 | `GET /api/v1/update/undone/log` | Admin | The last lines the undone release logged, never on Windows. No redaction is certain, so no other role, backup or support bundle gets them. |
-| `POST /api/v1/update/rollback` | Admin, step-up, CSRF, endpoint rate limit | 409 when no replaced release is kept (never on Windows). |
+| `POST /api/v1/update/rollback` | Admin, step-up, CSRF, endpoint rate limit | 409 when no replaced release is kept (never on Windows), or the trigger is not ready. |
 
 The daemon logs `update.settings_changed`, `update.requested` and
 `update.skipped`. Roots logs the rest.

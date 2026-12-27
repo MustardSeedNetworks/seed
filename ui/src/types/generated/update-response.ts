@@ -13,6 +13,7 @@ export interface UpdateResponse {
   requestPending: boolean;
   runActive: boolean;
   rollback: UpdateRollback | null;
+  updater: UpdaterDown | null;
 }
 export interface UpdateSettings {
   mode: 'off' | 'check' | 'automatic';
@@ -45,6 +46,7 @@ export interface UpdateAttempt {
   cause?: 'start_limit' | 'start_silent' | 'cut_short' | 'no_room' | 'in_use' | 'failed';
   process?: number;
   cutShort: boolean;
+  waiting: boolean;
   detailsHidden?: boolean;
 }
 export interface UndoneUpdate {
@@ -59,4 +61,11 @@ export interface UpdateRollback {
   version: string;
   replacedBy: string;
   at: string;
+}
+export interface UpdaterDown {
+  state: 'missing' | 'off' | 'failed' | 'unavailable';
+  name?: string;
+  fix?: string;
+  log?: string;
+  shell?: 'posix' | 'powershell-admin';
 }

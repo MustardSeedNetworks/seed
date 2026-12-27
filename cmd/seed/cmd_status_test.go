@@ -45,6 +45,14 @@ func TestStatusExitCodes(t *testing.T) {
 			wantStdout: []string{`"running": false`, `"error": "Seed 0.308.0 is being put back.`},
 		},
 		{
+			name: "down while an update waits for the package manager is 1, and says why",
+			setup: func(t *testing.T, in *opsInstall) {
+				unsettled(t, in, "Another program is changing packages.")
+			},
+			wantCode:   1,
+			wantStdout: []string{"Status: NOT RUNNING", "Another program is changing packages."},
+		},
+		{
 			name: "running and answering is 0",
 			setup: func(_ *testing.T, in *opsInstall) {
 				in.holdLock(in.serveVersion())
@@ -125,12 +133,18 @@ func TestStatusExitCodes(t *testing.T) {
 // puttingBack leaves the outcome that an update has while the release from before it
 // is put back.
 func puttingBack(t *testing.T, in *opsInstall) {
+	unsettled(t, in, "")
+}
+
+// unsettled leaves the outcome of an update that is not finished, and why it waits.
+func unsettled(t *testing.T, in *opsInstall, why string) {
+	t.Helper()
 	dataDir := filepath.Dir(in.dbPath)
 	if err := os.MkdirAll(dataDir, 0o700); err != nil {
 		t.Fatal(err)
 	}
 	if err := update.SaveStatus(dataDir, update.Status{
-		At: time.Now(), Outcome: update.OutcomeUnsettled, From: "0.309.0", To: "0.308.0",
+		At: time.Now(), Outcome: update.OutcomeUnsettled, From: "0.309.0", To: "0.308.0", Error: why,
 	}); err != nil {
 		t.Fatal(err)
 	}

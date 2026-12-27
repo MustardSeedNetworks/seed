@@ -46,6 +46,13 @@ function Uninstall-Seed([string]$purge) {
     if ($removal.ExitCode -ne 0) { throw "the uninstall ended with $($removal.ExitCode)" }
 }
 
+# Settings asks this before it saves a request: is the update task there and enabled?
+function Test-Updater([string]$expected) {
+    $env:SEED_TEST_UPDATER = $expected
+    & (Join-Path (Split-Path $Msi) "api.test.exe") "-test.v" "-test.run" '^TestTheUpdaterOnThisHost$' | Out-Host
+    if ($LASTEXITCODE -ne 0) { throw "$name does not find its update task $expected" }
+}
+
 # The listing of a folder can show an old time for a folder in it, so each is asked itself.
 function Get-DataTree {
     (Get-ChildItem -LiteralPath $dir -Recurse -Force | Sort-Object FullName | ForEach-Object {
@@ -153,7 +160,9 @@ foreach ($shell in "PowerShell", "Git Bash") {
 # On an install of its own. The purge before it can leave files that a service
 # which had just started still made, and a new install does not start on those.
 if (Test-Path $dir) { Remove-Item $dir -Recurse -Force }
+Test-Updater "missing"
 Start-Process msiexec.exe -Wait -ArgumentList "/i", "`"$Msi`"", "/qn", "/norestart", "FIREWALL=0", "TRUSTCERT=0"
+Test-Updater "ready"
 Test-ByHand
 Uninstall-Seed "PURGE=1"
 if (-not $ok) { throw "the service would refuse files an administrator's command left" }
