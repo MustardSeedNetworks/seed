@@ -407,7 +407,7 @@ func TestAnEarlierTargetTakesTheNetworkOfItsDevice(t *testing.T) {
 		if name != "never" {
 			require.NoError(t, p.db.PollingTargets().UpdateLastPoll(t.Context(), target.ClientID, target.ID, "ok", ""))
 		}
-		_, err := p.db.WriteConn().ExecContext(t.Context(),
+		_, err := p.db.Exec(t.Context(),
 			`UPDATE polling_targets SET last_success_at = '2026-12-01T00:00:00Z' WHERE name = 'answered first'`)
 		require.NoError(t, err)
 	}
