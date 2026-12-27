@@ -9,20 +9,24 @@ test.describe('Rail app switcher', () => {
     await skipSetupWizard(page);
   });
 
-  test('lists a running sibling and links to it on this host', async ({ page }) => {
-    await page.route(SIBLINGS, (route) =>
-      route.fulfill({
+  // The browser has heard of no sibling yet, and the pointer rests on a page link of
+  // the open rail when the answer comes. Only a collapsed rail waits for it to leave.
+  test('lists a sibling on the first load and links to it on this host', async ({ page }) => {
+    let answer = () => {};
+    const pointed = new Promise<void>((resolve) => {
+      answer = resolve;
+    });
+    await page.route(SIBLINGS, async (route) => {
+      await pointed;
+      await route.fulfill({
         json: {
           siblings: [{ product: 'stem', displayName: 'Stem', port: 8444, version: 'v1.0.0' }],
         },
-      }),
-    );
+      });
+    });
     await page.goto('/');
-    // The rail draws what an earlier page load heard, so that no button moves.
-    await expect
-      .poll(() => page.evaluate(() => localStorage.getItem('msn-fleet-siblings')))
-      .toContain('stem');
-    await page.reload();
+    await page.getByTestId('sidebar-desktop').getByRole('link').nth(1).hover();
+    answer();
 
     await page.getByTestId('rail-apps').click();
 
