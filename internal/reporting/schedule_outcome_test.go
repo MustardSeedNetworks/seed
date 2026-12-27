@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io/fs"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -27,9 +28,13 @@ type stepMetrics struct {
 
 	started chan struct{}
 	end     chan error
+	panics  atomic.Bool
 }
 
 func (m *stepMetrics) CountDevices(ctx context.Context, _ time.Time) (int, error) {
+	if m.panics.Load() {
+		panic("forced fault in a report")
+	}
 	m.started <- struct{}{}
 	select {
 	case err := <-m.end:
@@ -294,6 +299,30 @@ func TestAReportThatCannotBeSavedIsAFailedRun(t *testing.T) {
 	assert.Equal(t, reporting.RunFailed, o.Result)
 	assert.Equal(t, reporting.ReasonOther, o.Reason)
 	assert.Len(t, s.openAlerts(t), 1)
+}
+
+// A panic while a report is made fails that report. Seed goes on, and the next
+// report gets its turn.
+func TestAPanicInAReportFailsThatReport(t *testing.T) {
+	s := newScheduled(t)
+	id := s.create(t, "Nightly")
+	s.metrics.panics.Store(true)
+	s.ExportRunScheduledReport(t.Context(), s.get(t, id))
+
+	o := s.get(t, id).Outcome
+	assert.Equal(t, reporting.RunFailed, o.Result)
+	assert.Equal(t, reporting.ReasonOther, o.Reason)
+	assert.Len(t, s.openAlerts(t), 1)
+	failed, err := s.reports.GetReport(t.Context(), o.ReportID)
+	require.NoError(t, err)
+	assert.Equal(t, reporting.StatusFailed, failed.Status)
+	assert.NotContains(t, failed.Error, "forced fault")
+
+	s.metrics.panics.Store(false)
+	s.run(t, id)
+	s.finish(nil)
+	assert.Equal(t, reporting.RunWorked, s.get(t, id).Outcome.Result)
+	assert.Empty(t, s.openAlerts(t))
 }
 
 // A report that hangs does not hold up the scheduler: the next schedule runs on
