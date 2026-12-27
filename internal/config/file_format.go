@@ -81,14 +81,15 @@ func OfLaterVersion(data []byte) bool {
 }
 
 // MayReplace refuses to save over a settings file that this version cannot use.
-// [SetAside] moves such a file out of the way, when somebody asked for that.
+// [SetAside] moves such a file out of the way, when somebody asked for that. It is a check
+// before a write: the command line must not save while Seed runs.
 func MayReplace(path string) error {
 	data, err := os.ReadFile(path)
 	if errors.Is(err, fs.ErrNotExist) {
 		return nil
 	}
 	if err == nil {
-		err = checkNumber(data)
+		err = decode(data, &Config{})
 	}
 	if err != nil {
 		return fmt.Errorf("the settings file was not replaced: %w", err)

@@ -1,6 +1,7 @@
 package support
 
 import (
+	"cmp"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -225,7 +226,9 @@ func Restore(
 	defer dirs.close()
 	var swap supportbundle.Swap
 	defer swap.Abort()
-	if err = stage(src, byEntry, dirs, &swap, keyTrust); err != nil {
+	var beside newFiles
+	defer beside.abort()
+	if err = stage(src, byEntry, dirs, &swap, &beside, keyTrust); err != nil {
 		return nil, err
 	}
 	targets = slices.Clone(targets)
@@ -259,6 +262,7 @@ func Restore(
 	if err = swap.Commit(); err != nil {
 		return nil, err
 	}
+	beside = nil
 	return restored, nil
 }
 
@@ -380,7 +384,8 @@ func readManifest(r io.Reader, doc *manifest) error {
 // The certificate is world-readable, as the listener writes it; every other
 // file is owner-only.
 func stage(
-	src io.Reader, targets map[string]Target, dirs targetDirs, swap *supportbundle.Swap, keyTrust securedir.Options,
+	src io.Reader, targets map[string]Target, dirs targetDirs, swap *supportbundle.Swap, beside *newFiles,
+	keyTrust securedir.Options,
 ) error {
 	return supportbundle.Read(src, archiveLimits(), func(e supportbundle.Entry) error {
 		if e.Name == ManifestEntry {
@@ -393,6 +398,9 @@ func stage(
 		root, base, err := dirs.open(target.Path)
 		if err != nil {
 			return err
+		}
+		if setAsideSuffix(e.Name) != "" {
+			return beside.write(root, base, e.Body)
 		}
 		if e.Name == EntryKey {
 			return swap.WriteKey(root, base, e.Body, keyTrust)
@@ -411,6 +419,39 @@ func stage(
 		defer func() { _ = file.Close() }()
 		return swap.Write(root, base, file, mode)
 	})
+}
+
+// newFiles are files that a restore adds and that replace nothing, so they need no swap:
+// its rename would go over a file that got the name in the meantime.
+type newFiles []func()
+
+func (n *newFiles) write(dir *os.Root, name string, body io.Reader) error {
+	owner, err := dir.Stat(".")
+	if err != nil {
+		return err
+	}
+	file, err := dir.OpenFile(name, os.O_WRONLY|os.O_CREATE|os.O_EXCL, privateMode)
+	if err != nil {
+		return fmt.Errorf("restore %s: %w", name, err)
+	}
+	*n = append(*n, func() { _ = dir.Remove(name) })
+	_, err = io.Copy(file, body)
+	if err == nil {
+		err = fsutil.GiveToOwnerOf(file, owner)
+	}
+	if err == nil {
+		err = file.Sync()
+	}
+	if err = cmp.Or(err, file.Close()); err != nil {
+		return fmt.Errorf("restore %s: %w", name, err)
+	}
+	return nil
+}
+
+func (n *newFiles) abort() {
+	for _, remove := range *n {
+		remove()
+	}
 }
 
 // targetDirs holds one [os.Root] per destination directory, shared by every

@@ -54,7 +54,8 @@ func ReadForCommand(path string, limit int64) ([]byte, error) {
 }
 
 // Load reads configuration from a JSON file.
-// An older format is converted; a file of a later one, or without a number, is refused.
+// An older format is converted. A file without a number is refused, and so is one of a
+// later format, unless that names this one in readable_from.
 func Load(path string) (*Config, error) { return load(path, os.ReadFile) }
 
 func load(path string, read func(string) ([]byte, error)) (*Config, error) {

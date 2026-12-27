@@ -1,14 +1,13 @@
 package database
 
 import (
+	"crypto/sha256"
 	"errors"
 	"fmt"
 	"io/fs"
-	"maps"
 	"os"
 	"path/filepath"
 	"regexp"
-	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -240,21 +239,25 @@ func crashedByLater(t *testing.T) string {
 
 func TestARefusedStartChangesNoFile(t *testing.T) {
 	t.Parallel()
-	path := crashedByLater(t)
-	before := filesIn(t, filepath.Dir(path))
-	_, err := Open(path)
-	var newer *NewerSchemaError
-	require.ErrorAs(t, err, &newer)
-	after := filesIn(t, filepath.Dir(path))
-	require.ElementsMatch(t, slices.Collect(maps.Keys(before)), slices.Collect(maps.Keys(after)))
-	for name := range before {
-		if before[name] != after[name] { // require.Equal would print the whole database
-			t.Errorf("a refused start changed %s", name)
-		}
+	known, err := newestSchema()
+	require.NoError(t, err)
+	for name, database := range map[string]func() string{
+		"with a log":    func() string { return crashedByLater(t) },
+		"without a log": func() string { path, _ := changedByLater(t, known+1); return path },
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			path := database()
+			before := filesIn(t, filepath.Dir(path))
+			_, openErr := Open(path)
+			var newer *NewerSchemaError
+			require.ErrorAs(t, openErr, &newer)
+			require.Equal(t, before, filesIn(t, filepath.Dir(path)))
+		})
 	}
 }
 
-// filesIn is the content of every file in dir, by name.
+// filesIn is every file in dir by name, with its mode, size and a sum of its content.
 func filesIn(t *testing.T, dir string) map[string]string {
 	t.Helper()
 	entries, err := os.ReadDir(dir)
@@ -263,7 +266,9 @@ func filesIn(t *testing.T, dir string) map[string]string {
 	for _, entry := range entries {
 		data, readErr := os.ReadFile(filepath.Join(dir, entry.Name()))
 		require.NoError(t, readErr)
-		files[entry.Name()] = string(data)
+		info, infoErr := entry.Info()
+		require.NoError(t, infoErr)
+		files[entry.Name()] = fmt.Sprintf("%v %d %x", info.Mode(), info.Size(), sha256.Sum256(data))
 	}
 	return files
 }

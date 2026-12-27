@@ -1,2 +1,3 @@
 - **A settings file without a `version` is no longer read.** Seed itself always writes that line, so this only concerns a `seed.json` that somebody wrote by hand. Seed then does not start and names the line to add: `"version": 2,` after the first `{`.
 - **`seed reset-config` keeps a settings file that this version cannot use** beside the new one, as `seed.json.unread-<time>`. With `--preserve-auth` it stops instead, because it cannot read the account from such a file.
+- **A backup holds these kept files too.** They can contain passwords and access keys, so keep the backup safe, and delete the files when you no longer need them.

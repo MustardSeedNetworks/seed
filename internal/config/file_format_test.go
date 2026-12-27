@@ -46,9 +46,7 @@ func TestASettingsFileThatCannotBeUsedStaysAsItIs(t *testing.T) {
 			require.True(t, config.Unusable(err))
 			require.ErrorContains(t, err, path)
 			require.ErrorContains(t, err, tt.says)
-			if name != "later, damaged" { // its numbers are in order, and only they are read before a save
-				require.ErrorIs(t, config.DefaultConfig().Save(path), tt.want)
-			}
+			require.ErrorIs(t, config.DefaultConfig().Save(path), tt.want)
 			requireContent(t, path, tt.content)
 
 			aside, err := config.SetAside(path)

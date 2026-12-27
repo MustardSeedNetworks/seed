@@ -8,6 +8,8 @@ import (
 	"os"
 	"path/filepath"
 	"time"
+
+	"github.com/MustardSeedNetworks/seed/internal/fsutil"
 )
 
 // compactMark names the unfinished copy Compact writes beside the database.
@@ -111,7 +113,7 @@ func writeCompacted(
 		return fmt.Errorf("create the compacted database: %w", err)
 	}
 	defer func() { _ = file.Close() }()
-	if err = giveToOwnerOf(file, original); err != nil {
+	if err = fsutil.GiveToOwnerOf(file, original); err != nil {
 		return fmt.Errorf("create the compacted database: %w", err)
 	}
 	if _, err = conn.ExecContext(ctx, "VACUUM INTO ?", part); err != nil {

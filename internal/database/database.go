@@ -248,17 +248,30 @@ func OpenWithConfig(cfg Config) (*DB, error) {
 	if cfg.Path == "" {
 		return nil, errors.New("database path is required")
 	}
-	index := cfg.Path + shmSuffix
-	_, statErr := os.Lstat(index)
+	leaveAsFound := besideDatabase(cfg.Path)
 	db, err := open(cfg)
 	if err != nil {
-		// Even reading a log makes an index. A refused database stays as it was.
-		if _, newer := errors.AsType[*NewerSchemaError](err); newer && errors.Is(statErr, os.ErrNotExist) {
-			_ = os.Remove(index)
+		if _, newer := errors.AsType[*NewerSchemaError](err); newer {
+			leaveAsFound()
 		}
 		return nil, &OpenError{Path: cfg.Path, err: err}
 	}
 	return db, nil
+}
+
+// besideDatabase returns what removes the index and the empty log that SQLite adds beside
+// the database at path even to read it, as far as they are not there yet.
+func besideDatabase(path string) func() {
+	_, indexErr := os.Lstat(path + shmSuffix)
+	_, logErr := os.Lstat(path + walSuffix)
+	return func() {
+		if errors.Is(indexErr, os.ErrNotExist) {
+			_ = os.Remove(path + shmSuffix)
+		}
+		if size, err := fileSize(path + walSuffix); errors.Is(logErr, os.ErrNotExist) && err == nil && size == 0 {
+			_ = os.Remove(path + walSuffix)
+		}
+	}
 }
 
 func open(cfg Config) (*DB, error) {

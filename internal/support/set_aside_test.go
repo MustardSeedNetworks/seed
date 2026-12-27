@@ -2,6 +2,7 @@ package support_test
 
 import (
 	"bytes"
+	"errors"
 	"io/fs"
 	"os"
 	"testing"
@@ -52,6 +53,26 @@ func TestRestorePutsASetAsideSettingsFileBesideTheSettingsFile(t *testing.T) {
 	extracted, err := support.Extract(bytes.NewReader(archive), t.TempDir())
 	require.NoError(t, err)
 	require.Len(t, extracted.Files, 1, "only the settings in use are looked at before a restore")
+}
+
+func TestARestoreThatStopsLeavesNothingBesideTheSettingsFile(t *testing.T) {
+	src := newInstall(t)
+	src.write(t, support.EntryConfig, "settings")
+	path := src.path(support.EntryConfig) + asideSuffix
+	require.NoError(t, os.WriteFile(path, []byte("first"), 0o600))
+	member, _ := support.SetAsideMember(src.path(support.EntryConfig), path)
+	archive := backupBytes(t, append(src.members(t), member))
+
+	dst := newInstall(t)
+	dst.write(t, support.EntryConfig, "old settings")
+	beside := dst.path(support.EntryConfig) + asideSuffix
+	stop := errors.New("no copy could be made")
+	_, err := support.Restore(bytes.NewReader(archive), dst.targets, securedir.Options{}, func() error {
+		require.FileExists(t, beside)
+		return stop
+	})
+	require.ErrorIs(t, err, stop)
+	require.NoFileExists(t, beside)
 }
 
 func TestOnlyASetAsideSettingsFileGoesBeside(t *testing.T) {
