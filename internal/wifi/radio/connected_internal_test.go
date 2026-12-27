@@ -136,24 +136,3 @@ func TestACardJustGivenBackIsNotTaken(t *testing.T) {
 		})
 	}
 }
-
-// A card that joins a network during a capture keeps it.
-func TestTakeAgainLeavesACardOnItsNetwork(t *testing.T) {
-	for name, joins := range map[string]func(*fakeHost){
-		"on a network": func(f *fakeHost) { f.joined = true },
-		"joining one":  func(f *fakeHost) { f.joining = true },
-	} {
-		t.Run(name, func(t *testing.T) {
-			f := newFakeHost()
-			lent, err := f.radio().Enable(t.Context(), "wlan0")
-			require.NoError(t, err)
-			f.up["wlan0"] = true
-			joins(f)
-			f.steps = nil
-			require.ErrorIs(t, lent.TakeAgain(t.Context()), wificapture.ErrConnected)
-			require.Empty(t, f.steps)
-			require.NoError(t, lent.GiveBack())
-			f.requireGivenBack(t)
-		})
-	}
-}

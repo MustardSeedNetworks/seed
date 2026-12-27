@@ -1104,7 +1104,8 @@
         "not_approved": "La captura está inactiva: {{card}} ya no es una interfaz aprobada. Cuando esté aprobada, vuelva a iniciar la captura.",
         "unlicensed": "La captura está inactiva: la licencia no la incluye. Cuando tenga una licencia que la incluya, vuelva a iniciar la captura.",
         "gave_up": "La captura en {{card}} falló tres veces en diez minutos, así que Seed dejó de intentarlo. El registro del servicio indica la causa.",
-        "switched_on": "Durante la captura, el servicio de red del equipo de Seed (como NetworkManager) o una persona volvió a activar {{card}} siete veces en dos minutos. Seed detuvo la captura y dejó la tarjeta activa. Para continuar, vuelva a iniciar la captura.",
+        "switched_on": "La captura está inactiva: en tres capturas seguidas, algo ajeno a Seed activó {{card}}, ya sea el servicio de red del equipo de Seed (por ejemplo, NetworkManager) o una persona. Seed detuvo las capturas y dejó de usar la tarjeta. Para continuar, vuelva a iniciar la captura.",
+        "radio_busy": "La captura está inactiva: tres capturas seguidas se interrumpieron, la última porque otro programa del equipo de Seed usó la radio de {{card}}, por ejemplo para Wi-Fi Direct. Para continuar, haga que ese programa deje de usarla y vuelva a iniciar la captura.",
         "connected": "La captura está inactiva: {{card}} está en una red o conectándose a una, y Seed solo captura en una tarjeta Wi-Fi que no esté conectada. Desconéctela en el equipo de Seed, o use un segundo adaptador Wi-Fi, y vuelva a iniciar la captura.",
         "removed": "La captura en {{card}} terminó porque se eliminó su interfaz en modo monitor en el equipo de Seed, por ejemplo con el comando seed interface restore-wifi. Para continuar, vuelva a iniciar la captura.",
         "not_given_back": "{{card}} no ha vuelto a su red."

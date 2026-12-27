@@ -257,11 +257,9 @@ type fakeEnabler struct {
 	restoreErr  error // returned by GiveBack (default nil)
 	hops        int
 	hopErr      error
-	raises      int // how often the card is switched on again
-	onRaise     func()
-	taken       int // how often it was switched off again
+	onHop       func()
+	cutShort    error // returned by the next change of channel only
 	removed     bool
-	joined      bool // the card is on a network
 }
 
 func (e *fakeEnabler) Enable(context.Context, string) (wificapture.Monitor, error) {
@@ -282,32 +280,15 @@ func (e *fakeEnabler) NextChannel(context.Context) error {
 	if e.removed {
 		return io.ErrClosedPipe
 	}
-	if e.raises > e.taken {
-		if e.onRaise != nil {
-			e.onRaise()
-		}
-		return wificapture.ErrCardUp
+	if e.onHop != nil {
+		e.onHop()
+	}
+	if e.cutShort != nil {
+		defer func() { e.cutShort = nil }()
+		return e.cutShort
 	}
 	e.hops++
 	return e.hopErr
-}
-
-// join is a card that joined a network during the capture.
-func (e *fakeEnabler) join() {
-	e.mu.Lock()
-	defer e.mu.Unlock()
-	e.raises++
-	e.joined = true
-}
-
-func (e *fakeEnabler) TakeAgain(context.Context) error {
-	e.mu.Lock()
-	defer e.mu.Unlock()
-	if e.joined {
-		return wificapture.ErrConnected
-	}
-	e.taken++
-	return nil
 }
 
 func (e *fakeEnabler) Removed(context.Context) bool {
@@ -323,16 +304,11 @@ func (e *fakeEnabler) remove() {
 	e.removed = true
 }
 
-func (e *fakeEnabler) switchOn() {
+// interrupt cuts the running capture short, once.
+func (e *fakeEnabler) interrupt(why error) {
 	e.mu.Lock()
 	defer e.mu.Unlock()
-	e.raises++
-}
-
-func (e *fakeEnabler) takenAgain() int {
-	e.mu.Lock()
-	defer e.mu.Unlock()
-	return e.taken
+	e.cutShort = why
 }
 
 func (e *fakeEnabler) GiveBack() error {
@@ -384,7 +360,7 @@ func TestCaptureChangesChannelInSilence(t *testing.T) {
 func TestAStopLeavesACardThatJustCameUp(t *testing.T) {
 	ctx, cancel := context.WithCancel(t.Context())
 	defer cancel()
-	en := &fakeEnabler{raises: 1, onRaise: cancel}
+	en := &fakeEnabler{hopErr: wificapture.ErrCardUp, onHop: cancel}
 	opener := &capturetest.QuietOpener{LinkType: layers.LinkTypeIEEE80211Radio}
 	session, err := wificapture.New(opener, &fakeSink{}, en).Open(ctx, "wlan1")
 	if err != nil {
@@ -393,8 +369,8 @@ func TestAStopLeavesACardThatJustCameUp(t *testing.T) {
 	if err = session.Run(ctx, func() error { return nil }); err != nil {
 		t.Errorf("Run: %v", err)
 	}
-	if _, back := en.counts(); back != 1 || en.takenAgain() != 0 {
-		t.Errorf("given back %d times, switched off again %d times, want 1 and 0", back, en.takenAgain())
+	if _, back := en.counts(); back != 1 {
+		t.Errorf("given back %d times, want 1", back)
 	}
 }
 

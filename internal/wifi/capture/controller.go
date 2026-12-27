@@ -15,6 +15,10 @@ const (
 	// capture for good: each one cuts the card off its network.
 	maxFailures   = 3
 	failureWindow = 10 * time.Minute
+	// maxInterrupted is how many captures in a row something else may cut short.
+	maxInterrupted = 3
+	// longRun is how long a capture runs before an interruption begins a new count.
+	longRun = 24 * time.Hour
 	// retryPause is the wait between a capture that failed and the next try.
 	retryPause = 5 * time.Second
 	// uplinkWait is how long a resumed capture waits for the host to have
@@ -67,9 +71,11 @@ const (
 	ProblemUnlicensed Problem = "unlicensed"
 	// ProblemGaveUp means the capture failed maxFailures times in a short while.
 	ProblemGaveUp Problem = "gave_up"
-	// ProblemSwitchedOn means NetworkManager or a person switched the card on
-	// more than maxTakenAgain times within takenWithin.
+	// ProblemSwitchedOn means something else, as NetworkManager or a person, switched
+	// the card on during maxInterrupted captures in a row, and ProblemRadioBusy that
+	// it used the radio in another way in the last of them.
 	ProblemSwitchedOn Problem = "switched_on"
+	ProblemRadioBusy  Problem = "radio_busy"
 	// ProblemConnected means the card is on a network, or joining one.
 	ProblemConnected Problem = "connected"
 	// ProblemRemoved means someone took the radio back, with `seed interface
@@ -90,13 +96,15 @@ type Status struct {
 }
 
 // Wanted is what outlives a restart: the card the operator started a capture
-// on, or none, and when it last failed. A start counts as failed until it has
+// on, or none, how many captures something else has cut short since, and when it
+// last failed. A start counts as failed until it has
 // lasted, so one that takes the daemon or the host down with it does too. Ended
 // is why there is none, until the next start.
 type Wanted struct {
-	Card     string      `json:"card"`
-	Failures []time.Time `json:"failures,omitempty"`
-	Ended    Ended       `json:"ended,omitzero"`
+	Card        string      `json:"card"`
+	Interrupted int         `json:"interrupted,omitempty"`
+	Failures    []time.Time `json:"failures,omitempty"`
+	Ended       Ended       `json:"ended,omitzero"`
 }
 
 // Ended is a capture that Seed ended for good.
@@ -387,7 +395,7 @@ func (c *Controller) resume(ctx context.Context) (*Session, bool) {
 		}
 		return nil, sleep(ctx, uplinkPoll)
 	}
-	return nil, c.failAlone(ctx, w.Card, err) && sleep(ctx, retryPause)
+	return nil, c.failAlone(ctx, w.Card, 0, err) && sleep(ctx, retryPause)
 }
 
 // open takes w's card. It counts a start as failed before it is tried, and
@@ -409,13 +417,14 @@ func (c *Controller) open(ctx context.Context, w Wanted) (*Session, error) {
 // hold runs session to its end. It reports whether to try again: not once it
 // was stopped, may not go on, or the card could not be given back.
 func (c *Controller) hold(ctx context.Context, session *Session) bool {
+	begun := time.Now()
 	err := session.Run(ctx, c.check(ctx, session.card))
 	if err == nil {
 		c.set(Status{State: StateOff})
 		c.log.InfoContext(ctx, "wifi monitor capture stopped", "iface", session.card)
 		return false
 	}
-	return c.failAlone(ctx, session.card, err) && sleep(ctx, retryPause)
+	return c.failAlone(ctx, session.card, time.Since(begun), err) && sleep(ctx, retryPause)
 }
 
 // check is what a capture on card asks every checkEvery: whether it is still
@@ -444,16 +453,39 @@ func (c *Controller) check(ctx context.Context, card string) func() error {
 	}
 }
 
-// failAlone is fail with no operator there to be told.
-func (c *Controller) failAlone(ctx context.Context, card string, err error) bool {
-	if errors.Is(err, ErrConnected) {
+// failAlone is fail with no operator there to be told, for a capture that ran so long.
+func (c *Controller) failAlone(ctx context.Context, card string, ran time.Duration, err error) bool {
+	switch {
+	case errors.Is(err, ErrConnected):
 		err = errors.Join(endedError(ProblemConnected), err)
+	case errors.Is(err, ErrCardUp) && c.interrupted(ctx, ran):
+		err = errors.Join(endedError(ProblemSwitchedOn), err)
+	case errors.Is(err, ErrRadioBusy) && c.interrupted(ctx, ran):
+		err = errors.Join(endedError(ProblemRadioBusy), err)
 	}
 	again := c.fail(ctx, card, err)
 	if errors.Is(err, ErrNotGivenBack) && ctx.Err() == nil {
 		c.host.Ended(ctx, card, ProblemNotGivenBack)
 	}
 	return again
+}
+
+// interrupted counts a capture that something else cut short, and reports whether
+// that was the last one. Only a start by the operator or a long run begins the count
+// anew, or Seed and a network service could take the card from each other without end.
+func (c *Controller) interrupted(ctx context.Context, ran time.Duration) bool {
+	w := c.want()
+	if ran >= longRun {
+		w.Interrupted = 0
+	}
+	w.Interrupted++
+	if err := c.save(ctx, w); err != nil {
+		c.log.WarnContext(ctx, "wifi monitor capture: its state was not saved", "error", err)
+		c.keep.Lock()
+		c.wanted = w
+		c.keep.Unlock()
+	}
+	return w.Interrupted >= maxInterrupted
 }
 
 // fail records a start or a capture that failed, and reports whether another
@@ -573,7 +605,7 @@ func (c *Controller) lasted(ctx context.Context) {
 	if len(c.wanted.Failures) == 0 {
 		return
 	}
-	if err := c.store(ctx, Wanted{Card: c.wanted.Card}); err != nil {
+	if err := c.store(ctx, Wanted{Card: c.wanted.Card, Interrupted: c.wanted.Interrupted}); err != nil {
 		c.log.WarnContext(ctx, "wifi monitor capture: its state was not saved", "error", err)
 	}
 }

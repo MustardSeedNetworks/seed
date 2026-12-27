@@ -38,7 +38,7 @@ export interface ServerConfig {
   key_file: string;
 }
 export interface InterfaceConfig {
-  chosen: ChosenInterface;
+  chosen?: ChosenInterface;
   fallbacks: string[];
   wifi?: string;
   ethernet?: string[];

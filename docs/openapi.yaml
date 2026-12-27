@@ -5182,7 +5182,6 @@ components:
                         type: string
                     type: array
             required:
-                - chosen
                 - fallbacks
                 - startup_retries
                 - startup_retry_wait
@@ -12912,6 +12911,7 @@ components:
                         - unlicensed
                         - gave_up
                         - switched_on
+                        - radio_busy
                         - connected
                         - removed
                         - not_given_back

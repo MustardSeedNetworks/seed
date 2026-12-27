@@ -62,9 +62,11 @@ concerns so the OS-specific surface stays tiny:
   Capture stays 250 ms on each channel the card and the regulatory domain allow for
   listening, so an access point has two chances to be heard per visit; it sends nothing.
   NetworkManager can take the lost link for a failure and switch the card on during a capture.
-  Seed switches it off again, six times within two minutes, and then leaves it to whoever wants
-  it. NetworkManager alone was measured to do it four times in 67 s, and once more
-  in the twelve minutes after.
+  NetworkManager alone was measured to do it four times in 67 s, and once more in the twelve
+  minutes after. **Amended 2026-12-27 (D-SEED-409):** Seed does not switch it off again. The capture
+  ends and the card goes back, also when only a P2P device is started on the radio. Seed tries
+  again after the 30 seconds; after three captures in a row that ended this way, only the operator
+  starts the next. One that had run for a day begins a new count.
   Asking NetworkManager to leave the card alone was rejected: after a crash the host could stay
   without Wi-Fi. systemd-networkd documents the same only for `ActivationPolicy=always-up`,
   where a capture would end within seconds; that is not tested.

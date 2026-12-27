@@ -3,6 +3,7 @@ package wificapture_test
 import (
 	"context"
 	"errors"
+	"fmt"
 	"io"
 	"log/slog"
 	"slices"
@@ -350,7 +351,7 @@ func TestACardReleasedAtTheLastMomentIsNoFailure(t *testing.T) {
 		en := &fakeEnabler{err: wificapture.ErrReleased}
 		d := &desk{fakeEnabler: en, wanted: wificapture.Wanted{Card: "wlan1"}, uplink: wificapture.UplinkElsewhere}
 		c, _ := serve(t, d)
-		time.Sleep(time.Minute)
+		time.Sleep(61 * time.Second) // between two tries
 		if taken, _ := en.counts(); taken < 4 || len(d.stored().Failures) != 0 || len(d.ended) != 0 {
 			t.Errorf("tried %d times, stored %+v, recorded %v", taken, d.stored(), d.ended)
 		}
@@ -385,41 +386,84 @@ func TestStartAndStopEndTheWait(t *testing.T) {
 	})
 }
 
-// Whoever keeps switching the card on gets it, and Seed does not take it back.
-func TestACardThatIsSwitchedOnDuringTheCapture(t *testing.T) {
+// Whoever keeps switching the card on gets it. Seed tries three times, however far
+// apart and also across a restart, and then waits for a start by hand.
+func TestCapturesThatSomethingElseCutsShort(t *testing.T) {
+	for why, want := range map[error]wificapture.Problem{
+		wificapture.ErrCardUp:    wificapture.ProblemSwitchedOn,
+		wificapture.ErrRadioBusy: wificapture.ProblemRadioBusy,
+	} {
+		for _, apart := range []time.Duration{time.Minute, 20 * time.Minute} {
+			t.Run(fmt.Sprintf("%s, %s apart", want, apart), func(t *testing.T) {
+				synctest.Test(t, func(t *testing.T) { cutShortThreeTimes(t, why, want, apart) })
+			})
+		}
+	}
+}
+
+// A probe that is interrupted once in a while goes on capturing: one interruption
+// after a long run is the first of a new count.
+func TestALongRunBeginsANewCount(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
+		on := wificapture.Status{State: wificapture.StateOn, Card: "wlan1"}
 		en := &fakeEnabler{}
-		d := &desk{fakeEnabler: en, uplink: wificapture.UplinkElsewhere}
-		c, _ := serve(t, d)
+		c, _ := serve(t, &desk{fakeEnabler: en, uplink: wificapture.UplinkElsewhere})
 		if err := c.Start(t.Context(), "wlan1"); err != nil {
 			t.Fatal(err)
 		}
-		const rare = 30
-		for range rare { // never seven times within two minutes
-			en.switchOn()
-			time.Sleep(21 * time.Second)
-		}
-		time.Sleep(time.Hour)
-		for n := range 6 {
-			en.switchOn()
-			time.Sleep(time.Second)
-			wantStatus(t, c, wificapture.Status{State: wificapture.StateOn, Card: "wlan1"})
-			if got := en.takenAgain(); got != rare+n+1 {
-				t.Errorf("switched off again %d times, want %d", got, rare+n+1)
-			}
-		}
-		en.switchOn()
-		time.Sleep(time.Hour)
+		cutShort := func() { en.interrupt(wificapture.ErrCardUp); time.Sleep(time.Minute) }
+		cutShort()
+		cutShort()
+		time.Sleep(25 * time.Hour)
+		cutShort()
+		wantStatus(t, c, on)
+		cutShort()
+		wantStatus(t, c, on)
+		cutShort()
 		wantStatus(t, c, wificapture.Status{
 			State: wificapture.StateOff, Card: "wlan1", Problem: wificapture.ProblemSwitchedOn,
 		})
-		if taken, back := en.counts(); taken != 1 || back != 1 || en.takenAgain() != rare+6 {
-			t.Errorf("taken %d times, given back %d, switched off again %d", taken, back, en.takenAgain())
-		}
-		if !slices.Equal(d.ended, []wificapture.Problem{wificapture.ProblemSwitchedOn}) || d.stored().Card != "" {
-			t.Errorf("recorded %v, still wanted: %+v", d.ended, d.stored())
-		}
 	})
+}
+
+func cutShortThreeTimes(t *testing.T, why error, want wificapture.Problem, apart time.Duration) {
+	t.Helper()
+	on := wificapture.Status{State: wificapture.StateOn, Card: "wlan1"}
+	off := wificapture.Status{State: wificapture.StateOff, Card: "wlan1", Problem: want}
+	en := &fakeEnabler{}
+	d := &desk{fakeEnabler: en, uplink: wificapture.UplinkElsewhere}
+	cutShort := func() { en.interrupt(why); time.Sleep(apart) }
+
+	c, kill := serve(t, d)
+	if err := c.Start(t.Context(), "wlan1"); err != nil {
+		t.Fatal(err)
+	}
+	cutShort()
+	wantStatus(t, c, on)
+	kill()
+	c, kill = serve(t, d)
+	time.Sleep(time.Minute)
+	cutShort()
+	wantStatus(t, c, on)
+	cutShort()
+	wantStatus(t, c, off)
+	if taken, back := en.counts(); taken != 4 || back != 4 {
+		t.Errorf("taken %d times, given back %d, want 4 and 4", taken, back)
+	}
+	if !slices.Equal(d.ended, []wificapture.Problem{want}) || d.stored().Card != "" {
+		t.Errorf("recorded %v, still wanted: %+v", d.ended, d.stored())
+	}
+	kill()
+	c, _ = serve(t, d)
+	time.Sleep(time.Hour)
+	wantStatus(t, c, off)
+
+	if err := c.Start(t.Context(), "wlan1"); err != nil {
+		t.Fatal(err)
+	}
+	cutShort()
+	cutShort()
+	wantStatus(t, c, on)
 }
 
 // Whoever takes the radio back keeps it, and the page says why the capture is
@@ -430,12 +474,6 @@ func TestACaptureThatSeedEndedStaysOff(t *testing.T) {
 		end func(*desk)
 	}{
 		{wificapture.ProblemRemoved, func(d *desk) { d.remove() }},
-		{wificapture.ProblemSwitchedOn, func(d *desk) {
-			for range 7 {
-				d.switchOn()
-			}
-		}},
-		{wificapture.ProblemConnected, func(d *desk) { d.join() }},
 		{wificapture.ProblemNotApproved, func(d *desk) {
 			d.change(func() { d.problem = wificapture.ProblemNotApproved })
 		}},

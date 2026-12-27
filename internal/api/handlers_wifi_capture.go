@@ -42,7 +42,7 @@ type WiFiCaptureResponse struct {
 	State     string `json:"state"     jsonschema:"enum=off,enum=waiting,enum=on"`
 	// Card is the one capturing, or the one Problem is about.
 	Card    string `json:"card,omitempty"`
-	Problem string `json:"problem,omitempty" jsonschema:"enum=uplink,enum=no_route,enum=not_approved,enum=unlicensed,enum=gave_up,enum=switched_on,enum=connected,enum=removed,enum=not_given_back"`
+	Problem string `json:"problem,omitempty" jsonschema:"enum=uplink,enum=no_route,enum=not_approved,enum=unlicensed,enum=gave_up,enum=switched_on,enum=radio_busy,enum=connected,enum=removed,enum=not_given_back"`
 	// RestoreCommand puts a card back on its network by hand.
 	RestoreCommand string            `json:"restoreCommand"`
 	Cards          []WiFiCaptureCard `json:"cards"`
