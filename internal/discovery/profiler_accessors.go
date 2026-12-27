@@ -37,7 +37,7 @@ func (p *DeviceProfiler) IsProfiled(ip string) bool {
 func (p *DeviceProfiler) IsProfiling(ip string) bool {
 	p.mu.RLock()
 	defer p.mu.RUnlock()
-	return p.profiling[ip]
+	return p.profiling[ip] != nil
 }
 
 // GetSNMPData returns the full SNMP MIB data for an IP address.
@@ -91,7 +91,7 @@ func (p *DeviceProfiler) GetDeviceProfilingState(ip string) string {
 	p.mu.RLock()
 	defer p.mu.RUnlock()
 
-	if p.profiling[ip] {
+	if p.profiling[ip] != nil {
 		return "profiling"
 	}
 	if _, exists := p.profiles[ip]; exists {

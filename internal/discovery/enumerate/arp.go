@@ -139,7 +139,11 @@ type ARPScanner struct {
 	coverage          []SweepCoverage                         // How much of each network the last sweep probed (seed#2686)
 	whole             []netip.Prefix                          // The ranges that the last sweep pinged whole
 	notAsked          []string                                // The silent addresses its SNMP probe did not get to
-	neighbourProblem  string                                  // Why the last sweep could not use the ARP table
+	leftOvers         map[neighbour]bool                      // Entries that may be of the network before; nil is all
+	doubts            int                                     // How often doubtNeighbours was called
+	leftOversUntil    time.Time
+	doubtful          []string // The addresses of leftOvers that the last sweep came across
+	neighbourProblem  string   // Why the last sweep could not use the ARP table
 	readNeighbours    func() ([]*ARPEntry, error)
 	ownSubnet         func() (*net.IPNet, net.IP, error)
 	lookupAddr        func(context.Context, string) ([]string, error)

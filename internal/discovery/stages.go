@@ -69,6 +69,8 @@ type PortScannerPort interface {
 type WiredCollectorPort interface {
 	Scan(ctx context.Context) error
 	GetDevices() []*DiscoveredDevice
+	// HasAddress reports whether what is found at the device's address is the device's.
+	HasAddress(device *DiscoveredDevice) bool
 	ResolveNetBIOSNames(ctx context.Context)
 	ResolveMDNSNames(ctx context.Context)
 }
@@ -202,6 +204,9 @@ type enrichStage struct {
 	snmpCollector *SNMPCollector
 	portScanner   PortScannerPort
 	profiler      *DeviceProfiler
+	hasAddress    func(*DiscoveredDevice) bool
+	// anywhere asks every device, for an engine that has nobody to tell it who is there.
+	anywhere bool
 }
 
 func (s *enrichStage) Enrich(ctx context.Context, opts *ScanOptions, stats *ScanStats) {
@@ -210,6 +215,10 @@ func (s *enrichStage) Enrich(ctx context.Context, opts *ScanOptions, stats *Scan
 		case <-ctx.Done():
 			return
 		default:
+		}
+
+		if !s.hasAddress(device) {
+			continue
 		}
 
 		if opts.IncludeSNMP && s.snmpCollector != nil && s.config.EnableSNMP {
@@ -231,23 +240,33 @@ func (s *enrichStage) Enrich(ctx context.Context, opts *ScanOptions, stats *Scan
 	}
 }
 
-func (s *enrichStage) collectSNMP(ctx context.Context, device *DiscoveredDevice) *SNMPFullData {
-	if device.IP == "" || s.snmpCollector == nil {
-		return nil
+// ask runs step if the device is at its address now, and reports whether what it found is
+// the device's.
+func (s *enrichStage) ask(ctx context.Context, device *DiscoveredDevice, step func(context.Context)) bool {
+	if s.anywhere {
+		step(ctx)
+		return true
 	}
-	data, err := s.snmpCollector.Collect(ctx, device.IP)
-	if err != nil {
+	return s.hasAddress(device) && s.profiler.Ask(ctx, device.IP, step) && s.hasAddress(device)
+}
+
+func (s *enrichStage) collectSNMP(ctx context.Context, device *DiscoveredDevice) *SNMPFullData {
+	var data *SNMPFullData
+	var err error
+	if !s.ask(ctx, device, func(ctx context.Context) {
+		data, err = s.snmpCollector.Collect(ctx, device.IP)
+	}) || err != nil {
 		return nil
 	}
 	return data
 }
 
 func (s *enrichStage) scanPorts(ctx context.Context, device *DiscoveredDevice) *DeviceProfile {
-	if device.IP == "" || s.portScanner == nil {
-		return nil
-	}
-	result := s.portScanner.QuickScan(ctx, device.IP)
-	if result == nil || result.Error != "" {
+	var result *PortScanResult
+	asked := s.ask(ctx, device, func(ctx context.Context) {
+		result = s.portScanner.QuickScan(ctx, device.IP)
+	})
+	if !asked || result == nil || result.Error != "" {
 		return nil
 	}
 	openPorts := make([]OpenPort, 0, len(result.Services))

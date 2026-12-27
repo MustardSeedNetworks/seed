@@ -196,7 +196,7 @@ func TestMergeARPResultsRecordsSNMPOnlyHostsAsFoundBySNMP(t *testing.T) {
 	}
 	d := &DeviceDiscovery{devices: map[string]*DiscoveredDevice{}, arpScanner: scanner}
 
-	d.mergeARPResults()
+	d.mergeARPResults(time.Now(), map[string]bool{})
 
 	snmpHost := d.devices["ip:10.51.0.7"]
 	if snmpHost == nil || snmpHost.Hostname != "core-sw-07" ||

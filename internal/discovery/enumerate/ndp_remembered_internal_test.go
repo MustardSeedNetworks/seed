@@ -58,7 +58,7 @@ func hearPhoneFor30Days(t *testing.T, learned bool) {
 		d.SetDBWriter(stored)
 		d.SetGatewayLookup(func(string) (string, error) { return "192.0.2.1", nil })
 		d.arpScanner = sweptSite()
-		d.aggregateResults(l.scanner().sweep(t.Context(), "test0", l.remembers(stored.addresses...)))
+		d.aggregateResults(time.Now(), l.scanner().sweep(t.Context(), "test0", l.remembers(stored.addresses...)))
 		sweep := stored.sweeps[len(stored.sweeps)-1]
 		require.NotEmpty(t, sweep.Covered)
 		require.Empty(t, sweep.NotAsked)

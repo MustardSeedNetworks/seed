@@ -2669,6 +2669,8 @@ components:
                     type: string
                 osGuess:
                     type: string
+                outsideScan:
+                    type: boolean
                 profile:
                     $ref: '#/components/schemas/DeviceProfile'
                 snmpData:

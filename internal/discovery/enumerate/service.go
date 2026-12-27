@@ -4,6 +4,7 @@ package enumerate
 // with direct settings configuration. Manages orchestration, timing, and aggregation of discovery results.
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"slices"
@@ -35,6 +36,10 @@ type Service struct {
 	running      bool
 	rescanTicker *time.Ticker
 	stopCh       chan struct{}
+	// retry sweeps again, after retryWait if none has ended yet on this network, or once
+	// the devices can be told that the last one left in doubt.
+	retry     *time.Timer
+	retryWait time.Duration
 
 	// scanFunc performs a sweep. Nil means Scan; the seam exists so the
 	// background triggers can be observed without touching the network.
@@ -100,6 +105,7 @@ func NewService(cfg *config.Config, registry *DeviceDiscovery, profiler *DeviceP
 	}
 	s.applyPortScanPolicy()
 	if registry != nil {
+		registry.setProfiler(profiler)
 		registry.SetScanLimit(func() time.Duration { return cfg.NetworkDiscovery.ScanTimeout })
 	}
 	return s
@@ -183,6 +189,7 @@ func (s *Service) Stop() {
 		s.rescanTicker.Stop()
 		s.rescanTicker = nil
 	}
+	s.endRetryLocked()
 
 	s.deviceDiscovery.Stop()
 	s.profiler.Stop()
@@ -201,6 +208,8 @@ func (s *Service) applyOptions(opts *config.DiscoveryOptions) error {
 			return err
 		}
 	}
+
+	s.deviceDiscovery.setPassiveOnly(!s.shouldDoActiveScanLocked())
 
 	// Configure target networks if any active scanning is enabled
 	if opts.ARPScan || opts.ICMPScan || opts.PortScan.Enabled {
@@ -254,7 +263,8 @@ func (s *Service) rescanLoop() {
 		case <-ticker.C:
 			logging.GetLogger().Debug("Discovery: starting scheduled rescan")
 			if err := s.Scan(context.Background()); err != nil {
-				logging.GetLogger().Warn("Discovery: scheduled rescan failed", "error", err)
+				logging.GetLogger().Log(context.Background(), ScanFailureLevel(err),
+					"Discovery: scheduled rescan failed", "error", err)
 			}
 		}
 	}
@@ -263,10 +273,81 @@ func (s *Service) rescanLoop() {
 // Rescan scans the network that the interface leads to now. A scan that is running
 // starts over, as it began on the one before.
 func (s *Service) Rescan(ctx context.Context) error {
-	if s.deviceDiscovery.StartOver() {
+	startsOver := s.deviceDiscovery.StartOver()
+	s.mu.Lock()
+	s.endRetryLocked()
+	if startsOver {
+		s.retryLaterLocked() // whoever began the scan gets its error
+	}
+	s.mu.Unlock()
+	if startsOver {
 		return nil
 	}
 	return s.scanWith(ctx, s.deviceDiscovery.ScanAfterLinkUp)
+}
+
+// LinkDown sends nothing until LinkUp, as the interface has lost its link. change is that of
+// the event; an older one than the last is ignored.
+func (s *Service) LinkDown(iface string, change uint64) {
+	s.deviceDiscovery.setLink(iface, false, change)
+}
+
+// LinkUp is Rescan for an interface whose link has come up, or that may lead to another
+// network for another reason. change is as for LinkDown.
+func (s *Service) LinkUp(ctx context.Context, iface string, change uint64) error {
+	if !s.deviceDiscovery.setLink(iface, true, change) {
+		return nil
+	}
+	return s.Rescan(ctx)
+}
+
+// firstRetry is how long after a sweep that failed the next one begins, if nobody knows
+// yet who is on this network.
+const firstRetry = 5 * time.Second
+
+// longestRetry is the longest wait without a rescan interval.
+const longestRetry = time.Minute
+
+// retryLaterLocked sweeps again after a wait, which grows each time, if no sweep has ended
+// yet on this network. Until one has, nothing is asked. Must be called with mu held.
+func (s *Service) retryLaterLocked() {
+	if !s.running || s.retry != nil || !s.shouldDoActiveScanLocked() || !s.deviceDiscovery.awaitsSweep() {
+		return
+	}
+	longest := cmp.Or(s.cfg.NetworkDiscovery.Timing.RescanInterval, longestRetry)
+	s.retryWait = min(max(s.retryWait+s.retryWait, firstRetry), longest)
+	s.sweepLaterLocked(s.retryWait, s.deviceDiscovery.awaitsSweep)
+}
+
+// sweepLaterLocked sweeps after wait if it is still due then. No other may be waiting.
+// Must be called with mu held.
+func (s *Service) sweepLaterLocked(wait time.Duration, due func() bool) {
+	var retry *time.Timer
+	retry = time.AfterFunc(wait, func() {
+		s.mu.Lock()
+		current := s.retry == retry
+		if current {
+			s.retry = nil
+		}
+		s.mu.Unlock()
+		if !current || !due() {
+			return
+		}
+		if err := s.Scan(context.Background()); err != nil {
+			logging.GetLogger().Debug("Discovery: the extra sweep failed", "error", err)
+		}
+	})
+	s.retry = retry
+}
+
+// endRetryLocked drops the sweep that waits, and the next wait is a short one again. Must
+// be called with mu held.
+func (s *Service) endRetryLocked() {
+	if s.retry != nil {
+		s.retry.Stop()
+		s.retry = nil
+	}
+	s.retryWait = 0
 }
 
 // Scan performs an active network scan (if enabled in options).
@@ -292,10 +373,16 @@ func (s *Service) scanWith(ctx context.Context, scan func(context.Context) error
 	scanStart := time.Now()
 
 	if err := scan(ctx); err != nil {
+		s.mu.Lock()
+		s.retryLaterLocked()
+		s.mu.Unlock()
 		// ErrScanInProgress is not a failure - just means scan was already running
 		if errors.Is(err, ErrScanInProgress) {
 			logging.GetLogger().DebugContext(ctx, "Discovery: scan skipped - already in progress")
 			return err // Return error so callers know it was skipped
+		}
+		if _, refused := errors.AsType[refusedError](err); refused {
+			return err
 		}
 		s.mu.Lock()
 		s.metrics.RecordError("arp") // Record as ARP error (primary scan method)
@@ -308,6 +395,14 @@ func (s *Service) scanWith(ctx context.Context, scan func(context.Context) error
 	if !s.running { // stopped while the sweep ran
 		s.mu.Unlock()
 		return nil
+	}
+	if s.deviceDiscovery.awaitsSweep() {
+		s.retryLaterLocked() // cancelled while it was to start over
+	} else {
+		s.endRetryLocked()
+		if wait, doubt := s.deviceDiscovery.arpScanner.doubtEnds(); doubt {
+			s.sweepLaterLocked(wait, func() bool { return true })
+		}
 	}
 	devices := s.deviceDiscovery.GetDevices()
 	s.metrics.UpdateFromDevices(devices)
@@ -407,6 +502,7 @@ func (s *Service) Reload() error {
 			s.rescanTicker.Stop()
 			s.rescanTicker = nil
 		}
+		s.endRetryLocked()
 		s.deviceDiscovery.Stop()
 	}
 
@@ -428,6 +524,7 @@ func (s *Service) Reload() error {
 			s.rescanTicker = time.NewTicker(rescanInterval)
 			go s.rescanLoop()
 		}
+		s.retryLaterLocked()
 	}
 
 	return nil
@@ -440,13 +537,7 @@ func (s *Service) SetInterface(name string) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
-	before := s.deviceDiscovery.GetInterfaceName()
-	err := s.deviceDiscovery.SetInterface(name)
-	// Also if only the protocol captures did not follow.
-	if s.deviceDiscovery.GetInterfaceName() != before {
-		s.profiler.Forget()
-	}
-	if err != nil {
+	if err := s.deviceDiscovery.SetInterface(name); err != nil {
 		return err
 	}
 
@@ -486,10 +577,12 @@ func (s *Service) GetDevices() []*DiscoveredDevice {
 //nolint:gocognit // Complex enrichment logic; keep centralized for correctness.
 func (s *Service) Enrich(devices []*DiscoveredDevice) []*DiscoveredDevice {
 	// Attach profiles, SNMP data, resolved names, and queue profiling for unprofiled devices
+	outside := s.deviceDiscovery.arpScanner.outsideScan()
 	for _, device := range devices {
 		if !s.deviceDiscovery.HasAddress(device) {
 			continue
 		}
+		device.OutsideScan = outside(device.IP)
 
 		if profile := s.profiler.GetProfile(device.IP); profile != nil {
 			device.Profile = profile

@@ -285,6 +285,10 @@
           "term": "MAC Address",
           "description": "Hardware address of the network interface - unique identifier for the device."
         },
+        "anotherNetwork": {
+          "term": "On Another Network",
+          "description": "When you move this computer to another network, Seed forgets the ports, SNMP data and names it found by address, because the address can belong to another device there. It tells networks apart by their address range and the MAC address of the gateway. If the range is the same and the gateway does not answer, or has an address that redundant routers share, a device behind a router can be taken for the one that had its address before. Seed asks devices nothing from the moment the link goes down, this computer wakes from sleep or its address range changes, until a scan has ended. If you change networks without any of these, Seed notices it by the gateway at the next scan. Devices that have only an IPv6 address are not asked."
+        },
         "vendor": {
           "term": "Vendor",
           "description": "Manufacturer identified from the MAC address OUI (first 3 bytes)."

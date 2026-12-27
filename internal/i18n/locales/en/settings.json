@@ -158,7 +158,7 @@
     "ouiFilePath": "OUI Database File Path",
     "ouiFileDesc": "Path to IEEE OUI file for vendor lookup",
     "targetNetworks": "Target Networks",
-    "targetNetworksDesc": "Add subnets beyond the local interface to scan for devices (e.g., server VLANs, remote networks).",
+    "targetNetworksDesc": "Add subnets beyond the local interface to scan for devices (e.g., server VLANs, remote networks). Seed asks a device for its details only if its address is in a network that Seed scans. For a switch in a management network of its own, add that network here.",
     "cidrPlaceholder": "CIDR (e.g., 10.0.0.0/24)",
     "namePlaceholder": "Name (optional, e.g., Server VLAN)",
     "addNetwork": "+ Add Network",

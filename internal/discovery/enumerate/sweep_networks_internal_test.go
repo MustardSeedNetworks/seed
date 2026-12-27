@@ -116,7 +116,7 @@ func TestASweepSaysWhichDevicesItHeard(t *testing.T) {
 	gone := &DiscoveredDevice{MAC: "02:00:00:00:00:06", IP: "192.0.2.6", LastSeen: time.Now().Add(-time.Hour)}
 	d.devices[gone.MAC] = gone
 
-	d.aggregateResults(ndpSweep{})
+	d.aggregateResults(time.Now(), ndpSweep{})
 
 	require.Len(t, stored.sweeps, 1)
 	sweep := stored.sweeps[0]
@@ -138,6 +138,7 @@ func TestASweepSaysWhoAnsweredSNMPOnlyAndWhetherItCouldAsk(t *testing.T) {
 	d.SetDBWriter(stored)
 	s := d.arpScanner
 	sweep := func() discovery.DeviceSweep {
+		began := time.Now()
 		s.entries = map[string]*ARPEntry{pinged: {IP: pinged, State: "PING_ONLY", LastSeen: time.Now()}}
 		_, target, err := net.ParseCIDR("10.51.0.0/24")
 		require.NoError(t, err)
@@ -145,7 +146,7 @@ func TestASweepSaysWhoAnsweredSNMPOnlyAndWhetherItCouldAsk(t *testing.T) {
 			t.Context(), []PingResult{{IP: quiet}}, []*net.IPNet{target}, nil) {
 			s.entries[entry.IP] = entry
 		}
-		d.aggregateResults(ndpSweep{})
+		d.aggregateResults(began, ndpSweep{})
 		return stored.sweeps[len(stored.sweeps)-1]
 	}
 	require.True(t, sweep().NoSNMP, "no source of credentials")

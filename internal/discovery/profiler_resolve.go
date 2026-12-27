@@ -14,7 +14,7 @@ import (
 )
 
 // resolveDeviceNames performs DNS, NetBIOS, and mDNS name resolution for a device.
-func (p *DeviceProfiler) resolveDeviceNames(ctx context.Context, network int, ip string) {
+func (p *DeviceProfiler) resolveDeviceNames(ctx context.Context, run *profilingRun, ip string) {
 	if !p.config.EnableNameResolution {
 		return
 	}
@@ -48,7 +48,7 @@ func (p *DeviceProfiler) resolveDeviceNames(ctx context.Context, network int, ip
 
 	// Only store if we resolved at least one name
 	if resolved {
-		p.keep(network, func() { p.resolvedNames[ip] = names })
+		p.keep(run, ip, func() { p.resolvedNames[ip] = names })
 
 		logging.GetLogger().DebugContext(ctx, "Name resolution completed",
 			"ip", ip,

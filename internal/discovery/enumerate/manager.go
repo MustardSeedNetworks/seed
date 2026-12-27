@@ -114,6 +114,7 @@ type Manager struct {
 	edp           *EDPCapture    // EDP protocol capture instance
 	mu            sync.RWMutex   // Protects started flag
 	started       bool           // True if captures are running
+	heard         func()         // Called after a frame was stored; may be nil
 }
 
 // NewManager creates a new discovery protocol manager for the specified network interface.
@@ -138,6 +139,20 @@ func NewManager(interfaceName string, opts ...Option) *Manager {
 		cdp:           NewCDPCapture(opener, interfaceName),
 		edp:           NewEDPCapture(opener, interfaceName),
 	}
+}
+
+// onHeard sets what is called after each frame, once it is among the neighbors.
+func (m *Manager) onHeard(heard func()) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	m.heard = heard
+	m.tellCaptures()
+}
+
+// tellCaptures passes heard on to captures that are not started yet. Must be called with
+// mu held.
+func (m *Manager) tellCaptures() {
+	m.lldp.heard, m.cdp.heard, m.edp.heard = m.heard, m.heard, m.heard
 }
 
 // Start begins passive packet capture for all discovery protocols.
@@ -357,6 +372,7 @@ func (m *Manager) SetInterface(interfaceName string) error {
 	m.lldp = NewLLDPCapture(m.opener, interfaceName)
 	m.cdp = NewCDPCapture(m.opener, interfaceName)
 	m.edp = NewEDPCapture(m.opener, interfaceName)
+	m.tellCaptures()
 
 	// Restart if was running
 	if wasRunning {

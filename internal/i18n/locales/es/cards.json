@@ -169,6 +169,7 @@
     "viewAll_other": "Ver los {{count}} dispositivos",
     "viewAllDevices": "Ver todos los dispositivos",
     "snmpInfo": "Detalles SNMP",
+    "outsideScan": "Seed no consulta {{ip}} porque está fuera de las redes que escanea. Agregue su red en Configuración, en Redes objetivo.",
     "scanningPhase": "Escaneando — {{phase}}",
     "localMacHint": "Dirección administrada localmente: asignada de forma local y no por el fabricante.",
     "exportCSV": "Exportar CSV",

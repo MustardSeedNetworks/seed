@@ -22,6 +22,7 @@ func sharedGatewayMACs() []string {
 // sweepNetworks tells in which network an address of the last sweep is, and which
 // networks the sweep covered.
 type sweepNetworks struct {
+	own        netip.Prefix   // the range of the interface; not valid if it has none of the network's
 	scopes     []netip.Prefix // the primary subnet and the target networks
 	gatewayMAC string         // "" if it does not tell the site
 	covered    []discovery.DeviceNetwork
@@ -36,6 +37,9 @@ func (s *ARPScanner) networks(gateway string, own []net.IP) sweepNetworks {
 	primary, hasPrimary := ipv4Prefix(s.subnet)
 	if hasPrimary {
 		n.scopes = append(n.scopes, primary)
+		if !primary.Addr().IsLinkLocalUnicast() {
+			n.own = primary
+		}
 	}
 	for _, target := range s.targetNetworks {
 		if prefix, ok := ipv4Prefix(target); ok {
@@ -68,6 +72,13 @@ func (s *ARPScanner) heardAt(ip string, entry *ARPEntry) bool {
 	return !entry.LastSeen.IsZero() && (entry.State != neighPermanent || s.swept[ip])
 }
 
+// wasHeard is heardAt for an entry of the last sweep, for a caller that does not hold mu.
+func (s *ARPScanner) wasHeard(entry *ARPEntry) bool {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	return s.heardAt(entry.IP, entry)
+}
+
 // othersHeard has the ranges in which a device was heard that is neither the gateway,
 // at any of its addresses, nor this computer. Must be called with mu held.
 func (s *ARPScanner) othersHeard(n sweepNetworks, own []net.IP) map[netip.Prefix]bool {
@@ -86,6 +97,33 @@ func sharedGateway(mac string) bool {
 	return mac == "" || slices.ContainsFunc(sharedGatewayMACs(), func(start string) bool {
 		return strings.HasPrefix(mac, start)
 	})
+}
+
+// place is what tells the network of the interface from another.
+type place struct {
+	prefix     netip.Prefix // not valid if it is not known
+	gatewayMAC string       // "" if it is not known, or does not tell the site
+}
+
+// another reports whether now is certainly another network than p. A network with two
+// names (SSIDs) is one, and one name is used at many sites, so the name does not count.
+func (p place) another(now place) bool {
+	if !p.prefix.IsValid() || !now.prefix.IsValid() {
+		return false
+	}
+	return now.prefix != p.prefix ||
+		p.gatewayMAC != "" && now.gatewayMAC != "" && now.gatewayMAC != p.gatewayMAC
+}
+
+// with is p after now, the same network, was heard. What now does not say stays.
+func (p place) with(now place) place {
+	if !now.prefix.IsValid() {
+		return p
+	}
+	if now.gatewayMAC == "" && now.prefix == p.prefix {
+		now.gatewayMAC = p.gatewayMAC
+	}
+	return now
 }
 
 // prefix is the range that is swept together with addr: the smallest network it is
@@ -109,11 +147,12 @@ func (n sweepNetworks) of(ip string) discovery.DeviceNetwork {
 	return discovery.DeviceNetwork{Prefix: n.prefix(addr).String(), GatewayMAC: n.gatewayMAC}
 }
 
-// addressesNotAsked are the silent addresses that the last SNMP probe did not get to.
+// addressesNotAsked are the silent addresses that the last SNMP probe did not get to, and
+// those of which the last sweep could not tell whether the device is still there.
 func (s *ARPScanner) addressesNotAsked() []string {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
-	return slices.Clone(s.notAsked)
+	return slices.Concat(s.notAsked, s.doubtful)
 }
 
 // noSNMP reports whether the last sweep had no credential to ask with.

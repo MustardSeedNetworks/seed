@@ -87,6 +87,7 @@ export function DeviceRow({
       device.edpInfo ||
       device.ndpInfo ||
       device.snmpData ||
+      device.outsideScan ||
       openPorts.length > 0,
   );
 
@@ -274,6 +275,10 @@ export function DeviceRow({
                     ) : null}
                   </div>
                 </div>
+              ) : null}
+
+              {device.outsideScan && !device.snmpData ? (
+                <p className="text-text-muted">{t('discovery.outsideScan', { ip: device.ip })}</p>
               ) : null}
 
               {/* SNMP Data */}
