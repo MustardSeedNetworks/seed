@@ -69,10 +69,11 @@ func load(path string, read func(string) ([]byte, error)) (*Config, error) {
 		if !errors.Is(readErr, fs.ErrNotExist) {
 			return nil, fmt.Errorf("read config file: %w", readErr)
 		}
-	} else if decodeErr := decode(data, cfg); decodeErr != nil {
-		if Unusable(decodeErr) {
-			decodeErr = fmt.Errorf("%s: %w. %s", path, decodeErr, advice(decodeErr))
-		}
+	} else if dropped, decodeErr := decode(data, cfg); decodeErr == nil {
+		sayDropped(dropped)
+	} else if Unusable(decodeErr) {
+		return nil, fmt.Errorf("%s: %w. %s", path, decodeErr, advice(decodeErr))
+	} else {
 		return nil, decodeErr
 	}
 
@@ -91,23 +92,25 @@ func load(path string, read func(string) ([]byte, error)) (*Config, error) {
 // idempotent and costs a map walk, and the first Save after this writes the
 // new spelling anyway. So an install that never changes a setting keeps its
 // file as the operator left it, and one that does self-heals.
-func decodeAndMigrate(data []byte, cfg *Config) error {
+func decodeAndMigrate(data []byte, cfg *Config) ([]removedKey, error) {
 	migrated, stripped, _, err := migrateJSON(data)
 	if err != nil {
-		return err
+		return nil, err
 	}
-	for _, removed := range stripped {
-		// One line per key, naming where the setting went. Without this the
-		// operator would find the setting quietly absent after an upgrade.
+	if unmarshalErr := json.Unmarshal(migrated, cfg); unmarshalErr != nil {
+		return nil, fmt.Errorf("parse config JSON: %w", unmarshalErr)
+	}
+	return stripped, nil
+}
+
+// sayDropped logs one line per key, naming where the setting went. Without this the
+// operator would find the setting quietly absent after an upgrade.
+func sayDropped(keys []removedKey) {
+	for _, removed := range keys {
 		logging.GetLogger().Warn("Dropped a setting this version no longer has",
 			"key", removed.String(),
 			"replacement", removed.replacement)
 	}
-	if unmarshalErr := json.Unmarshal(migrated, cfg); unmarshalErr != nil {
-		return fmt.Errorf("parse config JSON: %w", unmarshalErr)
-	}
-
-	return nil
 }
 
 // RemoveOldSettings takes the settings this version no longer has out of the file

@@ -35,21 +35,25 @@ func Unusable(err error) bool {
 	return errors.Is(err, fileformat.ErrNewer) || errors.Is(err, fileformat.ErrUnreadable)
 }
 
-// decode reads a settings file or a copy of one into cfg. The number comes first: a
-// file that this version must not read is neither converted nor decoded.
-func decode(data []byte, cfg *Config) error {
+// decode reads a settings file or a copy of one into cfg, and returns the settings in it
+// that this version no longer has. The number comes first: a file that this version must
+// not read is neither converted nor decoded.
+func decode(data []byte, cfg *Config) ([]removedKey, error) {
 	if err := checkNumber(data); err != nil {
-		return err
+		return nil, err
 	}
+	var dropped []removedKey
+	var err error
 	if OfLaterVersion(data) {
-		if err := json.Unmarshal(data, (*configJSON)(cfg)); err != nil {
-			return fmt.Errorf("%w: %w", fileformat.ErrUnreadable, err)
-		}
-	} else if err := decodeAndMigrate(data, cfg); err != nil {
-		return fmt.Errorf("%w: %w", fileformat.ErrUnreadable, err)
+		err = json.Unmarshal(data, (*configJSON)(cfg))
+	} else {
+		dropped, err = decodeAndMigrate(data, cfg)
+	}
+	if err != nil {
+		return nil, fmt.Errorf("%w: %w", fileformat.ErrUnreadable, err)
 	}
 	cfg.Version = ConfigVersion
-	return nil
+	return dropped, nil
 }
 
 func checkNumber(data []byte) error {
@@ -89,7 +93,7 @@ func MayReplace(path string) error {
 		return nil
 	}
 	if err == nil {
-		err = decode(data, &Config{})
+		_, err = decode(data, &Config{})
 	}
 	if err != nil {
 		return fmt.Errorf("the settings file was not replaced: %w", err)

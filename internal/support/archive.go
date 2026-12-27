@@ -272,6 +272,9 @@ type Extracted struct {
 
 	// Files is each file's path by entry.
 	Files map[string]string
+
+	// SetAside names the archive's settings files that were set aside. They are not in dir.
+	SetAside []string
 }
 
 // Extract checks the whole archive as [Restore] does and writes its config,
@@ -284,10 +287,13 @@ func Extract(src io.ReadSeeker, dir string) (Extracted, error) {
 	} {
 		targets[entry] = Target{Entry: entry}
 	}
-	_, doc, err := validate(src, targets)
+	present, doc, err := validate(src, targets)
 	if err != nil {
 		return Extracted{}, err
 	}
+	aside := slices.DeleteFunc(slices.Sorted(maps.Keys(present)), func(entry string) bool {
+		return setAsideSuffix(entry) == ""
+	})
 	if _, err = src.Seek(0, io.SeekStart); err != nil {
 		return Extracted{}, fmt.Errorf("rewind archive: %w", err)
 	}
@@ -315,7 +321,7 @@ func Extract(src io.ReadSeeker, dir string) (Extracted, error) {
 	if err != nil {
 		return Extracted{}, err
 	}
-	return Extracted{SeedVersion: doc.Seed, BeforeUpgrade: doc.BeforeUpgrade, Files: files}, nil
+	return Extracted{SeedVersion: doc.Seed, BeforeUpgrade: doc.BeforeUpgrade, Files: files, SetAside: aside}, nil
 }
 
 // validate reads every entry to its end, checking it is a known role this

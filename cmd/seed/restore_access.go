@@ -13,6 +13,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"runtime"
+	"slices"
 	"strings"
 	"time"
 
@@ -44,6 +45,8 @@ type restorePlan struct {
 	beforeUpgrade bool
 	// auditErr is why the audit log since the backup is not carried over.
 	auditErr error
+	// setAside names the backup's settings files that were set aside.
+	setAside []string
 	// providers names the single sign-on providers the backup's config turns on.
 	providers []string
 }
@@ -144,7 +147,7 @@ func (p *restorePlan) prepare(ctx context.Context, file io.ReadSeeker, choice re
 	if _, err = file.Seek(0, io.SeekStart); err != nil {
 		return fmt.Errorf("rewind archive: %w", err)
 	}
-	p.beforeUpgrade = extracted.BeforeUpgrade
+	p.beforeUpgrade, p.setAside = extracted.BeforeUpgrade, extracted.SetAside
 	if configPath, found := extracted.Files[support.EntryConfig]; found {
 		if err = p.useBackupConfig(configPath, choice); err != nil {
 			return err
@@ -284,6 +287,9 @@ func (p *restorePlan) install(archive string, file io.ReadSeeker, out io.Writer)
 		}
 	}
 	if _, err = fmt.Fprintf(out, "Restored %d files from %s\n", len(restored), archive); err != nil {
+		return err
+	}
+	if err = p.sayNotRestored(out, restored); err != nil {
 		return err
 	}
 	if p.hasDatabase {
@@ -488,4 +494,21 @@ func confirm(in io.Reader, out io.Writer, question string) (bool, error) {
 	}
 	answer = strings.ToLower(strings.TrimSpace(answer))
 	return answer == "y" || answer == "yes", nil
+}
+
+// sayNotRestored names the settings files whose names are taken here. One of them can be
+// the unfinished file of a restore that was cut off.
+func (p *restorePlan) sayNotRestored(out io.Writer, restored []string) error {
+	var taken []string
+	for _, entry := range p.setAside {
+		if !slices.Contains(restored, entry) {
+			taken = append(taken, p.to.ConfigPath+strings.TrimPrefix(entry, support.EntryConfig))
+		}
+	}
+	if len(taken) == 0 {
+		return nil
+	}
+	_, err := fmt.Fprintf(out, "Not restored, because there are files with these names already: %s. "+
+		"To get the backup's, move them away and restore again.\n", strings.Join(taken, ", "))
+	return err
 }

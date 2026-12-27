@@ -193,7 +193,7 @@ func (m *BackupManager) RestoreBackup(backupName string) error {
 		return fmt.Errorf("failed to read backup file: %w", err)
 	}
 
-	if decodeErr := decode(data, DefaultConfig()); decodeErr != nil {
+	if _, decodeErr := decode(data, DefaultConfig()); decodeErr != nil {
 		return fmt.Errorf("the backup cannot be used: %w", decodeErr)
 	}
 

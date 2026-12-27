@@ -53,6 +53,8 @@ func TestRestorePutsASetAsideSettingsFileBesideTheSettingsFile(t *testing.T) {
 	extracted, err := support.Extract(bytes.NewReader(archive), t.TempDir())
 	require.NoError(t, err)
 	require.Len(t, extracted.Files, 1, "only the settings in use are looked at before a restore")
+	entry := support.EntryConfig + asideSuffix
+	require.Equal(t, []string{entry, entry + "-2"}, extracted.SetAside)
 }
 
 func TestARestoreThatStopsLeavesNothingBesideTheSettingsFile(t *testing.T) {

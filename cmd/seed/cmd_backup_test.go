@@ -181,6 +181,35 @@ func TestBackupRestoreRoundTripWithPreRestoreCopy(t *testing.T) {
 	}
 }
 
+// A restore that was cut off can leave an unfinished file, and the next one must say so.
+func TestRestoreNamesTheSettingsFilesItLeavesOut(t *testing.T) {
+	in := newOpsInstall(t, nil)
+	aside := in.configPath + ".unread-20270101T000000Z"
+	in.writeFile(aside, "a later version's")
+	archive := filepath.Join(t.TempDir(), "seed-backup.tar.gz")
+	if code, _, stderr := in.run("backup", "-o", archive); code != 0 {
+		t.Fatalf("backup exit = %d (stderr %q)", code, stderr)
+	}
+	in.writeFile(aside, "a later")
+	code, stdout, stderr := in.run("restore", "--yes", archive)
+	if code != 0 || !strings.Contains(stdout, "files with these names already: "+aside+".") {
+		t.Fatalf("restore exit = %d\nstdout: %s\nstderr: %s", code, stdout, stderr)
+	}
+	if got, _ := in.read(aside); got != "a later" {
+		t.Errorf("the file that was there is now %q", got)
+	}
+	if err := os.Remove(aside); err != nil {
+		t.Fatal(err)
+	}
+	code, stdout, stderr = in.run("restore", "--yes", archive)
+	if code != 0 || strings.Contains(stdout, "Not restored") {
+		t.Fatalf("restore exit = %d\nstdout: %s\nstderr: %s", code, stdout, stderr)
+	}
+	if got, _ := in.read(aside); got != "a later version's" {
+		t.Errorf("the restored file holds %q", got)
+	}
+}
+
 func TestBackupAndRestoreRefuseWhileTheDaemonRuns(t *testing.T) {
 	in := newOpsInstall(t, nil)
 	original := in.fixtureFiles()
