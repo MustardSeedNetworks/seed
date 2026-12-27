@@ -24,15 +24,14 @@ func NewAPITokenRepository(db *DB) *APITokenRepository {
 	return &APITokenRepository{db: db}
 }
 
-// Insert persists a newly minted token record. An empty Scope is stored
-// as NULL so the column reads back as "" via the COALESCE in scan, which
-// the auth layer interprets as "inherit owner's role" (#1255).
+// Insert persists a newly minted token record. The column's CHECK refuses a
+// Scope that is not a role.
 func (r *APITokenRepository) Insert(ctx context.Context, t tokens.Record) error {
 	err := r.db.asCaller(ctx, func(tx *sql.Tx) error {
 		_, err := tx.ExecContext(ctx, `
 			INSERT INTO api_tokens (id, owner_username, name, token_hash, prefix, created_at, scope)
 			VALUES (?, ?, ?, ?, ?, ?, ?)
-		`, t.ID, t.OwnerUsername, t.Name, t.TokenHash, t.Prefix, t.CreatedAt.UTC().Format(time.RFC3339Nano), tokenScope(t))
+		`, t.ID, t.OwnerUsername, t.Name, t.TokenHash, t.Prefix, t.CreatedAt.UTC().Format(time.RFC3339Nano), t.Scope)
 		return err
 	})
 	if err != nil {
@@ -41,13 +40,9 @@ func (r *APITokenRepository) Insert(ctx context.Context, t tokens.Record) error 
 	return nil
 }
 
-// tokenScope is t's scope as the column holds it: NULL for none.
-func tokenScope(t tokens.Record) sql.NullString {
-	return sql.NullString{String: t.Scope, Valid: t.Scope != ""}
-}
-
 // FindActiveByHash returns the token row matching the given hash when the
-// token is not revoked and its owner is active, or [sql.ErrNoRows].
+// token is not revoked, its scope is a role and its owner is active, or
+// [sql.ErrNoRows]. A token made before every token had a scope has NULL.
 func (r *APITokenRepository) FindActiveByHash(ctx context.Context, hash string) (tokens.Record, error) {
 	row := r.db.readConn.QueryRowContext(ctx, `
 		SELECT t.id, t.owner_username, t.name, t.token_hash, t.prefix, t.created_at,
@@ -56,6 +51,7 @@ func (r *APITokenRepository) FindActiveByHash(ctx context.Context, hash string) 
 		FROM api_tokens t
 		JOIN users u ON u.username = t.owner_username
 		WHERE t.token_hash = ? AND t.revoked_at IS NULL AND u.is_active = 1
+		  AND t.scope IN ('admin', 'operator', 'viewer')
 	`, hash)
 	return scanAPIToken(row)
 }

@@ -105,7 +105,7 @@ func TestAdminResetEndsSessionsAndTokens(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			f, aliceID := newFactorsFixture(t)
-			own, _, err := tokens.New("admin", "ci", "")
+			own, _, err := tokens.New("admin", "ci", roles.Admin)
 			require.NoError(t, err)
 			require.NoError(t, database.NewAPITokenRepository(f.db).Insert(t.Context(), own))
 			before := f.server.TestAccessToken(t, "alice")
@@ -159,7 +159,7 @@ func TestFactorsResetIsGuarded(t *testing.T) {
 
 	// An API token has no browser session, so not even an administrator's own
 	// can use a confirmation given in one.
-	token, plaintext, err := tokens.New("admin", "ci", "")
+	token, plaintext, err := tokens.New("admin", "ci", roles.Admin)
 	require.NoError(t, err)
 	require.NoError(t, database.NewAPITokenRepository(f.db).Insert(t.Context(), token))
 	w = f.post(t, "/api/v1/auth/step-up", map[string]string{"password": testUserPassword}, f.token)

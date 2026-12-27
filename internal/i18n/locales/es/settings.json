@@ -564,7 +564,7 @@
     "tierWarning": "Nivel actual: <tier>{{tier}}</tier>. La creación de tokens de API requiere Pro.",
     "access": "Acceso",
     "accessHint": "Lo que el token puede hacer. Visor puede consultar pero no cambiar nada, y basta para el monitoreo.",
-    "accessOwner": "Igual que su propietario",
+    "accessNone": "Ninguno: este token ya no funciona",
     "colName": "Nombre",
     "colCreated": "Creado",
     "title": "Tokens de API",

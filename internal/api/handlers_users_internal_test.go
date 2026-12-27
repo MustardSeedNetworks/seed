@@ -259,6 +259,7 @@ func TestDeleteUser_CascadesAPITokens(t *testing.T) {
 	// Insert a token owned by bob.
 	if err := repo.Insert(t.Context(), tokens.Record{
 		ID: "tokn-bob-001", OwnerUsername: "bob", Name: "ci",
+		Scope:     roles.Admin,
 		TokenHash: "hash-bob", Prefix: "sd_pat_bob",
 	}); err != nil {
 		t.Fatalf("insert token: %v", err)
@@ -280,6 +281,7 @@ func TestDeleteUser_CascadesAPITokens(t *testing.T) {
 	}
 	if err := repo.Insert(t.Context(), tokens.Record{
 		ID: "tokn-bob-001", OwnerUsername: "bob", Name: "ci2",
+		Scope:     roles.Admin,
 		TokenHash: "hash-bob-2", Prefix: "sd_pat_bob2",
 	}); err != nil {
 		t.Fatalf("re-insert token after cascade: %v", err)

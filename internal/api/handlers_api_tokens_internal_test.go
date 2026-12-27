@@ -289,7 +289,7 @@ func TestAPITokenMiddlewareResolvesValidToken(t *testing.T) {
 	mgr.StartTrial()
 
 	// Mint a token directly via the repo so we have the plaintext.
-	rec, plaintext, err := tokens.New("carol", "ci", "")
+	rec, plaintext, err := tokens.New("carol", "ci", roles.Admin)
 	if err != nil {
 		t.Fatalf("generate token: %v", err)
 	}

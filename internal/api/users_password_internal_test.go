@@ -137,7 +137,7 @@ func runSelfChange(t *testing.T, tc selfChangeCase) {
 // insertToken gives owner an API token.
 func insertToken(t *testing.T, db *database.DB, owner string) {
 	t.Helper()
-	rec, _, err := tokens.New(owner, "ci", "")
+	rec, _, err := tokens.New(owner, "ci", roles.Admin)
 	if err != nil {
 		t.Fatal(err)
 	}

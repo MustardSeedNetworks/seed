@@ -306,8 +306,17 @@ func runTokenList(cmd *cobra.Command, st tokenStore) error {
 		if !t.RevokedAt.IsZero() {
 			status = "revoked"
 		}
-		_, _ = fmt.Fprintf(table, "%s\t%s\t%s\t%s\t%s\t%s\t%s\n",
-			t.ID, t.Name, t.Owner, firstSet(t.Scope, "owner's role"), day(t.CreatedAt), day(t.LastUsedAt), status)
+		_, _ = fmt.Fprintf(
+			table,
+			"%s\t%s\t%s\t%s\t%s\t%s\t%s\n",
+			t.ID,
+			t.Name,
+			t.Owner,
+			firstSet(t.Scope, "none, no longer works"),
+			day(t.CreatedAt),
+			day(t.LastUsedAt),
+			status,
+		)
 	}
 	return table.Flush()
 }

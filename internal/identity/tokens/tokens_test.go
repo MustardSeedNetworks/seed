@@ -7,6 +7,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/MustardSeedNetworks/seed/internal/identity/roles"
 	"github.com/MustardSeedNetworks/seed/internal/identity/tokens"
 )
 
@@ -142,8 +143,14 @@ func TestService_HappyRevoke(t *testing.T) {
 
 func TestService_Resolve(t *testing.T) {
 	t.Parallel()
-	active := tokens.Record{ID: "live", OwnerUsername: "alice", TokenHash: "h-live"}
-	revoked := tokens.Record{ID: "dead", OwnerUsername: "alice", TokenHash: "h-dead", RevokedAt: time.Now()}
+	active := tokens.Record{ID: "live", OwnerUsername: "alice", Scope: roles.Admin, TokenHash: "h-live"}
+	revoked := tokens.Record{
+		ID:            "dead",
+		OwnerUsername: "alice",
+		Scope:         roles.Admin,
+		TokenHash:     "h-dead",
+		RevokedAt:     time.Now(),
+	}
 
 	tests := []struct {
 		name        string

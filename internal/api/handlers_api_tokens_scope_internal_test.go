@@ -3,6 +3,7 @@
 package api
 
 import (
+	"context"
 	"net/http"
 	"net/http/httptest"
 	"testing"
@@ -14,9 +15,8 @@ import (
 )
 
 // TestCallerRole_ClampsOnTokenScope proves the #1255 auth-time clamp:
-// X-Token-Scope below the owner's role caps the effective role; at or
-// above the owner's role is a no-op (no escalation possible); invalid
-// scope values are ignored rather than locking the token out.
+// a token scope below the owner's role caps the effective role; at or
+// above the owner's role is a no-op (no escalation possible).
 func TestCallerRole_ClampsOnTokenScope(t *testing.T) {
 	t.Parallel()
 	s, _, db := usersTestSetup(t) // seeds "admin"
@@ -32,7 +32,7 @@ func TestCallerRole_ClampsOnTokenScope(t *testing.T) {
 		// Admin owner gets clamped down by viewer-scoped token.
 		{"admin", "viewer", roles.Viewer, true, true},
 		{"admin", "operator", roles.Operator, true, true},
-		// No scope = inherit owner role; admin stays admin.
+		// A session has no token, so no cap.
 		{"admin", "", roles.Admin, true, false},
 		// Scope at owner's level is a no-op.
 		{"admin", "admin", roles.Admin, true, false},
@@ -40,8 +40,8 @@ func TestCallerRole_ClampsOnTokenScope(t *testing.T) {
 		{"operator1", "viewer", roles.Viewer, true, true},
 		// Scope above owner's role can't escalate — owner's role wins.
 		{"operator1", "admin", roles.Operator, true, false},
-		// Invalid scope is ignored, owner's role applies.
-		{"admin", "superuser", roles.Admin, true, false},
+		// A scope that is not a role gives none.
+		{"admin", "superuser", "", false, false},
 	}
 	for _, c := range cases {
 		req := newAuthedRequest(http.MethodGet, APIVersionPrefix+"/x", nil, c.owner)
@@ -52,6 +52,48 @@ func TestCallerRole_ClampsOnTokenScope(t *testing.T) {
 		if ok != c.wantOK || role != c.wantRole {
 			t.Errorf("callerRole(owner=%s,scope=%q) = (%q,%v), want (%q,%v)",
 				c.owner, c.scope, role, ok, c.wantRole, c.wantOK)
+		}
+	}
+}
+
+// A scope that names no role gives none, with a user store or without.
+func TestTokenScopeWithoutARoleGivesNoRights(t *testing.T) {
+	t.Parallel()
+	stored, _, _ := usersTestSetup(t)
+	for name, s := range map[string]*Server{"user store": stored, "no user store": {}} {
+		for scope, want := range map[string]string{"": "", "superuser": "", "Admin": "", roles.Viewer: roles.Viewer} {
+			req := newAuthedRequest(http.MethodPost, APIVersionPrefix+"/x", nil, "admin")
+			req = req.WithContext(auth.WithTokenScope(req.Context(), scope))
+			if role, ok := s.callerRole(req); role != want || ok != (want != "") {
+				t.Errorf("%s, scope %q: role %q, %v, want %q", name, scope, role, ok, want)
+			}
+			if s.callerIsAdmin(req) || s.callerEditsAlerting(req) {
+				t.Errorf("%s, scope %q: counts as an administrator or operator", name, scope)
+			}
+			if s.requireRole(httptest.NewRecorder(), req, roles.Viewer) != (want != "") {
+				t.Errorf("%s, scope %q: the write gate decides otherwise", name, scope)
+			}
+		}
+	}
+}
+
+// Reads ask for no role, so the token itself is refused.
+func TestTokenWithAnUnknownScopeIsRefused(t *testing.T) {
+	t.Parallel()
+	s, _, _ := usersTestSetup(t)
+	for scope, admitted := range map[string]bool{"": false, "superuser": false, "Admin": false, roles.Viewer: true} {
+		called := false
+		resolve := func(context.Context, string) (tokens.Record, bool) {
+			return tokens.Record{OwnerUsername: "admin", Scope: scope}, true
+		}
+		handler := apiTokenMiddleware(resolve, s.resolveClientID, s.proxies,
+			http.HandlerFunc(func(http.ResponseWriter, *http.Request) { called = true }))
+		req := httptest.NewRequest(http.MethodGet, APIVersionPrefix+"/devices", http.NoBody)
+		req.Header.Set("Authorization", "Bearer "+tokens.Prefix+"x")
+		w := httptest.NewRecorder()
+		handler.ServeHTTP(w, req)
+		if called != admitted || !admitted && w.Code != http.StatusUnauthorized {
+			t.Errorf("scope %q: admitted %v with %d, want %v", scope, called, w.Code, admitted)
 		}
 	}
 }
@@ -90,14 +132,14 @@ func TestAPITokenRepo_ScopeRoundtrips(t *testing.T) {
 	_, _, db := usersTestSetup(t)
 	repo := database.NewAPITokenRepository(db)
 
-	// Seed two tokens for "admin": one viewer-scoped, one inherits.
+	// Seed two tokens for "admin": one viewer-scoped, one from before scopes.
 	rec1 := tokens.Record{
 		ID: "t1", OwnerUsername: "admin", Name: "ci-readonly",
 		TokenHash: "hash1", Prefix: "sd_pat_abcde", Scope: roles.Viewer,
 	}
 	rec2 := tokens.Record{
 		ID: "t2", OwnerUsername: "admin", Name: "all-access",
-		TokenHash: "hash2", Prefix: "sd_pat_fghij", Scope: "",
+		TokenHash: "hash2", Prefix: "sd_pat_fghij", Scope: roles.Admin,
 	}
 	if err := repo.Insert(t.Context(), rec1); err != nil {
 		t.Fatalf("insert t1: %v", err)
@@ -114,15 +156,10 @@ func TestAPITokenRepo_ScopeRoundtrips(t *testing.T) {
 		t.Errorf("scope round-trip: got %q, want %q", got1.Scope, roles.Viewer)
 	}
 
-	got2, err := repo.FindActiveByHash(t.Context(), "hash2")
-	if err != nil {
-		t.Fatalf("find t2: %v", err)
+	// The list keeps the one without a scope, so that it can be revoked.
+	if _, err = db.Exec(t.Context(), `UPDATE api_tokens SET scope = NULL WHERE id = 't2'`); err != nil {
+		t.Fatal(err)
 	}
-	if got2.Scope != "" {
-		t.Errorf("empty-scope round-trip: got %q, want empty (NULL inherits)", got2.Scope)
-	}
-
-	// List preserves Scope on every row.
 	list, err := repo.ListByOwner(t.Context(), "admin")
 	if err != nil {
 		t.Fatalf("list: %v", err)
