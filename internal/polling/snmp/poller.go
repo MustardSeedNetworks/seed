@@ -8,6 +8,7 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/MustardSeedNetworks/seed/internal/engine"
@@ -25,6 +26,9 @@ var ErrCollectorNotRegistered = errors.New("collector not registered")
 // Starter the engine is never registered, and without a keyring it is never
 // built.
 var ErrNotRunning = errors.New("snmp poller is not running")
+
+// ErrResting is returned by PollNow for a target that is not to be asked now.
+var ErrResting = errors.New("the polling target rests")
 
 // PollerStorage is the narrowed surface the Poller needs from the
 // database layer. Tests inject a fake.
@@ -59,14 +63,19 @@ type Poller struct {
 	mu         sync.RWMutex
 	collectors map[string]Collector
 
+	// rests reports whether a target is not to be asked now, from memory; nil if none does.
+	rests func(*polling.Target) bool
+
+	pollsMu sync.Mutex
+	polls   map[*poll]struct{} // those under way
+
 	runMu   sync.Mutex
 	started bool
 	stopped bool
-	jobIDs  []string
 	// registered mirrors what the scheduler holds, keyed by job ID, so
 	// Reload can diff the table against the live set instead of
 	// re-registering everything on every API change.
-	registered map[string]*polling.Target
+	registered map[string]*targetJob
 
 	statusMu      sync.Mutex
 	lastChainAt   time.Time
@@ -88,8 +97,60 @@ func NewPoller(storage PollerStorage, sched pollerScheduler, logger *slog.Logger
 		storage:    storage,
 		scheduler:  sched,
 		collectors: make(map[string]Collector),
+		polls:      make(map[*poll]struct{}),
 	}
 }
+
+// SetRests sets what reports whether a target is not to be asked now. It is called before
+// each poll. When its answer may have changed, call EndResting.
+func (p *Poller) SetRests(rests func(*polling.Target) bool) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	p.rests = rests
+}
+
+func (p *Poller) resting(target *polling.Target) bool {
+	p.mu.RLock()
+	rests := p.rests
+	p.mu.RUnlock()
+	return rests != nil && rests(target)
+}
+
+// poll is one run of a target's collector chain.
+type poll struct {
+	target *polling.Target
+	cancel context.CancelFunc
+}
+
+// begin notes a poll of target, which endPolls can end from now on.
+func (p *Poller) begin(ctx context.Context, target *polling.Target) (context.Context, func()) {
+	ctx, cancel := context.WithCancel(ctx)
+	underWay := &poll{target: target, cancel: cancel}
+	p.pollsMu.Lock()
+	defer p.pollsMu.Unlock()
+	p.polls[underWay] = struct{}{}
+	return ctx, func() {
+		p.pollsMu.Lock()
+		defer p.pollsMu.Unlock()
+		delete(p.polls, underWay)
+		cancel()
+	}
+}
+
+// endPolls ends the polls under way of the targets that which reports.
+func (p *Poller) endPolls(which func(*polling.Target) bool) {
+	p.pollsMu.Lock()
+	defer p.pollsMu.Unlock()
+	for underWay := range p.polls {
+		if which(underWay.target) {
+			underWay.cancel()
+		}
+	}
+}
+
+// EndResting ends the polls under way of targets that rest. It needs no storage, so that
+// they end even if that does not answer.
+func (p *Poller) EndResting() { p.endPolls(p.resting) }
 
 // SetCredentialResolver supplies the resolver used to decrypt each target's
 // credentials at poll time. Without it every poll fails closed.
@@ -185,7 +246,7 @@ func (p *Poller) Start(ctx context.Context) error {
 		return err
 	}
 
-	p.registered = make(map[string]*polling.Target, len(targets))
+	p.registered = make(map[string]*targetJob, len(targets))
 	for _, t := range targets {
 		p.registerLocked(t)
 	}
@@ -193,7 +254,7 @@ func (p *Poller) Start(ctx context.Context) error {
 	p.scheduler.Start(ctx)
 	p.started = true
 	p.logger.InfoContext(ctx, "snmp poller started",
-		"targets", len(p.jobIDs),
+		"targets", len(p.registered),
 		"collectors", len(p.collectors),
 	)
 	return nil
@@ -232,7 +293,7 @@ func (p *Poller) Reload(ctx context.Context) error {
 		case !ok:
 			p.unregisterLocked(id)
 			removed++
-		case pollingIdentityChanged(current, want):
+		case pollingIdentityChanged(current.target, want):
 			p.unregisterLocked(id)
 			p.registerLocked(want)
 			changed++
@@ -257,23 +318,28 @@ func targetJobID(targetID string) string {
 func (p *Poller) registerLocked(t *polling.Target) {
 	job := &targetJob{poller: p, target: t}
 	p.scheduler.Register(job)
-	p.jobIDs = append(p.jobIDs, job.ID())
-	p.registered[job.ID()] = t
+	p.registered[job.ID()] = job
 }
 
+// unregisterLocked also ends a poll that is under way: the target may be another device's
+// address now.
 func (p *Poller) unregisterLocked(id string) {
 	p.scheduler.Unregister(id)
+	job := p.registered[id]
+	job.removed.Store(true)
+	p.endPolls(func(target *polling.Target) bool { return target == job.target })
 	delete(p.registered, id)
-	p.jobIDs = slices.DeleteFunc(p.jobIDs, func(candidate string) bool { return candidate == id })
 }
 
 // pollingIdentityChanged reports whether an update to a target changes
-// what or how the job polls. Name and status columns do not.
+// what, how or where the job polls. Name and status columns do not.
 func pollingIdentityChanged(a, b *polling.Target) bool {
 	return a.IPAddress != b.IPAddress ||
 		a.SNMPVersion != b.SNMPVersion ||
 		a.CredentialsID != b.CredentialsID ||
 		a.PollIntervalSec != b.PollIntervalSec ||
+		a.Found != b.Found || a.Network != b.Network ||
+		a.Superseded != b.Superseded || a.Unmatchable != b.Unmatchable ||
 		!slices.Equal(a.CollectorChain, b.CollectorChain)
 }
 
@@ -286,10 +352,9 @@ func (p *Poller) Stop(ctx context.Context) error {
 		return nil
 	}
 
-	for _, id := range p.jobIDs {
+	for id := range p.registered {
 		p.scheduler.Unregister(id)
 	}
-	p.jobIDs = nil
 	p.registered = nil
 	p.scheduler.Stop()
 	p.started = false
@@ -301,7 +366,7 @@ func (p *Poller) Stop(ctx context.Context) error {
 // PollNow runs target's collector chain once, outside its schedule, and
 // records the outcome exactly as a scheduled poll does. It is the operator's
 // "Test target", so the target need not be enabled: testing a paused target
-// before switching it on is the point.
+// before switching it on is the point. One that rests is refused with ErrResting.
 func (p *Poller) PollNow(ctx context.Context, target *polling.Target) error {
 	p.runMu.Lock()
 	running := p.started
@@ -309,8 +374,21 @@ func (p *Poller) PollNow(ctx context.Context, target *polling.Target) error {
 	if !running {
 		return ErrNotRunning
 	}
-	p.runChain(ctx, target)
-	return nil
+	return p.Ask(ctx, target, func(ctx context.Context) error {
+		p.runChain(ctx, target)
+		return nil
+	})
+}
+
+// Ask runs ask, which sends to target, unless target rests: then it returns ErrResting.
+// The context of ask ends when target comes to rest. It needs no running poller.
+func (p *Poller) Ask(ctx context.Context, target *polling.Target, ask func(context.Context) error) error {
+	ctx, end := p.begin(ctx, target)
+	defer end()
+	if p.resting(target) {
+		return ErrResting
+	}
+	return ask(ctx)
 }
 
 // runChain walks the target's collector chain. Each collector is
@@ -445,8 +523,9 @@ func wireTarget(t *polling.Target) Target {
 // target. Implements scheduler.Job by reaching into the poller for
 // dispatch.
 type targetJob struct {
-	poller *Poller
-	target *polling.Target
+	poller  *Poller
+	target  *polling.Target
+	removed atomic.Bool // not to be polled any more
 
 	// mu guards lastRun: the scheduler reads it from its tick loop while Run
 	// writes it on the job's own goroutine.
@@ -469,8 +548,15 @@ func (j *targetJob) NextRun(now time.Time) time.Time {
 	return j.lastRun.Add(time.Duration(j.target.PollIntervalSec) * time.Second)
 }
 
-// Run dispatches the target's collector chain.
+// Run dispatches the target's collector chain, until the target is removed or rests. One
+// that rests stays due, so that it is polled as soon as it does not.
 func (j *targetJob) Run(ctx context.Context) error {
+	ctx, end := j.poller.begin(ctx, j.target) // before the checks, so that none is missed
+	defer end()
+	if j.removed.Load() || j.poller.resting(j.target) {
+		return nil
+	}
+
 	j.mu.Lock()
 	j.lastRun = time.Now().UTC()
 	j.mu.Unlock()

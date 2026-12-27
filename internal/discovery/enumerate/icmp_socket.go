@@ -10,7 +10,6 @@ import (
 	"fmt"
 	"net"
 	"net/netip"
-	"runtime"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -134,14 +133,6 @@ func newICMPPinger(timeout time.Duration, ipv6Family bool, iface *net.Interface)
 
 	// Start the receiver goroutine
 	go p.receiver()
-
-	// Set finalizer to ensure cleanup if Close() is not called.
-	// This prevents goroutine leaks if the pinger is abandoned.
-	runtime.SetFinalizer(p, func(pinger *ICMPPinger) {
-		if closeErr := pinger.Close(); closeErr != nil {
-			logging.GetLogger().Debug("ICMPPinger finalizer close error", "error", closeErr)
-		}
-	})
 
 	return p, nil
 }

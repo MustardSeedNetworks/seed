@@ -1,6 +1,7 @@
 package enumerate
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"net"
@@ -31,7 +32,9 @@ type movingComputer struct {
 	address string      // of the device
 	before  []*ARPEntry // what the system still lists of the place before
 	noIP    bool
-	silent  bool // the device ignores ping
+	bits    int    // of the range, 24 if zero
+	gateway string // 192.0.2.1 if empty
+	silent  bool   // the device ignores ping
 	sweeps  int
 	started chan struct{} // receives when a sweep begins
 	stored  []discovery.DeviceSweep
@@ -87,7 +90,11 @@ func newMovingComputer(t *testing.T) *movingComputer {
 	m.nameLookups = nil
 	m.ndpScanner.read = func(string) ([]NDPNeighbor, error) { return nil, nil }
 	m.SetDBWriter(m)
-	m.SetGatewayLookup(func(string) (string, error) { return "192.0.2.1", nil })
+	m.SetGatewayLookup(func(string) (string, error) {
+		m.mu.Lock()
+		defer m.mu.Unlock()
+		return cmp.Or(m.gateway, "192.0.2.1"), nil
+	})
 	s := m.arpScanner
 	s.ownSubnet = func() (*net.IPNet, net.IP, error) {
 		m.mu.Lock()
@@ -95,7 +102,15 @@ func newMovingComputer(t *testing.T) *movingComputer {
 		if m.noIP {
 			return nil, nil, errors.New("no address")
 		}
-		return &net.IPNet{IP: net.IP{192, 0, 2, 0}, Mask: net.CIDRMask(24, 32)}, net.IP{192, 0, 2, 7}, nil
+		return &net.IPNet{
+			IP:   net.IP{192, 0, 2, 0},
+			Mask: net.CIDRMask(cmp.Or(m.bits, 24), 32),
+		}, net.IP{
+			192,
+			0,
+			2,
+			7,
+		}, nil
 	}
 	s.lookupAddr = func(context.Context, string) ([]string, error) { return nil, nil }
 	s.echo = func(ctx context.Context, ips []net.IP) ([]PingResult, error) {

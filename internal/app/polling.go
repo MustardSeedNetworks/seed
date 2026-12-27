@@ -74,3 +74,13 @@ func (a pollingTargetRepo) Delete(ctx context.Context, clientID, id string) erro
 	}
 	return repo.Delete(ctx, clientID, id)
 }
+
+func (a pollingTargetRepo) SetNetwork(
+	ctx context.Context, clientID, address, mac string, network polling.Network,
+) (bool, error) {
+	repo, err := a.repo()
+	if err != nil {
+		return false, err
+	}
+	return repo.SetNetwork(ctx, clientID, address, mac, network)
+}

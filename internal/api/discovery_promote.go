@@ -3,6 +3,7 @@ package api
 import (
 	"context"
 	"errors"
+	"slices"
 	"time"
 
 	"github.com/MustardSeedNetworks/seed/internal/app"
@@ -18,24 +19,36 @@ import (
 // SNMP into polling targets, so the topology is built from what discovery saw
 // rather than from a list typed in by hand (seed#2692).
 //
-// It only ever adds: an address that already has a target is left alone,
-// whether that target is the operator's, enabled or disabled. Like the
+// It only ever adds: an address that already has a target on this network, or one of
+// the operator's, is left alone, enabled or disabled. Like the
 // learner it runs after a sweep, because the sweep's result is its whole
 // input, and it is best-effort — a promotion that cannot write must not make
 // a scan look failed.
 func (s *Server) promoteDiscoveredDevices(
 	ctx context.Context, discovered []*discovery.DiscoveredDevice,
 ) {
-	if s.pollingTargets == nil || s.persistence() == nil {
+	if s.pollingTargets == nil || s.persistence() == nil || s.where == nil {
 		return
 	}
-
-	devices := promotionViews(discovered)
-	if len(devices) == 0 {
-		return
-	}
-
 	logger := logging.FromContext(ctx)
+	here := s.where.SweptHere()
+	if here.Prefix == "" {
+		logger.DebugContext(ctx, "Discovered devices not promoted, as the network is not known")
+		return
+	}
+	discovered = slices.DeleteFunc(slices.Clone(discovered), func(device *discovery.DiscoveredDevice) bool {
+		return device == nil || !s.where.HasAddress(device)
+	})
+	if len(discovered) == 0 {
+		return
+	}
+	var heard []targets.Heard
+	for _, device := range discovered {
+		if device.MAC != "" {
+			heard = append(heard, targets.Heard{Address: device.IP, MAC: device.MAC})
+		}
+	}
+	devices := promotionViews(discovered)
 
 	clientID, err := discovery.SingleClientID(ctx, app.NewClientIDLister(s.persistence()))
 	if err != nil {
@@ -56,7 +69,7 @@ func (s *Server) promoteDiscoveredDevices(
 		})
 	}
 
-	created, err := s.pollingTargets.CreateMissing(ctx, clientID, candidates)
+	promoted, err := s.pollingTargets.CreateMissing(ctx, clientID, polling.Network(here), heard, candidates)
 	var limitErr targets.LimitError
 	switch {
 	case err == nil:
@@ -69,14 +82,16 @@ func (s *Server) promoteDiscoveredDevices(
 		logger.WarnContext(ctx, "Some discovered devices could not be promoted",
 			"error", err)
 	}
-	if created > 0 {
-		// The live poller reads its target list once and reloads when the
-		// list changes, exactly as the create handler does. Without this the
-		// promoted targets sit in the table until the next restart, and the
-		// topology the promotion exists to fill stays empty.
+	for _, target := range promoted.Created {
+		logger.InfoContext(ctx, "Polling target added", "target_id", target.ID, "address", target.IPAddress,
+			"by", "scan", "network", here.Prefix, "gateway", here.GatewayMAC)
+	}
+	// The live poller reads its target list once and reloads when the
+	// list changes, exactly as the create handler does. Without this the
+	// promoted targets sit in the table until the next restart, and the
+	// topology the promotion exists to fill stays empty.
+	if len(promoted.Created) > 0 || promoted.Settled > 0 {
 		s.reloadSNMPPoller(ctx)
-		logger.InfoContext(ctx, "Promoted SNMP-answering devices to polling targets",
-			"created", created, "answered", len(devices))
 	}
 }
 

@@ -41,6 +41,15 @@ polling target, or an interface such a target reports. Devices Seed discovers
 on the LAN are a count, never one series each, so who joins the network
 cannot grow the series count.
 
+A target that a scan added is polled on the network it was found on only, and
+has no samples while this computer is on another one. Seed tells networks apart
+by their address range and the MAC address of the router. Two sites with the
+same range whose redundant routers also share the same virtual MAC address look
+like one: there, add the targets by hand, or disable them at the other site.
+If a router takes the place of another with the same IP address and range,
+without a loss of the link, the change shows once this computer has learned the
+new MAC address.
+
 | Metric | Labels | Meaning |
 | --- | --- | --- |
 | `seed_probe_up` | `probe_id`, `kind`, `name` | 1 when the probe's most recent run succeeded. |

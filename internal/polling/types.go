@@ -36,21 +36,49 @@ func Answered(status string) bool {
 // the JSON column. Last* fields record the most recent poll's outcome
 // and feed the operator-facing target status.
 type Target struct {
-	ID              string    `json:"id"`
-	ClientID        string    `json:"clientId"`
-	Name            string    `json:"name"`
-	IPAddress       string    `json:"ipAddress"`
-	SNMPVersion     string    `json:"snmpVersion"`
-	CredentialsID   string    `json:"credentialsId,omitempty"`
-	PollIntervalSec int       `json:"pollIntervalSeconds"`
-	Enabled         bool      `json:"enabled"`
-	CollectorChain  []string  `json:"collectorChain"`
-	LastPolledAt    time.Time `json:"lastPolledAt,omitzero"`
-	LastSuccessAt   time.Time `json:"lastSuccessAt,omitzero"`
-	LastStatus      string    `json:"lastStatus,omitempty"`
-	LastError       string    `json:"lastError,omitempty"`
-	CreatedAt       time.Time `json:"createdAt"`
-	UpdatedAt       time.Time `json:"updatedAt"`
+	ID              string   `json:"id"`
+	ClientID        string   `json:"clientId"`
+	Name            string   `json:"name"`
+	IPAddress       string   `json:"ipAddress"`
+	SNMPVersion     string   `json:"snmpVersion"`
+	CredentialsID   string   `json:"credentialsId,omitempty"`
+	PollIntervalSec int      `json:"pollIntervalSeconds"`
+	Enabled         bool     `json:"enabled"`
+	CollectorChain  []string `json:"collectorChain"`
+	Found           bool     `json:"found"`      // a scan added it, so it is polled on Network only
+	Network         Network  `json:"network"`    // the zero value until a scan has heard its device
+	DeviceMAC       string   `json:"deviceMac"`  // of the device it was found for, "" if not known
+	Superseded      bool     `json:"superseded"` // found, but a person added one for the address as well
+	// Unmatchable is a found target without a network whose device has no MAC address that
+	// Seed knows, so that no scan can tell whether it is the one.
+	Unmatchable   bool      `json:"unmatchable"`
+	LastPolledAt  time.Time `json:"lastPolledAt,omitzero"`
+	LastSuccessAt time.Time `json:"lastSuccessAt,omitzero"`
+	LastStatus    string    `json:"lastStatus,omitempty"`
+	LastError     string    `json:"lastError,omitempty"`
+	CreatedAt     time.Time `json:"createdAt"`
+	UpdatedAt     time.Time `json:"updatedAt"`
+}
+
+// Rest is why a target that a scan found is not polled now. It is neither up nor down then.
+type Rest string
+
+// The reasons to rest.
+const (
+	RestNone       Rest = ""
+	RestSuperseded Rest = "superseded" // a person added a target for the address
+	RestUnheard    Rest = "unheard"    // no scan has heard the device since the update to networks
+	RestUnmatched  Rest = "unmatched"  // from before that update, and no scan can tell the device
+	RestUndecided  Rest = "undecided"  // it is not known yet which network this is
+	RestRouter     Rest = "router"     // the MAC address of the router is not known yet
+	RestElsewhere  Rest = "elsewhere"  // it was found on another network
+)
+
+// Network is a network as this computer sees it: the range of its interface, and the MAC
+// address of the gateway, discovery.NoGateway if there is none.
+type Network struct {
+	Prefix     string `json:"prefix"`
+	GatewayMAC string `json:"gatewayMac"`
 }
 
 // ErrCredentialsNotFound is returned when a credentials lookup misses.

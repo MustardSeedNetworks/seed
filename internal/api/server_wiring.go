@@ -119,6 +119,7 @@ func (s *Server) initCaptureServices(cfg *config.Config) {
 		cfg.NetworkDiscovery.OUIFilePath,
 		enumerate.WithCapture(captureOpener),
 	)
+	s.where = s.deviceDisc
 	if cfg.NetworkDiscovery.OUIMaxAge > 0 {
 		go s.deviceDisc.RefreshOUI(cfg.NetworkDiscovery.OUIFilePath, cfg.NetworkDiscovery.OUIMaxAge)
 	}

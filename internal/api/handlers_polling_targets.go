@@ -29,11 +29,13 @@ import (
 	"encoding/json"
 	"errors"
 	"net/http"
+	"strconv"
 	"strings"
 	"time"
 
 	"github.com/MustardSeedNetworks/roots/pkg/apierr"
 	"github.com/MustardSeedNetworks/roots/pkg/authlog"
+	"github.com/MustardSeedNetworks/roots/pkg/logsafe"
 
 	"github.com/MustardSeedNetworks/seed/internal/auth"
 	"github.com/MustardSeedNetworks/seed/internal/logging"
@@ -73,12 +75,14 @@ type PollingTargetResponse struct {
 	PollIntervalSec int      `json:"pollIntervalSeconds"`
 	Enabled         bool     `json:"enabled"`
 	CollectorChain  []string `json:"collectorChain"`
-	LastStatus      string   `json:"lastStatus"`
-	LastError       string   `json:"lastError"`
-	LastPolledAt    string   `json:"lastPolledAt,omitempty"`
-	LastSuccessAt   string   `json:"lastSuccessAt,omitempty"`
-	CreatedAt       string   `json:"createdAt"`
-	UpdatedAt       string   `json:"updatedAt"`
+	// Rest is why a target that a scan found is not polled now, absent for one that is.
+	Rest          polling.Rest `json:"rest,omitempty"          jsonschema:"enum=superseded,enum=unheard,enum=unmatched,enum=undecided,enum=router,enum=elsewhere"`
+	LastStatus    string       `json:"lastStatus"`
+	LastError     string       `json:"lastError"`
+	LastPolledAt  string       `json:"lastPolledAt,omitempty"`
+	LastSuccessAt string       `json:"lastSuccessAt,omitempty"`
+	CreatedAt     string       `json:"createdAt"`
+	UpdatedAt     string       `json:"updatedAt"`
 }
 
 // PollingTargetListResponse is the GET /polling-targets envelope.
@@ -144,7 +148,7 @@ func (s *Server) listPollingTargets(w http.ResponseWriter, r *http.Request) {
 	}
 	apierr.WriteJSON(w, r, logger, http.StatusOK, PollingTargetListResponse{
 		Count:   len(list),
-		Targets: encodePollingTargets(list),
+		Targets: s.encodePollingTargets(list),
 	})
 }
 
@@ -159,7 +163,7 @@ func (s *Server) getPollingTarget(w http.ResponseWriter, r *http.Request, id str
 		writePollingError(w, r, err, "Failed to load target")
 		return
 	}
-	apierr.WriteJSON(w, r, logger, http.StatusOK, encodePollingTarget(target))
+	apierr.WriteJSON(w, r, logger, http.StatusOK, s.encodePollingTarget(target))
 }
 
 func (s *Server) createPollingTarget(w http.ResponseWriter, r *http.Request) {
@@ -194,9 +198,11 @@ func (s *Server) createPollingTarget(w http.ResponseWriter, r *http.Request) {
 		writePollingError(w, r, createErr, "Failed to create target")
 		return
 	}
+	logger.InfoContext(r.Context(), "Polling target added", "target_id", target.ID,
+		"address", logsafe.String(target.IPAddress), "by", auth.UsernameFromContext(r.Context()))
 	s.reloadSNMPPoller(r.Context())
 	w.Header().Set("Location", pollingTargetsPath+"/"+target.ID)
-	apierr.WriteJSON(w, r, logger, http.StatusOK, encodePollingTarget(target))
+	apierr.WriteJSON(w, r, logger, http.StatusOK, s.encodePollingTarget(target))
 }
 
 func (s *Server) updatePollingTarget(w http.ResponseWriter, r *http.Request, id string) {
@@ -228,7 +234,7 @@ func (s *Server) updatePollingTarget(w http.ResponseWriter, r *http.Request, id 
 		return
 	}
 	s.reloadSNMPPoller(r.Context())
-	apierr.WriteJSON(w, r, logger, http.StatusOK, encodePollingTarget(current))
+	apierr.WriteJSON(w, r, logger, http.StatusOK, s.encodePollingTarget(current))
 }
 
 func (s *Server) deletePollingTarget(w http.ResponseWriter, r *http.Request, id string) {
@@ -268,12 +274,18 @@ func (s *Server) handlePollingTargetPoll(w http.ResponseWriter, r *http.Request)
 		writeErr(w, r, pollerNotRunningErr(nil))
 		return
 	}
+	if s.refuseResting(w, r, target) {
+		return
+	}
 	ctx, cancel := context.WithTimeout(r.Context(), pollNowTimeout)
 	defer cancel()
 	if pollErr := s.snmpPoller.PollNow(ctx, target); pollErr != nil {
 		if errors.Is(pollErr, snmppoller.ErrNotRunning) {
 			writeErr(w, r, pollerNotRunningErr(pollErr))
 			return
+		}
+		if errors.Is(pollErr, snmppoller.ErrResting) && s.refuseResting(w, r, target) {
+			return // the network was left just now
 		}
 		writeErr(w, r, apierr.Wrap(
 			pollErr,
@@ -288,7 +300,7 @@ func (s *Server) handlePollingTargetPoll(w http.ResponseWriter, r *http.Request)
 		writePollingError(w, r, err, "Failed to load target")
 		return
 	}
-	apierr.WriteJSON(w, r, logger, http.StatusOK, encodePollingTarget(polled))
+	apierr.WriteJSON(w, r, logger, http.StatusOK, s.encodePollingTarget(polled))
 }
 
 func pollerNotRunningErr(cause error) *apierr.Error {
@@ -301,6 +313,7 @@ func pollerNotRunningErr(cause error) *apierr.Error {
 // 404, a repo validation error → 400 with its message, anything else → 500.
 func writePollingError(w http.ResponseWriter, r *http.Request, err error, genericMsg string) {
 	var ve targets.ValidationError
+	var taken targets.AddressTakenError
 	switch {
 	case errors.Is(err, targets.ErrInvalidAddress):
 		writeErr(w, r, localErr(r, apierr.InvalidInput,
@@ -318,6 +331,10 @@ func writePollingError(w http.ResponseWriter, r *http.Request, err error, generi
 				"Check the id against the polling targets list; the target may have been deleted.",
 			),
 		)
+	case errors.As(err, &taken):
+		writeErr(w, r, apierr.New(apierr.Conflict,
+			"The polling target "+strconv.Quote(taken.Name)+" already has this address",
+			"Edit that target, or delete it first."))
 	case errors.As(err, &ve):
 		writeErr(
 			w,
@@ -375,7 +392,7 @@ func inputToTarget(in *PollingTargetRequest, id, clientID string) *polling.Targe
 
 // encodePollingTarget shapes the domain row into its wire form. A row whose
 // stored chain is empty answers [] rather than null.
-func encodePollingTarget(t *polling.Target) PollingTargetResponse {
+func (s *Server) encodePollingTarget(t *polling.Target) PollingTargetResponse {
 	chain := t.CollectorChain
 	if chain == nil {
 		chain = []string{}
@@ -391,6 +408,7 @@ func encodePollingTarget(t *polling.Target) PollingTargetResponse {
 		PollIntervalSec: t.PollIntervalSec,
 		Enabled:         t.Enabled,
 		CollectorChain:  chain,
+		Rest:            s.targetRest(t),
 		LastStatus:      t.LastStatus,
 		LastError:       t.LastError,
 		LastPolledAt:    formatTime(t.LastPolledAt),
@@ -400,10 +418,10 @@ func encodePollingTarget(t *polling.Target) PollingTargetResponse {
 	}
 }
 
-func encodePollingTargets(targets []*polling.Target) []PollingTargetResponse {
+func (s *Server) encodePollingTargets(targets []*polling.Target) []PollingTargetResponse {
 	out := make([]PollingTargetResponse, 0, len(targets))
 	for _, t := range targets {
-		out = append(out, encodePollingTarget(t))
+		out = append(out, s.encodePollingTarget(t))
 	}
 	return out
 }

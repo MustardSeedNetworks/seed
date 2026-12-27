@@ -192,6 +192,10 @@ func (s *Server) stopServices(ctx context.Context) {
 		stopPart(ctx, "discovery service", noError(disc.Stop))
 	}
 
+	if devices := s.deviceDiscovery(); devices != nil {
+		stopPart(ctx, "watch for the network", noError(devices.StopFollowing))
+	}
+
 	if rogue := s.rogueDetector(); rogue != nil {
 		stopPart(ctx, "rogue DHCP detector", rogue.Stop)
 	}

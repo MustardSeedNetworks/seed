@@ -79,6 +79,7 @@ func (d *DeviceDiscovery) StartOver() bool {
 	d.mu.Unlock()
 	d.arpScanner.noteLeftOvers(d.gateway())
 	d.ndpScanner.noteLeftOvers(d.GetInterfaceName())
+	d.locate()
 	return scanning
 }
 
@@ -113,6 +114,7 @@ func (d *DeviceDiscovery) linkDown() bool {
 // called with mu held.
 func (d *DeviceDiscovery) leaveNetwork() {
 	d.linkUp, d.undecided = time.Now(), true
+	d.leaveHere()
 	d.changeNetwork()
 	d.arpScanner.leftOvers.doubt()
 	d.ndpScanner.leftOvers.doubt()
@@ -260,12 +262,13 @@ func untilStopped(ctx, life context.Context) (context.Context, func()) {
 // judgeNetwork forgets the addresses of the network before if the sweep that began at
 // began was on another one. Must be called with mu held.
 func (d *DeviceDiscovery) judgeNetwork(networks sweepNetworks, gateway string, began time.Time) {
-	now := place{prefix: networks.own, gatewayMAC: networks.gatewayMAC}
+	now := discovery.DeviceNetwork{Prefix: networks.own, GatewayMAC: networks.gatewayMAC}
+	here := discovery.DeviceNetwork{Prefix: networks.own, GatewayMAC: networks.router}
 	if d.contested(gateway) {
-		now.gatewayMAC = "" // one of two
+		now.GatewayMAC, here.GatewayMAC = "", "" // one of two
 	}
-	if d.place.another(now) {
-		logging.GetLogger().Info("The computer is on another network", "range", now.prefix, "gateway", gateway)
+	if d.place.Match(now) == discovery.AnotherNetwork {
+		logging.GetLogger().Info("The computer is on another network", "range", now.Prefix, "gateway", gateway)
 		d.forgetAddresses(began)
 		if !d.undecided { // otherwise they were dropped when the link came up
 			d.mdnsListener.Forget()
@@ -274,8 +277,10 @@ func (d *DeviceDiscovery) judgeNetwork(networks sweepNetworks, gateway string, b
 			d.conflicts = nil // of the network before
 		}
 	}
-	d.place = d.place.with(now)
+	d.place = d.place.With(now)
 	d.undecided = false
+	d.setHere(d.here.With(here))
+	d.sweptHere = d.here
 }
 
 // notePresent tells the profiler where somebody is. Must be called with mu held.
