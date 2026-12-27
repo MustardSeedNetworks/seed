@@ -437,7 +437,7 @@ func TestAnEntryOfTheNetworkBeforeDoesNotCount(t *testing.T) {
 		m := newMovingComputer(t)
 		s := m.arpScanner
 		require.NoError(t, m.Scan(t.Context()))
-		s.doubtNeighbours()
+		s.leftOvers.doubt()
 		s.noteLeftOvers("192.0.2.1")
 		require.Empty(t, s.neighboursHeardDuring(func() { time.Sleep(2 * neighbourPoll) }))
 		s.swept = map[string]bool{"192.0.2.2": false}
@@ -479,7 +479,7 @@ func TestAllAreInDoubtUntilTheTableIsRead(t *testing.T) {
 		require.True(t, s.leftOver(entry))
 
 		s.readNeighbours = func() ([]*ARPEntry, error) {
-			s.doubtNeighbours() // the network changes again
+			s.leftOvers.doubt() // the network changes again
 			return nil, nil
 		}
 		s.noteLeftOvers("")

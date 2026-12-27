@@ -78,6 +78,7 @@ func (d *DeviceDiscovery) StartOver() bool {
 	scanning := d.scanning
 	d.mu.Unlock()
 	d.arpScanner.noteLeftOvers(d.gateway())
+	d.ndpScanner.noteLeftOvers(d.GetInterfaceName())
 	return scanning
 }
 
@@ -113,7 +114,8 @@ func (d *DeviceDiscovery) linkDown() bool {
 func (d *DeviceDiscovery) leaveNetwork() {
 	d.linkUp, d.undecided = time.Now(), true
 	d.changeNetwork()
-	d.arpScanner.doubtNeighbours()
+	d.arpScanner.leftOvers.doubt()
+	d.ndpScanner.leftOvers.doubt()
 	d.mdnsListener.Forget()
 	if d.profiler != nil {
 		d.profiler.Pause()

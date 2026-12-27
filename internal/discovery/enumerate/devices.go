@@ -270,7 +270,7 @@ func (d *DeviceDiscovery) SetInterface(name string) error {
 			d.profiler.Pause()
 		}
 	}
-	d.arpScanner.doubtNeighbours()
+	d.arpScanner.leftOvers.doubt()
 	d.mu.Unlock()
 	d.arpScanner.noteLeftOvers("")
 
