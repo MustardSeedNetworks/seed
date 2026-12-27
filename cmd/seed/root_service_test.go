@@ -71,10 +71,12 @@ func TestDaemonPathsNameEverySource(t *testing.T) {
 			`os.Getenv("SEED_CONFIG_PATH")`,
 			`os.Getenv("SEED_TLS_CERT_FILE")`,
 			`os.Getenv("SEED_TLS_KEY_FILE")`,
+			// The same three, where a command follows the Windows service.
+			`os.Getenv(configPathEnv)`, `os.Getenv(certFileEnv)`, `os.Getenv(keyFileEnv)`,
 		}
 		saysSomethingElse := []string{
 			`os.Getenv("INVOCATION_ID")`, `os.Getenv("NOTIFY_SOCKET")`, `os.Getenv("XPC_SERVICE_NAME")`,
-			`os.Getenv("SEED_HTTPS_PORT")`, `os.Getenv("SEED_PUBLIC_ORIGIN")`,
+			`os.Getenv("SEED_HTTPS_PORT")`, `os.Getenv(httpsPortEnv)`, `os.Getenv("SEED_PUBLIC_ORIGIN")`,
 			`os.Getenv("SEED_FLOW_BIND")`, `os.Getenv("SEED_SNMP_TRAP_BIND")`, `os.Getenv("SEED_SYSLOG_BIND")`,
 			`os.Getenv("SEED_MICROBURST_IFACE")`, `os.Getenv("SEED_VOIP_IFACE")`,
 			`os.Getenv(dekEnvVar)`, `os.Getenv(keyringEnv)`, // the key itself
