@@ -179,13 +179,6 @@ type IPv6Address struct {
 	Address string
 }
 
-// DeviceNetwork is a network that Seed can tell from others, also at another site
-// with the same addresses.
-type DeviceNetwork struct {
-	Prefix     string // swept at once: a /24 or less
-	GatewayMAC string
-}
-
 // Hearing says where a sweep heard a device, the zero network where Seed cannot tell
 // it, and whether it answered SNMP only.
 type Hearing struct {

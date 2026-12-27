@@ -261,9 +261,12 @@ function AlertCounts({ counts }: { counts: DeviceGroupAlertCounts }): JSX.Elemen
  * some did not) and open alerts are both worth a look, but they are different
  * news, so each keeps its own label. Never polled is unknown, never healthy.
  */
-type MemberCondition = 'ok' | 'alerts' | 'partial' | 'failing' | 'unknown';
+type MemberCondition = 'ok' | 'alerts' | 'partial' | 'failing' | 'resting' | 'unknown';
 
 function memberCondition(member: DeviceGroupMemberResponse): MemberCondition {
+  if (member.target.enabled && member.target.rest) {
+    return 'resting';
+  }
   if (!member.target.enabled || !member.target.lastPolledAt) {
     return 'unknown';
   }
@@ -281,6 +284,7 @@ const MEMBER_TONE: Record<MemberCondition, StatusTone> = {
   alerts: 'warning',
   partial: 'warning',
   failing: 'error',
+  resting: 'unknown',
   unknown: 'unknown',
 };
 
@@ -289,6 +293,7 @@ const MEMBER_CONDITION_LABEL = {
   alerts: 'deviceGroups.memberState.alerts',
   partial: 'deviceGroups.memberState.partial',
   failing: 'deviceGroups.memberState.failing',
+  resting: 'deviceGroups.memberState.resting',
   unknown: 'deviceGroups.memberState.unknown',
 } as const satisfies Record<MemberCondition, string>;
 
@@ -380,10 +385,10 @@ function memberPoll(
   if (!target.lastPolledAt) {
     return t('pollingTargets.noPollYet');
   }
-  if (target.lastStatus === 'partial') {
+  if (!target.rest && target.lastStatus === 'partial') {
     return target.lastError || t('pollingTargets.lastPollPartial');
   }
-  if (target.lastStatus !== 'ok') {
+  if (!target.rest && target.lastStatus !== 'ok') {
     return target.lastError || t('pollingTargets.lastPollFailed');
   }
   return t('deviceGroups.polledAt', {

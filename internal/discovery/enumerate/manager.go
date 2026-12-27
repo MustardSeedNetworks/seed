@@ -170,7 +170,7 @@ func (m *Manager) tellCaptures() {
 //   - Requires elevated privileges (CAP_NET_RAW on Linux, admin/root otherwise)
 //
 // Common failure scenarios:
-//   - Insufficient privileges (run with sudo or CAP_NET_RAW capability)
+//   - Insufficient privileges (no CAP_NET_RAW capability)
 //   - Interface does not exist or is down
 //   - Interface does not support packet capture (some virtual/loopback interfaces)
 //   - Another process has exclusive access to the interface

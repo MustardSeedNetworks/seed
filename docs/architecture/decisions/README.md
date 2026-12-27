@@ -47,6 +47,7 @@ See the [Re-Architecture Blueprint](../RE_ARCHITECTURE_BLUEPRINT.md) for the ful
 | [0037](0037-in-place-update.md) | In-place update — opt-in, a root-owned trigger, and a run lock | Accepted |
 | [0038](0038-restored-state-keeps-current-access.md) | A restored database keeps the current access settings | Accepted |
 | [0039](0039-audit-log-keeps-no-secret.md) | The audit log keeps what changed, without what can be a secret | Accepted |
+| [0040](0040-commands-work-as-the-service-account.md) | Commands work as the service account | Accepted |
 
 Fleet decisions recorded outside this repository: the API style. Seed, stem and
 niac serve REST/JSON over roots' shared route registrar, and trellis

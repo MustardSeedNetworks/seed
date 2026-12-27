@@ -20,6 +20,7 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/MustardSeedNetworks/seed/internal/api"
+	"github.com/MustardSeedNetworks/seed/internal/config"
 	"github.com/MustardSeedNetworks/seed/internal/fsutil"
 	"github.com/MustardSeedNetworks/seed/internal/license"
 	"github.com/MustardSeedNetworks/seed/internal/support"
@@ -31,7 +32,11 @@ const (
 	// mailed, and the last few megabytes hold the failure.
 	bundleLogBytes = 4 << 20
 	keyringEnv     = "SEED_CREDENTIAL_KEY"
+	// maxBundleConfig is more than any config the daemon writes.
+	maxBundleConfig = 16 << 20
 )
+
+var errNotRegular = errors.New("it is a link or not a regular file")
 
 func initSupportBundleCmd(state *cliState) {
 	bundleCmd := &cobra.Command{
@@ -82,20 +87,33 @@ func runSupportBundle(cmd *cobra.Command, state *cliState) error {
 			"The config cannot be used, so the bundle leaves it out: %v\n", in.problem)
 	}
 	now := time.Now().UTC()
-	files, secrets, err := collectBundle(cmd, in, now)
+	file, err := createOperatorFile(output, "seed-support-"+now.Format(archiveTime))
 	if err != nil {
 		return err
 	}
-	output, err = writeArchive(output, "seed-support-"+now.Format(archiveTime), func(w io.Writer) error {
-		return support.WriteBundle(w, files, secrets)
-	})
-	if err != nil {
+	count, err := writeSupportBundle(cmd, in, file, now)
+	if err = file.finish(err); err != nil {
 		return err
 	}
 	_, err = fmt.Fprintf(cmd.OutOrStdout(),
 		"Support bundle written to %s (%d files). Read it before you send it: it is redacted, not anonymised.\n",
-		output, len(files))
+		file.path, count)
 	return err
+}
+
+func writeSupportBundle(cmd *cobra.Command, in foundInstall, w io.Writer, now time.Time) (int, error) {
+	// Only root has rights to give up. Anyone else gets what they can read, also
+	// on a host where Seed never ran.
+	if os.Geteuid() == 0 {
+		if err := in.layout.actAsOwner(); err != nil {
+			return 0, err
+		}
+	}
+	files, secrets, err := collectBundle(cmd, in, now)
+	if err != nil {
+		return 0, err
+	}
+	return len(files), support.WriteBundle(w, files, secrets)
 }
 
 // bundleManifest is the bundle's first file: what ran, on what, when, and
@@ -214,15 +232,7 @@ type redactedDoc struct {
 // file is reported as not found rather than failing the bundle: a host where
 // seed never ran is exactly the host support gets asked about.
 func redactedConfig(configPath string) (redactedDoc, bool, error) {
-	root, base, err := fsutil.RootAt(configPath)
-	if errors.Is(err, os.ErrNotExist) {
-		return redactedDoc{}, false, nil
-	}
-	if err != nil {
-		return redactedDoc{}, false, fmt.Errorf("open %s: %w", configPath, err)
-	}
-	defer func() { _ = root.Close() }()
-	raw, err := root.ReadFile(base)
+	raw, err := config.ReadForCommand(configPath, maxBundleConfig)
 	if errors.Is(err, os.ErrNotExist) {
 		return redactedDoc{}, false, nil
 	}
@@ -245,7 +255,7 @@ func readLogTail(logFile string) ([]byte, bool, error) {
 		return nil, false, fmt.Errorf("open %s: %w", logFile, err)
 	}
 	defer func() { _ = root.Close() }()
-	file, err := root.Open(base)
+	file, err := openRegular(root, base)
 	if errors.Is(err, os.ErrNotExist) {
 		return nil, false, nil
 	}
@@ -258,6 +268,29 @@ func readLogTail(logFile string) ([]byte, bool, error) {
 		return nil, false, fmt.Errorf("read %s: %w", logFile, err)
 	}
 	return data, true, nil
+}
+
+// openRegular opens a file without waiting for what is not one, such as a pipe.
+func openRegular(root *os.Root, name string) (*os.File, error) {
+	info, err := root.Lstat(name)
+	if err != nil {
+		return nil, err
+	}
+	if !info.Mode().IsRegular() {
+		return nil, errNotRegular
+	}
+	file, err := securedir.OpenForBackup(root, name)
+	if err != nil {
+		return nil, err
+	}
+	opened, err := file.Stat()
+	if err == nil && !opened.Mode().IsRegular() {
+		err = errNotRegular
+	}
+	if err != nil {
+		return nil, errors.Join(err, file.Close())
+	}
+	return file, nil
 }
 
 // ambientSecrets are credentials that live outside the config file but can
@@ -292,41 +325,4 @@ func osRelease() string {
 		}
 	}
 	return ""
-}
-
-// writeArchive creates the archive that createArchive names, so that only the
-// operator and the system's administrators can open it: a bundle describes the
-// host and a backup holds its keys. It returns the archive's path. The archive
-// is removed again if the write fails, because an operator must never mail a
-// truncated bundle believing it complete.
-func writeArchive(output, stem string, write func(io.Writer) error) (string, error) {
-	file, output, err := createArchive(output, stem)
-	if err != nil {
-		return "", err
-	}
-	writeErr := write(file)
-	closeErr := file.Close()
-	if failed := errors.Join(writeErr, closeErr); failed != nil {
-		_ = os.Remove(output)
-		return "", fmt.Errorf("write %s: %w", output, failed)
-	}
-	return output, nil
-}
-
-// createArchive creates the archive at output, which must not exist. Without an
-// output it is named stem, with a number behind it if that is taken: two can be
-// made within the second that stem names.
-func createArchive(output, stem string) (*os.File, string, error) {
-	if output == "" {
-		file, path, err := securedir.CreateNextFile(stem, archiveSuffix, serviceDirs())
-		if err != nil {
-			return nil, "", fmt.Errorf("create %s: %w", stem+archiveSuffix, err)
-		}
-		return file, path, nil
-	}
-	file, err := securedir.CreateFile(output, serviceDirs())
-	if err != nil {
-		return nil, "", fmt.Errorf("create %s: %w", output, err)
-	}
-	return file, output, nil
 }

@@ -36,8 +36,18 @@ func TestServeRefusesADatabaseItCannotOpen(t *testing.T) {
 		t.Fatal(err)
 	}
 
+	// The restore before it was killed.
+	left := filepath.Join(runDir, restoreDirPrefix+"4711")
+	if err := os.Mkdir(left, 0o700); err != nil {
+		t.Fatal(err)
+	}
+
 	requireRefusedStart(t, bin, runDir,
-		"seed.db", "file is not a database", "seed restore FILE", "database.open_failed")
+		"seed.db", "file is not a database", "seed restore FILE", "database.open_failed",
+		"restore.leftovers_removed", filepath.Base(left))
+	if _, err := os.Stat(left); !errors.Is(err, os.ErrNotExist) {
+		t.Errorf("the interrupted restore's folder is still there (%v)", err)
+	}
 	matches, err := filepath.Glob(dbPath + "*")
 	if err != nil {
 		t.Fatal(err)

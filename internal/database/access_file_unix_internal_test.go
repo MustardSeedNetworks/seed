@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 	"syscall"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/require"
 )
@@ -52,6 +53,30 @@ func TestRecheckFindsAReplacedFile(t *testing.T) {
 	require.NoError(t, os.Rename(path, path+".judged"))
 	require.NoError(t, os.WriteFile(path, []byte("two"), 0o600))
 	require.ErrorIs(t, held.recheck(), ErrLinkedDatabase)
+}
+
+// TestNothingWaitsForAPipe: SQLite would, until somebody writes to it.
+func TestNothingWaitsForAPipe(t *testing.T) {
+	t.Parallel()
+	for name, open := range map[string]func(path string) error{
+		"open":         func(path string) error { _, err := Open(path); return err },
+		"open as is":   func(path string) error { _, err := OpenAsIs(path); return err },
+		"refuse newer": func(path string) error { return RefuseNewer(t.Context(), path) },
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			path := filepath.Join(t.TempDir(), "seed.db")
+			require.NoError(t, syscall.Mkfifo(path, 0o600))
+			ended := make(chan error, 1)
+			go func() { ended <- open(path) }()
+			select {
+			case err := <-ended:
+				require.ErrorContains(t, err, "is not a regular file")
+			case <-time.After(10 * time.Second):
+				t.Fatal("it waits for the pipe")
+			}
+		})
+	}
 }
 
 // TestWorkingDirIsTheCallersAlone: nobody else may be able to swap what is in it.

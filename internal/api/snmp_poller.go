@@ -56,7 +56,6 @@ func (s *Server) initSNMPPoller(stores snmporchestrator.Config, history snmpanom
 		logger.Warn("snmp poller init failed: credential resolver", "error", err)
 		return
 	}
-	s.snmpBrowser = snmppoller.NewBrowser(factory, resolver)
 
 	cfg := stores
 	cfg.Targets = licensedPollerTargets{PollerStorage: stores.Targets, limit: s.pollingTargetLimit}
@@ -75,6 +74,9 @@ func (s *Server) initSNMPPoller(stores snmporchestrator.Config, history snmpanom
 		logger.Warn("snmp poller registry registration failed", "error", regErr)
 		return
 	}
+	poller.SetRests(s.targetRests)
+	s.snmpAsker, s.snmpBrowser = poller, snmppoller.NewBrowser(factory, resolver)
+	logWaiting(context.Background(), logger, stores.Targets)
 	s.snmpPoller = poller
 }
 

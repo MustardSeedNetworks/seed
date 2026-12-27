@@ -121,7 +121,7 @@ func TestAFailedRestoreNamesTheCopyItLeaves(t *testing.T) {
 	l := layout{
 		ConfigPath: in.configPath, WorkDir: in.workDir, DBPath: in.dbPath, CertFile: in.certFile, KeyFile: in.keyFile,
 	}
-	plan, err := planRestore(t.Context(), l, archive, file, restorePathsUnset)
+	plan, err := planRestore(t.Context(), l, t.TempDir(), file, restorePathsUnset)
 	require.NoError(t, err)
 	defer plan.close()
 
@@ -137,7 +137,8 @@ func TestAFailedRestoreNamesTheCopyItLeaves(t *testing.T) {
 	err = plan.install(archive, blocked, io.Discard)
 
 	require.ErrorContains(t, err, "nothing was changed")
-	copies, globErr := filepath.Glob(strings.TrimSuffix(archive, archiveSuffix) + ".pre-restore-*" + archiveSuffix)
+	copies, globErr := filepath.Glob(filepath.Join(restoreWorkDir(l, archive),
+		strings.TrimSuffix(filepath.Base(archive), archiveSuffix)+".pre-restore-*"+archiveSuffix))
 	require.NoError(t, globErr)
 	require.Len(t, copies, 1)
 	require.ErrorContains(t, err, copies[0])

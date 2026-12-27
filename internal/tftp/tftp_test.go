@@ -174,10 +174,7 @@ func TestDownload(t *testing.T) {
 	image := bytes.Repeat([]byte("ios-xe image "), 1000)
 	require.NoError(t, os.WriteFile(filepath.Join(f.dir, "image.bin"), image, 0o600))
 	require.NoError(t, os.Mkdir(filepath.Join(f.dir, "sub"), 0o750))
-	symlinks := runtime.GOOS != "windows" // creating one there needs a privilege CI lacks
-	if symlinks {
-		require.NoError(t, os.Symlink(filepath.Join(filepath.Dir(f.dir), "secret.txt"), filepath.Join(f.dir, "link")))
-	}
+	require.NoError(t, os.Symlink(filepath.Join(filepath.Dir(f.dir), "secret.txt"), filepath.Join(f.dir, "link")))
 
 	tests := []struct {
 		name    string
@@ -195,9 +192,6 @@ func TestDownload(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			if tt.request == "link" && !symlinks {
-				t.Skip("the premise of this case is POSIX symlink creation")
-			}
 			n := f.rec.count()
 			got, err := f.get(tt.request)
 			rec := f.rec.nth(t, n)

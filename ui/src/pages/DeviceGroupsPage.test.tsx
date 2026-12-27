@@ -42,6 +42,7 @@ const targets: PollingTargetResponse[] = [
   target('t-edge', 'edge-02', { lastStatus: 'timeout', lastError: 'SNMP timeout' }),
   target('t-new', 'acc-03', { lastPolledAt: undefined }),
   target('t-part', 'dist-04', { lastStatus: 'partial' }),
+  target('t-rest', 'branch-05', { lastStatus: 'error', lastError: 'late', rest: 'elsewhere' }),
 ];
 
 vi.mock('../hooks/usePollingTargets', () => ({
@@ -210,7 +211,9 @@ describe('DeviceGroupsPage', () => {
   });
 
   it('marks each member by its own last poll and counts the open alerts', async () => {
-    stored = [save('g-a', { name: 'All', members: ['t-core', 't-edge', 't-new', 't-part'] })];
+    stored = [
+      save('g-a', { name: 'All', members: ['t-core', 't-edge', 't-new', 't-part', 't-rest'] }),
+    ];
     await renderPage();
 
     const row = (name: string): HTMLElement => screen.getByRole('row', { name: new RegExp(name) });
@@ -223,6 +226,8 @@ describe('DeviceGroupsPage', () => {
     expect(row('acc-03')).toHaveTextContent('No poll completed yet');
     expect(within(row('dist-04')).getByText('Partial poll')).toBeVisible();
     expect(row('dist-04')).toHaveTextContent('Partial poll: some collectors failed');
+    expect(within(row('branch-05')).getByText('Resting')).toBeVisible();
+    expect(row('branch-05')).not.toHaveTextContent('late');
     expect(screen.getByTestId('group-open-alerts')).toHaveTextContent(
       '2 open · 1 critical, 1 warning',
     );

@@ -25,7 +25,7 @@ import (
 func newPromotionTestServer(t *testing.T) (*Server, *database.DB) {
 	t.Helper()
 	db := newTestDB(t)
-	s := &Server{licenseMgr: licenseManagerAt(t, license.TierPro)}
+	s := &Server{licenseMgr: licenseManagerAt(t, license.TierPro), where: at(siteA())}
 	s.persist = app.NewPersistence(db)
 	s.pollingTargets = app.NewPollingTargets(s.persistence, s.pollingTargetLimit)
 	return s, db
@@ -226,10 +226,9 @@ func TestAfterSweepOutlivesTheSweepDeadline(t *testing.T) {
 	}
 }
 
-// The rescan ticker and the manual scan button both reach promotion, and
-// polling_targets has no unique index on the address: two overlapping runs
-// that each read the target list before either wrote would each create a row
-// for the same device, and the poller would then poll it twice.
+// The rescan ticker and the manual scan button both reach promotion: of two
+// overlapping runs that each read the target list before either wrote, the
+// second must find nothing to do.
 func TestConcurrentPromotionsCreateOneTargetPerDevice(t *testing.T) {
 	s, db := newPromotionTestServer(t)
 	seedCredential(t, db, "cred-v2c", polling.CredentialKindV2c)

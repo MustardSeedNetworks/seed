@@ -340,7 +340,7 @@ var ErrICMPPrivileges = errors.New("raw ICMP socket privileges unavailable")
 func CheckICMPPrivilegesWithMessage() error {
 	if err := CheckICMPPrivileges(); err != nil {
 		return fmt.Errorf(
-			"%w: %w (run with sudo or grant CAP_NET_RAW capability)",
+			"%w: %w (grant the CAP_NET_RAW capability)",
 			ErrICMPPrivileges,
 			err,
 		)

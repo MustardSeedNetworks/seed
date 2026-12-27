@@ -9,6 +9,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 	"sync"
 
@@ -40,6 +41,14 @@ func (e LimitError) Error() string {
 	return fmt.Sprintf("targets: the licence allows %d polling targets", e.Limit)
 }
 
+// AddressTakenError is returned when a person has already added a target for the address.
+// The handler maps it to 409.
+type AddressTakenError struct{ Name string }
+
+func (e AddressTakenError) Error() string {
+	return fmt.Sprintf("targets: %q already polls this address", e.Name)
+}
+
 // Repository is the persistence surface the use-case needs. It mirrors the
 // polling-target repository; the adapter satisfies it over
 // database.PollingTargetRepository and surfaces ErrUnavailable when no DB is wired.
@@ -49,6 +58,7 @@ type Repository interface {
 	Create(ctx context.Context, t *polling.Target) error
 	Update(ctx context.Context, clientID string, t *polling.Target) error
 	Delete(ctx context.Context, clientID, id string) error
+	SetNetwork(ctx context.Context, clientID, address, mac string, network polling.Network) (bool, error)
 }
 
 // Service is the polling-targets CRUD use-case.
@@ -61,9 +71,9 @@ type Service struct {
 	// below Pro: multi_client is a Pro feature, and Pro is unlimited.
 	limit func() int
 
-	// createMu serialises creates. Both the limit check and CreateMissing's
-	// address check read the list before writing, and are only sound while
-	// nothing else is doing the same read.
+	// createMu serialises what adds an address. The limit check and the address
+	// checks read the list before writing, and are only sound while nothing
+	// else is doing the same read.
 	createMu sync.Mutex
 }
 
@@ -100,7 +110,21 @@ func (s *Service) Create(ctx context.Context, t *polling.Target) error {
 	if limitErr := s.checkLimit(len(existing)); limitErr != nil {
 		return limitErr
 	}
+	if takenErr := checkAddress(existing, t); takenErr != nil {
+		return takenErr
+	}
 	return s.create(ctx, t)
+}
+
+// checkAddress refuses a second target of a person for the address of t. Installs from
+// before this check may have two, which both stay.
+func checkAddress(existing []*polling.Target, t *polling.Target) error {
+	for _, other := range existing {
+		if other.ID != t.ID && !other.Found && other.IPAddress == t.IPAddress {
+			return AddressTakenError{Name: other.Name}
+		}
+	}
+	return nil
 }
 
 // checkLimit refuses a create when held targets already fill the licence.
@@ -124,76 +148,137 @@ func (s *Service) create(ctx context.Context, t *polling.Target) error {
 
 // Update applies a full update and returns the freshly-read row so the caller
 // sees the refreshed audit columns; on a re-read miss it returns the written
-// value. Maps the repository's not-found to ErrNotFound.
+// value. Maps the repository's not-found to ErrNotFound. With another address
+// the target becomes a person's own, so it is checked as in Create.
 func (s *Service) Update(
 	ctx context.Context, clientID string, t *polling.Target,
 ) (*polling.Target, error) {
 	if !validation.IsValidTargetHost(t.IPAddress) {
 		return nil, ErrInvalidAddress
 	}
-	if err := mapNotFound(s.repo.Update(ctx, clientID, t)); err != nil {
+	s.createMu.Lock()
+	defer s.createMu.Unlock()
+
+	before, err := s.repo.Get(ctx, clientID, t.ID)
+	if err != nil {
+		return nil, mapNotFound(err)
+	}
+	if before.IPAddress != t.IPAddress {
+		existing, listErr := s.repo.ListAll(ctx, clientID)
+		if listErr != nil {
+			return nil, listErr
+		}
+		if takenErr := checkAddress(existing, t); takenErr != nil {
+			return nil, takenErr
+		}
+	}
+	if err = mapNotFound(s.repo.Update(ctx, clientID, t)); err != nil {
 		return nil, err
 	}
-	if current, err := s.repo.Get(ctx, clientID, t.ID); err == nil && current != nil {
+	if current, getErr := s.repo.Get(ctx, clientID, t.ID); getErr == nil && current != nil {
 		return current, nil
 	}
 	return t, nil
 }
 
-// CreateMissing persists each candidate whose address has no target yet, and
-// returns how many were created. Candidates past the licence limit are not
-// created, and the returned error carries the LimitError.
+// Heard is a device that a scan heard, and its MAC address.
+type Heard struct{ Address, MAC string }
+
+// Promoted is what a scan changed: the targets it added, and how many from before targets
+// had a network or whose router is a new one got this one.
+type Promoted struct {
+	Created []*polling.Target
+	Settled int
+}
+
+// CreateMissing persists each candidate that a scan of network found and that has no
+// target there yet, and returns what it changed. Candidates past the licence limit
+// are not created, and the returned error carries the LimitError. A target from before
+// targets had a network, or from before the network got another router, takes this one if
+// its device is among heard.
 //
 // It exists because discovery promotes the devices a sweep found answering
 // SNMP (seed#2692), and a sweep runs again every minute: the operation the
 // promoter needs is "add what is not there", not "create". The read and the
-// writes are taken under one lock because polling_targets has no unique index
-// on the address — two callers that each read the list before either wrote
-// would each create a row for the same device, and the poller would then poll
-// it twice.
+// writes are taken under one lock, so that two sweeps do not both add a device.
 //
-// An address that already has a target is left exactly as it is, enabled or
-// not: disabling a target is how an operator says "do not poll this", and a
-// promoter that re-enabled it would overrule them once a minute.
+// An address that already has a target of this network or one that a person
+// added is left exactly as it is, enabled or not: disabling a target is how an
+// operator says "do not poll this", and a promoter that re-enabled it would
+// overrule them once a minute.
 func (s *Service) CreateMissing(
-	ctx context.Context, clientID string, candidates []*polling.Target,
-) (int, error) {
+	ctx context.Context, clientID string, network polling.Network, heard []Heard, candidates []*polling.Target,
+) (Promoted, error) {
 	s.createMu.Lock()
 	defer s.createMu.Unlock()
 
-	existing, err := s.repo.ListAll(ctx, clientID)
+	var promoted Promoted
+	existing, settled, err := s.settle(ctx, clientID, network, heard)
+	promoted.Settled = settled
 	if err != nil {
-		return 0, err
-	}
-	taken := make(map[string]struct{}, len(existing))
-	for _, target := range existing {
-		if target != nil {
-			taken[target.IPAddress] = struct{}{}
-		}
+		return promoted, err
 	}
 
-	created := 0
 	var failed error
 	for _, candidate := range candidates {
-		if candidate == nil {
+		if candidate == nil || covered(existing, candidate.IPAddress, network) {
 			continue
 		}
-		if _, known := taken[candidate.IPAddress]; known {
-			continue
+		if limitErr := s.checkLimit(len(existing)); limitErr != nil {
+			return promoted, errors.Join(failed, limitErr)
 		}
-		if limitErr := s.checkLimit(len(existing) + created); limitErr != nil {
-			return created, errors.Join(failed, limitErr)
+		candidate.Found, candidate.Network, candidate.DeviceMAC = true, network, ""
+		if i := slices.IndexFunc(heard, func(h Heard) bool { return h.Address == candidate.IPAddress }); i >= 0 {
+			candidate.DeviceMAC = heard[i].MAC
 		}
-		taken[candidate.IPAddress] = struct{}{}
 		if createErr := s.create(ctx, candidate); createErr != nil {
 			// One unusable candidate must not cost the rest their
 			// targets; the caller reports what could not be written.
 			failed = errors.Join(failed, createErr)
 			continue
 		}
-		created++
+		existing = append(existing, candidate)
+		promoted.Created = append(promoted.Created, candidate)
 	}
-	return created, failed
+	return promoted, failed
+}
+
+// settle gives the targets of the devices heard this network where they lack it, and returns
+// all targets of the client and how many it was.
+func (s *Service) settle(
+	ctx context.Context, clientID string, network polling.Network, heard []Heard,
+) ([]*polling.Target, int, error) {
+	existing, err := s.repo.ListAll(ctx, clientID)
+	if err != nil {
+		return nil, 0, err
+	}
+	settled := 0
+	for _, device := range heard {
+		if !slices.ContainsFunc(existing, func(t *polling.Target) bool {
+			return t.IPAddress == device.Address && t.Found && (t.Network == (polling.Network{}) ||
+				t.DeviceMAC == device.MAC && t.Network.Prefix == network.Prefix && t.Network != network)
+		}) {
+			continue
+		}
+		took, setErr := s.repo.SetNetwork(ctx, clientID, device.Address, device.MAC, network)
+		if setErr != nil {
+			return nil, settled, setErr
+		}
+		if took {
+			settled++
+		}
+	}
+	if settled > 0 {
+		existing, err = s.repo.ListAll(ctx, clientID)
+	}
+	return existing, settled, err
+}
+
+// covered reports whether one of existing polls address on network.
+func covered(existing []*polling.Target, address string, network polling.Network) bool {
+	return slices.ContainsFunc(existing, func(t *polling.Target) bool {
+		return t.IPAddress == address && (!t.Found || t.Network == network)
+	})
 }
 
 // Delete removes a target, mapping the repository's not-found to ErrNotFound.

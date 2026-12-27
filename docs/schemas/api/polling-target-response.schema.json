@@ -38,6 +38,17 @@
           },
           "type": "array"
         },
+        "rest": {
+          "type": "string",
+          "enum": [
+            "superseded",
+            "unheard",
+            "unmatched",
+            "undecided",
+            "router",
+            "elsewhere"
+          ]
+        },
         "lastStatus": {
           "type": "string"
         },

@@ -20,7 +20,7 @@ import (
 // the daemon has not written yet is an unclaimed install.
 func setupComplete(configPath string) func() (bool, error) {
 	return func() (bool, error) {
-		cfg, err := config.Load(configPath)
+		cfg, err := config.LoadForCommand(configPath)
 		if err != nil {
 			return false, fmt.Errorf("read the setup state from %s: %w", configPath, err)
 		}

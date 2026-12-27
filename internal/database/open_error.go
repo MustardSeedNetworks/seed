@@ -164,7 +164,8 @@ func refuseUnusable(path, uriPath string) error {
 	return nil
 }
 
-// fileSize is the size of the file at path, 0 when there is none.
+// fileSize is the size of the file at path, 0 when there is none. What is not a
+// file is refused: SQLite would wait for a pipe.
 func fileSize(path string) (int64, error) {
 	info, err := os.Stat(path)
 	if errors.Is(err, os.ErrNotExist) {
@@ -172,6 +173,9 @@ func fileSize(path string) (int64, error) {
 	}
 	if err != nil {
 		return 0, err
+	}
+	if !info.Mode().IsRegular() {
+		return 0, fmt.Errorf("%s is not a regular file", path)
 	}
 	return info.Size(), nil
 }

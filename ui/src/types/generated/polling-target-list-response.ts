@@ -20,6 +20,7 @@ export interface PollingTargetResponse {
   pollIntervalSeconds: number;
   enabled: boolean;
   collectorChain: string[];
+  rest?: 'superseded' | 'unheard' | 'unmatched' | 'undecided' | 'router' | 'elsewhere';
   lastStatus: string;
   lastError: string;
   lastPolledAt?: string;

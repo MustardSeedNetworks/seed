@@ -2,9 +2,13 @@
 # a skip that is not here is red, and so is a test here that its job does not run.
 # "none:" is for a test that no job runs, with the reason.
 
-./cmd/seed TestSetupHeadlessAsRootLeavesFilesToTheServiceAccount iperf3
-./cmd/seed TestSaveOwnedConfigAsRootLeavesItToTheServiceAccount iperf3
-./cmd/seed TestGiveDirOwnerLeavesLinksAlone iperf3
+./cmd/seed TestRootCommandsWorkAsTheServiceAccount iperf3
+./cmd/seed TestRootCommandsFollowNothingTheServicePlanted iperf3
+./cmd/seed TestRootCommandsNeedTheServicesFolders iperf3
+./cmd/seed TestRootCommandsLeaveNoFolderOfARefusedRestore iperf3
+./cmd/seed TestRootCommandsLeaveNoFileOfAKnownRefusal iperf3
+./cmd/seed TestRootCommandsRestoreAllOrNothing iperf3
+./cmd/seed TestRootCommandsServeOnlyRootsInstall iperf3
 ./internal/support TestRestoreRefusesFilesOwnedByAnotherUser iperf3
 ./internal/dhcp TestMonitorStartStop iperf3
 ./internal/polling/snmp/snmpclient TestAnAgentAtALinkLocalAddressAnswers iperf3
@@ -23,6 +27,8 @@
 ./internal/discovery/enumerate TestIPv6NeighboursOnLinux none: scripts/test-ipv6-neighbours.sh runs it in a network namespace
 ./internal/database TestMigrationCrashChild none: the child of TestMigrationSurvivesDyingBeforeItsVersionIsRecorded
 ./internal/system TestWaitForStdin none: the child of TestAProcessIsNamedByItsFile
+./cmd/seed TestServiceHelper none: the service of TestServiceStatusSaysWhyItStopped
+./internal/wifi TestRealAdapter none: no runner has a Wi-Fi adapter, scripts/windows-wifi-check.ps1 runs it
 
 # A pull request must not wait for the IEEE's server.
 ./internal/discovery/resolve TestOUIDownloadDatabase none: asks the IEEE's server

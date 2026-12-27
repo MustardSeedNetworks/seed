@@ -20,6 +20,7 @@ import (
 
 	"github.com/MustardSeedNetworks/seed/internal/logging"
 	"github.com/MustardSeedNetworks/seed/internal/mibdb"
+	"github.com/MustardSeedNetworks/seed/internal/polling"
 	snmppoller "github.com/MustardSeedNetworks/seed/internal/polling/snmp"
 )
 
@@ -107,7 +108,10 @@ func (s *Server) handlePollingTargetWalk(w http.ResponseWriter, r *http.Request)
 
 	ctx, cancel := context.WithTimeout(r.Context(), walkTimeout)
 	defer cancel()
-	vbs, truncated, err := s.snmpBrowser.Walk(ctx, target, root, limit)
+	vbs, truncated, err := s.walkTarget(ctx, target, root, limit)
+	if err != nil && s.refuseResting(w, r, target) {
+		return // also if it came to rest during the walk
+	}
 	switch {
 	case errors.Is(err, snmppoller.ErrCredentialsUnresolved):
 		writeErr(
@@ -193,4 +197,18 @@ func printable(b []byte) bool {
 		}
 	}
 	return true
+}
+
+// walkTarget walks the subtree at root, and ends when target comes to rest.
+func (s *Server) walkTarget(
+	ctx context.Context, target *polling.Target, root string, limit int,
+) ([]snmppoller.Varbind, bool, error) {
+	var vbs []snmppoller.Varbind
+	var truncated bool
+	err := s.snmpAsker.Ask(ctx, target, func(ctx context.Context) error {
+		var err error
+		vbs, truncated, err = s.snmpBrowser.Walk(ctx, target, root, limit)
+		return err
+	})
+	return vbs, truncated, err
 }

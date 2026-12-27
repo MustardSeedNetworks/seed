@@ -7769,6 +7769,15 @@ components:
                     type: string
                 pollIntervalSeconds:
                     type: integer
+                rest:
+                    enum:
+                        - superseded
+                        - unheard
+                        - unmatched
+                        - undecided
+                        - router
+                        - elsewhere
+                    type: string
                 snmpVersion:
                     type: string
                 updatedAt:

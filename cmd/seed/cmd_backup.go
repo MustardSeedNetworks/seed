@@ -3,15 +3,19 @@
 package main
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"io"
+	"io/fs"
+	"os"
 	"path/filepath"
 	"slices"
 	"strings"
 	"time"
 
 	"github.com/MustardSeedNetworks/roots/pkg/supportbundle"
+	"github.com/MustardSeedNetworks/roots/pkg/update"
 	"github.com/spf13/cobra"
 
 	"github.com/MustardSeedNetworks/seed/internal/database"
@@ -79,20 +83,19 @@ func runBackup(cmd *cobra.Command, state *cliState) error {
 	if err != nil {
 		return err
 	}
-	release, err := l.hold(insteadOfBackup)
-	if err != nil {
+	if err = l.refuseWhileRunning(insteadOfBackup); err != nil {
 		return err
 	}
-	defer release()
-	if err = checkState(l.DBPath); err != nil {
-		return err
-	}
-	if err = database.RefuseNewer(cmd.Context(), l.DBPath); err != nil {
+	if err = l.refuseBackup(); err != nil {
 		return err
 	}
 	now := time.Now().UTC()
-	output, members, err := writeBackup(l, output, "seed-backup-"+now.Format(archiveTime), now)
+	file, err := createOperatorFile(output, "seed-backup-"+now.Format(archiveTime))
 	if err != nil {
+		return err
+	}
+	members, err := backUpHeld(cmd.Context(), l, file, now)
+	if err = file.finish(err); err != nil {
 		return err
 	}
 	missing, err := l.missingHalf()
@@ -100,7 +103,7 @@ func runBackup(cmd *cobra.Command, state *cliState) error {
 		return err
 	}
 	out := cmd.OutOrStdout()
-	if _, err = fmt.Fprintf(out, "Backed up %d files to %s\n", len(members), output); err != nil {
+	if _, err = fmt.Fprintf(out, "Backed up %d files to %s\n", len(members), file.path); err != nil {
 		return err
 	}
 	if missing != "" {
@@ -129,21 +132,61 @@ func secretsIn(members []support.Member) string {
 	return strings.Join(held, " and ")
 }
 
-// writeBackup archives the install's existing files to output, or without one to
-// a new archive named stem. It returns the archive's path and those files.
-func writeBackup(l layout, output, stem string, now time.Time) (string, []support.Member, error) {
+// refuseBackup makes the refusals that can be known before the archive exists.
+// Once the process is the service's account it may not remove that file. The checks
+// that count come later, with its rights.
+//
+// checkFinished opens the updater's lock and records. They are in a folder that only
+// root can change; beside the data, where older versions kept them, it opens only a
+// folder of root's own that nobody else can use, and follows no link to it.
+func (l layout) refuseBackup() error {
+	// An update that only has to be finished keeps no backup away, unless it left
+	// the data half replaced.
+	if err := l.checkFinished(); errors.Is(err, update.ErrDataInUse) {
+		return err
+	}
+	if err := checkState(l.DBPath); errors.Is(err, update.ErrStateMixed) {
+		return err
+	}
+	present := func(paths ...string) bool {
+		return !slices.ContainsFunc(paths, func(path string) bool {
+			_, statErr := os.Lstat(path)
+			return errors.Is(statErr, fs.ErrNotExist)
+		})
+	}
+	if present(l.ConfigPath) || present(l.credentialKeyPath()) || present(l.DBPath) || present(l.CertFile, l.KeyFile) {
+		return nil
+	}
+	return l.nothingToBackUp()
+}
+
+func (l layout) nothingToBackUp() error {
+	return fmt.Errorf("%w: no config, database or certificate under %s or %s",
+		errNothingToBackUp, filepath.Dir(l.ConfigPath), l.WorkDir)
+}
+
+func backUpHeld(ctx context.Context, l layout, w io.Writer, now time.Time) ([]support.Member, error) {
+	release, err := l.hold(insteadOfBackup, toRead)
+	if err != nil {
+		return nil, err
+	}
+	defer release()
+	if err = database.RefuseNewer(ctx, l.DBPath); err != nil {
+		return nil, err
+	}
+	return writeBackup(l, w, now)
+}
+
+// writeBackup archives the install's existing files to w and returns them.
+func writeBackup(l layout, w io.Writer, now time.Time) ([]support.Member, error) {
 	members, err := l.stateMembers()
 	if err != nil {
-		return "", nil, err
+		return nil, err
 	}
 	if len(members) == 0 {
-		return "", nil, fmt.Errorf("%w: no config, database or certificate under %s or %s",
-			errNothingToBackUp, filepath.Dir(l.ConfigPath), l.WorkDir)
+		return nil, l.nothingToBackUp()
 	}
-	output, err = writeArchive(output, stem, func(w io.Writer) error {
-		return support.Backup(w, members, support.Origin{SeedVersion: version.GetVersion()}, now)
-	})
-	return output, members, err
+	return members, support.Backup(w, members, support.Origin{SeedVersion: version.GetVersion()}, now)
 }
 
 func initRestoreCmd(state *cliState) {
@@ -168,18 +211,19 @@ Everyone is signed out. restore first shows who can sign in afterwards and
 asks before it goes on; --yes skips the question.
 
 Before replacing anything, restore writes a pre-restore backup of what is
-there now, beside the archive, as <archive>.pre-restore-<timestamp>.tar.gz.
-Restoring that archive undoes the restore.
+there now, in the database's directory (on Windows, beside the archive), as
+<archive>.pre-restore-<timestamp>.tar.gz. Restoring that archive undoes the
+restore. Delete it when you no longer need it.
 
 The database and certificates go where the restored config has Seed look for
 them; restore prints the database's path. When this machine's config keeps them
 somewhere else, restore changes nothing until --paths says which to use:
 "backup", or "machine" to keep this machine's locations in the restored config.
 
-Files are written owner-only (the certificate world-readable) and take the
-owner of the directory they land in, so an administrator's restore on a system
-install leaves files the daemon can read. A file or directory there that
-belongs to another account is refused.
+Files are written owner-only (the certificate world-readable). On a Linux
+package install, a restore run as root works as the service's account, so the
+daemon can read them, and it can write nowhere that account cannot. A file or directory
+there that belongs to another account is refused.
 
 The TLS certificate and key come from the archive too, so a rebuilt host keeps
 the certificate browsers already trust. On Windows, run restore in a
@@ -190,7 +234,7 @@ terminal opened as administrator; the restored key opens for the service alone.`
   # Restore from a script, without the question
   seed restore --yes seed-backup-20261121T120000Z.tar.gz
 
-  # Put back what was there before the restore
+  # Put back what was there before the restore, from the file it named
   seed restore seed-backup-20261121T120000Z.pre-restore-20261121T121500Z.tar.gz`,
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
@@ -221,15 +265,6 @@ func runRestore(cmd *cobra.Command, state *cliState, archive string) error {
 	if err != nil {
 		return err
 	}
-	release, err := l.hold(insteadOfRestore)
-	if err != nil {
-		return err
-	}
-	defer release()
-	if err = l.checkSettled(); err != nil {
-		return err
-	}
-
 	root, base, err := fsutil.RootAt(archive)
 	if err != nil {
 		return fmt.Errorf("open %s: %w", archive, err)
@@ -241,16 +276,18 @@ func runRestore(cmd *cobra.Command, state *cliState, archive string) error {
 	}
 	defer func() { _ = file.Close() }()
 
-	plan, err := planRestore(cmd.Context(), l, archive, file, restorePaths(choice))
+	release, err := l.hold(insteadOfRestore, toChange)
+	if err != nil {
+		return err
+	}
+	defer release()
+
+	plan, err := planRestore(cmd.Context(), l, restoreWorkDir(l, archive), file, restorePaths(choice))
 	if err != nil {
 		return nothingChanged(err)
 	}
 	defer plan.close()
 	if err = plan.approve(cmd.InOrStdin(), cmd.OutOrStdout(), assumeYes); err != nil {
-		return err
-	}
-	// An update may have started while the question waited.
-	if err = l.checkSettled(); err != nil {
 		return err
 	}
 	return plan.install(archive, file, cmd.OutOrStdout())

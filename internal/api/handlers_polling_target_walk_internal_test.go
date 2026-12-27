@@ -2,6 +2,7 @@ package api
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
@@ -40,6 +41,8 @@ func newWalkTestServer(t *testing.T) (*Server, *database.DB, *polling.Target) {
 	if err != nil {
 		t.Fatalf("credential resolver: %v", err)
 	}
+	s.snmpAsker = snmppoller.NewPoller(nil, nil, nil)
+	s.snmpAsker.SetRests(s.targetRests)
 	s.snmpBrowser = snmppoller.NewBrowser(
 		func(snmppoller.Target, snmppoller.ResolvedCredentials) (snmppoller.Client, error) {
 			return walk.Client(), nil
@@ -226,5 +229,58 @@ func TestWalkValue(t *testing.T) {
 				t.Errorf("walkValue(%v) = %q, want %q", tt.in, got, tt.want)
 			}
 		})
+	}
+}
+
+func TestHandlePollingTargetWalk_RefusesAFoundTargetThatRests(t *testing.T) {
+	s, db, _ := newWalkTestServer(t)
+	resting := &polling.Target{ClientID: testClientID, Name: "found", IPAddress: "192.0.2.9", Found: true}
+	if err := db.PollingTargets().Create(t.Context(), resting); err != nil {
+		t.Fatal(err)
+	}
+	rec := postWalk(t, s, resting.ID, `{"oid":"ifTable"}`)
+	if rec.Code != http.StatusConflict || !strings.Contains(rec.Body.String(), "This target rests") {
+		t.Errorf("got %d %s, want 409", rec.Code, rec.Body.String())
+	}
+}
+
+// leavingClient leaves the network during a walk.
+type leavingClient struct {
+	snmppoller.Client
+
+	leave func()
+}
+
+func (c leavingClient) WalkLimit(ctx context.Context, _ string, _ int) ([]snmppoller.Varbind, error) {
+	c.leave()
+	<-ctx.Done()
+	return nil, ctx.Err()
+}
+
+func TestHandlePollingTargetWalk_EndsWhenTheNetworkIsLeft(t *testing.T) {
+	s, db, _ := newWalkTestServer(t)
+	where := at(siteA())
+	s.where = where
+	resolver, err := snmppoller.NewCredentialResolver(db.DeviceCredentials(), plainDecrypter{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	s.snmpBrowser = snmppoller.NewBrowser(
+		func(snmppoller.Target, snmppoller.ResolvedCredentials) (snmppoller.Client, error) {
+			return leavingClient{leave: func() {
+				where.moveTo(siteB(), false)
+				s.snmpAsker.EndResting()
+			}}, nil
+		}, resolver)
+	found := &polling.Target{
+		ClientID: testClientID, Name: "found", IPAddress: "192.0.2.9", CredentialsID: "cred-v2c",
+		Found: true, Network: polling.Network(siteA()),
+	}
+	if err = db.PollingTargets().Create(t.Context(), found); err != nil {
+		t.Fatal(err)
+	}
+	rec := postWalk(t, s, found.ID, `{"oid":"ifTable"}`)
+	if rec.Code != http.StatusConflict || !strings.Contains(rec.Body.String(), "found on another network") {
+		t.Errorf("got %d %s, want 409", rec.Code, rec.Body.String())
 	}
 }

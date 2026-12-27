@@ -4,27 +4,17 @@ import (
 	"net"
 	"net/netip"
 	"slices"
-	"strings"
 
 	"github.com/MustardSeedNetworks/seed/internal/discovery"
 )
 
-// sharedGatewayMACs are the beginnings of the addresses that redundant routers share.
-// They are the same at every site, so they do not tell two sites apart.
-func sharedGatewayMACs() []string {
-	return []string{
-		"00:00:5E:00:01:", "00:00:5E:00:02:", // VRRP
-		"00:00:0C:07:AC:", "00:00:0C:9F:F", "00:05:73:A0:", // HSRP
-		"00:07:B4:00:", // GLBP
-	}
-}
-
 // sweepNetworks tells in which network an address of the last sweep is, and which
 // networks the sweep covered.
 type sweepNetworks struct {
-	own        netip.Prefix   // the range of the interface; not valid if it has none of the network's
+	own        string         // the range of the interface; "" if it has none of the network's
 	scopes     []netip.Prefix // the primary subnet and the target networks
-	gatewayMAC string         // "" if it does not tell the site
+	router     string         // the MAC of the gateway, "" if it was not heard
+	gatewayMAC string         // router, "" if it does not tell the site
 	covered    []discovery.DeviceNetwork
 }
 
@@ -38,7 +28,7 @@ func (s *ARPScanner) networks(gateway string, own []net.IP) sweepNetworks {
 	if hasPrimary {
 		n.scopes = append(n.scopes, primary)
 		if !primary.Addr().IsLinkLocalUnicast() {
-			n.own = primary
+			n.own = primary.String()
 		}
 	}
 	for _, target := range s.targetNetworks {
@@ -47,8 +37,11 @@ func (s *ARPScanner) networks(gateway string, own []net.IP) sweepNetworks {
 		}
 	}
 	// An entry left over from another site may have the address of this gateway.
-	if entry := s.entries[gateway]; entry != nil && s.heardAt(gateway, entry) && !sharedGateway(entry.MAC) {
-		n.gatewayMAC = entry.MAC
+	if entry := s.entries[gateway]; entry != nil && s.heardAt(gateway, entry) {
+		n.router = entry.MAC
+		if !discovery.SharedGateway(entry.MAC) {
+			n.gatewayMAC = entry.MAC
+		}
 	}
 	if n.gatewayMAC == "" {
 		return n
@@ -91,39 +84,6 @@ func (s *ARPScanner) othersHeard(n sweepNetworks, own []net.IP) map[netip.Prefix
 		}
 	}
 	return others
-}
-
-func sharedGateway(mac string) bool {
-	return mac == "" || slices.ContainsFunc(sharedGatewayMACs(), func(start string) bool {
-		return strings.HasPrefix(mac, start)
-	})
-}
-
-// place is what tells the network of the interface from another.
-type place struct {
-	prefix     netip.Prefix // not valid if it is not known
-	gatewayMAC string       // "" if it is not known, or does not tell the site
-}
-
-// another reports whether now is certainly another network than p. A network with two
-// names (SSIDs) is one, and one name is used at many sites, so the name does not count.
-func (p place) another(now place) bool {
-	if !p.prefix.IsValid() || !now.prefix.IsValid() {
-		return false
-	}
-	return now.prefix != p.prefix ||
-		p.gatewayMAC != "" && now.gatewayMAC != "" && now.gatewayMAC != p.gatewayMAC
-}
-
-// with is p after now, the same network, was heard. What now does not say stays.
-func (p place) with(now place) place {
-	if !now.prefix.IsValid() {
-		return p
-	}
-	if now.gatewayMAC == "" && now.prefix == p.prefix {
-		now.gatewayMAC = p.gatewayMAC
-	}
-	return now
 }
 
 // prefix is the range that is swept together with addr: the smallest network it is

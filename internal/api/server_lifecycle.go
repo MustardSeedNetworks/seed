@@ -132,6 +132,8 @@ func (s *Server) startWork() {
 		}
 	}
 
+	s.followNetwork()
+
 	s.startDiscoveryService()
 	s.syncRogueDetector()
 
