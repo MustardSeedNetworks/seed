@@ -192,16 +192,6 @@ func defaultHealthChecksConfig() HealthChecksConfig {
 // defaultThresholdsConfig returns the default thresholds configuration.
 func defaultThresholdsConfig() ThresholdsConfig {
 	return ThresholdsConfig{
-		DHCP: DHCPThresholds{
-			Total: Threshold{
-				Warning:  thresholdDHCPTotalWarningMs * time.Millisecond,
-				Critical: defaultBannerTimeoutSec * time.Second,
-			},
-			PerPhase: Threshold{
-				Warning:  thresholdDHCPPhaseWarningMs * time.Millisecond,
-				Critical: 1 * time.Second,
-			},
-		},
 		DNS: Threshold{
 			Warning:  thresholdDNSWarningMs * time.Millisecond,
 			Critical: thresholdDNSCriticalMs * time.Millisecond,
@@ -229,11 +219,11 @@ func defaultThresholdsConfig() ThresholdsConfig {
 			},
 			TCP: Threshold{
 				Warning:  thresholdTCPWarningMs * time.Millisecond,
-				Critical: thresholdDHCPTotalWarningMs * time.Millisecond,
+				Critical: thresholdCustomCriticalMs * time.Millisecond,
 			},
 			UDP: Threshold{
 				Warning:  thresholdTCPWarningMs * time.Millisecond,
-				Critical: thresholdDHCPTotalWarningMs * time.Millisecond,
+				Critical: thresholdCustomCriticalMs * time.Millisecond,
 			},
 			HTTP: Threshold{
 				Warning:  thresholdHTTPWarningMs * time.Millisecond,
@@ -242,15 +232,15 @@ func defaultThresholdsConfig() ThresholdsConfig {
 			HTTPTimings: HTTPTimingThresholds{
 				DNS: Threshold{
 					Warning:  thresholdDNSWarningMs * time.Millisecond,
-					Critical: thresholdDHCPTotalWarningMs * time.Millisecond,
+					Critical: thresholdCustomCriticalMs * time.Millisecond,
 				},
 				TCP: Threshold{
 					Warning:  thresholdTCPWarningMs * time.Millisecond,
-					Critical: thresholdDHCPTotalWarningMs * time.Millisecond,
+					Critical: thresholdCustomCriticalMs * time.Millisecond,
 				},
 				TLS: Threshold{
 					Warning:  thresholdTLSWarningMs * time.Millisecond,
-					Critical: thresholdDHCPTotalWarningMs * time.Millisecond,
+					Critical: thresholdCustomCriticalMs * time.Millisecond,
 				},
 				TTFB: Threshold{
 					Warning:  thresholdHTTPWarningMs * time.Millisecond,

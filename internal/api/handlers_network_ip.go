@@ -68,17 +68,14 @@ type IPv6Info struct {
 	Source  string `json:"source"` // slaac, dhcpv6, static, temporary
 }
 
-// DHCPTimingInfo represents DHCP transaction timing.
-//
-// Three intervals, not four: DORA's four packets yield Discover->Offer,
-// Offer->Request and Request->Ack. There was an Ack field here that nothing
-// could populate — applyDHCPTiming never set it — so it went out as 0 on every
-// response, describing a phase that does not exist.
+// DHCPTimingInfo is how long the interface's last DHCP exchange took, in milliseconds.
+// Discover and Offer are absent when it began with the Request, as a renewal does.
 type DHCPTimingInfo struct {
-	Discover float64 `json:"discover"` // ms, Discover -> Offer
-	Offer    float64 `json:"offer"`    // Offer -> Request
-	Request  float64 `json:"request"`  // Request -> Ack
-	Total    float64 `json:"total"`
+	Discover   float64   `json:"discover,omitempty"` // Discover -> Offer
+	Offer      float64   `json:"offer,omitempty"`    // Offer -> Request
+	Request    float64   `json:"request"`            // Request -> Ack
+	Total      float64   `json:"total"`
+	MeasuredAt time.Time `json:"measuredAt"`
 }
 
 // IPConfigResponse represents the full IP configuration.
@@ -559,9 +556,9 @@ func applyDHCPLeaseInfo(resp *IPConfigResponse, currentIface string) {
 	}
 }
 
-// applyDHCPTiming adds DHCP timing information to the response.
+// applyDHCPTiming adds how long the last exchange took to an address from DHCP.
 func (s *Server) applyDHCPTiming(resp *IPConfigResponse) {
-	if s.dhcpMonitor() == nil {
+	if s.dhcpMonitor() == nil || resp.Mode != ipModeDHCP {
 		return
 	}
 	timing := s.dhcpMonitor().GetLastTiming()
@@ -574,6 +571,8 @@ func (s *Server) applyDHCPTiming(resp *IPConfigResponse) {
 		Offer:    ms.Offer,
 		Request:  ms.Request,
 		Total:    ms.Total,
+
+		MeasuredAt: timing.At,
 	}
 }
 

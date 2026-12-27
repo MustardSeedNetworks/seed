@@ -94,6 +94,7 @@ func (s *Server) rescanAfterLinkUp(event netif.LinkEvent) {
 	logging.GetLogger().Info("Rescanning, as the network may be another; passive capture was never stopped")
 
 	go func() {
+		s.startListeners()
 		if err := s.discoveryService().LinkUp(context.Background(), event.Interface, event.Change); err != nil {
 			// One that has started since the link came up is on the right network.
 			if errors.Is(err, enumerate.ErrScanInProgress) {
@@ -194,6 +195,10 @@ func (s *Server) stopServices(ctx context.Context) {
 
 	if devices := s.deviceDiscovery(); devices != nil {
 		stopPart(ctx, "watch for the network", noError(devices.StopFollowing))
+	}
+
+	if monitor := s.dhcpMonitor(); monitor != nil {
+		stopPart(ctx, "DHCP times", noError(monitor.Stop))
 	}
 
 	if rogue := s.rogueDetector(); rogue != nil {

@@ -16,15 +16,18 @@
         },
         "total": {
           "type": "number"
+        },
+        "measuredAt": {
+          "type": "string",
+          "format": "date-time"
         }
       },
       "additionalProperties": false,
       "type": "object",
       "required": [
-        "discover",
-        "offer",
         "request",
-        "total"
+        "total",
+        "measuredAt"
       ]
     },
     "IPConfigResponse": {

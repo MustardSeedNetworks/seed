@@ -22,6 +22,7 @@
 
 import { CardDivider, CardRow, CardValue } from '@mustardseednetworks/ui-shared/Card';
 import { CollapsibleSection } from '@mustardseednetworks/ui-shared/CollapsibleSection';
+import { useLocale } from '@mustardseednetworks/ui-shared/useLocale';
 import type React from 'react';
 import { useTranslation } from 'react-i18next';
 import type { CardStatus } from '../../hooks/useCardStatusLabel';
@@ -34,10 +35,11 @@ import { SimpleBaseCard } from './BaseCard';
  * DHCP timing information for each phase of address assignment
  */
 export interface DhcpTiming {
-  discover: number; // Time for DISCOVER phase (ms)
-  offer: number; // Time for OFFER phase (ms)
-  request: number; // Time from REQUEST to ACK (ms)
-  total: number; // Total DHCP negotiation time (ms)
+  discover?: number; // From DISCOVER to OFFER (ms); absent for a renewal
+  offer?: number; // From OFFER to REQUEST (ms); absent for a renewal
+  request: number; // From REQUEST to ACK (ms)
+  total: number; // From the first message to ACK (ms)
+  measuredAt: string; // When the ACK arrived (ISO 8601)
 }
 
 /**
@@ -93,11 +95,10 @@ interface DhcpCardProps {
   publicIp?: PublicIpInfo | null; // Optional public IP information
   loading?: boolean; // True while loading data
   showPublicIp?: boolean; // Whether to display public IP info
-  thresholds?: {
-    total: { warning: number; critical: number };
-    perPhase: { warning: number; critical: number };
-  };
 }
+
+const TOTAL_LIMITS = { warning: 500, critical: 2000 };
+const PHASE_LIMITS = { warning: 200, critical: 1000 };
 
 /**
  * Determines status indicator color based on DHCP timing thresholds.
@@ -243,14 +244,14 @@ function NetworkDetails({ data }: { data: DhcpData }): React.ReactElement {
   );
 }
 
-function DhcpTimingSection({
-  timing,
-  thresholds: th,
-}: {
-  timing: DhcpTiming;
-  thresholds: NonNullable<DhcpCardProps['thresholds']>;
-}): React.ReactElement {
+function DhcpTimingSection({ timing }: { timing: DhcpTiming }): React.ReactElement {
   const { t: tr } = useTranslation('cards');
+  const locale = useLocale();
+  const phases: [string, number | undefined][] = [
+    [tr('network.discoverOffer'), timing.discover],
+    [tr('network.offerRequest'), timing.offer],
+    [tr('network.requestAck'), timing.request],
+  ];
 
   return (
     <CollapsibleSection
@@ -258,26 +259,25 @@ function DhcpTimingSection({
       variant="compact"
       data-testid="network-card-dhcp-timing"
     >
-      <CardRow
-        label={tr('network.discoverOffer')}
-        value={formatTime(timing.discover)}
-        status={getTimingStatus(timing.discover, th.perPhase)}
-      />
-      <CardRow
-        label={tr('network.offerRequest')}
-        value={formatTime(timing.offer)}
-        status={getTimingStatus(timing.offer, th.perPhase)}
-      />
-      <CardRow
-        label={tr('network.requestAck')}
-        value={formatTime(timing.request)}
-        status={getTimingStatus(timing.request, th.perPhase)}
-      />
+      {phases.map(([label, ms]) =>
+        ms === undefined ? null : (
+          <CardRow
+            key={label}
+            label={label}
+            value={formatTime(ms)}
+            status={getTimingStatus(ms, PHASE_LIMITS)}
+          />
+        ),
+      )}
       <div className={cn(spacing.padding.top.tight, border.divider)}>
         <CardRow
           label={tr('network.total')}
           value={formatTime(timing.total)}
-          status={getTimingStatus(timing.total, th.total)}
+          status={getTimingStatus(timing.total, TOTAL_LIMITS)}
+        />
+        <CardRow
+          label={tr('network.measured')}
+          value={new Date(timing.measuredAt).toLocaleString(locale)}
         />
       </div>
     </CollapsibleSection>
@@ -294,16 +294,9 @@ export function NetworkCard({
   publicIp,
   loading,
   showPublicIp = true,
-  thresholds,
 }: DhcpCardProps): React.ReactElement {
   const { t: tr } = useTranslation('cards');
   const { t: tc } = useTranslation('common');
-
-  const defaultThresholds = {
-    total: { warning: 500, critical: 2000 },
-    perPhase: { warning: 200, critical: 1000 },
-  };
-  const th = thresholds || defaultThresholds;
 
   // Keep hooks unconditional: derive safe fallbacks
   const hasData = !!data;
@@ -351,10 +344,10 @@ export function NetworkCard({
     // If we have timing data, check for errors/warnings
     if (timing) {
       const timingStatuses = [
-        getTimingStatus(timing.discover, th.perPhase),
-        getTimingStatus(timing.offer, th.perPhase),
-        getTimingStatus(timing.request, th.perPhase),
-        getTimingStatus(timing.total, th.total),
+        getTimingStatus(timing.discover, PHASE_LIMITS),
+        getTimingStatus(timing.offer, PHASE_LIMITS),
+        getTimingStatus(timing.request, PHASE_LIMITS),
+        getTimingStatus(timing.total, TOTAL_LIMITS),
       ];
 
       // Any error = card is error
@@ -470,9 +463,9 @@ export function NetworkCard({
 
           <CardDivider />
           <NetworkDetails data={data} />
-          {timing ? <DhcpTimingSection timing={timing} thresholds={th} /> : null}
+          {timing ? <DhcpTimingSection timing={timing} /> : null}
 
-          {hasData && !timing ? (
+          {data.mode === 'dhcp' && !timing ? (
             <>
               <CardDivider />
               <p className="caption">{tr('network.notRecorded')}</p>

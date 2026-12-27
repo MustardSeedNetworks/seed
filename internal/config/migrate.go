@@ -92,6 +92,11 @@ func removedKeys() []removedKey {
 				"select the interface on the page and Seed keeps it",
 		},
 		{
+			path:        []string{"thresholds"},
+			key:         "dhcp",
+			replacement: "nothing used these limits; the Network card has fixed ones",
+		},
+		{
 			key: "ip",
 			replacement: "Seed reads the interface's address settings from the system; " +
 				"there is nothing to keep",

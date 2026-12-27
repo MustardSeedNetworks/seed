@@ -1,13 +1,16 @@
-// Package dhcp monitors DHCP transaction timing on the local network.
+// Package dhcp measures how long this computer's own DHCP exchanges take, and reads
+// its leases.
 //
-// The Monitor uses the capture port (internal/capture) for real-time DHCP packet
-// capture to measure transaction timing (DISCOVER→OFFER→REQUEST→ACK). The
-// libpcap-backed adapter requires root/CAP_NET_RAW; wire it via WithCapture.
+// The Monitor uses the capture port (internal/capture) to see the exchange
+// (DISCOVER→OFFER→REQUEST→ACK). The libpcap-backed adapter requires
+// root/CAP_NET_RAW; wire it via WithCapture.
 package dhcp
 
 import (
+	"bytes"
 	"encoding/binary"
 	"fmt"
+	"net"
 	"sync"
 	"time"
 
@@ -46,6 +49,10 @@ const (
 
 	// dhcpOptionMessageType is the DHCP message type option code (RFC 2132).
 	dhcpOptionMessageType = 53
+
+	// clientAddrOffset is where the client's hardware address is (RFC 2131, chaddr).
+	clientAddrOffset = 28
+	macLen           = 6
 )
 
 // DHCP message type constants (RFC 2132 section 9.6).
@@ -83,13 +90,14 @@ const (
 	microsPerMilli = 1000
 )
 
-// Timing contains timing information for a complete DHCP transaction.
+// Timing is how long a DHCP exchange that ended with an ACK took. A renewal, or the
+// return to a known network, begins with the Request: Discover and Offer are zero then.
 type Timing struct {
-	Discover time.Duration `json:"discover"` // Time from Discover to Offer
-	Offer    time.Duration `json:"offer"`    // Time from Offer to Request
-	Request  time.Duration `json:"request"`  // Time from Request to Ack
-	Total    time.Duration `json:"total"`    // Total transaction time
-	Complete bool          `json:"complete"` // Whether all phases completed
+	Discover time.Duration // Time from Discover to Offer
+	Offer    time.Duration // Time from Offer to Request
+	Request  time.Duration // Time from Request to Ack
+	Total    time.Duration // Time from the first message to Ack
+	At       time.Time     // When the Ack arrived
 }
 
 // TimingMs contains timing in milliseconds for JSON serialization.
@@ -136,6 +144,7 @@ type Monitor struct {
 	stopChan      chan struct{}
 	opener        capture.Opener
 	handle        capture.Handle
+	hardwareAddr  func(iface string) net.HardwareAddr
 	cleanupDone   chan struct{} // Signals cleanup goroutine exit (fixes #841)
 }
 
@@ -146,7 +155,22 @@ func NewMonitor(interfaceName string, opts ...Option) *Monitor {
 		interfaceName: interfaceName,
 		transactions:  make(map[uint32]*Transaction),
 		opener:        resolveCapture(opts...),
+		hardwareAddr:  hardwareAddrOf,
 	}
+}
+
+func hardwareAddrOf(iface string) net.HardwareAddr {
+	if info, err := net.InterfaceByName(iface); err == nil {
+		return info.HardwareAddr
+	}
+	return nil
+}
+
+// Interface returns the name of the interface that the monitor listens on.
+func (m *Monitor) Interface() string {
+	m.mu.RLock()
+	defer m.mu.RUnlock()
+	return m.interfaceName
 }
 
 // Start begins monitoring for DHCP packets.
@@ -162,7 +186,7 @@ func (m *Monitor) Start() error {
 	// Open pcap handle on the interface
 	// Snapshot length of pcapSnapshotLen bytes is enough for DHCP packets
 	// Timeout of pcapTimeout for packet batching
-	handle, err := m.opener.OpenLive(m.interfaceName, pcapSnapshotLen, true, pcapTimeout)
+	handle, err := m.opener.OpenLive(m.interfaceName, pcapSnapshotLen, false, pcapTimeout)
 	if err != nil {
 		return err
 	}
@@ -229,11 +253,9 @@ func extractDHCPPayload(packet gopacket.Packet) []byte {
 		return nil
 	}
 
-	appLayer := packet.ApplicationLayer()
-	if appLayer == nil {
-		return nil
-	}
-	payload := appLayer.Payload()
+	// Not packet.ApplicationLayer: gopacket decodes the DHCP message itself, and that
+	// layer is none.
+	payload := udp.Payload
 	// DHCP packets must be at least dhcpMinPacketSize bytes (minimum header + options marker)
 	if len(payload) < dhcpMinPacketSize {
 		return nil
@@ -269,7 +291,7 @@ func msgTypeToPhase(msgType byte) (Phase, bool) {
 // processPacket extracts DHCP information from a captured packet.
 func (m *Monitor) processPacket(packet gopacket.Packet) {
 	payload := extractDHCPPayload(packet)
-	if payload == nil {
+	if payload == nil || !m.isOwn(payload) {
 		return
 	}
 
@@ -291,6 +313,16 @@ func (m *Monitor) processPacket(packet gopacket.Packet) {
 
 	logging.GetLogger().Debug("DHCP captured", "phase", phase, "xid", fmt.Sprintf("0x%08x", xid))
 	m.RecordPhase(xid, phase, timestamp)
+}
+
+// isOwn reports whether the exchange is this computer's: other clients' messages are
+// broadcast too. The address is read each time, as a Wi-Fi card can change it.
+func (m *Monitor) isOwn(payload []byte) bool {
+	m.mu.RLock()
+	iface := m.interfaceName
+	m.mu.RUnlock()
+	own := m.hardwareAddr(iface)
+	return len(own) == macLen && bytes.Equal(payload[clientAddrOffset:clientAddrOffset+macLen], own)
 }
 
 // findDHCPMessageType searches DHCP options for message type (option 53).
@@ -428,6 +460,11 @@ func (m *Monitor) SetInterface(name string) error {
 
 	// Update interface (no lock needed for this atomic update)
 	m.mu.Lock()
+	if m.interfaceName != name {
+		// What was measured belongs to the interface before.
+		m.lastTiming = nil
+		clear(m.transactions)
+	}
 	m.interfaceName = name
 	m.mu.Unlock()
 
@@ -451,7 +488,8 @@ func (m *Monitor) RecordPhase(xid uint32, phase Phase, timestamp time.Time) {
 	defer m.mu.Unlock()
 
 	tx, exists := m.transactions[xid]
-	if !exists {
+	// A client whose request was refused starts again, maybe with the same ID.
+	if again := exists && phase == PhaseDiscover && !tx.RequestTime.IsZero(); !exists || again {
 		tx = &Transaction{
 			XID:     xid,
 			Started: timestamp,
@@ -459,13 +497,20 @@ func (m *Monitor) RecordPhase(xid uint32, phase Phase, timestamp time.Time) {
 		m.transactions[xid] = tx
 	}
 
+	// A message sent again does not restart the wait, and only the first of several
+	// servers' offers ends it.
+	first := func(at *time.Time) {
+		if at.IsZero() {
+			*at = timestamp
+		}
+	}
 	switch phase {
 	case PhaseDiscover:
-		tx.DiscoverTime = timestamp
+		first(&tx.DiscoverTime)
 	case PhaseOffer:
-		tx.OfferTime = timestamp
+		first(&tx.OfferTime)
 	case PhaseRequest:
-		tx.RequestTime = timestamp
+		first(&tx.RequestTime)
 	case PhaseAck:
 		tx.AckTime = timestamp
 		tx.Complete = true
@@ -473,34 +518,23 @@ func (m *Monitor) RecordPhase(xid uint32, phase Phase, timestamp time.Time) {
 	}
 }
 
-// calculateTiming computes the timing from a completed transaction.
+// calculateTiming computes the timing from a completed transaction. An ACK whose
+// request was not seen tells no time.
 func (m *Monitor) calculateTiming(tx *Transaction) {
 	if !tx.Complete {
 		return
 	}
-
-	timing := &Timing{
-		Complete: true,
+	delete(m.transactions, tx.XID)
+	if tx.RequestTime.IsZero() {
+		return
 	}
 
-	// Calculate phase durations
-	if !tx.OfferTime.IsZero() && !tx.DiscoverTime.IsZero() {
+	timing := &Timing{Request: tx.AckTime.Sub(tx.RequestTime), At: tx.AckTime}
+	timing.Total = timing.Request
+	if !tx.DiscoverTime.IsZero() && !tx.OfferTime.IsZero() {
 		timing.Discover = tx.OfferTime.Sub(tx.DiscoverTime)
-	}
-	if !tx.RequestTime.IsZero() && !tx.OfferTime.IsZero() {
 		timing.Offer = tx.RequestTime.Sub(tx.OfferTime)
-	}
-	if !tx.AckTime.IsZero() && !tx.RequestTime.IsZero() {
-		timing.Request = tx.AckTime.Sub(tx.RequestTime)
-	}
-
-	// Total time
-	if !tx.AckTime.IsZero() && !tx.DiscoverTime.IsZero() {
 		timing.Total = tx.AckTime.Sub(tx.DiscoverTime)
 	}
-
 	m.lastTiming = timing
-
-	// Cleanup old transaction
-	delete(m.transactions, tx.XID)
 }

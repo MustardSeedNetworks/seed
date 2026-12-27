@@ -55,6 +55,7 @@ const (
 	actionMulticast hostAction = "errors.interfaceApproval.action.multicast"
 	actionDSCP      hostAction = "errors.interfaceApproval.action.dscp"
 	actionRogueDHCP hostAction = "errors.interfaceApproval.action.rogueDHCP"
+	actionDHCPTimes hostAction = "errors.interfaceApproval.action.dhcpTimes"
 	actionMDNS      hostAction = "errors.interfaceApproval.action.mdns"
 	actionWiFi      hostAction = "errors.interfaceApproval.action.wifiCapture"
 	actionSettings  hostAction = "errors.interfaceApproval.action.networkSettings"

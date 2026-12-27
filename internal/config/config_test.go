@@ -123,16 +123,7 @@ func TestLoadInvalidYAML(t *testing.T) {
 func TestThresholdDefaults(t *testing.T) {
 	cfg := config.DefaultConfig()
 
-	// DHCP thresholds
-	if cfg.Thresholds.DHCP.Total.Warning != 500*time.Millisecond {
-		t.Errorf("expected DHCP total warning 500ms, got %v", cfg.Thresholds.DHCP.Total.Warning)
-	}
-	if cfg.Thresholds.DHCP.Total.Critical != 2*time.Second {
-		t.Errorf("expected DHCP total critical 2s, got %v", cfg.Thresholds.DHCP.Total.Critical)
-	}
-
-	// DNS thresholds. Critical is asserted because it used to borrow
-	// thresholdDHCPTotalWarningMs, so editing a DHCP constant moved it.
+	// DNS thresholds
 	if cfg.Thresholds.DNS.Warning != 50*time.Millisecond {
 		t.Errorf("expected DNS warning 50ms, got %v", cfg.Thresholds.DNS.Warning)
 	}

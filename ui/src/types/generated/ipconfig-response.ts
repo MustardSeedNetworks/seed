@@ -29,8 +29,9 @@ export interface IPv6Info {
   source: string;
 }
 export interface DHCPTimingInfo {
-  discover: number;
-  offer: number;
+  discover?: number;
+  offer?: number;
   request: number;
   total: number;
+  measuredAt: string;
 }

@@ -1836,22 +1836,14 @@ components:
                 - start
                 - end
             type: object
-        DHCPThresholds:
-            additionalProperties: false
-            properties:
-                per_phase:
-                    $ref: '#/components/schemas/Threshold'
-                total:
-                    $ref: '#/components/schemas/Threshold'
-            required:
-                - total
-                - per_phase
-            type: object
         DHCPTimingInfo:
             additionalProperties: false
             properties:
                 discover:
                     type: number
+                measuredAt:
+                    format: date-time
+                    type: string
                 offer:
                     type: number
                 request:
@@ -1859,10 +1851,9 @@ components:
                 total:
                     type: number
             required:
-                - discover
-                - offer
                 - request
                 - total
+                - measuredAt
             type: object
         DICOMEndpoint:
             additionalProperties: false
@@ -11338,8 +11329,6 @@ components:
             properties:
                 custom_tests:
                     $ref: '#/components/schemas/CustomThresholds'
-                dhcp:
-                    $ref: '#/components/schemas/DHCPThresholds'
                 dns:
                     $ref: '#/components/schemas/Threshold'
                 link:
@@ -11349,7 +11338,6 @@ components:
                 wifi:
                     $ref: '#/components/schemas/WiFiThresholds'
             required:
-                - dhcp
                 - dns
                 - ping
                 - wifi

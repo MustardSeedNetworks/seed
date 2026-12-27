@@ -105,9 +105,6 @@ func TestMonitorRecordPhase(t *testing.T) {
 	if timing == nil {
 		t.Fatal("expected non-nil timing after complete transaction")
 	}
-	if !timing.Complete {
-		t.Error("expected Complete to be true")
-	}
 	if timing.Total != 105*time.Millisecond {
 		t.Errorf("expected Total 105ms, got %v", timing.Total)
 	}
@@ -119,7 +116,6 @@ func TestTimingToMs(t *testing.T) {
 		Offer:    10 * time.Millisecond,
 		Request:  45 * time.Millisecond,
 		Total:    105 * time.Millisecond,
-		Complete: true,
 	}
 
 	ms := timing.ToMs()
@@ -299,9 +295,6 @@ func TestCalculateTimingComplete(t *testing.T) {
 	if monitor.MonitorLastTiming() == nil {
 		t.Fatal("expected non-nil lastTiming for complete transaction")
 	}
-	if !monitor.MonitorLastTiming().Complete {
-		t.Error("expected Complete to be true")
-	}
 	// Transaction should be removed after calculation
 	if monitor.TransactionExists(tx.XID) {
 		t.Error("expected transaction to be removed after calculation")
@@ -382,71 +375,12 @@ func TestExtractValueMoreCases(t *testing.T) {
 	}
 }
 
-func TestCalculateTimingWithZeroTimes(t *testing.T) {
-	monitor := dhcp.NewMonitor("eth0")
-
-	// Test with some zero times
-	tx := &dhcp.Transaction{
-		XID:      12345,
-		Complete: true,
-	}
-
-	monitor.AddTransaction(tx)
-	monitor.CalculateTiming(tx)
-
-	timing := monitor.GetLastTiming()
-	if timing == nil {
-		t.Fatal("expected non-nil timing")
-	}
-	// With zero times, durations should be 0
-	if timing.Total != 0 {
-		t.Errorf("expected Total 0 for zero times, got %v", timing.Total)
-	}
-}
-
-// TestCalculateTimingPartialPhases verifies that the timing calculation correctly handles
-// transactions with only partial phase timestamps (specifically, only Discover and Ack times).
-// It checks that the total time is computed as the difference between Discover and Ack,
-// and that intermediate phase durations (such as Discover) are zero when their corresponding
-// timestamps are missing.
-func TestCalculateTimingPartialPhases(t *testing.T) {
-	monitor := dhcp.NewMonitor("eth0")
-
-	now := time.Now()
-	// Only discover and ack, missing offer and request times
-	tx := &dhcp.Transaction{
-		XID:          12346,
-		DiscoverTime: now,
-		AckTime:      now.Add(100 * time.Millisecond),
-		Complete:     true,
-	}
-
-	monitor.AddTransaction(tx)
-	monitor.CalculateTiming(tx)
-
-	timing := monitor.GetLastTiming()
-	if timing == nil {
-		t.Fatal("expected non-nil timing")
-	}
-	if !timing.Complete {
-		t.Error("expected Complete to be true")
-	}
-	if timing.Total != 100*time.Millisecond {
-		t.Errorf("expected Total 100ms, got %v", timing.Total)
-	}
-	// Discover, Offer, Request should be 0 since intermediate times are zero
-	if timing.Discover != 0 {
-		t.Errorf("expected Discover 0 (no OfferTime), got %v", timing.Discover)
-	}
-}
-
 func TestTimingFields(t *testing.T) {
 	timing := dhcp.Timing{
 		Discover: 25 * time.Millisecond,
 		Offer:    15 * time.Millisecond,
 		Request:  30 * time.Millisecond,
 		Total:    70 * time.Millisecond,
-		Complete: true,
 	}
 
 	if timing.Discover != 25*time.Millisecond {
@@ -460,9 +394,6 @@ func TestTimingFields(t *testing.T) {
 	}
 	if timing.Total != 70*time.Millisecond {
 		t.Errorf("expected Total 70ms, got %v", timing.Total)
-	}
-	if !timing.Complete {
-		t.Error("expected Complete true")
 	}
 }
 
@@ -509,9 +440,6 @@ func TestRecordPhaseAllPhases(t *testing.T) {
 	timing := monitor.GetLastTiming()
 	if timing == nil {
 		t.Fatal("expected non-nil timing")
-	}
-	if !timing.Complete {
-		t.Error("expected Complete true")
 	}
 }
 

@@ -261,16 +261,11 @@ export interface IperfConfig {
   enable_server: boolean;
 }
 export interface ThresholdsConfig {
-  dhcp: DHCPThresholds;
   dns: Threshold;
   ping: Threshold;
   wifi: WiFiThresholds;
   link: LinkThresholds;
   custom_tests: CustomThresholds;
-}
-export interface DHCPThresholds {
-  total: Threshold;
-  per_phase: Threshold;
 }
 export interface Threshold {
   warning: number;
