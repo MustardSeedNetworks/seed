@@ -6,7 +6,6 @@ package reporting
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"slices"
 	"strings"
@@ -32,10 +31,17 @@ type SchedulerService struct {
 	schedules map[string]*ScheduledReport
 	entitled  func() bool
 	resolve   GroupResolver
+	alerts    func() AlertWriter
 	// paused is touched only by the Run goroutine; it turns the per-tick
 	// entitlement check into one log line per transition.
 	paused bool
+	// interrupted are the runs that were unfinished when Seed stopped. They
+	// are noted on the first tick, because the alert writer is not there yet
+	// when Load reads them.
+	interrupted []interruptedRun
 }
+
+type interruptedRun struct{ scheduleID, reportID string }
 
 // GroupResolver returns a device group's scope as it stands now. The group is
 // any client's: the schedule routes checked it against the caller's client
@@ -140,7 +146,11 @@ func (s *SchedulerService) loadSchedules(ctx context.Context) error {
 	defer s.mu.Unlock()
 
 	for i := range schedules {
-		s.schedules[schedules[i].ID] = &schedules[i]
+		sr := &schedules[i]
+		s.schedules[sr.ID] = sr
+		if sr.Outcome != nil && sr.Outcome.Result == RunRunning {
+			s.interrupted = append(s.interrupted, interruptedRun{sr.ID, sr.Outcome.ReportID})
+		}
 	}
 
 	return nil
@@ -178,6 +188,11 @@ func (s *SchedulerService) checkSchedules(ctx context.Context) {
 		return
 	}
 
+	for _, run := range s.interrupted {
+		s.ended(ctx, run.scheduleID, run.reportID, s.generator.endOf(ctx, run.reportID))
+	}
+	s.interrupted = nil
+
 	for _, schedule := range s.dueSchedules(time.Now()) {
 		group := supervise.New(logging.GetLogger())
 		group.Add("scheduled-report:"+schedule.ID, supervise.Fatal,
@@ -208,58 +223,53 @@ func (s *SchedulerService) dueSchedules(now time.Time) []*ScheduledReport {
 	return due
 }
 
+// runScheduledReport starts the report of schedule and notes how it went. It
+// waits for the end in the background of its own supervisor, so a slow report
+// holds up neither the other schedules nor the end of ctx. A run that ctx cuts
+// off stays stored as running, which the next start notes as interrupted.
 func (s *SchedulerService) runScheduledReport(ctx context.Context, schedule *ScheduledReport) {
-	logger := logging.GetLogger()
-	if err := s.generateScheduled(ctx, schedule); err != nil {
-		logger.ErrorContext(ctx, "scheduled report failed",
-			"event", "report.schedule.failed", "schedule_id", schedule.ID, "error", err)
-	}
-
-	s.mu.Lock()
-	defer s.mu.Unlock()
-
-	// Stamp the entry that is live now, not the one that was due: an edit made
-	// while the report generated replaced it, and saving the old copy would
-	// revert the edit. A deleted schedule is not saved at all, because the
-	// upsert would bring its row back.
-	live, ok := s.schedules[schedule.ID]
-	if !ok {
+	done := make(chan error, 1)
+	report, err := s.startScheduled(ctx, schedule, func(cause error) { done <- cause })
+	if err != nil {
+		if s.began(ctx, schedule, "") {
+			s.ended(ctx, schedule.ID, "", err)
+		}
 		return
 	}
-	now := time.Now()
-	live.LastRun = &now
-	live.NextRun = calculateNextRun(&live.Schedule, now)
-	live.UpdatedAt = now
-
-	if err := s.saveSchedule(ctx, live); err != nil {
-		logger.ErrorContext(ctx, "saving scheduled report failed",
-			"event", "report.schedule.save_failed", "schedule_id", schedule.ID, "error", err)
+	if !s.began(ctx, schedule, report.ID) {
+		return
+	}
+	select {
+	case cause := <-done:
+		s.ended(ctx, schedule.ID, report.ID, cause)
+	case <-ctx.Done():
 	}
 }
 
-// generateScheduled generates one run of schedule. A group-scoped schedule
-// reads the group's members as they stand now; when the group cannot be read
-// the run fails, and is never widened to every device.
-func (s *SchedulerService) generateScheduled(ctx context.Context, schedule *ScheduledReport) error {
+// startScheduled starts one run of schedule. A group-scoped schedule reads the
+// group's members as they stand now; when the group cannot be read the run
+// fails, and is never widened to every device.
+func (s *SchedulerService) startScheduled(
+	ctx context.Context, schedule *ScheduledReport, done func(error),
+) (*Report, error) {
 	params := schedule.Parameters
 	if params.Language == "" {
-		return fmt.Errorf("the schedule has no language, edit and save it: %w", reporttext.ErrLanguage)
+		return nil, fmt.Errorf("the schedule has no language, edit and save it: %w", reporttext.ErrLanguage)
 	}
 	if schedule.GroupID != "" {
 		s.mu.RLock()
 		resolve := s.resolve
 		s.mu.RUnlock()
 		if resolve == nil {
-			return errors.New("device groups are unavailable")
+			return nil, errGroupUnavailable
 		}
 		group, err := resolve(ctx, schedule.GroupID)
 		if err != nil {
-			return fmt.Errorf("resolving device group: %w", err)
+			return nil, fmt.Errorf("%w: %w", errGroupUnavailable, err)
 		}
 		params.Group = group
 	}
-	_, err := s.generator.GenerateFromTemplate(ctx, schedule.Template, schedule.Format, params)
-	return err
+	return s.generator.startFromTemplate(ctx, schedule.Template, schedule.Format, params, done)
 }
 
 // calculateNextRun returns the first occurrence of schedule strictly after now,
@@ -381,6 +391,7 @@ func (s *SchedulerService) Create(ctx context.Context, sr *ScheduledReport) erro
 	sr.CreatedAt = now
 	sr.UpdatedAt = now
 	sr.LastRun = nil
+	sr.Outcome = nil
 	sr.NextRun = calculateNextRun(&sr.Schedule, now)
 
 	s.mu.Lock()
@@ -425,8 +436,10 @@ func (s *SchedulerService) List(_ context.Context) ([]ScheduledReport, error) {
 }
 
 // Update validates sr and replaces the scheduled report with its ID. CreatedAt
-// and LastRun belong to the scheduler and are carried over from the stored
-// entry; NextRun is recomputed from the new schedule.
+// and the last run belong to the scheduler and are carried over from the stored
+// entry; NextRun is recomputed from the new schedule. A failed run stays failed,
+// because only a good one shows that the edit helped. A schedule switched off
+// does not wait for the end of a run.
 func (s *SchedulerService) Update(ctx context.Context, sr *ScheduledReport) error {
 	if err := s.validate(sr); err != nil {
 		return err
@@ -443,6 +456,10 @@ func (s *SchedulerService) Update(ctx context.Context, sr *ScheduledReport) erro
 	now := time.Now()
 	sr.CreatedAt = existing.CreatedAt
 	sr.LastRun = existing.LastRun
+	sr.Outcome = existing.Outcome
+	if !sr.Enabled && sr.Outcome != nil && sr.Outcome.Result == RunRunning {
+		sr.Outcome = nil
+	}
 	sr.UpdatedAt = now
 	sr.NextRun = calculateNextRun(&sr.Schedule, now)
 

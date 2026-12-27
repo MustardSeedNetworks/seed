@@ -3,6 +3,44 @@
   "$id": "https://raw.githubusercontent.com/MustardSeedNetworks/seed/main/docs/schemas/api/report-schedules-response.schema.json",
   "$ref": "#/$defs/ReportSchedulesResponse",
   "$defs": {
+    "ReportRunOutcome": {
+      "properties": {
+        "result": {
+          "type": "string",
+          "enum": [
+            "running",
+            "worked",
+            "failed"
+          ]
+        },
+        "due": {
+          "type": "string"
+        },
+        "reason": {
+          "type": "string",
+          "enum": [
+            "noLanguage",
+            "groupUnavailable",
+            "tookTooLong",
+            "diskFull",
+            "notWritable",
+            "interrupted",
+            "other"
+          ]
+        },
+        "minutes": {
+          "type": "number"
+        },
+        "path": {
+          "type": "string"
+        }
+      },
+      "additionalProperties": false,
+      "type": "object",
+      "required": [
+        "result"
+      ]
+    },
     "ReportScheduleInfo": {
       "properties": {
         "id": {
@@ -35,6 +73,9 @@
         },
         "lastRun": {
           "type": "string"
+        },
+        "lastOutcome": {
+          "$ref": "#/$defs/ReportRunOutcome"
         },
         "nextRun": {
           "type": "string"

@@ -20,11 +20,11 @@ import (
 
 // TestTheStatesMatchGetNetNeighbor compares the reader with Windows' own tool, and sweeps.
 // The other computer is a second adapter on a virtual switch: Windows does not answer
-// itself for the address of another adapter. It changes this computer's network, so it
-// runs in CI only.
+// itself for the address of another adapter. It changes this computer's network, which
+// disturbs the tests of other packages, so CI runs it alone after them.
 func TestTheStatesMatchGetNetNeighbor(t *testing.T) {
-	if os.Getenv("CI") == "" {
-		t.Skip("it adds network adapters")
+	if os.Getenv("SEED_ADAPTER_TESTS") == "" {
+		t.Skip("it adds network adapters; set SEED_ADAPTER_TESTS=1 to run it, alone")
 	}
 	const here, other, byHand = "vEthernet (seedtest)", "vEthernet (seedother)", "fe80::5eed:1"
 	const third = "vEthernet (seedthird)" // somebody has to answer, or nobody's silence counts

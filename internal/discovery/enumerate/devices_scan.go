@@ -174,10 +174,10 @@ func (d *DeviceDiscovery) scanRound(ctx, life context.Context, awaitAddress bool
 		return nil
 	}
 
-	d.mdnsListener.Refresh()
 	if awaitAddress {
 		d.arpScanner.awaitAddress(ctx)
 	}
+	d.joinMDNS() // needs the address
 	d.mu.RLock()
 	iface, storedIPv6 := d.interfaceName, d.storedIPv6
 	d.mu.RUnlock()
