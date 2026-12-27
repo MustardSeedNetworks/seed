@@ -320,6 +320,8 @@
     "nameParamRequired": "Se requiere el parámetro de consulta name",
     "failedToListBackups": "No se pudieron listar las copias de seguridad de la configuración",
     "failedToRestoreBackup": "No se pudo restaurar la copia de seguridad de la configuración",
+    "backupNewer": "Una versión posterior de Seed creó esta copia de seguridad y esta versión no puede leerla. No se cambió nada.",
+    "backupNewerHint": "Elija una copia de seguridad anterior o vuelva a instalar la versión posterior.",
     "failedToReloadAfterRestore": "La copia de seguridad se restauró, pero no se pudo recargar la configuración",
     "backupNameRequiredHint": "Envíe el `backupName` de una copia de seguridad de la lista.",
     "nameParamRequiredHint": "Agregue `?name=<nombre de la copia>` con un nombre de la lista de copias.",

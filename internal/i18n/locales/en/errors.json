@@ -320,6 +320,8 @@
     "nameParamRequired": "The name query parameter is required",
     "failedToListBackups": "Failed to list the configuration backups",
     "failedToRestoreBackup": "Failed to restore the configuration backup",
+    "backupNewer": "A later version of Seed made this backup, and this version cannot read it. Nothing was changed.",
+    "backupNewerHint": "Choose an older backup, or install the later version again.",
     "failedToReloadAfterRestore": "The backup was restored but the configuration could not be reloaded",
     "backupNameRequiredHint": "Send the `backupName` of a backup from the backup list.",
     "nameParamRequiredHint": "Add `?name=<backup name>` using a name from the backup list.",

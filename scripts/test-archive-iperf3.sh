@@ -37,7 +37,7 @@ test -s "$work/seed/iperf3.LICENSE"
 
 port=18443
 url="https://127.0.0.1:$port"
-printf '{"server":{"port":%d},"interface":{"chosen":{"name":"lo"},"fallbacks":[]},"database":{"path":"%s/seed.db"}}\n' \
+printf '{"version":2,"server":{"port":%d},"interface":{"chosen":{"name":"lo"},"fallbacks":[]},"database":{"path":"%s/seed.db"}}\n' \
   "$port" "$work/run" >"$work/run/config.json"
 "$(dirname "$0")/e2e-approve-interfaces.sh" "$work/run"
 (

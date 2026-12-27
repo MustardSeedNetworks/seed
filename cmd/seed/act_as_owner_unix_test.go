@@ -525,17 +525,17 @@ func TestRootCommandsServeOnlyRootsInstall(t *testing.T) {
 		assert.Contains(t, serve(p), "Without --cert-dir")
 	})
 	t.Run("a certificate of root's own, whosever --cert-dir is", func(t *testing.T) {
-		p := rootsInstall(t, `{"server":{"cert_file":"/etc/a.crt","key_file":"/etc/a.key"}}`)
+		p := rootsInstall(t, `{"version":2,"server":{"cert_file":"/etc/a.crt","key_file":"/etc/a.key"}}`)
 		folder := filepath.Join(t.TempDir(), "theirs")
 		require.NoError(t, os.Mkdir(folder, 0o700))
 		p.giveToService(folder)
 		assert.Contains(t, serve(p, "--cert-dir", folder), letThrough+":")
 	})
 	for name, content := range map[string]string{
-		"database":    `{"database":{"path":"FOLDER/seed.db"}}`,
-		"log":         `{"logging":{"file":"FOLDER/seed.log"}}`,
-		"certificate": `{"server":{"cert_file":"FOLDER/a.crt","key_file":"/etc/a.key"}}`,
-		"key":         `{"server":{"cert_file":"/etc/a.crt","key_file":"FOLDER/a.key"}}`,
+		"database":    `{"version":2,"database":{"path":"FOLDER/seed.db"}}`,
+		"log":         `{"version":2,"logging":{"file":"FOLDER/seed.log"}}`,
+		"certificate": `{"version":2,"server":{"cert_file":"FOLDER/a.crt","key_file":"/etc/a.key"}}`,
+		"key":         `{"version":2,"server":{"cert_file":"/etc/a.crt","key_file":"FOLDER/a.key"}}`,
 		"vendor list": `{"networkDiscovery":{"oui_file_path":"FOLDER/oui.txt"}}`,
 	} {
 		t.Run("a "+name+" in a folder of the service's", func(t *testing.T) {

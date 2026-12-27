@@ -97,5 +97,8 @@ func savePrivateConfig(cfg *config.Config, path string, opts securedir.Options) 
 	if err != nil {
 		return err
 	}
+	if err = config.MayReplace(path); err != nil {
+		return err
+	}
 	return securedir.WriteFile(path, data, opts)
 }

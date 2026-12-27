@@ -54,7 +54,7 @@ func ReadForCommand(path string, limit int64) ([]byte, error) {
 }
 
 // Load reads configuration from a JSON file.
-// If the config has no version or an older version, it will be updated.
+// An older format is converted; a file of a later one, or without a number, is refused.
 func Load(path string) (*Config, error) { return load(path, os.ReadFile) }
 
 func load(path string, read func(string) ([]byte, error)) (*Config, error) {
@@ -68,16 +68,13 @@ func load(path string, read func(string) ([]byte, error)) (*Config, error) {
 		if !errors.Is(readErr, fs.ErrNotExist) {
 			return nil, fmt.Errorf("read config file: %w", readErr)
 		}
-	} else if decodeErr := decodeAndMigrate(data, cfg); decodeErr != nil {
+	} else if decodeErr := decode(data, cfg); decodeErr != nil {
+		if Unusable(decodeErr) {
+			decodeErr = fmt.Errorf("%s: %w. %s", path, decodeErr, advice(decodeErr))
+		}
 		return nil, decodeErr
 	}
 
-	// Handle unversioned configs (version 0 means unversioned)
-	if cfg.Version == 0 {
-		cfg.Version = ConfigVersion
-		logging.GetLogger().
-			Info("Upgraded unversioned config to current version", "version", ConfigVersion)
-	}
 	if envErr := applyConfigServerEnv(cfg); envErr != nil {
 		return nil, envErr
 	}
@@ -125,6 +122,12 @@ func (c *Config) RemoveOldSettings(path string) (bool, error) {
 			return false, nil
 		}
 		return false, fmt.Errorf("read config file: %w", err)
+	}
+	if err = checkNumber(data); err != nil {
+		return false, err
+	}
+	if numberOf(data) > ConfigVersion {
+		return false, nil // its settings are the later version's to remove
 	}
 	cleaned, _, changed, err := migrateJSON(data)
 	if err != nil || !changed {
@@ -245,6 +248,9 @@ func (c *Config) Save(path string) error {
 	if err != nil {
 		return err
 	}
+	if err = MayReplace(path); err != nil {
+		return err
+	}
 	return writeFile(path, data)
 }
 
@@ -256,6 +262,7 @@ func (c *Config) Marshal() ([]byte, error) {
 	defer c.mu.RUnlock()
 	saved := c.cloneFields()
 	saved.Server = c.serverToSave()
+	saved.Version = ConfigVersion
 	data, err := json.MarshalIndent(saved, "", "  ")
 	if err != nil {
 		return nil, fmt.Errorf("marshal config JSON: %w", err)

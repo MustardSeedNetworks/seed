@@ -1,6 +1,8 @@
 package main
 
 import (
+	"os"
+	"path/filepath"
 	"testing"
 
 	"github.com/MustardSeedNetworks/seed/internal/config"
@@ -102,5 +104,27 @@ func TestResetFlagsCombinations(t *testing.T) {
 				t.Errorf("force: got %v, want %v", flags.force, tc.force)
 			}
 		})
+	}
+}
+
+func TestResetOnlyGivesUpTheAccountWhenItMay(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "seed.json")
+	if cfg, unusable, err := configToReset(path, true); cfg != nil || unusable || err != nil {
+		t.Errorf("without a file: %v, unusable %v, %v", cfg, unusable, err)
+	}
+	if err := os.WriteFile(path, []byte(`{"version": 99}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if _, unusable, err := configToReset(path, false); !unusable || err != nil {
+		t.Errorf("a later file: unusable %v, %v", unusable, err)
+	}
+	if _, _, err := configToReset(path, true); !config.Unusable(err) {
+		t.Errorf("a later file whose account is to be kept: %v, want the refusal", err)
+	}
+	if err := os.WriteFile(path, []byte(`{"version": 2, "server": {"port": 9443}}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if cfg, unusable, err := configToReset(path, true); err != nil || unusable || cfg.Server.Port != 9443 {
+		t.Errorf("a good file: unusable %v, %v", unusable, err)
 	}
 }

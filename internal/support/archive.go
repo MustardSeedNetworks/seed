@@ -6,12 +6,17 @@ import (
 	"fmt"
 	"io"
 	"io/fs"
+	"maps"
 	"os"
 	"path"
 	"path/filepath"
+	"regexp"
+	"slices"
 	"sort"
+	"strings"
 	"time"
 
+	"github.com/MustardSeedNetworks/roots/pkg/fileformat"
 	"github.com/MustardSeedNetworks/roots/pkg/securedir"
 	"github.com/MustardSeedNetworks/roots/pkg/supportbundle"
 
@@ -44,10 +49,13 @@ const (
 	publicCertMode   = 0o644
 )
 
-// Restore caps: the manifest and one entry per role, none over 64 GiB (the
-// database is the only large one).
+// MaxSetAside is how many settings files that were set aside a backup carries.
+const MaxSetAside = 100
+
+// Restore caps: the manifest, one entry per role and the files set aside, none over
+// 64 GiB (the database is the only large one).
 const (
-	maxEntries    = 8
+	maxEntries    = 8 + MaxSetAside
 	maxEntryBytes = 64 << 30
 	maxTotalBytes = 2 * maxEntryBytes
 )
@@ -63,8 +71,45 @@ func knownEntry(name string) bool {
 		EntryCertificate, EntryKey:
 		return true
 	default:
-		return false
+		return setAsideSuffix(name) != ""
 	}
+}
+
+// setAsidePattern is what fileformat adds to the name of a file that it sets aside.
+var setAsidePattern = regexp.MustCompile(`^` + regexp.QuoteMeta(fileformat.UnreadMark) + `\d{8}T\d{6}Z(-\d{1,6})?$`)
+
+// SetAsideMember is the backup's member for path, a settings file that was set aside
+// from the one at configPath.
+func SetAsideMember(configPath, path string) (Member, bool) {
+	suffix, beside := strings.CutPrefix(path, configPath)
+	return Member{Entry: EntryConfig + suffix, Path: path}, beside && setAsidePattern.MatchString(suffix)
+}
+
+// setAsideSuffix is what the entry name adds to [EntryConfig], or "" when it is no
+// settings file that was set aside.
+func setAsideSuffix(name string) string {
+	suffix, _ := strings.CutPrefix(name, EntryConfig)
+	if !setAsidePattern.MatchString(suffix) {
+		return ""
+	}
+	return suffix
+}
+
+// besideConfig is where a settings file that was set aside goes: beside the settings
+// file under its own name, unless that name is taken. It may be another file there, and
+// nobody would look for it in the state before the restore.
+func besideConfig(entry string, config Target) (Target, error) {
+	target := Target{Entry: entry}
+	if config.Path == "" {
+		return target, nil // [Extract] installs nothing
+	}
+	target.Path = config.Path + setAsideSuffix(entry)
+	_, err := os.Lstat(target.Path)
+	if err != nil && !errors.Is(err, fs.ErrNotExist) {
+		return target, fmt.Errorf("inspect %s: %w", target.Path, err)
+	}
+	target.Skip = err == nil
+	return target, nil
 }
 
 // Member is one file to carry in a backup.
@@ -183,6 +228,12 @@ func Restore(
 	if err = stage(src, byEntry, dirs, &swap, keyTrust); err != nil {
 		return nil, err
 	}
+	targets = slices.Clone(targets)
+	for _, entry := range slices.Sorted(maps.Keys(present)) {
+		if setAsideSuffix(entry) != "" {
+			targets = append(targets, byEntry[entry])
+		}
+	}
 	restored := make([]string, 0, len(present))
 	for _, target := range targets {
 		if present[target.Entry] {
@@ -266,7 +317,8 @@ func Extract(src io.ReadSeeker, dir string) (Extracted, error) {
 // validate reads every entry to its end, checking it is a known role this
 // install restores, led by a manifest seed can read, and returns the roles
 // the archive carries, with its manifest. roots' reader refuses anything but a regular
-// file, an unsafe or duplicate name, oversized entries and a corrupt archive.
+// file, an unsafe or duplicate name, oversized entries and a corrupt archive. It adds
+// the settings files that were set aside to targets.
 func validate(src io.Reader, targets map[string]Target) (map[string]bool, manifest, error) {
 	var doc manifest
 	present, held := make(map[string]bool), make(map[string]bool)
@@ -278,6 +330,13 @@ func validate(src io.Reader, targets map[string]Target) (map[string]bool, manife
 		}
 		if !sawManifest {
 			return fmt.Errorf("%w: %s must lead the archive", supportbundle.ErrArchive, ManifestEntry)
+		}
+		if setAsideSuffix(e.Name) != "" {
+			beside, err := besideConfig(e.Name, targets[EntryConfig])
+			if err != nil {
+				return err
+			}
+			targets[e.Name] = beside
 		}
 		target, ok := targets[e.Name]
 		if !ok || !knownEntry(e.Name) {

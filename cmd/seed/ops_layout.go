@@ -327,6 +327,15 @@ func (l layout) stateMembers() ([]support.Member, error) {
 			support.Member{Entry: support.EntryCertificate, Path: l.CertFile},
 			support.Member{Entry: support.EntryKey, Path: l.KeyFile})
 	}
+	aside, err := config.SetAsideFiles(l.ConfigPath)
+	if err != nil {
+		return nil, err
+	}
+	for _, path := range aside[:min(len(aside), support.MaxSetAside)] {
+		if member, ok := support.SetAsideMember(l.ConfigPath, path); ok {
+			candidates = append(candidates, member)
+		}
+	}
 	var members []support.Member
 	for _, candidate := range candidates {
 		exists, existsErr := fileExists(candidate.Path)

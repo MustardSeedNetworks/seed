@@ -7,6 +7,7 @@ import (
 	"regexp"
 
 	"github.com/MustardSeedNetworks/roots/pkg/apierr"
+	"github.com/MustardSeedNetworks/roots/pkg/fileformat"
 
 	"github.com/MustardSeedNetworks/seed/internal/config"
 	"github.com/MustardSeedNetworks/seed/internal/config/backups"
@@ -95,6 +96,11 @@ func (s *Server) handleConfigRestore(w http.ResponseWriter, r *http.Request) {
 	// A failed reload has already replaced the file the next start reads.
 	if err == nil || errors.Is(err, backups.ErrReloadFailed) {
 		s.recordRestore(r, req.BackupName, before, err == nil)
+	}
+	if errors.Is(err, fileformat.ErrNewer) && errors.Is(err, backups.ErrRestoreFailed) {
+		writeErr(w, r, localErr(r, apierr.Conflict, "errors.config.backupNewer", "errors.config.backupNewerHint").
+			WithField("backupName"))
+		return
 	}
 	if err != nil {
 		msgKey := "errors.config.failedToRestoreBackup"
