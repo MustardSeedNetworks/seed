@@ -12,6 +12,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"strconv"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -559,7 +560,9 @@ func TestUpdateDetailsAreForWhoMayInstall(t *testing.T) {
 	if err := update.SaveSettings(s.updates.dir, settings); err != nil {
 		t.Fatal(err)
 	}
-	const reason, process = "open /opt/planted/seed.db: held by planted-tool", 4711
+	// The times in the answer have up to nine digits after the second, so a number of ten
+	// is in none of them.
+	const reason, process = "open /opt/planted/seed.db: held by planted-tool", 2147483647
 	st := update.Status{
 		At: time.Now().UTC(), Outcome: update.OutcomeFailed, From: "0.300.0", To: "0.301.0",
 		Cause: update.CauseInUse, Error: reason, Process: process,
@@ -607,7 +610,7 @@ func TestUpdateDetailsAreForWhoMayInstall(t *testing.T) {
 			tc.details,
 			"planted.example",
 			"/opt/planted",
-			"4711",
+			strconv.Itoa(process),
 			checked.Availability.Error,
 		)
 	}
