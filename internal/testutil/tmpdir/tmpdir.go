@@ -12,6 +12,7 @@ import (
 	"github.com/MustardSeedNetworks/roots/pkg/securedir"
 
 	"github.com/MustardSeedNetworks/seed/internal/paths"
+	"github.com/MustardSeedNetworks/seed/internal/testutil/accesstest"
 )
 
 // RunAdminOnly is [testing.M.Run] for a TestMain whose tests need directories
@@ -21,7 +22,7 @@ import (
 // administrators can change the temporary directory, and like Seed's main they
 // give what they create to Administrators, so they need an elevated shell.
 func RunAdminOnly(m *testing.M) int {
-	if runtime.GOOS != "windows" {
+	if runtime.GOOS != "windows" || accesstest.IsUser() {
 		return m.Run()
 	}
 	name := fmt.Sprintf("seed-tests-%d", os.Getpid())

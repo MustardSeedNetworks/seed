@@ -13,6 +13,7 @@ import (
 	"github.com/MustardSeedNetworks/roots/pkg/ifpolicy"
 
 	"github.com/MustardSeedNetworks/seed/internal/ifapproval"
+	"github.com/MustardSeedNetworks/seed/internal/testutil/accesstest"
 )
 
 func TestInterfaceCommand(t *testing.T) {
@@ -62,10 +63,12 @@ func TestInterfaceCommand(t *testing.T) {
 // Only the administrator account edits the installed file, and the refusal
 // is the exact command to run instead, with the refused exit status.
 func TestInterfaceCommandNamesSudoWhenNotTheOwner(t *testing.T) {
+	accesstest.AsUser(t, func() { requireAdministratorCommand(t) })
+}
+
+func requireAdministratorCommand(t *testing.T) {
+	t.Helper()
 	store := ifapproval.Installed()
-	if store.Writable() {
-		t.Skip("running as root: the installed file is writable")
-	}
 	for _, run := range []func() error{
 		func() error { return approveInterface(t.Context(), store, "eth1", io.Discard) },
 		func() error { return removeInterface(store, "eth1", io.Discard) },
@@ -83,10 +86,12 @@ func TestInterfaceCommandNamesSudoWhenNotTheOwner(t *testing.T) {
 
 // A name a terminal could read as something else is never put into a command.
 func TestInterfaceCommandLeavesOddNamesOut(t *testing.T) {
+	accesstest.AsUser(t, func() { requireNoCommandForAnOddName(t) })
+}
+
+func requireNoCommandForAnOddName(t *testing.T) {
+	t.Helper()
 	store := ifapproval.Installed()
-	if store.Writable() {
-		t.Skip("running as root: the installed file is writable")
-	}
 	const name = "LAN & more"
 	for _, err := range []error{
 		approveInterface(t.Context(), store, name, io.Discard),
