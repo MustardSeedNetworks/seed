@@ -116,9 +116,11 @@ func (s *Server) writeWiFiCapture(w http.ResponseWriter, r *http.Request) {
 			logging.FromContext(r.Context()).WarnContext(r.Context(), "the Wi-Fi cards cannot be listed", "error", err)
 		}
 		for _, name := range names {
-			resp.Cards = append(resp.Cards, WiFiCaptureCard{
-				Name: name, Network: s.wifiCards.Network(name), Refusal: s.wifiCardRefusal(r, name),
-			})
+			card := WiFiCaptureCard{Name: name, Refusal: s.wifiCardRefusal(r, name)}
+			if card.Refusal != "" { // one that can be used is on no network
+				card.Network = s.wifiCards.Network(name)
+			}
+			resp.Cards = append(resp.Cards, card)
 		}
 	}
 	apierr.WriteJSON(w, r, logging.FromContext(r.Context()), http.StatusOK, resp)

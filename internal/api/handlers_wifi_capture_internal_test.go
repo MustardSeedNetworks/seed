@@ -152,7 +152,7 @@ func TestWiFiCaptureStartsAndStops(t *testing.T) {
 	got := readWiFiCapture(t, serveAs(s, authedRequest(t, s, http.MethodGet, wifiCapturePath, "viewer", "")))
 	require.Equal(t, WiFiCaptureResponse{
 		Supported: true, State: "off", RestoreCommand: radio.RestoreCommand,
-		Cards: []WiFiCaptureCard{{Name: f.card, Network: "office"}},
+		Cards: []WiFiCaptureCard{{Name: f.card}},
 	}, got)
 
 	got = readWiFiCapture(t, startWiFiCapture(t, s, startBody(f)))
@@ -277,6 +277,7 @@ func TestWiFiCaptureRefusals(t *testing.T) {
 			s, audited := wifiCaptureServer(t, &tt.wifi, !tt.unapproved)
 			got := readWiFiCapture(t, serveAs(s, authedRequest(t, s, http.MethodGet, wifiCapturePath, "admin", "")))
 			require.Equal(t, tt.listed, got.Cards[0].Refusal)
+			require.Equal(t, tt.listed != "", got.Cards[0].Network != "", "the network only of a card that is refused")
 
 			body := tt.body
 			if body == "" {

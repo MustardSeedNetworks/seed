@@ -116,6 +116,21 @@ describe('WiFiCaptureCard', () => {
     expect(screen.getByTestId('wifi-capture-start')).toBeDisabled();
   });
 
+  it('takes the question back when the card joins a network meanwhile', async () => {
+    const user = userEvent.setup();
+    const client = show({ ...off, cards: [{ name: 'wlan0' }] });
+    await user.click(await screen.findByTestId('wifi-capture-start'));
+    expect(screen.getByTestId('wifi-capture-consequence')).toHaveTextContent('cannot join');
+
+    get.mockResolvedValue({
+      ...off,
+      cards: [{ name: 'wlan0', network: 'office', refusal: 'connected' }],
+    });
+    await client.invalidateQueries();
+    expect(await screen.findByTestId('wifi-capture-refusal')).toBeInTheDocument();
+    expect(screen.queryByTestId('wifi-capture-consequence')).not.toBeInTheDocument();
+  });
+
   it('starts from the card that can be used', async () => {
     show({ ...off, cards: [{ name: 'wlan0', refusal: 'own_connection' }, { name: 'wlan1' }] });
     expect(await screen.findByTestId('wifi-capture-select')).toHaveValue('wlan1');
