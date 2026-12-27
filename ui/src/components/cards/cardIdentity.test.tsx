@@ -19,6 +19,8 @@ import { PathDiscoveryCard } from './PathDiscoveryCard';
 import { SLADashboardCard } from './SlaDashboardCard';
 import { SystemHealthCard } from './SystemHealthCard';
 
+vi.mock('../../contexts/RoleContext', () => ({ useRole: () => ({ canWrite: true }) }));
+
 describe('compiled cards keep their effects stable across re-renders', () => {
   it('SLADashboardCard fetches once, not again when loading settles', async () => {
     mockFetch.mockReset();

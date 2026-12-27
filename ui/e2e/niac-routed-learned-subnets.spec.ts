@@ -286,10 +286,24 @@ test.describe('target networks behind a NIAC edge router', () => {
     // discovered router answers on carries the route it holds for the target.
     const target = [...sweptOnly.values()][0]?.[0] ?? '';
     const routed = await test.step("the traced path carries the routers' own routes", async () => {
-      const response = await request.post('/api/v1/path/path', {
-        headers: { 'X-CSRF-Token': await csrfToken(request) },
-        data: { source: 'self', destination: target, method: 'l3', protocol: 'icmp' },
-      });
+      const trace = async () =>
+        request.post('/api/v1/path/path', {
+          headers: { 'X-CSRF-Token': await csrfToken(request) },
+          data: { source: 'self', destination: target, method: 'l3', protocol: 'icmp' },
+        });
+      let response = await trace();
+      // The scans before have used up the limit of a minute that they share.
+      await expect
+        .poll(
+          async () => {
+            if (response.status() === 429) {
+              response = await trace();
+            }
+            return response.status();
+          },
+          { timeout: 90_000, intervals: [15_000] },
+        )
+        .not.toBe(429);
       expect(response.status(), `POST /api/v1/path/path ${target}`).toBe(200);
       const { l3Path } = (await response.json()) as PathResponse;
       const hops = (l3Path?.hops ?? []).filter((hop) => hop.route !== undefined);

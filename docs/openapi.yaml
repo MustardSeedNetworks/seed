@@ -18557,6 +18557,7 @@ paths:
                     description: Internal error.
     /api/v1/path/path:
         post:
+            description: Requires an operator-scoped token.
             operationId: postApiV1PathPath
             requestBody:
                 content:
@@ -18582,7 +18583,7 @@ paths:
                         application/json:
                             schema:
                                 $ref: '#/components/schemas/Error'
-                    description: Missing or invalid CSRF token.
+                    description: Operator scope required, or CSRF token missing or invalid.
                 "405":
                     content:
                         application/json:
@@ -18595,6 +18596,12 @@ paths:
                             schema:
                                 $ref: '#/components/schemas/Error'
                     description: Request body larger than 262144 bytes.
+                "429":
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Error'
+                    description: Rate limit exceeded for this route class.
                 "500":
                     content:
                         application/json:
@@ -18606,6 +18613,7 @@ paths:
                   CsrfToken: []
     /api/v1/path/traceroute:
         post:
+            description: Requires an operator-scoped token.
             operationId: postApiV1PathTraceroute
             requestBody:
                 content:
@@ -18631,7 +18639,7 @@ paths:
                         application/json:
                             schema:
                                 $ref: '#/components/schemas/Error'
-                    description: Missing or invalid CSRF token.
+                    description: Operator scope required, or CSRF token missing or invalid.
                 "405":
                     content:
                         application/json:

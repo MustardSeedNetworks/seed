@@ -1489,7 +1489,8 @@ body:
       "POST"
     ],
     "path": "/api/v1/path/traceroute",
-    "rateLimited": true
+    "rateLimited": true,
+    "scope": "operator"
   },
   {
     "auth": true,
@@ -1500,7 +1501,8 @@ body:
       "POST"
     ],
     "path": "/api/v1/path/path",
-    "rateLimited": false
+    "rateLimited": true,
+    "scope": "operator"
   },
   {
     "auth": true,

@@ -27,6 +27,8 @@ func targetedScanRoutes() []string {
 		"/security/devices/scan",
 		// The vulnerability scan is the vuln-scan kind on POST /jobs (#2960).
 		"/jobs",
+		"/path/traceroute",
+		"/path/path",
 	}
 }
 

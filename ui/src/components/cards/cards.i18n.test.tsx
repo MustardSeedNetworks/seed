@@ -21,6 +21,7 @@ import type { NetworkDiscoveryData } from './networkDiscoveryCardTypes';
 import { PathDiscoveryCard } from './PathDiscoveryCard';
 import { ScanProgress } from './ScanProgress';
 
+vi.mock('../../contexts/RoleContext', () => ({ useRole: () => ({ canWrite: true }) }));
 vi.mock('../../hooks/useEngineScan', () => ({
   useEngineScan: () => ({
     running: false,

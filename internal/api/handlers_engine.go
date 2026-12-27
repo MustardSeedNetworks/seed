@@ -11,6 +11,7 @@ import (
 
 	"github.com/MustardSeedNetworks/seed/internal/discovery"
 	"github.com/MustardSeedNetworks/seed/internal/discovery/devices"
+	"github.com/MustardSeedNetworks/seed/internal/identity/roles"
 	"github.com/MustardSeedNetworks/seed/internal/logging"
 )
 
@@ -306,6 +307,12 @@ func (s *Server) handleEngineScan(w http.ResponseWriter, r *http.Request) {
 
 	opts, ok := parseEngineScanOpts(w, r)
 	if !ok || !s.requireDiscoveryInterface(w, r, opts) {
+		return
+	}
+	// Anyone signed in may scan the own network as Seed is set up to; other
+	// ports, another intensity or another pace take an operator.
+	chosen := opts.PortScanIntensity != "" || len(opts.PortScanCustomPorts) > 0 || opts.TimingProfile != ""
+	if chosen && !s.requireRole(w, r, roles.Operator) {
 		return
 	}
 

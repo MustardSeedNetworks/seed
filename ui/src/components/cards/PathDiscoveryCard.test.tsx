@@ -21,14 +21,28 @@ const api = vi.hoisted(() => ({
   get: vi.fn<(url: string) => Promise<unknown>>(),
 }));
 vi.mock('../../api', () => ({ api }));
+const role = vi.hoisted(() => ({ canWrite: true }));
+vi.mock('../../contexts/RoleContext', () => ({
+  useRole: () => ({ canWrite: role.canWrite }),
+}));
 
 describe('PathDiscoveryCard', () => {
   beforeEach(() => {
+    role.canWrite = true;
     api.post.mockReset();
     api.post.mockResolvedValue({} as PathResponse);
     api.get.mockResolvedValue({
       capabilities: [{ capability: 'traceroute_tcp_udp', title: 'Traceroute', level: 'full' }],
     });
+  });
+
+  it('gives a viewer the reason instead of any control that starts a trace', () => {
+    role.canWrite = false;
+    render(<PathDiscoveryCard gateway="192.0.2.1" dnsServer="192.0.2.53" />);
+
+    expect(screen.getByTestId('path-discovery-read-only')).toHaveTextContent(/operator role/);
+    expect(screen.queryByRole('textbox')).toBeNull();
+    expect(screen.queryByRole('button')).toBeNull();
   });
 
   it('offers ICMP alone, and says why, where the system names no routers for TCP and UDP', async () => {
