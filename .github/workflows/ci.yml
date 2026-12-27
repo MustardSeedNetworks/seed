@@ -425,8 +425,9 @@ jobs:
           CGO_ENABLED: "0"
           SEED_TEST_RENAME_ADAPTERS: "1"
         run: |
-          go test -count=1 -json -run TestEveryAdapterKeepsItsApproval ./internal/ifapproval \
-            | ./scripts/shared-check.sh skipped-tests -- --job windows-package
+          {
+            go test -count=1 -json -run TestEveryAdapterKeepsItsApproval ./internal/ifapproval
+          } | ./scripts/shared-check.sh skipped-tests -- --job windows-package
 
       # The Makefile's GO_LDFLAGS, with a version that names this run so the
       # assertion below cannot be satisfied by a stale binary. The MSI drops
@@ -1525,8 +1526,8 @@ jobs:
       - name: Run the tests that need root or a link-local address
         run: |
           {
-            go test -exec sudo -json -count=1 -run 'TestRootCommands|OwnedByAnotherUser|TestMonitorStartStop' \
-              ./cmd/seed ./internal/support ./internal/dhcp
+            go test -exec sudo -json -count=1 -run 'TestRootCommands|OwnedByAnotherUser|TestDHCPMonitorStartStop' \
+              ./cmd/seed ./internal/support ./internal/capture/pcap
             SEED_NEEDS_LINK_LOCAL=1 go test -json -count=1 -run LinkLocal ./internal/polling/snmp/snmpclient
           } | ./scripts/shared-check.sh skipped-tests -- --job iperf3
 

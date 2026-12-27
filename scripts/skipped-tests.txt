@@ -10,7 +10,7 @@
 ./cmd/seed TestRootCommandsRestoreAllOrNothing iperf3
 ./cmd/seed TestRootCommandsServeOnlyRootsInstall iperf3
 ./internal/support TestRestoreRefusesFilesOwnedByAnotherUser iperf3
-./internal/dhcp TestMonitorStartStop iperf3
+./internal/capture/pcap TestDHCPMonitorStartStop iperf3
 ./internal/polling/snmp/snmpclient TestAnAgentAtALinkLocalAddressAnswers iperf3
 
 ./internal/api TestTraceWithoutAProtocolUsesICMP windows

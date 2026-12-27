@@ -2,12 +2,9 @@ package dhcp_test
 
 import (
 	"errors"
-	"os"
-	"runtime"
 	"testing"
 	"time"
 
-	"github.com/MustardSeedNetworks/seed/internal/capture/nullcapture"
 	"github.com/MustardSeedNetworks/seed/internal/dhcp"
 )
 
@@ -40,39 +37,6 @@ func TestNewMonitor(t *testing.T) {
 	}
 	if monitor.MonitorTransactions() == nil {
 		t.Error("expected non-nil transactions map")
-	}
-}
-
-func TestMonitorStartStop(t *testing.T) {
-	if runtime.GOOS == "windows" || os.Geteuid() != 0 {
-		t.Skip("packet capture needs root")
-	}
-	loopback := "lo0"
-	if runtime.GOOS == "linux" {
-		loopback = "lo"
-	}
-	monitor := dhcp.NewMonitor(loopback)
-
-	err := monitor.Start()
-	if errors.Is(err, nullcapture.ErrUnavailable) {
-		t.Skip("this build cannot capture packets")
-	}
-	if err != nil {
-		t.Fatalf("start: %v", err)
-	}
-	if !monitor.IsRunning() {
-		t.Error("expected IsRunning() to be true after Start()")
-	}
-
-	// Start again should be no-op
-	if err = monitor.Start(); err != nil {
-		t.Errorf("unexpected error on second Start(): %v", err)
-	}
-
-	// Stop monitoring
-	monitor.Stop()
-	if monitor.IsRunning() {
-		t.Error("expected IsRunning() to be false after Stop()")
 	}
 }
 
