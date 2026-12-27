@@ -7,6 +7,7 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/MustardSeedNetworks/roots/pkg/csrf"
 	"github.com/MustardSeedNetworks/roots/pkg/session"
@@ -18,6 +19,11 @@ const accessCookie = "seed_access"
 
 // testSessions is a session manager whose accounts all sit at epoch 1.
 func testSessions(t *testing.T) *session.Manager {
+	t.Helper()
+	return testSessionsAt(t, time.Now)
+}
+
+func testSessionsAt(t *testing.T, now func() time.Time) *session.Manager {
 	t.Helper()
 	key, err := session.NewKey()
 	if err != nil {
@@ -32,6 +38,7 @@ func testSessions(t *testing.T) *session.Manager {
 		Lifetime:     session.AccessTTL * 4,
 		Epoch:        func(context.Context, string) (uint64, error) { return 1, nil },
 		CSRF:         csrfMgr,
+		Now:          now,
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -41,6 +48,45 @@ func testSessions(t *testing.T) *session.Manager {
 
 func clientIs(client string) func(context.Context, string) (string, error) {
 	return func(context.Context, string) (string, error) { return client, nil }
+}
+
+// TestSessionMiddlewareRefusesAnExpiredToken: an access token admits requests
+// until its time is up, although its session goes on.
+func TestSessionMiddlewareRefusesAnExpiredToken(t *testing.T) {
+	t.Parallel()
+	now := time.Now()
+	sessions := testSessionsAt(t, func() time.Time { return now })
+	tokens, err := sessions.Start("alice")
+	if err != nil {
+		t.Fatal(err)
+	}
+	h := auth.SessionMiddleware(sessions, clientIs(auth.DefaultClientID))(
+		http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusOK) }))
+	for _, step := range []struct {
+		at   time.Time
+		want int
+	}{
+		{tokens.AccessExpires.Add(-2 * time.Second), http.StatusOK},
+		{tokens.AccessExpires.Add(time.Second), http.StatusUnauthorized},
+	} {
+		now = step.at
+		for name, set := range map[string]func(*http.Request){
+			"cookie": func(r *http.Request) { r.AddCookie(&http.Cookie{Name: accessCookie, Value: tokens.Access}) },
+			"bearer": func(r *http.Request) { r.Header.Set("Authorization", "Bearer "+tokens.Access) },
+		} {
+			req := httptest.NewRequest(http.MethodGet, "/api/v1/status", http.NoBody)
+			set(req)
+			rec := httptest.NewRecorder()
+			h.ServeHTTP(rec, req)
+			if rec.Code != step.want {
+				t.Errorf("%s, %v from its end: status = %d, want %d: %s",
+					name, step.at.Sub(tokens.AccessExpires), rec.Code, step.want, rec.Body)
+			}
+		}
+	}
+	if _, err = sessions.Refresh(tokens.Refresh); err != nil {
+		t.Errorf("the session ended with its access token: %v", err)
+	}
 }
 
 // TestSessionMiddlewareAdmitsOnlyALiveAccessToken: an access token admits the
