@@ -82,7 +82,14 @@ func (h hostLinks) Link(index uint32) (link, error) {
 	return link{
 		up: attrs.Flags&net.FlagUp != 0, alias: attrs.Alias, grouped: attrs.MasterIndex != 0,
 		switchedOff: blocked(filepath.Join("/sys/class/net", attrs.Name, "phy80211")),
+		joined:      joined(attrs.RawFlags, attrs.OperState),
 	}, nil
+}
+
+// joined reads what the kernel says of a Wi-Fi interface. It has a carrier once an
+// access point accepted it, and is dormant until it has signed in.
+func joined(flags uint32, state netlink.LinkOperState) bool {
+	return flags&unix.IFF_LOWER_UP != 0 || state == netlink.OperUp || state == netlink.OperDormant
 }
 
 func (h hostLinks) SetUp(index uint32, up bool) error {
@@ -147,15 +154,38 @@ func (hostRadio) Managed(ctx context.Context, ifi nl80211.Interface) error {
 	return ErrUnmanaged
 }
 
+// Joining: NetworkManager's states from preparing a connection to ending one. While a
+// capture has the card, it can go on calling it connected, and so until the card is
+// back on its network.
+func (hostRadio) Joining(ctx context.Context, ifi nl80211.Interface) (bool, error) {
+	const preparing, deactivating = 40, 110
+	ctx, cancel := context.WithTimeout(ctx, stepLimit)
+	defer cancel()
+	var state uint32
+	if bus, err := dbus.ConnectSystemBus(dbus.WithContext(ctx)); err == nil {
+		defer func() { _ = bus.Close() }()
+		state, _ = networkManagerSays(ctx, bus, ifi.Name, "State").(uint32)
+	}
+	if ctx.Err() != nil {
+		return false, fmt.Errorf("%w (%w)", ErrNoAnswer, ctx.Err())
+	}
+	return state >= preparing && state <= deactivating, nil
+}
+
 func networkManagerManages(ctx context.Context, bus *dbus.Conn, name string) bool {
+	managed, _ := networkManagerSays(ctx, bus, name, "Managed").(bool)
+	return managed
+}
+
+// networkManagerSays reads a property of the device called name, nil if there is none.
+func networkManagerSays(ctx context.Context, bus *dbus.Conn, name, what string) any {
 	const service = "org.freedesktop.NetworkManager"
 	var device dbus.ObjectPath
 	if err := bus.Object(service, "/org/freedesktop/NetworkManager").
 		CallWithContext(ctx, service+".GetDeviceByIpIface", dbus.FlagNoAutoStart, name).Store(&device); err != nil {
-		return false
+		return nil
 	}
-	managed, _ := property(ctx, bus.Object(service, device), service+".Device", "Managed").(bool)
-	return managed
+	return property(ctx, bus.Object(service, device), service+".Device", what)
 }
 
 func networkdManages(ctx context.Context, bus *dbus.Conn, index uint32) bool {

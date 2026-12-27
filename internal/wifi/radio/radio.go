@@ -83,10 +83,18 @@ type host interface {
 	links
 	owners
 	defaults
+	keeper
+	Close() error
+}
+
+// keeper is what the network manager says of a card.
+type keeper interface {
 	// Managed returns ErrUnmanaged unless a network manager looks after ifi,
 	// and ErrNoAnswer when that cannot be told.
 	Managed(ctx context.Context, ifi nl80211.Interface) error
-	Close() error
+	// Joining reports whether NetworkManager has ifi on a network, or on its way to
+	// or from one. It returns ErrNoAnswer when that cannot be told.
+	Joining(ctx context.Context, ifi nl80211.Interface) (bool, error)
 }
 
 // p2pDevices are the Wi-Fi Direct devices a capture pauses.
@@ -132,6 +140,8 @@ type link struct {
 	grouped bool
 	// switchedOff is a Wi-Fi interface whose radio is blocked.
 	switchedOff bool
+	// joined is a Wi-Fi interface that is on a network, also while it still signs in.
+	joined bool
 }
 
 // Radio takes and restores this host's Wi-Fi radios.
@@ -147,8 +157,12 @@ func New() Radio { return Radio{open: openHost, openLinks: openLinks, owed: &led
 // Enable takes the radio of the managed interface for a capture. A radio that
 // cannot be taken is given back before Enable returns.
 func (r Radio) Enable(ctx context.Context, managed string) (wificapture.Monitor, error) {
+	left := r.leftover(ctx)
 	if err := r.giveBack(ctx, false); err != nil {
 		return nil, err
+	}
+	if left {
+		return nil, wificapture.ErrConnected
 	}
 	h, err := r.open()
 	if err != nil {
@@ -221,13 +235,17 @@ var errGivenBack = errors.New("the Wi-Fi card was given back already")
 
 // TakeAgain takes the card and what else came up on the radio down again. A P2P
 // device that ran is the one to start afterwards: the network service may have
-// made it new. It is written down before it is stopped, as in take.
+// made it new. It is written down before it is stopped, as in take. A card that is
+// on a network by then, or joining one, stays up.
 func (m *monitor) TakeAgain(ctx context.Context) error {
 	ctx, cancel := context.WithTimeout(ctx, stepLimit)
 	defer cancel()
 	was := m.radio.owed.get()
 	if was == nil {
 		return errGivenBack
+	}
+	if err := unconnected(ctx, m.host, nl80211.Interface{Index: was.index, Name: was.managed}); err != nil {
+		return err
 	}
 	if err := m.host.SetUp(was.index, false); err != nil {
 		return err
@@ -429,6 +447,9 @@ func refusal(ctx context.Context, h host, card nl80211.Interface) error {
 	}
 	if only {
 		return ErrOnlyWayOut
+	}
+	if err = unconnected(ctx, h, card); err != nil {
+		return err
 	}
 	return h.Managed(ctx, card)
 }

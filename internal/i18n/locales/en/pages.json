@@ -1076,7 +1076,7 @@
     "channelGraphAlt": "Wi-Fi channel signal graph",
     "capture": {
       "title": "Wi-Fi capture",
-      "subtitle": "Listen to every network in range. Meanwhile, the Wi-Fi card you choose is off its own network.",
+      "subtitle": "Listen to every network in range with a Wi-Fi card that is not connected. Meanwhile, the card cannot join a network.",
       "off": "Off",
       "waiting": "Waiting for the Seed host to have a connection other than {{card}}.",
       "on": "Capturing on {{card}}. It is off its network until you stop the capture.",
@@ -1086,13 +1086,14 @@
       "confirmTitle": "Take {{card}} off its network?",
       "confirmNetwork": "{{card}} disconnects from {{network}} until you stop the capture. Anything that uses that connection stops working.",
       "confirmNoNetwork": "{{card}} cannot join a network until you stop the capture.",
-      "confirmRestart": "After a restart of Seed the capture starts again, unless the host then depends on this card.",
+      "confirmRestart": "After a restart of Seed the capture starts again, unless this card is connected to a network by then.",
       "operatorOnly": "Only an operator or administrator can start and stop the capture.",
       "loadFailed": "The state of the capture is unavailable.",
       "refusal": {
         "not_approved": "No administrator has approved {{card}} yet. An administrator can choose it in the interface list and confirm with the password.",
         "own_connection": "You are connected to Seed over {{card}}. Connect the Seed host by cable and open Seed at the address of its wired connection to start.",
-        "unknown_connection": "Seed cannot tell whether your connection runs over {{card}}, and the Seed host has no other route to the network. Connect the Seed host by cable to start."
+        "unknown_connection": "Seed cannot tell whether your connection runs over {{card}}, and the Seed host has no other route to the network. Connect the Seed host by cable to start.",
+        "connected": "Seed captures only on a Wi-Fi card that is not connected, and {{card}} is on a network or joining one. Disconnect it on the Seed host first, or use a second Wi-Fi adapter."
       },
       "problem": {
         "uplink": "The capture is off: the Seed host reaches its network over {{card}}. Connect the Seed host by cable, then start the capture again.",
@@ -1101,6 +1102,7 @@
         "unlicensed": "The capture is off: the license does not include it. Once you have a license that includes it, start the capture again.",
         "gave_up": "The capture on {{card}} failed three times within ten minutes, so Seed stopped trying. The service log names the cause.",
         "switched_on": "During the capture, {{card}} was switched on again seven times within two minutes, by the network service of the Seed host (such as NetworkManager) or by a person. Seed stopped the capture and left the card on. To go on, start the capture again.",
+        "connected": "The capture is off: {{card}} is on a network or joining one, and Seed captures only on a Wi-Fi card that is not connected. Disconnect it on the Seed host, or use a second Wi-Fi adapter, then start the capture again.",
         "removed": "The capture on {{card}} ended because its monitor interface was removed on the Seed host, for example with the command seed interface restore-wifi. To go on, start the capture again.",
         "not_given_back": "{{card}} was not put back on its network."
       },

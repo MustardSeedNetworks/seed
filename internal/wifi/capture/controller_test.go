@@ -384,6 +384,7 @@ func TestACaptureThatSeedEndedStaysOff(t *testing.T) {
 				d.switchOn()
 			}
 		}},
+		{wificapture.ProblemConnected, func(d *desk) { d.join() }},
 		{wificapture.ProblemNotApproved, func(d *desk) {
 			d.change(func() { d.problem = wificapture.ProblemNotApproved })
 		}},
@@ -413,6 +414,22 @@ func TestACaptureThatSeedEndedStaysOff(t *testing.T) {
 			})
 		})
 	}
+}
+
+// A card that is on a network at a restart is left there, and asked about once.
+func TestARestartWithTheCardConnected(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		en := &fakeEnabler{err: wificapture.ErrConnected}
+		d := &desk{fakeEnabler: en, uplink: wificapture.UplinkElsewhere, wanted: wificapture.Wanted{Card: "wlan1"}}
+		c, _ := serve(t, d)
+		time.Sleep(time.Hour)
+		wantStatus(t, c, wificapture.Status{
+			State: wificapture.StateOff, Card: "wlan1", Problem: wificapture.ProblemConnected,
+		})
+		if taken, _ := en.counts(); taken != 1 || d.stored().Card != "" {
+			t.Errorf("tried %d times, still wanted: %+v", taken, d.stored())
+		}
+	})
 }
 
 func TestAStartReplacesWhyTheLastCaptureEnded(t *testing.T) {

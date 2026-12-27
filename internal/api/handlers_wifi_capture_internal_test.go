@@ -37,6 +37,7 @@ type fakeWiFi struct {
 	card        string
 	path        radio.Path
 	otherWayOut bool
+	connected   bool
 	enableErr   error
 	backErr     error
 	saveErr     error
@@ -48,6 +49,8 @@ type fakeWiFi struct {
 func (f *fakeWiFi) Cards(context.Context) ([]string, error) { return []string{f.card}, nil }
 func (*fakeWiFi) Network(string) string                     { return "office" }
 func (f *fakeWiFi) OtherWayOut(string) bool                 { return f.otherWayOut }
+
+func (f *fakeWiFi) Connected(context.Context, string) bool { return f.connected }
 
 func (f *fakeWiFi) RequestPath(_ string, local, peer netip.Addr) radio.Path {
 	f.local, f.peer = local, peer
@@ -221,6 +224,14 @@ func TestWiFiCaptureRefusals(t *testing.T) {
 		{
 			name: "the host's only way out", wifi: fakeWiFi{path: radio.PathElsewhere, enableErr: radio.ErrOnlyWayOut},
 			code: apierr.Precondition, message: "only way to its network",
+		},
+		{
+			name: "on a network", wifi: fakeWiFi{path: radio.PathElsewhere, connected: true},
+			listed: refusalConnected, code: apierr.Precondition, message: "not connected", hint: "second Wi-Fi adapter",
+		},
+		{
+			name: "it joined a network just now", wifi: fakeWiFi{path: radio.PathElsewhere, enableErr: wificapture.ErrConnected},
+			code: apierr.Precondition, message: "not connected", hint: "second Wi-Fi adapter",
 		},
 		{
 			name: "nothing manages the card", wifi: fakeWiFi{path: radio.PathElsewhere, enableErr: radio.ErrUnmanaged},

@@ -12,6 +12,8 @@ import (
 	"time"
 
 	"github.com/stretchr/testify/require"
+	"github.com/vishvananda/netlink"
+	"golang.org/x/sys/unix"
 )
 
 func TestProcessesAreToldApart(t *testing.T) {
@@ -66,4 +68,22 @@ func TestTheRadiosSwitches(t *testing.T) {
 		require.Equal(t, tt.want, blocked(phy), "hard %s, soft %s", tt.hard, tt.soft)
 	}
 	require.False(t, blocked(t.TempDir()), "a radio without switches")
+}
+
+func TestWhatTheKernelCallsJoined(t *testing.T) {
+	const up = unix.IFF_UP
+	for name, tt := range map[string]struct {
+		flags uint32
+		state netlink.LinkOperState
+		want  bool
+	}{
+		"no network":          {flags: up, state: netlink.OperDown},
+		"switched off":        {state: netlink.OperDown},
+		"accepted, no key":    {flags: up | unix.IFF_LOWER_UP | unix.IFF_DORMANT, state: netlink.OperDormant, want: true},
+		"dormant, no carrier": {flags: up, state: netlink.OperDormant, want: true},
+		"carrier only":        {flags: up | unix.IFF_LOWER_UP, state: netlink.OperUnknown, want: true},
+		"on a network":        {flags: up | unix.IFF_LOWER_UP | unix.IFF_RUNNING, state: netlink.OperUp, want: true},
+	} {
+		require.Equal(t, tt.want, joined(tt.flags, tt.state), name)
+	}
 }

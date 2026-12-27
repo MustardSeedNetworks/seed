@@ -70,6 +70,8 @@ const (
 	// ProblemSwitchedOn means NetworkManager or a person switched the card on
 	// more than maxTakenAgain times within takenWithin.
 	ProblemSwitchedOn Problem = "switched_on"
+	// ProblemConnected means the card is on a network, or joining one.
+	ProblemConnected Problem = "connected"
 	// ProblemRemoved means someone took the radio back, with `seed interface
 	// restore-wifi` or by hand.
 	ProblemRemoved Problem = "removed"
@@ -423,6 +425,9 @@ func (c *Controller) check(ctx context.Context, card string) func() error {
 
 // failAlone is fail with no operator there to be told.
 func (c *Controller) failAlone(ctx context.Context, card string, err error) bool {
+	if errors.Is(err, ErrConnected) {
+		err = errors.Join(endedError(ProblemConnected), err)
+	}
 	again := c.fail(ctx, card, err)
 	if errors.Is(err, ErrNotGivenBack) && ctx.Err() == nil {
 		c.host.Ended(ctx, card, ProblemNotGivenBack)

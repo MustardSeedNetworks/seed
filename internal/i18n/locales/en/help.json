@@ -847,7 +847,7 @@
         "description": "Driver counters can expose errors and drops. Platforms without the required driver support report that limitation."
       },
       "WiFiCaptureCard": {
-        "description": "Listen to every network in range with a Wi-Fi card you choose. The card is off its own network until the capture is stopped. Starting one needs the operator role, a card approved for changes, and your password again. The capture comes back when Seed restarts."
+        "description": "Listen to every network in range with a Wi-Fi card that is not connected. Disconnect the card from its network first, or use a second Wi-Fi adapter. It cannot join a network until the capture is stopped. Starting one needs the operator role, a card approved for changes, and your password again. The capture comes back when Seed restarts."
       },
       "WiFiCard": {
         "description": "Inspect the connected network, signal and security details. Operating-system privacy restrictions can withhold identifiers; a withheld SSID is not proof of disconnection."

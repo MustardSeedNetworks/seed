@@ -847,7 +847,7 @@
         "description": "Los contadores del controlador pueden revelar errores y descartes. Las plataformas sin el soporte necesario indican esa limitación."
       },
       "WiFiCaptureCard": {
-        "description": "Escuche todas las redes al alcance con la tarjeta Wi-Fi que elija. La tarjeta queda fuera de su propia red hasta que se detenga la captura. Iniciarla requiere el rol de operador, una tarjeta aprobada para cambios y volver a introducir su contraseña. La captura se reanuda cuando Seed se reinicia."
+        "description": "Escuche todas las redes al alcance con una tarjeta Wi-Fi que no esté conectada. Desconecte primero la tarjeta de su red, o use un segundo adaptador Wi-Fi. No podrá conectarse a una red hasta que se detenga la captura. Iniciarla requiere el rol de operador, una tarjeta aprobada para cambios y volver a introducir su contraseña. La captura se reanuda cuando Seed se reinicia."
       },
       "WiFiCard": {
         "description": "Inspeccione la red conectada, la señal y la seguridad. Las restricciones de privacidad del sistema operativo pueden ocultar identificadores; un SSID oculto no demuestra una desconexión."

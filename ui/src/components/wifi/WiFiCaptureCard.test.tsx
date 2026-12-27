@@ -108,6 +108,7 @@ describe('WiFiCaptureCard', () => {
   it.each([
     ['own_connection', 'You are connected to Seed over wlan0'],
     ['unknown_connection', 'cannot tell whether your connection runs over wlan0'],
+    ['connected', 'only on a Wi-Fi card that is not connected, and wlan0 is on a network'],
     ['not_approved', 'No administrator has approved wlan0'],
   ] as const)('does not offer a card refused as %s', async (refusal, text) => {
     show({ ...off, cards: [{ name: 'wlan0', refusal }] });
@@ -134,6 +135,13 @@ describe('WiFiCaptureCard', () => {
       /wlan0 was switched on again seven times within two minutes, by the network service .*NetworkManager/,
     );
     expect(screen.getByTestId('wifi-capture-start')).toBeEnabled();
+  });
+
+  it('says that the card joined a network', async () => {
+    show({ ...off, card: 'wlan0', problem: 'connected' });
+    expect(await screen.findByTestId('wifi-capture-problem')).toHaveTextContent(
+      /wlan0 is on a network .*second Wi-Fi adapter/,
+    );
   });
 
   it('says that a capture was ended on the host', async () => {
