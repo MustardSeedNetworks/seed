@@ -589,6 +589,8 @@
   },
   "health": {
     "dnsNotAvailable": "The DNS test is not available",
+    "iperfPortHeld": "{{program}} (process {{pid}}) already listens on port {{port}}, so the iperf3 server did not start.",
+    "iperfPortHeldHint": "If this is an iperf3 that an earlier Seed left running, end that process, then start the server again. Otherwise choose another port.",
     "iperfServerStartFailed": "Failed to start the iperf3 server",
     "iperfServerStopFailed": "Failed to stop the iperf3 server"
   },

@@ -349,29 +349,6 @@ func TestValidateBinaryEmptyPath(t *testing.T) {
 	}
 }
 
-// TestGetBesidePathsFormat tests that beside paths have correct format.
-func TestGetBesidePathsFormat(t *testing.T) {
-	t.Parallel()
-
-	paths := iperf.GetBesidePaths()
-
-	if len(paths) == 0 {
-		t.Error("GetBesidePaths should return at least one path")
-	}
-
-	for _, path := range paths {
-		// All paths should be absolute
-		if !filepath.IsAbs(path) {
-			t.Errorf("Path should be absolute: %q", path)
-		}
-
-		// All paths should end with iperf3
-		if filepath.Base(path) != "iperf3" {
-			t.Errorf("Path should end with 'iperf3': %q", path)
-		}
-	}
-}
-
 // TestNotFoundErrorFormatWithAllFields tests error message with all fields populated.
 func TestNotFoundErrorFormatWithAllFields(t *testing.T) {
 	t.Parallel()

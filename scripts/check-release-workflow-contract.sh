@@ -11,6 +11,8 @@ repo_root="${RELEASE_REPO_ROOT:-.}"
 goreleaser_config="${GORELEASER_CONFIG_PATH:-$repo_root/.goreleaser.yml}"
 release_please_config="${RELEASE_PLEASE_CONFIG_PATH:-$repo_root/.github/release-please-config.json}"
 release_artifacts="${RELEASE_ARTIFACTS_PATH:-$repo_root/.github/release-artifacts.txt}"
+iperf3_build="${IPERF3_BUILD_PATH:-scripts/build-iperf3.sh}"
+iperf3_pin="${IPERF3_PIN_PATH:-internal/diagnostics/iperf/shipped.env}"
 
 require() {
   local pattern="$1"
@@ -225,8 +227,6 @@ for installer in 'seed-{version}-darwin-arm64.pkg' 'seed-{version}-windows-amd64
   fi
 done
 # Renovate owns these four values; the gate owns their shape. See require_pin.
-require_pin 'IPERF3_VERSION' '^ +IPERF3_VERSION: "[0-9]+\.[0-9]+(\.[0-9]+)?"$'
-require_pin 'IPERF3_SHA256' '^ +IPERF3_SHA256: "[0-9a-f]{64}"$'
 require_pin 'the goreleaser-cross image' \
   '^ +image: ghcr\.io/mustardseednetworks/goreleaser-cross:v[0-9]+\.[0-9]+\.[0-9]+(-[0-9]+)?(-v[0-9.]+)?@sha256:[0-9a-f]{64}$'
 require_pin 'SYFT_VERSION' '^ +SYFT_VERSION: "[0-9]+\.[0-9]+\.[0-9]+"$'
@@ -304,17 +304,33 @@ if ! awk '
   exit 1
 fi
 
-if ! awk '
-  /- name: Download and build iperf3/ { in_step = 1; next }
-  in_step && /^        shell: bash$/ { bash = 1 }
-  in_step && /releases\/download\/\$\{IPERF3_VERSION\}\/iperf-\$\{IPERF3_VERSION\}\.tar\.gz/ { download = 1 }
-  in_step && /echo "\$\{IPERF3_SHA256\}  iperf3\.tar\.gz" \| sha256sum -c -/ { checksum = 1 }
-  in_step && /^      - name:/ { exit }
-  END { exit !(bash && download && checksum) }
-' "$workflow"; then
-  echo "release workflow contract missing checksum-bound iperf3 installation under Bash" >&2
+# The iperf3 that Seed ships is built from one pinned version, whose source is checked
+# against its checksum on Linux and on macOS before anything in it runs.
+require_job_condition "build-iperf3" "run: ./scripts/build-iperf3.sh "
+for pin in '^IPERF3_VERSION=[0-9]+(\.[0-9]+)+$' '^IPERF3_SHA256=[0-9a-f]{64}$'; do
+  if ! grep -Eq -- "$pin" "$iperf3_pin"; then
+    echo "release workflow contract: iperf3 is not pinned (want /$pin/ in $iperf3_pin)" >&2
+    exit 1
+  fi
+done
+# The build reads the file as shell, so it holds nothing but the two pins.
+if grep -Ev '^(#.*)?$|^IPERF3_VERSION=[0-9.]+$|^IPERF3_SHA256=[0-9a-f]+$' "$iperf3_pin" >&2; then
+  echo "release workflow contract: $iperf3_pin holds more than comments and the two pins" >&2
   exit 1
 fi
+if ! awk '
+  /^set -euo pipefail$/ { strict = 1 }
+  /releases\/download\/\$\{IPERF3_VERSION\}\/iperf-\$\{IPERF3_VERSION\}\.tar\.gz/ { download = 1 }
+  /echo "\$\{IPERF3_SHA256\}  iperf3\.tar\.gz" \| shasum -a 256 -c -$/ { macos = 1 }
+  /echo "\$\{IPERF3_SHA256\}  iperf3\.tar\.gz" \| sha256sum -c -$/ { linux = 1 }
+  /^tar -xzf iperf3\.tar\.gz$/ { exit }
+  END { exit !(strict && download && macos && linux) }
+' "$iperf3_build"; then
+  echo "release workflow contract: $iperf3_build does not check the checksum of iperf3 before it unpacks it" >&2
+  exit 1
+fi
+require_job_condition "goreleaser" "./scripts/test-shipped-iperf3.sh "
+require_job_condition "macos-pkg" "run: ./scripts/test-shipped-iperf3.sh "
 
 if ! awk '
   /- name: Install Syft \(SBOM\) inside container/ { in_step = 1; next }

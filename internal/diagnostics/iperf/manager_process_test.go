@@ -1,6 +1,7 @@
 package iperf_test
 
 import (
+	"errors"
 	"net"
 	"os"
 	"os/exec"
@@ -414,5 +415,48 @@ func TestStartServer_CanRestartOnTheSamePort(t *testing.T) {
 			t.Fatalf("attempt %d: StopServer: %v", attempt, err)
 		}
 		waitUntil(t, "the port to be released", func() bool { return !portAccepts(port) })
+	}
+}
+
+func TestCloseEndsTheServerAndStartsNoOther(t *testing.T) {
+	useFakeIperf3(t)
+	manager := iperf.NewManager()
+	port := freePort(t)
+	if err := manager.StartServer(port); err != nil {
+		t.Fatalf("StartServer(%d): %v", port, err)
+	}
+	pid := manager.GetServerStatus().PID
+
+	manager.Close()
+
+	if processAlive(pid) {
+		t.Errorf("process %d still runs when Close has returned", pid)
+	}
+	if portAccepts(port) {
+		t.Errorf("something still listens on port %d when Close has returned", port)
+	}
+	if err := manager.StartServer(port); err == nil {
+		t.Error("a closed manager started a server")
+		_ = manager.StopServer()
+	}
+}
+
+func TestStartServerNamesTheProgramOnItsPort(t *testing.T) {
+	useFakeIperf3(t)
+	port := freePort(t)
+	earlier := iperf.NewManager()
+	if err := earlier.StartServer(port); err != nil {
+		t.Fatalf("StartServer(%d): %v", port, err)
+	}
+	t.Cleanup(earlier.Close)
+
+	err := iperf.NewManager().StartServer(port)
+
+	held, ok := errors.AsType[*iperf.PortHeldError](err)
+	if !ok {
+		t.Fatalf("error = %v, want a PortHeldError", err)
+	}
+	if held.PID != earlier.GetServerStatus().PID || held.Port != port || !strings.HasPrefix(held.Program, "iperf3") {
+		t.Errorf("got %+v, want iperf3, process %d on port %d", held, earlier.GetServerStatus().PID, port)
 	}
 }

@@ -97,11 +97,6 @@ func ParseClientResult(iperfOut *IperfJSON, config *ClientConfig, direction stri
 	return parseClientResult(iperfOut, config, direction)
 }
 
-// GetBesidePaths exposes the internal getBesidePaths function for testing.
-func GetBesidePaths() []string {
-	return getBesidePaths()
-}
-
 // ValidateBinary exposes the internal validateBinary function for testing.
 func ValidateBinary(path string) bool {
 	_, ok := probeVersion(path)

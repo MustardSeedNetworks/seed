@@ -23,7 +23,7 @@
 //   - Reverse mode support (server sends, client receives)
 //
 // Requirements:
-//   - iperf3 binary must be installed and in PATH or beside Seed
+//   - iperf3 binary that came with Seed, else one in PATH
 //   - Minimum version: 3.17 (for reliable JSON output)
 //   - Server mode requires firewall rules allowing inbound connections on test port
 //   - Client mode requires network connectivity to target server
@@ -44,7 +44,7 @@
 // Platform support:
 //   - Linux: Full support with optimal performance
 //   - macOS: Full support
-//   - Windows: Requires iperf3.exe in PATH or ./bin/
+//   - Windows: Requires iperf3.exe in PATH
 //
 // Typical usage:
 //
@@ -53,7 +53,7 @@
 //	if err := mgr.StartServer(5201); err != nil {
 //	    log.Fatal(err)
 //	}
-//	defer mgr.StopServer()
+//	defer mgr.Close()
 //
 //	// Run client test
 //	result, err := mgr.RunClient(ctx, "192.168.1.100", 5201, 10)
@@ -285,6 +285,10 @@ type Manager struct {
 	lastResult   *Result
 	serverCmd    *exec.Cmd
 	serverCancel context.CancelFunc
+	// serverGone is closed once the server's process has ended.
+	serverGone chan struct{}
+	// closed is set by Close, after which no server starts.
+	closed bool
 
 	// monitorPhase, when set, is called by the server monitor goroutine with
 	// "waited" after cmd.Wait returns and before it takes the lock, and with

@@ -209,7 +209,7 @@ func (s *Server) handleIperfServer(w http.ResponseWriter, r *http.Request) {
 			port = 5201
 		}
 		if err := s.iperfManager().StartServer(port); err != nil {
-			writeErr(w, r, osErr(r, err, "errors.health.iperfServerStartFailed"))
+			writeErr(w, r, iperfStartErr(r, err))
 			return
 		}
 	case "stop":
@@ -232,6 +232,19 @@ func (s *Server) handleIperfServer(w http.ResponseWriter, r *http.Request) {
 	}
 
 	apierr.WriteJSON(w, r, logger, http.StatusOK, s.iperfManager().GetServerStatus())
+}
+
+// iperfStartErr names the program that holds the server's port, if one does.
+func iperfStartErr(r *http.Request, err error) *apierr.Error {
+	held, ok := errors.AsType[*iperf.PortHeldError](err)
+	if !ok {
+		return osErr(r, err, "errors.health.iperfServerStartFailed")
+	}
+	loc := i18n.FromRequest(r)
+	return apierr.Wrap(err, apierr.Conflict,
+		loc.TWithData("errors.health.iperfPortHeld",
+			map[string]any{"port": held.Port, "program": held.Program, "pid": held.PID}),
+		loc.T("errors.health.iperfPortHeldHint"))
 }
 
 // handleIperfServerStatus returns the iperf3 server status.

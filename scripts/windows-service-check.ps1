@@ -8,7 +8,7 @@
 # tree printed.
 param(
     [Parameter(Mandatory)]
-    [ValidateSet("install", "data", "console", "backup", "secret", "license", "uninstall")]
+    [ValidateSet("install", "data", "console", "backup", "secret", "iperf3", "license", "uninstall")]
     [string]$Stage
 )
 
@@ -158,6 +158,40 @@ switch ($Stage) {
         $result = Invoke-Bounded secret (Join-Path $env:GITHUB_WORKSPACE "dist\seed.test.exe") "-test.v", "-test.run", "^TestInstalledServiceKeepsSecrets$" 120 @(0, 1)
         Write-Host $result
         if ($result -notmatch "--- PASS: TestInstalledServiceKeepsSecrets") { throw "a stored secret did not survive a restart of the service" }
+    }
+    "iperf3" {
+        # The iperf3 server ends with the service that started it, whether the
+        # service is stopped or killed. The stand-in is fakeiperf3; the service
+        # finds it through a PATH of its own.
+        $folder = New-Item -ItemType Directory -Force (Join-Path ([Environment]::GetFolderPath("CommonApplicationData")) "iperf3-check")
+        Copy-Item (Join-Path $env:GITHUB_WORKSPACE "dist\iperf3.exe") $folder
+        $key = "HKLM:\SYSTEM\CurrentControlSet\Services\SeedNetworkDiagnostics"
+        $null = New-ItemProperty $key -Name Environment -PropertyType MultiString -Value "PATH=$folder;$env:SystemRoot\System32" -Force
+        $env:SEED_TEST_INSTALLED_SERVICE_IPERF3 = Join-Path $env:RUNNER_TEMP "iperf3.pid"
+        Restart-Service SeedNetworkDiagnostics
+        foreach ($end in "stopped", "killed") {
+            Start-Service SeedNetworkDiagnostics
+            $result = Invoke-Bounded iperf3 (Join-Path $env:GITHUB_WORKSPACE "dist\seed.test.exe") "-test.v", "-test.run", "^TestInstalledServiceStartsIperf3$" 120 @(0, 1)
+            Write-Host $result
+            if ($result -notmatch "--- PASS: TestInstalledServiceStartsIperf3") { throw "the service started no iperf3 server" }
+            $iperf3 = [int](Get-Content $env:SEED_TEST_INSTALLED_SERVICE_IPERF3)
+            if ((Get-Process -Id $iperf3).Path -ne (Join-Path $folder "iperf3.exe")) { throw "process $iperf3 is not the stand-in" }
+            if ($end -eq "stopped") {
+                Stop-Service SeedNetworkDiagnostics
+                (Get-Service SeedNetworkDiagnostics).WaitForStatus("Stopped", "00:01:00")
+            } else {
+                Stop-Process -Force -Id (Get-CimInstance Win32_Service -Filter "Name='SeedNetworkDiagnostics'").ProcessId
+            }
+            foreach ($attempt in 1..20) {
+                $left = Get-Process -Id $iperf3 -ErrorAction SilentlyContinue
+                if (-not $left) { break }
+                Start-Sleep -Milliseconds 250
+            }
+            if ($left) { throw "iperf3 (process $iperf3) still runs after the service was $end" }
+            Write-Host "service ${end}: iperf3 (process $iperf3) ended with it"
+        }
+        Remove-ItemProperty $key -Name Environment
+        Start-Service SeedNetworkDiagnostics
     }
     "license" {
         # As scripts/test-package-license.sh does for the .deb: a removed trial

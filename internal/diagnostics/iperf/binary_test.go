@@ -76,22 +76,6 @@ func TestValidateBinaryEdgeCases(t *testing.T) {
 	}
 }
 
-// TestGetBesidePathsUniqueness tests that beside paths are unique.
-func TestGetBesidePathsUniqueness(t *testing.T) {
-	t.Parallel()
-
-	paths := iperf.GetBesidePaths()
-
-	// Check for duplicates
-	seen := make(map[string]bool)
-	for _, path := range paths {
-		if seen[path] {
-			t.Errorf("Duplicate path found: %s", path)
-		}
-		seen[path] = true
-	}
-}
-
 // TestBinaryPathCachingThreadSafety tests thread-safe caching.
 func TestBinaryPathCachingThreadSafety(t *testing.T) {
 	t.Parallel()

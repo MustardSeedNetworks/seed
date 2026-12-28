@@ -32,13 +32,18 @@ Alongside each artifact:
 - `checksums.txt` and its bundle;
 - one `seed-provenance.intoto.jsonl` for the release.
 
+The Linux and macOS artifacts bring an iperf3 with its license text, which Seed uses
+before any other. `scripts/build-iperf3.sh` builds it from the version and checksum in
+`internal/diagnostics/iperf/shipped.env`. The Windows artifacts bring none, because its
+authors do not support Windows officially.
+
 There is **no macOS x86-64 build** and **no container image**. There is also
 **no Homebrew tap, and there will not be one** — the `brews:` block was removed
 on 2026-05-18 when the tap token proved never to have been provisioned, and the
 owner closed the question on 2026-09-07. Do not re-add it.
 
 The macOS `.pkg` is built by the `macos-pkg` job of `release.yml` on a macOS
-runner, from the darwin `.tar.gz` goreleaser produced. The daemon and the Wi-Fi
+runner, from the darwin `.tar.gz` goreleaser produced. The daemon, its iperf3 and the Wi-Fi
 helper are signed with the Developer ID Application identity (hardened runtime,
 secure timestamp), the package with the Developer ID Installer identity, and the
 package is notarized and stapled, so Gatekeeper accepts it on a Mac that has

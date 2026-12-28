@@ -14,12 +14,16 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/MustardSeedNetworks/seed/internal/config"
+	"github.com/MustardSeedNetworks/seed/internal/diagnostics/iperf"
 	"github.com/MustardSeedNetworks/seed/internal/paths"
 )
 
 const (
 	// userCheckTimeoutSeconds is the timeout for checking if the seed user exists.
 	userCheckTimeoutSeconds = 5
+
+	// iperf3LicenseSuffix names the license text beside an iperf3 that came with Seed.
+	iperf3LicenseSuffix = ".LICENSE"
 
 	// commandTimeoutSeconds is the default timeout for executing shell commands during installation.
 	commandTimeoutSeconds = 30
@@ -34,7 +38,8 @@ func initInstallCmd(state *cliState) {
 This command will:
 1. Create the seed user and group (system mode)
 2. Create necessary directories with proper permissions
-3. Copy the binary to the install location
+3. Copy the binary to the install location, and the iperf3 that came with it
+   to the folder lib/seed next to the binary's folder
 4. Set capabilities for raw socket access
 5. Install and enable the systemd service
 6. Create a default configuration file if needed
@@ -216,11 +221,7 @@ func setupSystemModeUser(dirs []string) {
 func resolveBinaryDestination(mode paths.Mode, p *paths.Paths) (string, error) {
 	if mode == paths.ModeUser {
 		destBinary := filepath.Join(os.Getenv("HOME"), ".local", "bin", binaryName)
-		//nolint:gosec // G301: User binary directory needs 0755 permissions
-		if err := os.MkdirAll(filepath.Dir(destBinary), 0o755); err != nil {
-			return "", fmt.Errorf("creating binary directory: %w", err)
-		}
-		return destBinary, nil
+		return destBinary, makeProgramDir(destBinary)
 	}
 	return filepath.Join(p.BinaryDir, binaryName), nil
 }
@@ -234,15 +235,56 @@ func installBinary(executable, destBinary string, force bool) error {
 	}
 
 	fmt.Fprintf(os.Stdout, "\nCopying binary to %s...\n", destBinary)
-	if err := copyFile(executable, destBinary); err != nil {
-		return fmt.Errorf("copying binary: %w", err)
-	}
+	return replaceFile(executable, destBinary, programMode)
+}
 
-	//nolint:gosec // G302: Binary file needs execute permission (0755)
-	if err := os.Chmod(destBinary, 0o755); err != nil {
-		return fmt.Errorf("setting binary permissions: %w", err)
-	}
+const (
+	programMode os.FileMode = 0o755
+	licenseMode os.FileMode = 0o644
+)
 
+// replaceFile puts a copy of source at dest. A program that is running cannot be written
+// to, so a new file takes its place.
+func replaceFile(source, dest string, mode os.FileMode) error {
+	next := dest + ".new"
+	defer func() { _ = os.Remove(next) }()
+	if err := copyFile(source, next); err != nil {
+		return fmt.Errorf("copying %s: %w", source, err)
+	}
+	if err := os.Chmod(next, mode); err != nil {
+		return fmt.Errorf("setting the permissions of %s: %w", dest, err)
+	}
+	if err := os.Rename(next, dest); err != nil {
+		return fmt.Errorf("putting %s in place: %w", dest, err)
+	}
+	return nil
+}
+
+// installIperf3 takes the iperf3 that came with executable, and its license, along to the
+// Seed at destBinary. A Seed that came without one uses the iperf3 in PATH.
+func installIperf3(executable, destBinary string, force bool) error {
+	source, dest := iperf.OwnPath(executable), iperf.LibPath(destBinary)
+	if _, err := os.Stat(source + iperf3LicenseSuffix); source == dest || os.IsNotExist(err) {
+		return nil
+	}
+	if _, err := os.Stat(dest); err == nil && !force {
+		return nil
+	}
+	if err := makeProgramDir(dest); err != nil {
+		return err
+	}
+	if err := replaceFile(source+iperf3LicenseSuffix, dest+iperf3LicenseSuffix, licenseMode); err != nil {
+		return err
+	}
+	return replaceFile(source, dest, programMode)
+}
+
+// makeProgramDir creates the folder of program for every account to read.
+func makeProgramDir(program string) error {
+	//nolint:gosec // G301: User binary directory needs 0755 permissions
+	if err := os.MkdirAll(filepath.Dir(program), 0o755); err != nil {
+		return fmt.Errorf("creating binary directory: %w", err)
+	}
 	return nil
 }
 
@@ -353,6 +395,12 @@ func runInstall(cmd *cobra.Command, _ []string, _ *cliState) {
 	}
 
 	err = installBinary(executable, destBinary, flags.force)
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "Error: %v\n", err)
+		os.Exit(1)
+	}
+
+	err = installIperf3(executable, destBinary, flags.force)
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "Error: %v\n", err)
 		os.Exit(1)

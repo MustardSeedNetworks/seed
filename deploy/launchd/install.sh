@@ -112,6 +112,11 @@ log_step "3/6 Installing binary..."
 cp "$BINARY_PATH" "$INSTALL_DIR/$BINARY_NAME"
 chmod 755 "$INSTALL_DIR/$BINARY_NAME"
 log_info "Binary installed"
+IPERF3="$(dirname "$BINARY_PATH")/iperf3"
+if [[ -f "$IPERF3" ]]; then
+    install -m 0755 "$IPERF3" "$INSTALL_DIR/iperf3"
+    install -m 0644 "$IPERF3.LICENSE" "$INSTALL_DIR/iperf3.LICENSE"
+fi
 
 # As the .pkg does (deploy/macos/scripts/postinstall): the commands the UI and
 # the docs show are `sudo seed ...`. A file someone else put there stays.

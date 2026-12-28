@@ -5,6 +5,7 @@ import (
 	"context"
 	"os"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"testing"
 	"time"
@@ -1056,32 +1057,33 @@ func TestBuildClientArgs(t *testing.T) {
 	}
 }
 
-// TestGetBesidePaths tests the beside path lookup.
-func TestGetBesidePaths(t *testing.T) {
-	paths := iperf.GetBesidePaths()
-
-	// Should return at least some paths
-	if len(paths) == 0 {
-		t.Error("GetBesidePaths() returned empty slice")
+// TestLibPath holds Seed to the folder that .goreleaser.yml puts iperf3 in.
+func TestLibPath(t *testing.T) {
+	want := filepath.FromSlash("/usr/lib/seed/iperf3")
+	if got := iperf.LibPath(filepath.FromSlash("/usr/bin/seed")); got != want {
+		t.Errorf("LibPath() = %q, want %q", got, want)
 	}
+	packages, err := os.ReadFile(filepath.Join("..", "..", "..", ".goreleaser.yml"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !regexp.MustCompile(`(?m)dst: /usr/lib/seed/iperf3\r?$`).Match(packages) {
+		t.Error(".goreleaser.yml puts no iperf3 at /usr/lib/seed/iperf3")
+	}
+}
 
-	// All paths should be absolute
-	for _, path := range paths {
-		if !filepath.IsAbs(path) {
-			t.Errorf("Path %q is not absolute", path)
+// TestOwnPath keeps the distribution's iperf3 from passing as Seed's: it lies beside
+// /usr/bin/seed.
+func TestOwnPath(t *testing.T) {
+	for program, want := range map[string]string{
+		"/usr/bin/seed":             "/usr/lib/seed/iperf3",
+		"/home/ann/.local/bin/seed": "/home/ann/.local/lib/seed/iperf3",
+		"/tmp/unpacked/seed":        "/tmp/unpacked/iperf3",
+		"/usr/local/seed/seed":      "/usr/local/seed/iperf3",
+	} {
+		if got := iperf.OwnPath(filepath.FromSlash(program)); got != filepath.FromSlash(want) {
+			t.Errorf("OwnPath(%q) = %q, want %q", program, got, want)
 		}
-	}
-
-	// Should contain expected path patterns
-	foundBinIperf := false
-	for _, path := range paths {
-		if filepath.Base(path) == "iperf3" {
-			foundBinIperf = true
-			break
-		}
-	}
-	if !foundBinIperf {
-		t.Error("Expected path ending in 'iperf3' not found")
 	}
 }
 

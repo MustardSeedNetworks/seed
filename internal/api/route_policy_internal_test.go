@@ -82,6 +82,7 @@ func TestPersistentWriteRoutesRequireOperator(t *testing.T) {
 		APIVersionPrefix + "/security/discovery/options":       true, // PUT saves discovery config
 		APIVersionPrefix + "/security/devices/subnets":         true, // CRUD on persisted subnets
 		APIVersionPrefix + "/security/devices/subnets/pending": true, // POST answers a learned network
+		APIVersionPrefix + "/iperf/server":                     true, // POST opens a port, and may name who holds it
 	}
 
 	seen := make(map[string]bool, len(wantOperator))

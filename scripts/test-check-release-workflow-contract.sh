@@ -58,10 +58,20 @@ PY
 }
 
 "$checker"
+for tool in "sha256sum" "shasum -a 256"; do
+  assert_config_rejected \
+    "iperf-wrong-file-${tool%% *}" IPERF3_BUILD_PATH scripts/build-iperf3.sh \
+    "echo \"\${IPERF3_SHA256}  iperf3.tar.gz\" | $tool -c -" \
+    "echo \"\${IPERF3_SHA256}  different-file\" | $tool -c -"
+done
 assert_rejected \
-  "iperf-wrong-file" \
-  "echo \"\${IPERF3_SHA256}  iperf3.tar.gz\" | sha256sum -c -" \
-  "echo \"\${IPERF3_SHA256}  different-file\" | sha256sum -c -"
+  "iperf-built-elsewhere" \
+  "run: ./scripts/build-iperf3.sh " \
+  "run: true #"
+assert_rejected \
+  "pkg-iperf3-not-tested" \
+  "run: ./scripts/test-shipped-iperf3.sh " \
+  "run: true #"
 assert_rejected \
   "cosign-wrong-file" \
   "echo \"\${COSIGN_SHA256}  \$cosign_dir/cosign-linux-amd64\" | sha256sum -c -" \
@@ -112,11 +122,16 @@ assert_rejected \
   "$syft_version" \
   'SYFT_VERSION: "latest"'
 
-iperf_sha=$(grep -oE 'IPERF3_SHA256: "[0-9a-f]{64}"' "$source_workflow" | head -1)
-assert_rejected \
-  "iperf-sha-empty" \
+iperf3_pin=internal/diagnostics/iperf/shipped.env
+iperf_sha=$(grep -oE 'IPERF3_SHA256=[0-9a-f]{64}' "$iperf3_pin")
+assert_config_rejected \
+  "iperf-sha-empty" IPERF3_PIN_PATH "$iperf3_pin" \
   "$iperf_sha" \
-  'IPERF3_SHA256: ""'
+  'IPERF3_SHA256='
+assert_config_rejected \
+  "iperf-pin-runs-a-command" IPERF3_PIN_PATH "$iperf3_pin" \
+  "$iperf_sha" \
+  "$iperf_sha"$'\ntouch planted'
 assert_rejected \
   "mutable-latest-url" \
   "releases/download/\${COSIGN_VERSION}/cosign-linux-amd64" \
@@ -388,7 +403,7 @@ assert_config_rejected \
 
 assert_rejected \
   "new-mutable-action" \
-  $'    steps:\n      - name: Probe for build dependencies' \
-  $'    steps:\n      - uses: example/untrusted-action@main\n      - name: Probe for build dependencies'
+  $'      - name: Build iperf3\n' \
+  $'      - uses: example/untrusted-action@main\n      - name: Build iperf3\n'
 
 echo "release workflow contract mutation tests passed."

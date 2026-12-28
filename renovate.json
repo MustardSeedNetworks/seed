@@ -19,6 +19,16 @@
       "matchStrings": [
         "# renovate: datasource=(?<datasource>\\S+) depName=(?<depName>\\S+)\\n\\s+NIAC_RELEASE: (?<currentValue>v\\S+)"
       ]
+    },
+    {
+      "customType": "regex",
+      "description": "The iperf3 that Seed ships. The version and the checksum of its source change together.",
+      "managerFilePatterns": ["/^internal/diagnostics/iperf/shipped\\.env$/"],
+      "matchStrings": [
+        "IPERF3_VERSION=(?<currentValue>[0-9.]+)\\nIPERF3_SHA256=(?<currentDigest>[a-f0-9]{64})"
+      ],
+      "depNameTemplate": "esnet/iperf",
+      "datasourceTemplate": "github-release-attachments"
     }
   ],
   "packageRules": [
@@ -31,6 +41,11 @@
     {
       "description": "A NIAC bump is gated by the NIAC Packs run on its PR, which is path-filtered and so cannot be a required check. Patch and minor bumps would otherwise auto-merge past a red Packs run; a person merges these once Packs is green.",
       "matchPackageNames": ["MustardSeedNetworks/niac-go"],
+      "automerge": false
+    },
+    {
+      "description": "A person compares the proposed checksum with upstream's release page before this ships in every package.",
+      "matchPackageNames": ["esnet/iperf"],
       "automerge": false
     }
   ]
