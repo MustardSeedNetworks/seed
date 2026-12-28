@@ -5,6 +5,92 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/), and this project adheres to
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.311.0](https://github.com/MustardSeedNetworks/seed/compare/v0.310.0...v0.311.0) (2026-12-27)
+
+
+### ⚠ BREAKING CHANGES
+
+* **cli:** `sudo seed` on an installed Linux service and `sudo ./seed` in a checkout are refused. Start the service, or run Seed as the account that owns its files. A binary built from source gets its capabilities once with `sudo setcap cap_net_raw,cap_net_admin=+ep ./seed`.
+* **auth:** API tokens made without a role limit (possible up to 0.306.0) no longer work. The list under Settings shows them as "None". Create a new one and revoke the old one.
+* **wifi:** the settings SEED_WIFI_MONITOR_IFACE and SEED_WIFI_MONITOR_AUTO are gone. Start and stop the capture on the Wi-Fi page. On macOS and Windows there is no Wi-Fi capture until seed#4575.
+* **update:** start an update only if it can be undone, and take roots 0.80.0 ([#4719](https://github.com/MustardSeedNetworks/seed/issues/4719))
+
+### Features
+
+* **cli:** say why the service stopped ([#4778](https://github.com/MustardSeedNetworks/seed/issues/4778)) ([17ded37](https://github.com/MustardSeedNetworks/seed/commit/17ded37012f7a7e91ae41b371bff1a25b3409de8))
+* **discovery:** ask IPv6 neighbours whether they are still there ([#4723](https://github.com/MustardSeedNetworks/seed/issues/4723)) ([36552a5](https://github.com/MustardSeedNetworks/seed/commit/36552a5844c0f93259386e4e756f7ded8990baa1))
+* **discovery:** keep how a device was heard, and ask stored ones first ([#4720](https://github.com/MustardSeedNetworks/seed/issues/4720)) ([19300e7](https://github.com/MustardSeedNetworks/seed/commit/19300e7aef837fba10efca22ecde6cd8cbaf147f))
+* **discovery:** remember the IPv6 addresses of a device and ask them ([#4738](https://github.com/MustardSeedNetworks/seed/issues/4738)) ([e6e8e01](https://github.com/MustardSeedNetworks/seed/commit/e6e8e0148129e4fa50a9a96d456d5e29ff225d0e))
+* **license:** say why a license or a trial is refused ([#4765](https://github.com/MustardSeedNetworks/seed/issues/4765)) ([96e8d0c](https://github.com/MustardSeedNetworks/seed/commit/96e8d0c1f70d5ad65441a19be6622b81277f7055))
+* **polling:** act on resting targets from the target list ([#4800](https://github.com/MustardSeedNetworks/seed/issues/4800)) ([cf22ef3](https://github.com/MustardSeedNetworks/seed/commit/cf22ef38bee0fcb2fabda56c54efd67b5a93981d))
+* **reports:** show at each schedule how its last report went, and raise an alert when it failed ([#4766](https://github.com/MustardSeedNetworks/seed/issues/4766)) ([5a6234b](https://github.com/MustardSeedNetworks/seed/commit/5a6234b085c874bb893762f9932cf8b4ac296b74))
+* **reports:** write the reports in the language of the page ([#4752](https://github.com/MustardSeedNetworks/seed/issues/4752)) ([5e98b62](https://github.com/MustardSeedNetworks/seed/commit/5e98b62b34237e69d5f09d3a972d03120331a5b7))
+* **ui:** let Seed pick the interface, and show which one it waits for ([#4728](https://github.com/MustardSeedNetworks/seed/issues/4728)) ([e6f4441](https://github.com/MustardSeedNetworks/seed/commit/e6f44410a460f84e9ba73949ece818df28325051))
+* **update:** start an update only if it can be undone, and take roots 0.80.0 ([#4719](https://github.com/MustardSeedNetworks/seed/issues/4719)) ([9884056](https://github.com/MustardSeedNetworks/seed/commit/9884056f60ed76f5977e768f741d981c45c3bad6))
+* **wifi:** capture only on a Wi-Fi card that is not connected ([#4807](https://github.com/MustardSeedNetworks/seed/issues/4807)) ([be4c863](https://github.com/MustardSeedNetworks/seed/commit/be4c86397344129fac2af6f6a0d26ff4e37d310a))
+* **wifi:** change channel while capturing ([#4721](https://github.com/MustardSeedNetworks/seed/issues/4721)) ([876d98f](https://github.com/MustardSeedNetworks/seed/commit/876d98fc71018abbc28014153c41b5d73810ce97))
+* **wifi:** end a capture when something else switches the card on ([#4815](https://github.com/MustardSeedNetworks/seed/issues/4815)) ([a2d7d43](https://github.com/MustardSeedNetworks/seed/commit/a2d7d43e52e63d4e3bfbf494b3a6221d94cb7c06))
+* **wifi:** keep a capture on across restarts, safely ([#4726](https://github.com/MustardSeedNetworks/seed/issues/4726)) ([408cf8b](https://github.com/MustardSeedNetworks/seed/commit/408cf8b6f7f3e257814e0cb30a82bbe0030d075e))
+* **wifi:** start and stop the Wi-Fi capture on the Wi-Fi page ([#4727](https://github.com/MustardSeedNetworks/seed/issues/4727)) ([9deb811](https://github.com/MustardSeedNetworks/seed/commit/9deb81110a15ec568840f63f6d8fefb04e5f46e2))
+
+
+### Bug Fixes
+
+* **auth:** an API token has to name a role ([#4767](https://github.com/MustardSeedNetworks/seed/issues/4767)) ([d0fe94a](https://github.com/MustardSeedNetworks/seed/commit/d0fe94a2883112ecf49f56a407b03b2f537d8459))
+* **autotest:** print the result sheet in the language of the page ([#4758](https://github.com/MustardSeedNetworks/seed/issues/4758)) ([3d4590f](https://github.com/MustardSeedNetworks/seed/commit/3d4590f666d092acfdb8d81364ab81bbdfa9beb9))
+* **cli:** install-ca names the certificate that Seed serves ([#4812](https://github.com/MustardSeedNetworks/seed/issues/4812)) ([3d0e4fc](https://github.com/MustardSeedNetworks/seed/commit/3d0e4fcdec62b4fcae32559d065614e60641ca06))
+* **cli:** keep seed logs -f complete when the log rotates ([#4705](https://github.com/MustardSeedNetworks/seed/issues/4705)) ([63dba7c](https://github.com/MustardSeedNetworks/seed/commit/63dba7cd1ae48d884e1931de117f96c5dc76fac3))
+* **cli:** run commands on the install's files as the service account ([#4784](https://github.com/MustardSeedNetworks/seed/issues/4784)) ([2b337c3](https://github.com/MustardSeedNetworks/seed/commit/2b337c334d9c5bd5153199a9821db784dfd12f0c))
+* **cli:** work with the settings the Windows service was given ([#4801](https://github.com/MustardSeedNetworks/seed/issues/4801)) ([95b2950](https://github.com/MustardSeedNetworks/seed/commit/95b29506bcf6833bdb110345ec5cbb0fd72daed2))
+* **config:** keep values from the environment out of the settings file ([#4772](https://github.com/MustardSeedNetworks/seed/issues/4772)) ([a89db9a](https://github.com/MustardSeedNetworks/seed/commit/a89db9a8964303015d298bf27d249a64d209ce08))
+* **config:** leave an unset interface choice out of the settings file ([#4817](https://github.com/MustardSeedNetworks/seed/issues/4817)) ([520f3f2](https://github.com/MustardSeedNetworks/seed/commit/520f3f220838b74519b69f59722cbeada6a28cda))
+* **config:** use the seed.json that --config names, not the installed settings file ([#4730](https://github.com/MustardSeedNetworks/seed/issues/4730)) ([013b91c](https://github.com/MustardSeedNetworks/seed/commit/013b91c487b0668cb5e24b2be5bc1a56cfd7df5a))
+* **deps:** build iperf3 3.22.2 for the Linux archives ([#4737](https://github.com/MustardSeedNetworks/seed/issues/4737)) ([996dec0](https://github.com/MustardSeedNetworks/seed/commit/996dec07b56d6eb5e203052be26c56ece9022309))
+* **dhcp:** measure how long this computer's DHCP exchange takes ([#4802](https://github.com/MustardSeedNetworks/seed/issues/4802)) ([bd140ac](https://github.com/MustardSeedNetworks/seed/commit/bd140acb5280d7fd224af3344f0f70446bf3b9a6))
+* **diagnostics:** show times under a millisecond ([#4733](https://github.com/MustardSeedNetworks/seed/issues/4733)) ([0fe5da9](https://github.com/MustardSeedNetworks/seed/commit/0fe5da9a1b02d857840a8e34c0af2aa6f67821e2))
+* **discovery:** count a ping only if the device asked answered it ([#4760](https://github.com/MustardSeedNetworks/seed/issues/4760)) ([e3a2479](https://github.com/MustardSeedNetworks/seed/commit/e3a2479fe4add59dbaed7d7141058ea3f2de685b))
+* **discovery:** count an IPv6 neighbour only if it was heard lately ([#4770](https://github.com/MustardSeedNetworks/seed/issues/4770)) ([ab4dc07](https://github.com/MustardSeedNetworks/seed/commit/ab4dc0743d500a8ec30653306edf22088bd12af3))
+* **discovery:** guess the operating system by ping on Windows too ([#4714](https://github.com/MustardSeedNetworks/seed/issues/4714)) ([895f0fd](https://github.com/MustardSeedNetworks/seed/commit/895f0fd9c20b9f4b0d45eb028312a8ab3cc9517e))
+* **discovery:** hear multicast from the same computer on Windows ([#4709](https://github.com/MustardSeedNetworks/seed/issues/4709)) ([4546271](https://github.com/MustardSeedNetworks/seed/commit/45462712bc8f6c1a7ca65c76960d4d9acd94f521))
+* **discovery:** keep devices with the same address at two sites apart ([#4805](https://github.com/MustardSeedNetworks/seed/issues/4805)) ([be92d63](https://github.com/MustardSeedNetworks/seed/commit/be92d633ecfa3703d0bf43e9e79ce5a3198ffe37))
+* **discovery:** keep the devices of two networks apart after a change ([#4711](https://github.com/MustardSeedNetworks/seed/issues/4711)) ([7f8c043](https://github.com/MustardSeedNetworks/seed/commit/7f8c043548c0787cb912d362505d504138257c28))
+* **discovery:** listen for device names once the interface has its address ([#4766](https://github.com/MustardSeedNetworks/seed/issues/4766)) ([5a6234b](https://github.com/MustardSeedNetworks/seed/commit/5a6234b085c874bb893762f9932cf8b4ac296b74))
+* **discovery:** show only the hops that answered this traceroute ([#4776](https://github.com/MustardSeedNetworks/seed/issues/4776)) ([2f3161e](https://github.com/MustardSeedNetworks/seed/commit/2f3161eeb627dd6a7aea386c4231fce5ee17c234))
+* **discovery:** start afresh when the same adapter is on another network ([#4763](https://github.com/MustardSeedNetworks/seed/issues/4763)) ([011b657](https://github.com/MustardSeedNetworks/seed/commit/011b657f366afb22ada5a9bfff2446bba5287b04))
+* **help:** show commands on Windows as they are typed there ([#4730](https://github.com/MustardSeedNetworks/seed/issues/4730)) ([013b91c](https://github.com/MustardSeedNetworks/seed/commit/013b91c487b0668cb5e24b2be5bc1a56cfd7df5a))
+* **i18n:** answer in the language the page shows ([#4748](https://github.com/MustardSeedNetworks/seed/issues/4748)) ([4c6479c](https://github.com/MustardSeedNetworks/seed/commit/4c6479c7bf03c31d63ee5d3fd5ce566512d259d3))
+* **iperf:** show each direction's own speed, and what arrived ([#4741](https://github.com/MustardSeedNetworks/seed/issues/4741)) ([8f8e775](https://github.com/MustardSeedNetworks/seed/commit/8f8e775a47f12c788e15b4a345d0803852b5c4c5))
+* **macos:** install the apps at the package's version ([#4780](https://github.com/MustardSeedNetworks/seed/issues/4780)) ([9766b5a](https://github.com/MustardSeedNetworks/seed/commit/9766b5a698591fcf43841e0faa706b6a48504a68))
+* **netif:** watch the link on Windows and notice a move without it ([#4703](https://github.com/MustardSeedNetworks/seed/issues/4703)) ([0c315fe](https://github.com/MustardSeedNetworks/seed/commit/0c315fe81e8e4975ea8e11048cd777a4ebcebf14))
+* **network:** end an address trial at a fixed time ([#4717](https://github.com/MustardSeedNetworks/seed/issues/4717)) ([6df6f80](https://github.com/MustardSeedNetworks/seed/commit/6df6f80d338bcf1fe519ba9ae8ed68e24cf98df9))
+* **network:** keep the interface an operator selected across restarts ([#4725](https://github.com/MustardSeedNetworks/seed/issues/4725)) ([90158c8](https://github.com/MustardSeedNetworks/seed/commit/90158c8c5a3a064def18267faab9dc3cdbb9d908))
+* **polling:** poll a target that a scan added on its own network only ([#4794](https://github.com/MustardSeedNetworks/seed/issues/4794)) ([4a4d069](https://github.com/MustardSeedNetworks/seed/commit/4a4d069bb181876eb28dde6523cdfc27601de755))
+* **polling:** refuse a target address that Seed cannot poll ([#4787](https://github.com/MustardSeedNetworks/seed/issues/4787)) ([ffebf68](https://github.com/MustardSeedNetworks/seed/commit/ffebf688fda5f2da0d378bff9e776824a3971184))
+* **reports:** fail a report that panics instead of ending seed ([#4768](https://github.com/MustardSeedNetworks/seed/issues/4768)) ([8fd8322](https://github.com/MustardSeedNetworks/seed/commit/8fd83223a47e6a2bba962774f3f12f9f5aff8a8f))
+* **reports:** keep a heading of the summary report with its lines ([#4746](https://github.com/MustardSeedNetworks/seed/issues/4746)) ([2f22aed](https://github.com/MustardSeedNetworks/seed/commit/2f22aed8e89481938f063f6e6df38766dbad1124))
+* **reports:** print names in the letters they are written in ([#4746](https://github.com/MustardSeedNetworks/seed/issues/4746)) ([2f22aed](https://github.com/MustardSeedNetworks/seed/commit/2f22aed8e89481938f063f6e6df38766dbad1124))
+* **reports:** show long labels in PDF reports in full ([#4752](https://github.com/MustardSeedNetworks/seed/issues/4752)) ([5e98b62](https://github.com/MustardSeedNetworks/seed/commit/5e98b62b34237e69d5f09d3a972d03120331a5b7))
+* **service:** recognize the service's configuration however it is written ([#4790](https://github.com/MustardSeedNetworks/seed/issues/4790)) ([aa295ed](https://github.com/MustardSeedNetworks/seed/commit/aa295edbf9215b9e6f46391becf579ab0a46ea73))
+* **ui:** say in the language of the page what stopped an AutoTest check ([#4758](https://github.com/MustardSeedNetworks/seed/issues/4758)) ([3d4590f](https://github.com/MustardSeedNetworks/seed/commit/3d4590f666d092acfdb8d81364ab81bbdfa9beb9))
+* **ui:** stop showing the last link of an interface that is gone ([#4739](https://github.com/MustardSeedNetworks/seed/issues/4739)) ([41a3beb](https://github.com/MustardSeedNetworks/seed/commit/41a3beb2aed478fcc3db17f17f682036b459388d))
+* **update:** say when the updater cannot start, and finish cut-off updates within minutes ([#4774](https://github.com/MustardSeedNetworks/seed/issues/4774)) ([d2247fc](https://github.com/MustardSeedNetworks/seed/commit/d2247fc69c34af6323b4afc89b35e8bd544d8516))
+* **wifi:** ask Windows' Wi-Fi interface instead of reading netsh ([#4747](https://github.com/MustardSeedNetworks/seed/issues/4747)) ([6531ad7](https://github.com/MustardSeedNetworks/seed/commit/6531ad7ecf6eeb7b3b9a43e1728c2959e45bf855))
+* **wifi:** capture on a monitor interface of Seed's own, and always give the card back ([#4692](https://github.com/MustardSeedNetworks/seed/issues/4692)) ([aae9986](https://github.com/MustardSeedNetworks/seed/commit/aae9986fed973f5b98f90ce1e5d5fcf21ea610d1))
+
+
+### Tests
+
+* let every package's tests run on Windows ([#4745](https://github.com/MustardSeedNetworks/seed/issues/4745)) ([0ee2736](https://github.com/MustardSeedNetworks/seed/commit/0ee2736c7c8c928afe58747544c17b834e67ad66))
+* run the tests that no job ran ([#4803](https://github.com/MustardSeedNetworks/seed/issues/4803)) ([ad295f9](https://github.com/MustardSeedNetworks/seed/commit/ad295f9ebe59a25dafe60a1b6fe6f502e725865c))
+* run thirteen more tests on Windows ([#4792](https://github.com/MustardSeedNetworks/seed/issues/4792)) ([0366841](https://github.com/MustardSeedNetworks/seed/commit/03668416c94095437115c0d5e02445dd4870327d))
+* **serve:** run the tests of the real program on Windows too ([#4788](https://github.com/MustardSeedNetworks/seed/issues/4788)) ([59379c4](https://github.com/MustardSeedNetworks/seed/commit/59379c4f3bdf9892a665f7c12fcc20d963f05e44))
+* **ui:** picture the sign-in and setup screens ([#4715](https://github.com/MustardSeedNetworks/seed/issues/4715)) ([1f2383d](https://github.com/MustardSeedNetworks/seed/commit/1f2383df21d82012024aefdc2e7b2a5ec2f1a948))
+
+
+### Continuous Integration
+
+* start the nightly run on time and report a night without one ([#4706](https://github.com/MustardSeedNetworks/seed/issues/4706)) ([8e81fb8](https://github.com/MustardSeedNetworks/seed/commit/8e81fb8e31d1df7946685a8212d0875b024daf6b))
+
 ## [0.310.0](https://github.com/MustardSeedNetworks/seed/compare/v0.309.0...v0.310.0) (2026-12-26)
 
 
