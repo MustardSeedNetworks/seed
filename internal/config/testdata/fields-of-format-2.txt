@@ -50,7 +50,9 @@ dhcp
 dhcp.rogue_detection
 dhcp.rogue_detection.alert_on_detection
 dhcp.rogue_detection.enabled
-dhcp.rogue_detection.known_servers
+dhcp.rogue_detection.known
+dhcp.rogue_detection.known.address
+dhcp.rogue_detection.known.hardware_addresses
 discovery
 discovery.protocol
 discovery.timeout
