@@ -9,5 +9,6 @@ export interface RogueDHCPResponse {
   enabled: boolean;
   running: boolean;
   error?: string;
+  hint?: string;
   message?: string;
 }

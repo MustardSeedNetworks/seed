@@ -79,6 +79,7 @@ import { LinkSettings } from './sections/LinkSettings';
 import { PerformanceSettings } from './sections/PerformanceSettings';
 import { ProfilesSettings } from './sections/ProfilesSettings';
 import { RestartSeedSection } from './sections/RestartSeedSection';
+import { RogueDhcpSettings } from './sections/RogueDhcpSettings';
 import { SsoSettings } from './sections/SsoSettings';
 import { ThresholdsSettings } from './sections/ThresholdsSettings';
 import { TrustCertificateSection } from './sections/TrustCertificateSection';
@@ -562,6 +563,7 @@ export function SettingsDrawer({
 
             {/* Guest-network isolation audit target list (#1004). */}
             <GuestNetworkAuditSettings />
+            <RogueDhcpSettings />
           </>
         );
       case 'tests':

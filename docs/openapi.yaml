@@ -8947,6 +8947,8 @@ components:
                     type: boolean
                 error:
                     type: string
+                hint:
+                    type: string
                 message:
                     type: string
                 running:

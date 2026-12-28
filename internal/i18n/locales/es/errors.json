@@ -44,7 +44,7 @@
     "setupFailed": "No se pudo configurar el inicio de sesión en dos pasos.",
     "tooManyAttempts": "Demasiados códigos incorrectos para esta cuenta en el último minuto.",
     "tooManyAttemptsHint": "Espere un minuto e introduzca el código actual de su aplicación de autenticación.",
-    "notEnrolledHint": "Configure primero el inicio de sesión en dos pasos en Ajustes > Cuenta.",
+    "notEnrolledHint": "Configure primero el inicio de sesión en dos pasos en Configuración > Cuenta.",
     "signInAgainHint": "Empiece de nuevo desde la página de inicio de sesión con su usuario y contraseña.",
     "passkeyNotFound": "Esa llave de acceso no está registrada en esta cuenta.",
     "passkeyNotFoundHint": "Recarga la página: puede que ya se haya eliminado.",
@@ -331,14 +331,20 @@
     "nameParamRequiredHint": "Agregue `?name=<nombre de la copia>` con un nombre de la lista de copias.",
     "invalidBackupNameHint": "Use el nombre exacto que aparece en la lista de copias de seguridad."
   },
+  "rogueDhcp": {
+    "notRunning": "La detección de servidores DHCP no autorizados está activada, pero no se está ejecutando.",
+    "notRunningHint": "Compruebe que la interfaz esté conectada. Seed vuelve a iniciar la detección cuando se restablece el enlace; si no lo hace, reinicie Seed.",
+    "invalidServer": "Dirección de servidor DHCP no válida",
+    "invalidServerHint": "El servidor conocido número {{number}} no es una dirección IPv4. Ejemplo de dirección válida: 192.0.2.1."
+  },
   "guestAudit": {
     "notEnabled": "La auditoría de la red de invitados está desactivada.",
-    "noTargets": "No hay objetivos internos configurados. Agregue al menos una IP sensible en Configuración de seguridad.",
+    "noTargets": "No hay objetivos internos configurados. Agregue al menos una IP sensible en Configuración > Red y descubrimiento.",
     "invalidTarget": "Dirección IP de objetivo inválida",
     "invalidPort": "El puerto debe estar entre 1 y 65535",
     "runFailed": "No se pudo ejecutar la auditoría de la red de invitados.",
     "invalidTargetHint": "El objetivo número {{number}} no es una dirección IP; introduzca la dirección IPv4 o IPv6 de un host de la red de invitados.",
-    "notEnabledHint": "Actívela en Ajustes > Seguridad, añada al menos un destino interno y vuelva a ejecutarla."
+    "notEnabledHint": "Actívela en Configuración > Red y descubrimiento, añada al menos un objetivo interno y vuelva a ejecutarla."
   },
   "vlan": {
     "failedToCreate": "Error al crear VLAN",

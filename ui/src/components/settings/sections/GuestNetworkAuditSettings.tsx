@@ -17,38 +17,18 @@ import { Checkbox } from '@mustardseednetworks/ui-shared/Checkbox';
 import { CollapsibleSection } from '@mustardseednetworks/ui-shared/CollapsibleSection';
 import { FormField } from '@mustardseednetworks/ui-shared/FormField';
 import { Input } from '@mustardseednetworks/ui-shared/Input';
-import { Tooltip, type TooltipDescription } from '@mustardseednetworks/ui-shared/Tooltip';
+import { Tooltip } from '@mustardseednetworks/ui-shared/Tooltip';
 import type React from 'react';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useRole } from '../../../contexts/RoleContext';
 import { type GuestAuditTarget, useGuestNetworkAudit } from '../../../hooks/useGuestNetworkAudit';
+import { isIPv4 } from '../../../lib/ipv4';
 import { LogComponents, logger } from '../../../lib/logger';
 import { cn, layout, radius, spacing } from '../../../styles/theme';
 import { ApiActionError, useApiActionError } from '../../ui/ApiActionError';
-import { Info, ShieldAlert } from '../../ui/Icons';
-
-/** The Info button that carries the read-only reason beside a disabled control. */
-function ReadOnlyInfo({
-  description,
-  reason,
-}: {
-  description: TooltipDescription;
-  reason: string | undefined;
-}) {
-  if (!reason) return null;
-  return (
-    <Button
-      variant="ghost"
-      size="xs"
-      iconOnly
-      icon={<Info className="h-4 w-4" aria-hidden="true" />}
-      aria-label={reason}
-      {...description}
-      onClick={(event) => event.preventDefault()}
-    />
-  );
-}
+import { ShieldAlert } from '../../ui/Icons';
+import { ReadOnlyInfo } from './ReadOnlyInfo';
 
 /**
  * The ports the backend probes when the settings carry no override.
@@ -77,20 +57,6 @@ function parsePorts(value: string): { ports: number[]; invalid: string | null } 
   }
 
   return { ports, invalid: null };
-}
-
-/** isIPv4 accepts a dotted quad; the backend validates again before probing. */
-function isIPv4(value: string): boolean {
-  const octets = value.split('.');
-  if (octets.length !== 4) {
-    return false;
-  }
-
-  return octets.every((octet) => {
-    const parsed = Number(octet);
-
-    return /^\d{1,3}$/.test(octet) && Number.isInteger(parsed) && parsed >= 0 && parsed <= 255;
-  });
 }
 
 export function GuestNetworkAuditSettings(): React.ReactElement {

@@ -2,16 +2,20 @@ package api
 
 import (
 	"context"
+	"encoding/json"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"path/filepath"
 	"strings"
 	"sync/atomic"
+	"syscall"
 	"testing"
 	"time"
 
 	"github.com/stretchr/testify/require"
 
+	"github.com/MustardSeedNetworks/seed/internal/capture"
 	"github.com/MustardSeedNetworks/seed/internal/config"
 	"github.com/MustardSeedNetworks/seed/internal/dhcp"
 	"github.com/MustardSeedNetworks/seed/internal/identity/roles"
@@ -178,4 +182,66 @@ func TestStartingAndStoppingTheRogueDetectorTakesAnOperator(t *testing.T) {
 		require.Equal(t, step.status, w.Code, "%s %s as %s: %s", step.method, step.body, step.user, w.Body)
 		require.Equal(t, step.running, s.rogueDetector().IsRunning(), "after %s as %s", step.body, step.user)
 	}
+}
+
+// failingOpener is a capture that the system refuses.
+type failingOpener struct{ err error }
+
+func (o failingOpener) OpenLive(string, int32, bool, time.Duration) (capture.Handle, error) {
+	return nil, o.err
+}
+
+// Turned on but not running, the status says why and what to do.
+func TestRogueDetectorStatusSaysWhyItDoesNotRun(t *testing.T) {
+	tests := []struct {
+		name     string
+		enabled  bool
+		approved []string
+		opener   capture.Opener
+		running  bool
+		why      string
+	}{
+		{"off", false, []string{"rogue0"}, &quietOpener{}, false, ""},
+		{"runs", true, []string{"rogue0"}, &quietOpener{}, true, ""},
+		{"not approved", true, nil, &quietOpener{}, false, "interface"},
+		{"no privilege", true, []string{"rogue0"}, failingOpener{syscall.EPERM}, false, "privilege"},
+		{"another failure", true, []string{"rogue0"}, failingOpener{errors.New("no")}, false, "does not run"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			s := rogueServer(t, tt.enabled, tt.approved...)
+			s.rogueDet = dhcp.NewRogueDetector(
+				&dhcp.RogueDetectorConfig{Interface: "rogue0"}, dhcp.WithCapture(tt.opener))
+			s.syncRogueDetector()
+			t.Cleanup(func() { _ = s.rogueDet.Stop() })
+
+			w := httptest.NewRecorder()
+			s.handleRogueDHCP(w, httptest.NewRequest(http.MethodGet, "/", http.NoBody))
+			var got RogueDHCPResponse
+			require.NoError(t, json.Unmarshal(w.Body.Bytes(), &got))
+			require.Equal(t, tt.enabled, got.Enabled)
+			require.Equal(t, tt.running, got.Running)
+			require.Contains(t, got.Error, tt.why)
+			require.Equal(t, tt.why == "", got.Error == "" && got.Hint == "", "%+v", got)
+		})
+	}
+}
+
+func TestKnownDHCPServersAreIPv4Addresses(t *testing.T) {
+	s := rogueServer(t, false)
+	put := func(body string) *httptest.ResponseRecorder {
+		w := httptest.NewRecorder()
+		s.handleRogueDHCPConfig(w, httptest.NewRequest(http.MethodPut, "/", strings.NewReader(body)))
+		return w
+	}
+	require.Equal(t, http.StatusOK, put(`{"knownServers":["192.0.2.1"]}`).Code)
+	for _, server := range []string{"", "router", "192.0.2", "2001:db8::1"} {
+		w := put(`{"enabled":true,"knownServers":["192.0.2.2","` + server + `"]}`)
+		require.Equal(t, http.StatusBadRequest, w.Code, "%q: %s", server, w.Body)
+		require.Contains(t, w.Body.String(), "number 2")
+	}
+	require.Equal(t, []string{"192.0.2.1"}, s.config.DHCP.RogueDetection.KnownServers)
+	require.False(t, s.config.DHCP.RogueDetection.Enabled)
+	require.Equal(t, http.StatusOK, put(`{"knownServers":[]}`).Code)
+	require.Empty(t, s.rogueDetector().GetConfig().KnownServers)
 }

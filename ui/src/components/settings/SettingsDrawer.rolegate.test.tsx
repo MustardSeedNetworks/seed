@@ -55,6 +55,15 @@ function asUser(role: CurrentUser['role']): void {
       return Promise.resolve({ username: 'u', role, isActive: true });
     }
 
+    if (path.includes('/dhcp/rogue')) {
+      return Promise.resolve({
+        servers: [],
+        enabled: false,
+        knownServers: [],
+        alertOnDetection: false,
+        interface: 'eth0',
+      });
+    }
     return Promise.resolve({});
   });
 }

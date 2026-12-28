@@ -91,6 +91,7 @@ type RogueDetector struct {
 	// reported holds the rogue servers the listener was last told about, by
 	// IP, as they were then, and those Restore carried over a restart.
 	reported map[string]RogueServer
+	failure  error // of the last start, nil if it worked
 }
 
 // NewRogueDetector creates a new rogue DHCP server detector.
@@ -153,12 +154,13 @@ func (rd *RogueDetector) Start() error {
 }
 
 // start is Start for a caller that holds rd.lifecycle.
-func (rd *RogueDetector) start() error {
+func (rd *RogueDetector) start() (err error) {
 	rd.mu.Lock()
 	defer rd.mu.Unlock()
 	if rd.running {
 		return errors.New("rogue detector already running")
 	}
+	defer func() { rd.failure = err }()
 
 	// Open pcap handle for DHCP traffic (UDP ports 67/68)
 	// Use snapshot length of roguePcapSnapshotLen bytes (enough for DHCP packets)
@@ -232,6 +234,13 @@ func (rd *RogueDetector) IsRunning() bool {
 	rd.mu.RLock()
 	defer rd.mu.RUnlock()
 	return rd.running
+}
+
+// Failure returns why the last start did not work, or nil if it did.
+func (rd *RogueDetector) Failure() error {
+	rd.mu.RLock()
+	defer rd.mu.RUnlock()
+	return rd.failure
 }
 
 // capturePackets reads from handle until it is stopped. If the capture ends by itself, the

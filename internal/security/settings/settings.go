@@ -8,6 +8,7 @@ package settings
 
 import (
 	"fmt"
+	"net/netip"
 	"time"
 
 	"github.com/MustardSeedNetworks/seed/internal/config"
@@ -188,9 +189,24 @@ func (s *Service) RogueDHCP() RogueView {
 	}
 }
 
+// KnownServerError reports a known DHCP server that is not an IPv4 address, by
+// its place in the list. The value is left out, as in [GuestAuditValidationError].
+type KnownServerError struct {
+	Number int
+}
+
+func (e KnownServerError) Error() string {
+	return fmt.Sprintf("settings: known DHCP server number %d is not an IPv4 address", e.Number)
+}
+
 // UpdateRogueDHCP applies the partial update to the config, persists it, then
 // syncs the live detector's known-server set when the caller supplied one.
 func (s *Service) UpdateRogueDHCP(in RogueUpdate) error {
+	for i, server := range in.KnownServers {
+		if addr, err := netip.ParseAddr(server); err != nil || !addr.Is4() {
+			return KnownServerError{Number: i + 1}
+		}
+	}
 	err := s.store.Write(func(cfg *config.Config) error {
 		if in.Enabled != nil {
 			cfg.DHCP.RogueDetection.Enabled = *in.Enabled
