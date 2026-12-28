@@ -10,6 +10,7 @@ export interface PollingTargetListResponse {
   targets: PollingTargetResponse[];
   limit?: number;
   pastLimit?: number;
+  needsLicense?: boolean;
 }
 export interface PollingTargetResponse {
   id: string;

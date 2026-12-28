@@ -7714,6 +7714,8 @@ components:
                     type: integer
                 limit:
                     type: integer
+                needsLicense:
+                    type: boolean
                 pastLimit:
                     type: integer
                 targets:
