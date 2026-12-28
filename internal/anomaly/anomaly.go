@@ -169,6 +169,9 @@ const (
 	EvidenceDevice = "device"
 	// EvidenceTarget is the device's stable id, which alerts are attributed to.
 	EvidenceTarget = "target"
+	// EvidenceRestore is what a producer reads back after a restart, in a form of its
+	// own. An alert leaves it out: the finding says the same in words.
+	EvidenceRestore = "restore"
 )
 
 // SubjectRef points at the entity an anomaly concerns.

@@ -55,6 +55,7 @@ func TestAlert(t *testing.T) {
 	t.Parallel()
 	def := fcsDef(t)
 	d := fcsDetection()
+	d.Evidence[anomaly.EvidenceRestore] = "for a restart only"
 	rec := anomaly.Record{
 		ID:     anomaly.RecordID(d.DefKey, d.Subject),
 		Source: anomaly.SourceSNMP,
@@ -87,6 +88,9 @@ func TestAlert(t *testing.T) {
 	if meta[alerts.AnomalySubjectKind] != "interface" || meta[alerts.AnomalySubjectID] != "t-1/Gi0/1" ||
 		meta[anomaly.EvidenceTarget] != "t-1" || meta[anomaly.EvidenceFinding] == "" {
 		t.Errorf("metadata = %v", meta)
+	}
+	if _, shown := meta[anomaly.EvidenceRestore]; shown {
+		t.Errorf("the alert holds what only a restart needs: %v", meta)
 	}
 }
 

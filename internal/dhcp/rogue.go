@@ -700,8 +700,12 @@ func (rd *RogueDetector) SetInterface(iface string) error {
 	wasRunning := rd.stop()
 
 	rd.mu.Lock()
-	rd.config.Interface = iface
-	rd.mu.Unlock()
+	if rd.config.Interface == iface {
+		rd.mu.Unlock()
+	} else {
+		rd.config.Interface = iface
+		rd.forgetLocked()()
+	}
 
 	if wasRunning {
 		if err := rd.start(); err != nil {
@@ -709,6 +713,31 @@ func (rd *RogueDetector) SetInterface(iface string) error {
 		}
 	}
 	return nil
+}
+
+// forgetLocked drops what the detector found on the interface it leaves: nothing
+// there can be seen to end any more, and the same address on the next one is
+// another network's server. It unlocks rd.mu and returns the call that tells the
+// listener. Caller must hold rd.mu.Lock().
+func (rd *RogueDetector) forgetLocked() func() {
+	resolved := slices.Collect(maps.Values(rd.reported))
+	wasShared := len(rd.shared) > 0
+	clear(rd.detectedServers)
+	clear(rd.reported)
+	clear(rd.shared)
+	listener := rd.listener
+	rd.mu.Unlock()
+	return func() {
+		if listener == nil {
+			return
+		}
+		for _, server := range resolved {
+			listener.OnRogueResolved(server)
+		}
+		if wasShared {
+			listener.OnSharedAddresses(nil)
+		}
+	}
 }
 
 // GetConfig returns the current detector configuration.

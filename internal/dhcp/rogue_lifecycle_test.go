@@ -1,12 +1,16 @@
 package dhcp_test
 
 import (
+	"context"
 	"fmt"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
+	"github.com/MustardSeedNetworks/seed/internal/anomaly"
 	"github.com/MustardSeedNetworks/seed/internal/dhcp"
+	dhcpanomaly "github.com/MustardSeedNetworks/seed/internal/dhcp/anomaly"
 )
 
 // rogueEvents keeps what the detector told its listener, by server IP.
@@ -215,5 +219,63 @@ func TestMadeUpHardwareAddressesAreBounded(t *testing.T) {
 	rd.AddNewServer("10.0.0.2", otherMAC, now.Add(2*time.Minute))
 	if !slices.ContainsFunc(rd.GetRogueServers(), func(s *dhcp.RogueServer) bool { return s.MAC == otherMAC }) {
 		t.Error("a device is hidden by ones that are quiet")
+	}
+}
+
+type noStore struct{}
+
+func (noStore) Upsert(context.Context, []anomaly.Record) error          { return nil }
+func (noStore) MarkResolved(context.Context, []string, time.Time) error { return nil }
+func (noStore) LoadActive(context.Context) ([]anomaly.Record, error)    { return nil, nil }
+
+// What was found on one interface ends when the detector leaves it, and does not
+// mix with the same address on the next one, which is another network's server.
+func TestInterfaceChangeEndsWhatWasFound(t *testing.T) {
+	t.Parallel()
+	catalog, err := anomaly.NewCatalog(dhcpanomaly.Defs()...)
+	if err != nil {
+		t.Fatal(err)
+	}
+	coord := anomaly.NewCoordinator(anomaly.NewEngine(catalog), noStore{})
+	rd, _ := newListenedDetector(true)
+	producer, err := dhcpanomaly.New(coord, func() string { return rd.GetConfig().Interface }, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	rd.SetListener(producer)
+	want := func(step string, def string, ifaces ...string) {
+		t.Helper()
+		var got []string
+		for _, open := range coord.OpenOf(def) {
+			got = append(got, open.Subject.ID)
+		}
+		if !slices.Equal(got, ifaces) {
+			t.Errorf("%s: %s is open on %v, want %v", step, def, got, ifaces)
+		}
+	}
+	move := func(iface string) {
+		t.Helper()
+		if moveErr := rd.SetInterface(iface); moveErr != nil {
+			t.Fatal(moveErr)
+		}
+	}
+
+	rd.RecordDetectedServer("10.0.0.2", realMAC)
+	rd.RecordDetectedServer("10.0.0.2", otherMAC)
+	rd.RecordDetectedServer("10.0.0.3", otherMAC)
+	move("eth0")
+	want("the same interface", dhcpanomaly.DefSharedAddress, "eth0")
+	want("the same interface", dhcpanomaly.DefRogueServer, "eth0")
+
+	move("eth1")
+	want("after the change", dhcpanomaly.DefSharedAddress)
+	want("after the change", dhcpanomaly.DefRogueServer)
+	rd.RecordDetectedServer("10.0.0.2", "02:00:00:00:00:77")
+	want("one device on the new interface", dhcpanomaly.DefSharedAddress)
+	rd.RecordDetectedServer("10.0.0.2", "02:00:00:00:00:88")
+	want("two devices on the new interface", dhcpanomaly.DefSharedAddress, "eth1")
+	finding := coord.OpenOf(dhcpanomaly.DefSharedAddress)[0].Evidence[anomaly.EvidenceFinding]
+	if strings.Contains(finding, otherMAC) {
+		t.Errorf("a device of the old interface is in the new finding: %s", finding)
 	}
 }

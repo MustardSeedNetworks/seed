@@ -144,6 +144,7 @@ func Alert(def anomaly.Def, rec anomaly.Record) *alerts.Alert {
 	if meta == nil {
 		meta = map[string]string{}
 	}
+	delete(meta, anomaly.EvidenceRestore)
 	meta[alerts.AnomalySubjectKind] = string(a.Subject.Kind)
 	meta[alerts.AnomalySubjectID] = a.Subject.ID
 	// A map of strings, which json.Marshal cannot fail on.

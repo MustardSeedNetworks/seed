@@ -32,12 +32,20 @@ func TestTheDetectorGoesOnAfterEachChangeOfTheInterface(t *testing.T) {
 		}
 		return 0
 	}
-	for i, name := range []string{"eth1", "eth0", "eth0", "eth1", "eth2"} {
-		require.Eventually(t, func() bool { return offers() == i+1 }, 5*time.Second, time.Millisecond)
-		require.NoError(t, detector.SetInterface(name))
-		require.True(t, detector.IsRunning())
+	want := func(count int) {
+		t.Helper()
+		require.Eventually(t, func() bool { return offers() == count }, 5*time.Second, time.Millisecond)
 	}
-	require.Eventually(t, func() bool { return offers() == 6 }, 5*time.Second, time.Millisecond)
+	want(1)
+	// It counts anew on another interface, and goes on counting on the same one.
+	for _, change := range []struct {
+		to     string
+		offers int
+	}{{"eth1", 1}, {"eth0", 1}, {"eth0", 2}, {"eth1", 1}, {"eth2", 1}} {
+		require.NoError(t, detector.SetInterface(change.to))
+		require.True(t, detector.IsRunning())
+		want(change.offers)
+	}
 	require.Never(t, func() bool { return !detector.IsRunning() }, 300*time.Millisecond, 5*time.Millisecond)
 
 	// While others ask, and without a pause for the capture.

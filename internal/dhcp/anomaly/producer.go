@@ -23,9 +23,6 @@ const (
 	// EvidenceServers is the listed rogue servers' addresses, most credible
 	// first, comma-separated.
 	EvidenceServers = "servers"
-	// EvidenceDevices is the devices behind the finding, each as its address, a
-	// slash and its hardware address, comma-separated. A restart reads it back.
-	EvidenceDevices = "devices"
 	// EvidenceTotal is how many rogue servers offer, listed or not.
 	EvidenceTotal = "total"
 )
@@ -98,7 +95,7 @@ func (p *Producer) Restore(watching bool) ([]dhcp.RogueServer, []dhcp.SharedAddr
 	take := func(def string) []serverDevice {
 		var devices []serverDevice
 		for _, a := range p.coord.OpenOf(def) {
-			found := readDevices(a.Evidence[EvidenceDevices])
+			found := readDevices(a.Evidence[anomaly.EvidenceRestore])
 			if watching && a.Subject == subject(iface) && len(found) > 0 {
 				devices = found
 				p.coord.KeepRestored(def, a.Subject)
@@ -129,7 +126,8 @@ func (p *Producer) Restore(watching bool) ([]dhcp.RogueServer, []dhcp.SharedAddr
 	return rogues, shared
 }
 
-// writeDevices is the evidence that readDevices reads.
+// writeDevices is the evidence that readDevices reads: each device as its address,
+// a slash and its MAC address, comma-separated.
 func writeDevices(devices []serverDevice) string {
 	out := make([]string, len(devices))
 	for i, d := range devices {
@@ -244,10 +242,10 @@ func sharedDetection(iface string, shared []dhcp.SharedAddress) anomaly.Detectio
 				"Several devices offered addresses as one known DHCP server on %s: %s.",
 				iface, strings.Join(names, "; "),
 			),
-			anomaly.EvidenceTarget: iface,
-			EvidenceServers:        strings.Join(addrs, ","),
-			EvidenceDevices:        writeDevices(devices),
-			EvidenceTotal:          strconv.Itoa(len(shared)),
+			anomaly.EvidenceTarget:  iface,
+			EvidenceServers:         strings.Join(addrs, ","),
+			anomaly.EvidenceRestore: writeDevices(devices),
+			EvidenceTotal:           strconv.Itoa(len(shared)),
 		},
 	}
 }
@@ -277,7 +275,7 @@ func detection(iface string, servers []dhcp.RogueServer) anomaly.Detection {
 		name := s.IP
 		switch {
 		case s.KnownAddress:
-			name = fmt.Sprintf("%s (MAC %s, not the hardware address on the list)", s.IP, cmp.Or(s.MAC, "unknown"))
+			name = fmt.Sprintf("%s (MAC %s, not the MAC address on the list)", s.IP, cmp.Or(s.MAC, "unknown"))
 		case s.MAC != "":
 			name = fmt.Sprintf("%s (MAC %s)", s.IP, s.MAC)
 		}
@@ -300,7 +298,7 @@ func detection(iface string, servers []dhcp.RogueServer) anomaly.Detection {
 			anomaly.EvidenceFinding: finding,
 			anomaly.EvidenceTarget:  iface,
 			EvidenceServers:         strings.Join(addrs, ","),
-			EvidenceDevices:         writeDevices(devices),
+			anomaly.EvidenceRestore: writeDevices(devices),
 			EvidenceTotal:           strconv.Itoa(len(servers)),
 		},
 	}

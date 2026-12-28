@@ -64,7 +64,9 @@ function standing(
 }
 
 /**
- * The DHCP servers the detection found since Seed started, unknown ones first.
+ * The DHCP servers the detection found since Seed started or changed the interface.
+ * First the devices that wait for a decision, so no number of made-up servers
+ * pushes them off the list, then the unknown ones.
  * That none was found is said only while it listens.
  */
 export function RogueDhcpFound({
@@ -85,8 +87,8 @@ export function RogueDhcpFound({
   }
   const servers = [...data.servers].sort(
     (a, b) =>
-      Number(a.isAuthorized) - Number(b.isAuthorized) ||
       Number(b.isShared) - Number(a.isShared) ||
+      Number(a.isAuthorized) - Number(b.isAuthorized) ||
       a.ip.localeCompare(b.ip) ||
       a.mac.localeCompare(b.mac),
   );
@@ -110,9 +112,6 @@ export function RogueDhcpFound({
           ]}
         />
       );
-    }
-    if (server.isAuthorized) {
-      return null;
     }
     return (
       <Button

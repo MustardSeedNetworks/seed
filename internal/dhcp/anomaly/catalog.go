@@ -30,7 +30,7 @@ func Defs() []anomaly.Def {
 			"on the interface Seed captures on. One offer is enough, and a second server " +
 			"answering the same clients as the real one counts the same way. The finding " +
 			"names each server's address and hardware address. A device that offers as a " +
-			"known server without having its hardware address counts too.",
+			"known server without having its MAC address counts too.",
 		Impact: "A client takes the first offer it hears, so any client on this segment can " +
 			"get its address, gateway and DNS from the rogue server: it loses the network, " +
 			"or its traffic goes through a device nobody approved.",
@@ -50,12 +50,12 @@ func Defs() []anomaly.Def {
 		Standards:         []string{"RFC 2131 DHCPOFFER", "RFC 2132 option 54 server identifier"},
 		Title:             "Several devices offer as one DHCP server",
 		Description: "Offers with the address of a known DHCP server came from more than one " +
-			"hardware address, and the list of known servers names no hardware address for it. " +
+			"MAC address, and the list of known servers names no MAC address for it. " +
 			"Redundant routers that both pass on DHCP cause this on a healthy network. A " +
 			"foreign device that takes the server's address causes it too.",
 		Impact: "Seed cannot tell which of the devices is yours. If one is not, clients can " +
 			"get their gateway and DNS from it.",
-		Recommendation: "Compare the hardware addresses in the finding with your DHCP server " +
+		Recommendation: "Compare the MAC addresses in the finding with your DHCP server " +
 			"and your routers. Then say under Settings > Network & Discovery which of them are " +
 			"yours: from then on, an offer from any other device is reported as a rogue server. " +
 			"Clears once that is saved, or when only one of them has offered for the " +

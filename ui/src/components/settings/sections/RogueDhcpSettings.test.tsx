@@ -209,6 +209,35 @@ describe('RogueDhcpSettings', () => {
       expect(api.put).toHaveBeenCalledWith(CONFIG, expect.objectContaining({ knownServers: [] }));
     });
 
+    it('lists them before any number of unknown servers', async () => {
+      servers = [
+        ...Array.from({ length: 60 }, (_, i) => found(`10.0.0.${i + 1}`, false)),
+        ...servers,
+      ];
+      await renderOpened();
+      const list = await screen.findByTestId('rogue-dhcp-found');
+      expect(list.children[0]).toHaveTextContent(MINE);
+      expect(list.children[1]).toHaveTextContent(OTHER);
+    });
+
+    it('can take one back after calling all of them not mine', async () => {
+      await renderOpened();
+      await screen.findByTestId('rogue-dhcp-shared');
+      await userEvent.click(choice(MINE, 'Not mine'));
+      await userEvent.click(choice(OTHER, 'Not mine'));
+      expect(screen.queryByRole('radio')).toBeNull();
+
+      await userEvent.click(
+        screen.getByRole('button', { name: `Add 192.0.2.1 with ${MINE} to the known servers` }),
+      );
+      expect(choice(OTHER, 'Not mine')).toBeChecked();
+      await userEvent.click(screen.getByTestId('rogue-dhcp-save'));
+      expect(api.put).toHaveBeenCalledWith(
+        CONFIG,
+        expect.objectContaining({ knownServers: [known('192.0.2.1', MINE)] }),
+      );
+    });
+
     it('takes both redundant routers', async () => {
       await renderOpened();
       await screen.findByTestId('rogue-dhcp-shared');
