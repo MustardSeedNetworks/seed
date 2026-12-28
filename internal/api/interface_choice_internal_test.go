@@ -165,12 +165,12 @@ func waitingServer(t *testing.T) (*Server, string) {
 
 func TestSeedReturnsToTheChosenInterface(t *testing.T) {
 	s, host := waitingServer(t)
-	s.returnToChosen(context.Background(), time.Now())
+	s.takeBetterInterface(context.Background(), time.Now())
 	require.Equal(t, "eth0", s.currentInterface(), "it is not there")
 	s.netMgr = netif.NewMockManager(netif.MockManagerConfig{CurrentInterface: "eth0", Interfaces: up("eth0", host)})
 	now := time.Now()
 	look := func(after time.Duration) string {
-		s.returnToChosen(context.Background(), now.Add(after))
+		s.takeBetterInterface(context.Background(), now.Add(after))
 		return s.currentInterface()
 	}
 	require.Equal(t, "eth0", look(0))
@@ -198,6 +198,59 @@ func TestSeedReturnsToTheChosenInterface(t *testing.T) {
 	require.False(t, noted.At.IsZero())
 }
 
+// After power-on the approved interface can get its address later than another one.
+func TestAutomaticChangesToAnApprovedInterfaceThatComesLater(t *testing.T) {
+	host := loopbackName(t)
+	s := choiceServer(t, newSettings(t), nil, "eth0")
+	ApproveInterfacesForTest(t, s, host)
+	s.choice.names = s.interfaces
+	present := func(names ...string) {
+		s.netMgr = netif.NewMockManager(netif.MockManagerConfig{
+			CurrentInterface: s.currentInterface(), Interfaces: up(names...),
+		})
+	}
+	now := time.Now()
+	look := func(after time.Duration) string {
+		s.takeBetterInterface(context.Background(), now.Add(after))
+		return s.currentInterface()
+	}
+
+	present("eth0", "eth1")
+	require.Equal(t, "eth0", look(0))
+	require.Equal(t, "eth0", look(time.Hour), "eth1 is not approved either")
+
+	present("eth0", host)
+	require.Equal(t, "eth0", look(time.Hour))
+	require.Equal(t, "eth0", look(time.Hour+interfaceReturnAfter-time.Second), "it may go away again")
+	require.Equal(t, host, look(time.Hour+interfaceReturnAfter))
+	require.True(t, s.chosenInterface().Automatic())
+}
+
+func TestAutomaticStaysOnAnApprovedInterface(t *testing.T) {
+	host := loopbackName(t)
+	s := choiceServer(t, newSettings(t), nil, "wan0")
+	ApproveInterfacesForTest(t, s, "wan0", host)
+	s.choice.names = s.interfaces
+	s.netMgr = netif.NewMockManager(netif.MockManagerConfig{CurrentInterface: "wan0", Interfaces: up("wan0", host)})
+	require.Equal(t, host, s.netMgr.FindWithAddress(nil, app.Approved(s.choice.names)), "a start would take it")
+	now := time.Now()
+	s.takeBetterInterface(context.Background(), now)
+	s.takeBetterInterface(context.Background(), now.Add(time.Hour))
+	require.Equal(t, "wan0", s.currentInterface())
+}
+
+func TestAChosenInterfaceStaysWithoutAnApproval(t *testing.T) {
+	host := loopbackName(t)
+	s := choiceServer(t, newSettings(t), nil, "eth0", host)
+	ApproveInterfacesForTest(t, s, host)
+	s.choice.names = s.interfaces
+	require.Equal(t, http.StatusOK, putInterface(t, s, `{"interface":"eth0"}`).Code)
+	now := time.Now()
+	s.takeBetterInterface(context.Background(), now)
+	s.takeBetterInterface(context.Background(), now.Add(time.Hour))
+	require.Equal(t, "eth0", s.currentInterface())
+}
+
 // An interface can go away between the look at it and the change to it.
 func TestNothingMovesToAnInterfaceThatWentAway(t *testing.T) {
 	s, _ := waitingServer(t)
@@ -211,8 +264,8 @@ func TestASelectionEndsTheWait(t *testing.T) {
 	s.netMgr = netif.NewMockManager(netif.MockManagerConfig{CurrentInterface: "eth0", Interfaces: up("eth0", host)})
 	require.Equal(t, http.StatusOK, putInterface(t, s, `{"interface":"eth0"}`).Code)
 	now := time.Now()
-	s.returnToChosen(context.Background(), now)
-	s.returnToChosen(context.Background(), now.Add(time.Hour))
+	s.takeBetterInterface(context.Background(), now)
+	s.takeBetterInterface(context.Background(), now.Add(time.Hour))
 	require.Equal(t, "eth0", s.currentInterface())
 }
 

@@ -5,15 +5,18 @@ import (
 	"time"
 
 	"github.com/MustardSeedNetworks/seed/internal/config"
+	"github.com/MustardSeedNetworks/seed/internal/ifapproval"
 	"github.com/MustardSeedNetworks/seed/internal/logging"
 	"github.com/MustardSeedNetworks/seed/internal/netif"
 )
 
-// InterfaceNames finds a chosen interface again after its adapter was renamed.
+// InterfaceNames finds a chosen interface again after its adapter was renamed, and knows
+// which ones an administrator approved.
 // ifapproval.Store is the real one.
 type InterfaceNames interface {
 	Identify(name string) (guid string, err error)
 	NameNow(name, guid string) (string, error)
+	IsApproved(name string) (bool, error)
 }
 
 // ErrNoInterface means this computer has no network interface to use.
@@ -24,16 +27,16 @@ var ErrNoInterface = errors.New("no network interface found")
 // it would pick itself. With nothing chosen it waits for one with an address. It
 // writes no settings: what Seed picks is not a choice of the operator's.
 func StartInterface(mgr *netif.Manager, cfg *config.InterfaceConfig, names InterfaceNames) error {
-	chosen := cfg.Chosen
+	chosen, approved := cfg.Chosen, Approved(names)
 	for attempt := 0; ; attempt++ {
-		name := mgr.FindWithAddress(cfg.Fallbacks)
+		name := mgr.FindWithAddress(cfg.Fallbacks, approved)
 		if !chosen.Automatic() {
 			name = PresentInterface(mgr, chosen, names)
 		}
 		if name != "" {
 			logging.GetLogger().Info("Network interface in use",
 				"event", "interface.start", "interface", name, "automatic", chosen.Automatic())
-			return mgr.SetCurrentInterface(name)
+			return use(mgr, name, names)
 		}
 		if attempt >= cfg.StartupRetries {
 			break
@@ -44,19 +47,37 @@ func StartInterface(mgr *netif.Manager, cfg *config.InterfaceConfig, names Inter
 		}
 	}
 
-	name := mgr.FindFirstAvailable(cfg.Fallbacks)
+	name := mgr.FindFirstAvailable(cfg.Fallbacks, approved)
 	if chosen.Automatic() {
 		if name == "" {
 			return ErrNoInterface
 		}
 		logging.GetLogger().Warn("No interface has an address; Seed picked one without",
 			"event", "interface.start", "interface", name, "automatic", true)
-		return mgr.SetCurrentInterface(name)
+		return use(mgr, name, names)
 	}
 	logging.GetLogger().Warn("The chosen network interface is not there",
 		"event", "interface.chosen_missing", "chosen", chosen.Name, "interface", name)
 	if name == "" {
 		return nil // mgr has the chosen one's name, and Seed waits for it
+	}
+	return use(mgr, name, names)
+}
+
+// Approved asks names. While the approvals cannot be read, no interface is approved.
+func Approved(names InterfaceNames) netif.Approved {
+	return func(name string) bool {
+		approved, err := names.IsApproved(name)
+		return err == nil && approved
+	}
+}
+
+// use makes name the current interface and says in the log if Seed may not scan on it.
+func use(mgr *netif.Manager, name string, names InterfaceNames) error {
+	if approved, err := names.IsApproved(name); err != nil || !approved {
+		logging.GetLogger().Warn("Scanning waits until an administrator approves the network interface",
+			"event", "interface.start_not_approved", "interface", name,
+			"command", ifapproval.Command("approve", name), "error", err)
 	}
 	return mgr.SetCurrentInterface(name)
 }

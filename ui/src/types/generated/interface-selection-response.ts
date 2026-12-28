@@ -18,4 +18,6 @@ export interface InterfaceSelectionResponse {
   automatic: boolean;
   awaited?: string;
   awaitedMessage?: string;
+  notApproved?: string;
+  notApprovedHint?: string;
 }

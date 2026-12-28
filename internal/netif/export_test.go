@@ -206,21 +206,6 @@ func (h *LinkMonitorTestHelper) CheckLinkState() LinkState {
 	return h.M.checkLinkState()
 }
 
-// CreateInterfaceCandidates creates an interfaceCandidates struct for testing.
-func CreateInterfaceCandidates(ethernetWithIP, wifiWithIP, ethernetUp, wifiUp []string) *interfaceCandidates {
-	return &interfaceCandidates{
-		ethernetWithIP: ethernetWithIP,
-		wifiWithIP:     wifiWithIP,
-		ethernetUp:     ethernetUp,
-		wifiUp:         wifiUp,
-	}
-}
-
-// SelectBest exposes selectBest for testing.
-func (c *interfaceCandidates) SelectBest() string {
-	return c.selectBest()
-}
-
 // InterfaceDetector is the detector port RefreshInterfaces runs behind.
 type InterfaceDetector = interfaceDetector
 

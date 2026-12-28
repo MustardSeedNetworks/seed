@@ -314,7 +314,7 @@ func TestFindFirstAvailable(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			result := mgr.FindFirstAvailable(tt.preferred)
+			result := mgr.FindFirstAvailable(tt.preferred, noneApproved)
 
 			if tt.wantEmpty {
 				if result != "" {
@@ -779,7 +779,7 @@ func TestManagerEdgeCases(t *testing.T) {
 	}
 
 	// Test FindFirstAvailable with nil slice.
-	result := mgr.FindFirstAvailable(nil)
+	result := mgr.FindFirstAvailable(nil, noneApproved)
 	// Should not panic, may return empty or auto-detected interface.
 	t.Logf("FindFirstAvailable(nil) = %v", result)
 }
@@ -885,7 +885,7 @@ func TestFindFirstAvailableLogic(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			got := mgr.FindFirstAvailable(tt.preferred)
+			got := mgr.FindFirstAvailable(tt.preferred, noneApproved)
 			// Note: Order in map iteration may vary, so we check that
 			// it's one of the expected interfaces (eth0 or wlan0).
 			if got != "eth0" && got != "wlan0" {

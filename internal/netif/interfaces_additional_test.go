@@ -28,81 +28,6 @@ func TestGetUsableInterfacesEmpty(t *testing.T) {
 	}
 }
 
-func TestSelectBestPriority(t *testing.T) {
-	tests := []struct {
-		name           string
-		ethernetWithIP []string
-		wifiWithIP     []string
-		ethernetUp     []string
-		wifiUp         []string
-		want           string
-	}{
-		{
-			name:           "ethernet with IP takes priority",
-			ethernetWithIP: []string{"eth0"},
-			wifiWithIP:     []string{"wlan0"},
-			ethernetUp:     []string{"eth1"},
-			wifiUp:         []string{"wlan1"},
-			want:           "eth0",
-		},
-		{
-			name:           "wifi with IP when no ethernet with IP",
-			ethernetWithIP: []string{},
-			wifiWithIP:     []string{"wlan0"},
-			ethernetUp:     []string{"eth1"},
-			wifiUp:         []string{"wlan1"},
-			want:           "wlan0",
-		},
-		{
-			name:           "ethernet up when no interface with IP",
-			ethernetWithIP: []string{},
-			wifiWithIP:     []string{},
-			ethernetUp:     []string{"eth1"},
-			wifiUp:         []string{"wlan1"},
-			want:           "eth1",
-		},
-		{
-			name:           "wifi up as last resort",
-			ethernetWithIP: []string{},
-			wifiWithIP:     []string{},
-			ethernetUp:     []string{},
-			wifiUp:         []string{"wlan1"},
-			want:           "wlan1",
-		},
-		{
-			name:           "empty when no candidates",
-			ethernetWithIP: []string{},
-			wifiWithIP:     []string{},
-			ethernetUp:     []string{},
-			wifiUp:         []string{},
-			want:           "",
-		},
-		{
-			name:           "multiple ethernet with IP returns first",
-			ethernetWithIP: []string{"eth0", "eth1", "eth2"},
-			wifiWithIP:     []string{},
-			ethernetUp:     []string{},
-			wifiUp:         []string{},
-			want:           "eth0",
-		},
-	}
-
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			candidates := netif.CreateInterfaceCandidates(
-				tt.ethernetWithIP,
-				tt.wifiWithIP,
-				tt.ethernetUp,
-				tt.wifiUp,
-			)
-			got := candidates.SelectBest()
-			if got != tt.want {
-				t.Errorf("SelectBest() = %v, want %v", got, tt.want)
-			}
-		})
-	}
-}
-
 func TestValidNetmaskDottedDecimal(t *testing.T) {
 	// Note: The isValidNetmask function's Sscanf will match the first number
 	// in dotted decimal notation (e.g., "255" from "255.255.255.0"), making
@@ -375,7 +300,7 @@ func TestFindFirstAvailableWithMixedState(t *testing.T) {
 	mgr := netif.CreateManagerWithInterfaces(interfaces)
 
 	// Auto-detect should find wlan0 (wifi with IP) over eth1 (ethernet no IP)
-	result := mgr.FindFirstAvailable([]string{})
+	result := mgr.FindFirstAvailable([]string{}, noneApproved)
 	// Since eth1 is up but has no IP, and wlan0 has IP,
 	// the priority should be: ethernet with IP > wifi with IP > ethernet up > wifi up
 	// wlan0 has IP, eth1 doesn't, so wlan0 should be selected

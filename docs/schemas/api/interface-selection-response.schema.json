@@ -43,6 +43,12 @@
         },
         "awaitedMessage": {
           "type": "string"
+        },
+        "notApproved": {
+          "type": "string"
+        },
+        "notApprovedHint": {
+          "type": "string"
         }
       },
       "additionalProperties": false,
