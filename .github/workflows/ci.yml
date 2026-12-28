@@ -168,6 +168,7 @@ jobs:
           - 'internal/support/**'
           - 'cmd/seed/cmd_install_ca*'
           - 'cmd/seed/secret_restart_*'
+          - 'internal/diagnostics/iperf/**'
           - 'cmd/seed/cmd_open*'
           - 'cmd/seed/cmd_logs*'
           - 'deploy/windows/**'
@@ -521,6 +522,8 @@ jobs:
           done
           go test -c -o dist/api.test.exe ./internal/api
           go test -c -o dist/seed.test.exe ./cmd/seed
+          # A stand-in for the service check. It has no /__version, so nothing to stamp.
+          go build -ldflags="-s -w" -o dist/iperf3.exe ./internal/diagnostics/iperf/testdata/fakeiperf3
 
       - name: Build the older MSI
         uses: MustardSeedNetworks/.github/.github/actions/windows-msi@15485b006c2bc0c8a2758e2c47a838124aaf9444 # v3.1.0
@@ -571,6 +574,7 @@ jobs:
           path: |
             dist/*.msi
             dist/*.test.exe
+            dist/iperf3.exe
           if-no-files-found: error
           retention-days: 1
 
@@ -669,6 +673,12 @@ jobs:
         shell: pwsh
         timeout-minutes: 8
         run: ./scripts/windows-service-check.ps1 -Stage secret
+
+      - name: The iperf3 server ends with the service
+        if: matrix.part == 'install'
+        shell: pwsh
+        timeout-minutes: 6
+        run: ./scripts/windows-service-check.ps1 -Stage iperf3
 
       - name: A removed trial stays used through an update and an uninstall
         if: matrix.part == 'install'

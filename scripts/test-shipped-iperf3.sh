@@ -111,3 +111,11 @@ if [ "$program" != "$iperf3" ]; then
   exit 1
 fi
 echo "Seed runs the iperf3 in $(basename "$package"): $("$program" --version | head -n 1)"
+
+kill "$seed_pid"
+wait "$seed_pid" || true
+if kill -0 "$pid" 2>/dev/null; then
+  echo "iperf3 (process $pid) still runs after its Seed has stopped" >&2
+  exit 1
+fi
+echo "It ends with its Seed"

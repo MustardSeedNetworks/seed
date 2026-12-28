@@ -19,6 +19,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"runtime"
+	"strconv"
 	"strings"
 	"sync/atomic"
 	"syscall"
@@ -35,6 +36,10 @@ const (
 
 	// installedEditionEnv is the edition the installed service should run as.
 	installedEditionEnv = "SEED_TEST_INSTALLED_SERVICE_EDITION"
+
+	// installedIperf3Env is the file for the process number of the iperf3 server that
+	// the installed service starts.
+	installedIperf3Env = "SEED_TEST_INSTALLED_SERVICE_IPERF3"
 
 	restartTestUser     = "restart-admin"
 	restartTestPassword = "Restart-check-4384-passphrase"
@@ -95,6 +100,22 @@ func TestInstalledServiceEdition(t *testing.T) {
 	require.NoError(t, json.Unmarshal(answer, &got))
 	require.Equal(t, want, got.Tier, "%s", answer)
 	require.Equal(t, want == "Free", got.Reason != "", "%s", answer)
+}
+
+// TestInstalledServiceStartsIperf3 has the installed Windows service start its iperf3
+// server. The script then ends the service and looks for the process.
+func TestInstalledServiceStartsIperf3(t *testing.T) {
+	file := os.Getenv(installedIperf3Env)
+	if file == "" {
+		t.Skip("run by scripts/windows-service-check.ps1 -Stage iperf3")
+	}
+	client := newDaemonClient(t, "https://localhost:8443")
+	client.signIn()
+	answer := client.send(http.MethodPost, "/iperf/server", map[string]any{"action": "start", "port": 15201})
+	var status struct{ PID int }
+	require.NoError(t, json.Unmarshal(answer, &status))
+	require.NotZero(t, status.PID, "%s", answer)
+	require.NoError(t, os.WriteFile(file, []byte(strconv.Itoa(status.PID)), 0o600))
 }
 
 func requireSecretSurvives(t *testing.T, base, setupCodePath string, restart func() string) {

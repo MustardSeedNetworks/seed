@@ -22,11 +22,13 @@
 # Run by a script, by a step of its own or by another test.
 ./cmd/seed TestInstalledServiceEdition none: scripts/windows-service-check.ps1 runs it on the installed service
 ./cmd/seed TestInstalledServiceKeepsSecrets none: scripts/windows-service-check.ps1 runs it on the installed service
+./cmd/seed TestInstalledServiceStartsIperf3 none: scripts/windows-service-check.ps1 runs it on the installed service
 ./internal/api TestTheUpdaterOnThisHost none: scripts/windows-admin-files-check.ps1 runs it on the installed Seed
 ./internal/api TestUpdateReplacesTheInstalledPackage none: the job windows-service runs it on the installed Seed
 ./internal/discovery/enumerate TestIPv6NeighboursOnLinux none: scripts/test-ipv6-neighbours.sh runs it in a network namespace
 ./internal/database TestMigrationCrashChild none: the child of TestMigrationSurvivesDyingBeforeItsVersionIsRecorded
 ./internal/system TestWaitForStdin none: the child of TestAProcessIsNamedByItsFile
+./internal/diagnostics/iperf TestServeUntilKilled none: the Seed that TestServerEndsWithAKilledSeed kills
 ./cmd/seed TestServiceHelper none: the service of TestServiceStatusSaysWhyItStopped
 ./internal/wifi TestRealAdapter none: no runner has a Wi-Fi adapter, scripts/windows-wifi-check.ps1 runs it
 

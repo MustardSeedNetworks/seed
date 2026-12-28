@@ -15,6 +15,8 @@
 //	"exit-nonzero"      — exit 1 immediately, as a missing-permission iperf3 would
 //	"never-listen"      — stay alive but never bind, so the readiness wait times out
 //
+// It answers --version, so that an installed Seed that searches for iperf3 takes it.
+//
 // FAKE_IPERF3_PIDFILE, when set, receives this process's pid before it does
 // anything else, so a test can assert the parent really killed it.
 // FAKE_IPERF3_CONNFILE, when set, gets the remote address of every connection
@@ -22,59 +24,68 @@
 package main
 
 import (
+	"context"
+	"errors"
 	"fmt"
 	"net"
 	"os"
+	"path/filepath"
+	"slices"
 	"strconv"
 	"time"
 )
 
-func main() {
-	port := ""
-	forceFlush := false
-	for i, arg := range os.Args {
-		switch {
-		case arg == "-p" && i+1 < len(os.Args):
-			port = os.Args[i+1]
-		case arg == "--forceflush":
-			forceFlush = true
-		}
-	}
+// ownerOnly is the mode of the files that a test reads back.
+const ownerOnly = 0o600
 
+func main() {
+	if err := run(os.Args[1:]); err != nil {
+		fmt.Fprintf(os.Stderr, "fakeiperf3: %v\n", err)
+		os.Exit(1)
+	}
+}
+
+func run(args []string) error {
+	if slices.Contains(args, "--version") {
+		_, err := fmt.Fprintln(os.Stdout, "iperf 3.22.2 (stand-in)")
+		return err
+	}
 	if pidFile := os.Getenv("FAKE_IPERF3_PIDFILE"); pidFile != "" {
-		if err := os.WriteFile(pidFile, []byte(strconv.Itoa(os.Getpid())), 0o600); err != nil {
-			fmt.Fprintf(os.Stderr, "fakeiperf3: write pidfile: %v\n", err)
-			os.Exit(3)
+		if err := appendTo(pidFile, strconv.Itoa(os.Getpid())); err != nil {
+			return fmt.Errorf("write pidfile: %w", err)
 		}
 	}
 
 	switch os.Getenv("FAKE_IPERF3_MODE") {
 	case "exit-nonzero":
-		fmt.Fprintln(os.Stderr, "fakeiperf3: refusing to start")
-		os.Exit(1)
+		return errors.New("refusing to start")
 	case "never-listen":
 		// Alive, but nothing is ever bound: the readiness wait must give up
 		// and StartServer must kill this process rather than leave it running.
-		time.Sleep(10 * time.Minute)
-
-		return
+		time.Sleep(time.Hour)
+		return nil
 	}
 
-	if port == "" {
-		fmt.Fprintln(os.Stderr, "fakeiperf3: no -p <port> given")
-		os.Exit(2)
+	at := slices.Index(args, "-p") + 1
+	if at == 0 || at == len(args) {
+		return errors.New("no -p <port> given")
 	}
+	return serve(args[at], slices.Contains(args, "--forceflush"))
+}
 
-	listener, err := net.Listen("tcp", "127.0.0.1:"+port)
+func serve(port string, forceFlush bool) error {
+	var config net.ListenConfig
+	listener, err := config.Listen(context.Background(), "tcp", "127.0.0.1:"+port)
 	if err != nil {
-		fmt.Fprintf(os.Stderr, "fakeiperf3: listen: %v\n", err)
-		os.Exit(1)
+		return err
 	}
 	defer func() { _ = listener.Close() }()
 
 	if forceFlush {
-		fmt.Printf("-----------------------------------------------------------\n"+
-			"Server listening on %s (test #1)\n", port)
+		if _, err = fmt.Fprintf(os.Stdout, "-----------------------------------------------------------\n"+
+			"Server listening on %s (test #1)\n", port); err != nil {
+			return err
+		}
 	}
 
 	// Accept and immediately close. Blocks until the parent kills the process.
@@ -82,24 +93,28 @@ func main() {
 	for {
 		conn, acceptErr := listener.Accept()
 		if acceptErr != nil {
-			return
+			return acceptErr
 		}
 		if connFile != "" {
-			recordConn(connFile, conn.RemoteAddr().String())
+			if err = appendTo(connFile, conn.RemoteAddr().String()); err != nil {
+				return fmt.Errorf("write connfile: %w", err)
+			}
 		}
 		_ = conn.Close()
 	}
 }
 
-func recordConn(path, remote string) {
-	f, err := os.OpenFile(path, os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o600)
+// appendTo adds a line to the file at path.
+func appendTo(path, line string) error {
+	folder, err := os.OpenRoot(filepath.Dir(path))
 	if err != nil {
-		fmt.Fprintf(os.Stderr, "fakeiperf3: open connfile: %v\n", err)
-		os.Exit(3)
+		return err
 	}
-	defer func() { _ = f.Close() }()
-	if _, err := fmt.Fprintln(f, remote); err != nil {
-		fmt.Fprintf(os.Stderr, "fakeiperf3: write connfile: %v\n", err)
-		os.Exit(3)
+	defer func() { _ = folder.Close() }()
+	f, err := folder.OpenFile(filepath.Base(path), os.O_APPEND|os.O_CREATE|os.O_WRONLY, ownerOnly)
+	if err != nil {
+		return err
 	}
+	_, err = fmt.Fprintln(f, line)
+	return errors.Join(err, f.Close())
 }

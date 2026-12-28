@@ -589,6 +589,8 @@
   },
   "health": {
     "dnsNotAvailable": "La prueba de DNS no está disponible",
+    "iperfPortHeld": "{{program}} (proceso {{pid}}) ya escucha en el puerto {{port}}, así que el servidor iperf3 no se inició.",
+    "iperfPortHeldHint": "Si es un iperf3 que un Seed anterior dejó en ejecución, termina ese proceso y vuelve a iniciar el servidor. Si no, elige otro puerto.",
     "iperfServerStartFailed": "No se pudo iniciar el servidor iperf3",
     "iperfServerStopFailed": "No se pudo detener el servidor iperf3"
   },
