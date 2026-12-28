@@ -1454,20 +1454,8 @@ func TestLeaseFieldMappingFields(t *testing.T) {
 	}
 }
 
-// TestRogueDetectorStopLocked tests stopLocked when not running.
-func TestRogueDetectorStopLocked(t *testing.T) {
-	rd := dhcp.NewRogueDetector(nil)
-
-	// Should not panic when not running
-	rd.StopLocked()
-
-	if rd.IsRunning() {
-		t.Error("should not be running")
-	}
-}
-
-// TestRogueDetectorStartLockedWithInvalidInterface tests startLocked with bad interface.
-func TestRogueDetectorStartLockedWithInvalidInterface(t *testing.T) {
+// TestRogueDetectorStartWithInvalidInterface tests Start with bad interface.
+func TestRogueDetectorStartWithInvalidInterface(t *testing.T) {
 	config := &dhcp.RogueDetectorConfig{
 		Interface:        "invalid_nonexistent_interface_xyz",
 		KnownServers:     []string{},
@@ -1475,7 +1463,7 @@ func TestRogueDetectorStartLockedWithInvalidInterface(t *testing.T) {
 	}
 	rd := dhcp.NewRogueDetector(config)
 
-	err := rd.StartLocked()
+	err := rd.Start()
 	if err == nil {
 		t.Error("expected error with invalid interface")
 		_ = rd.Stop()
@@ -1666,18 +1654,6 @@ func TestAddNewServerWithAlert(t *testing.T) {
 			t.Error("192.168.1.100 should NOT be authorized")
 		}
 	}
-}
-
-// TestStopLockedBranches tests stopLocked when running (handles all branches).
-func TestStopLockedBranches(t *testing.T) {
-	t.Run("stopLocked when not running", func(t *testing.T) {
-		rd := dhcp.NewRogueDetector(nil)
-		// Should not panic when not running
-		rd.StopLocked()
-		if rd.IsRunning() {
-			t.Error("should not be running")
-		}
-	})
 }
 
 // TestStartLockedBranches tests startLocked with already running.
