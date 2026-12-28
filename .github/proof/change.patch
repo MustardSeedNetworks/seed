@@ -27,7 +27,7 @@ index 64e8d5d12..f8c6cd3a0 100644
  `msiexec /x <msi> PURGE=1` to delete everything without finishing it. For an unattended install:
  `msiexec /i seed-<version>-windows-amd64.msi /qn`. The MSI is not code-signed
 diff --git a/cmd/seed/act_as_owner_unix_test.go b/cmd/seed/act_as_owner_unix_test.go
-index e946124a9..897fca8f9 100644
+index e946124a9..a7931a9d5 100644
 --- a/cmd/seed/act_as_owner_unix_test.go
 +++ b/cmd/seed/act_as_owner_unix_test.go
 @@ -136,7 +136,7 @@ func TestRootCommandsWorkAsTheServiceAccount(t *testing.T) {
@@ -48,7 +48,7 @@ index e946124a9..897fca8f9 100644
  	t.Helper()
  	backup, bundle := filepath.Join(p.admin, "backup.tar.gz"), filepath.Join(p.admin, "bundle.tar.gz")
  	dbPath := p.setUp()
-@@ -164,16 +164,9 @@ func assertLeavesTheServicesFiles(t *testing.T, p packagedInstall, linked bool)
+@@ -164,16 +164,10 @@ func assertLeavesTheServicesFiles(t *testing.T, p packagedInstall, linked bool)
  	p.mustRun("support-bundle", "-o", bundle)
  	p.mustRun("reset-database", "--force")
  	require.NoFileExists(t, dbPath)
@@ -65,6 +65,7 @@ index e946124a9..897fca8f9 100644
 +	p.mustRun("restore", "--yes", backup)
 +	require.FileExists(t, dbPath)
 +	require.FileExists(t, aside)
++	assert.Equal(t, testServiceUID, ownerUID(t, aside), "the service reads it")
  	p.mustRun("reset-config", "--force")
  	p.mustRun("update", "--unfinished") // a package asks this before it is removed
 
@@ -1687,10 +1688,10 @@ index 33838a1cd..000000000
 -}
 diff --git a/internal/support/set_aside.go b/internal/support/set_aside.go
 new file mode 100644
-index 000000000..04fffc04b
+index 000000000..dbf0dcf0c
 --- /dev/null
 +++ b/internal/support/set_aside.go
-@@ -0,0 +1,156 @@
+@@ -0,0 +1,161 @@
 +// SPDX-License-Identifier: BUSL-1.1
 +
 +package support
@@ -1745,10 +1746,14 @@ index 000000000..04fffc04b
 +// placeSetAside adds to targets where each file of aside goes: beside the settings file
 +// under its own name, or the next free one where another file has that. One that is there
 +// already with the same content is skipped. It returns the others under their new names.
-+// It first removes what a restore that was cut off has left of such files.
++// It first removes what a restore that was cut off has left of such files: that happens
++// at the next restore, not at a start.
 +func placeSetAside(dirs targetDirs, targets map[string]Target, aside map[string]digest) ([]Target, error) {
 +	config := targets[EntryConfig].Path
-+	if _, err := os.Stat(filepath.Dir(config)); errors.Is(err, fs.ErrNotExist) && len(aside) == 0 {
++	if config == "" && len(aside) != 0 {
++		return nil, errors.New("the backup has settings files that were set aside, and there is no place for them")
++	}
++	if _, err := os.Stat(filepath.Dir(config)); len(aside) == 0 && (config == "" || errors.Is(err, fs.ErrNotExist)) {
 +		return nil, nil
 +	}
 +	root, base, err := dirs.open(config)
@@ -1810,7 +1815,8 @@ index 000000000..04fffc04b
 +}
 +
 +// stillFree refuses targets that got a file since they were chosen, which the restore
-+// would replace.
++// would replace. It would still replace one that is made in the moment between this and
++// the renaming.
 +func stillFree(targets []Target) error {
 +	for _, target := range targets {
 +		if _, err := os.Lstat(target.Path); err == nil {
@@ -1848,21 +1854,27 @@ index 000000000..04fffc04b
 +	return nil
 +}
 diff --git a/internal/support/set_aside_test.go b/internal/support/set_aside_test.go
-index f05eee767..9365632d3 100644
+index f05eee767..2d64e7b7d 100644
 --- a/internal/support/set_aside_test.go
 +++ b/internal/support/set_aside_test.go
-@@ -3,8 +3,9 @@ package support_test
+@@ -3,11 +3,15 @@ package support_test
  import (
  	"bytes"
  	"errors"
 -	"io/fs"
++	"maps"
  	"os"
 +	"path/filepath"
++	"slices"
 +	"strings"
  	"testing"
 
  	"github.com/MustardSeedNetworks/roots/pkg/securedir"
-@@ -15,66 +16,119 @@ import (
++	"github.com/MustardSeedNetworks/roots/pkg/supportbundle"
+ 	"github.com/stretchr/testify/require"
+
+ 	"github.com/MustardSeedNetworks/seed/internal/support"
+@@ -15,66 +19,172 @@ import (
 
  const asideSuffix = ".unread-20270101T000000Z"
 
@@ -1958,21 +1970,74 @@ index f05eee767..9365632d3 100644
 +// Until the restore is certain, the file has no name of its own, and a later restore of
 +// any backup removes what a cut left of it.
 +func TestAnUnfinishedSetAsideFileIsRemovedByTheNextRestore(t *testing.T) {
-+	const ending = ".restore-ABCDEFGHIJKLMNOPQRSTUVWXYZ"
-+	const staged = ".seed.json" + asideSuffix + ending
 +	dst := newInstall(t)
 +	dst.write(t, support.EntryConfig, "old settings")
-+	folder := filepath.Dir(dst.path(support.EntryConfig))
-+	others := []string{".seed.json.unread-x" + ending, ".other.json" + asideSuffix + ending}
-+	for _, name := range append(others, staged) {
-+		require.NoError(t, os.WriteFile(filepath.Join(folder, name), []byte("half"), 0o600))
++	config := dst.path(support.EntryConfig)
++	folder, err := os.OpenRoot(filepath.Dir(config))
++	require.NoError(t, err)
++	t.Cleanup(func() { _ = folder.Close() })
++	cutOff, err := supportbundle.NewReplacement(dst.lockDir())
++	require.NoError(t, err)
++	for _, name := range []string{"seed.json" + asideSuffix, "seed.json.unread-x", "other.json" + asideSuffix} {
++		require.NoError(t, cutOff.Write(folder, name, strings.NewReader(name), 0o600))
 +	}
-+	_, err := support.Restore(
++	require.Len(t, besideSettings(t, config), 4)
++
++	_, err = support.Restore(
 +		bytes.NewReader(asideBackup(t, nil)), dst.targets, dst.lockDir(), securedir.Options{}, nil)
 +	require.NoError(t, err)
-+	require.NoFileExists(t, filepath.Join(folder, staged))
-+	for _, name := range others {
-+		require.FileExists(t, filepath.Join(folder, name))
++	left := slices.Sorted(maps.Values(besideSettings(t, config)))
++	require.Equal(t, []string{"other.json" + asideSuffix, "seed.json.unread-x", "settings"}, left)
++}
++
++// What an unfinished restore has written may be all there is, so it stays until that one
++// is finished.
++func TestRestoreLeavesAnUnfinishedRestoreAlone(t *testing.T) {
++	dst := newInstall(t)
++	dst.write(t, support.EntryConfig, "old settings")
++	config := dst.path(support.EntryConfig)
++	folder, err := os.OpenRoot(filepath.Dir(config))
++	require.NoError(t, err)
++	t.Cleanup(func() { _ = folder.Close() })
++	cutOff, err := supportbundle.NewReplacement(dst.lockDir())
++	require.NoError(t, err)
++	require.NoError(t, cutOff.Write(folder, "seed.json"+asideSuffix, strings.NewReader("first"), 0o600))
++	record := filepath.Join(dst.lockDir(), ".restore-install")
++	require.NoError(t, os.WriteFile(record, []byte("unreadable"), 0o600))
++	require.ErrorIs(t, supportbundle.Unfinished(dst.lockDir()), supportbundle.ErrUnfinished)
++	before := besideSettings(t, config)
++
++	_, err = support.Restore(bytes.NewReader(asideBackup(t, map[string]string{asideSuffix: "second"})),
++		dst.targets, dst.lockDir(), securedir.Options{}, nil)
++	require.ErrorIs(t, err, supportbundle.ErrUnfinished)
++	require.Contains(t, slices.Collect(maps.Values(before)), "first")
++	require.Equal(t, before, besideSettings(t, config))
++}
++
++func TestSetAsideFilesNeedAPlaceForTheSettingsFile(t *testing.T) {
++	dst := newInstall(t)
++	t.Chdir(t.TempDir())
++	src := newInstall(t)
++	src.write(t, support.EntryKeyring, "key")
++	path := src.path(support.EntryConfig) + asideSuffix
++	require.NoError(t, os.MkdirAll(filepath.Dir(path), 0o700))
++	require.NoError(t, os.WriteFile(path, []byte("first"), 0o600))
++	member, _ := support.SetAsideMember(src.path(support.EntryConfig), path)
++	targets := slices.DeleteFunc(slices.Clone(dst.targets), func(target support.Target) bool {
++		return target.Entry == support.EntryConfig
++	})
++	for want, members := range map[string][]support.Member{
++		"":                  src.members(t),
++		"no place for them": append(src.members(t), member),
++	} {
++		_, err := support.Restore(
++			bytes.NewReader(backupBytes(t, members)), targets, dst.lockDir(), securedir.Options{}, nil)
++		if want == "" {
++			require.NoError(t, err)
++		} else {
++			require.ErrorContains(t, err, want)
++		}
++		require.Empty(t, besideSettings(t, filepath.Join(".", "seed.json")), "the working folder")
 +	}
 +}
 +
