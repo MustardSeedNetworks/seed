@@ -20,6 +20,7 @@ import (
 
 	"github.com/MustardSeedNetworks/seed/internal/database"
 	"github.com/MustardSeedNetworks/seed/internal/fsutil"
+	"github.com/MustardSeedNetworks/seed/internal/license"
 	"github.com/MustardSeedNetworks/seed/internal/support"
 	"github.com/MustardSeedNetworks/seed/internal/version"
 )
@@ -209,6 +210,7 @@ Access follows the stricter of the backup and this machine. An account
 deactivated here since the backup stays deactivated, a password changed here
 stays changed, a lowered role stays lowered, and removed passkeys and single
 sign-on links stay removed. API tokens are never restored; create new ones.
+The license on this machine stays; a backup holds none.
 Everyone is signed out. restore first shows who can sign in afterwards and
 asks before it goes on; --yes skips the question.
 
@@ -296,7 +298,22 @@ func runRestore(cmd *cobra.Command, state *cliState, archive string) error {
 	if err = plan.approve(cmd.InOrStdin(), cmd.OutOrStdout(), assumeYes); err != nil {
 		return err
 	}
-	return plan.install(archive, file, cmd.OutOrStdout())
+	if err = plan.install(archive, file, cmd.OutOrStdout()); err != nil {
+		return err
+	}
+	if m, licenseErr := license.NewManager(); licenseErr == nil {
+		nameMissingLicense(cmd.OutOrStdout(), m)
+	}
+	return nil
+}
+
+// nameMissingLicense says when this computer holds no license after a restore, which puts
+// none in place. The restore is done by then, so nothing here can fail it.
+func nameMissingLicense(out io.Writer, m *license.Manager) {
+	if license.Known(m) && m.GetState() == nil {
+		_, _ = fmt.Fprintln(out, "This computer has no license, and a backup never holds one. "+
+			"If you have a license key, enter it in Settings > License.")
+	}
 }
 
 // nothingChanged says so for an archive that was refused before any change.
