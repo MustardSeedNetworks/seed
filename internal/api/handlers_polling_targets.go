@@ -39,6 +39,7 @@ import (
 	"github.com/MustardSeedNetworks/roots/pkg/logsafe"
 
 	"github.com/MustardSeedNetworks/seed/internal/auth"
+	"github.com/MustardSeedNetworks/seed/internal/i18n"
 	"github.com/MustardSeedNetworks/seed/internal/logging"
 	"github.com/MustardSeedNetworks/seed/internal/polling"
 	snmppoller "github.com/MustardSeedNetworks/seed/internal/polling/snmp"
@@ -94,6 +95,8 @@ type PollingTargetListResponse struct {
 	// covers any number. PastLimit is how many more the last scan found.
 	Limit     int `json:"limit,omitempty"`
 	PastLimit int `json:"pastLimit,omitempty"`
+	// NeedsLicense is set while the targets are only kept, as polling needs a licence.
+	NeedsLicense bool `json:"needsLicense,omitempty"`
 }
 
 // PollingTargetDeleteRequest names the targets to delete.
@@ -165,6 +168,8 @@ func (s *Server) listPollingTargets(w http.ResponseWriter, r *http.Request) {
 		Count:   len(list),
 		Targets: s.encodePollingTargets(list),
 		Limit:   s.pollingTargetLimit(),
+
+		NeedsLicense: s.pollingNeedsLicense,
 	}
 	if resp.Limit > 0 {
 		resp.PastLimit = int(s.promotionHeld.Load())
@@ -345,6 +350,12 @@ func (s *Server) handlePollingTargetPoll(w http.ResponseWriter, r *http.Request)
 	target, err := s.pollingTargets.Get(r.Context(), clientID, id)
 	if err != nil {
 		writePollingError(w, r, err, "Failed to load target")
+		return
+	}
+	if s.pollingNeedsLicense {
+		needs := minTierForEngine(s.snmpPoller.Name())
+		writeErr(w, r, apierr.New(apierr.Precondition,
+			i18n.FromRequest(r).T("errors.license.pollingNotLicensed"), s.upgradeHint(r, needs)))
 		return
 	}
 	if s.snmpPoller == nil {

@@ -9,6 +9,12 @@ import (
 	"testing"
 	"time"
 
+	"github.com/stretchr/testify/require"
+
+	"github.com/MustardSeedNetworks/seed/internal/app"
+	"github.com/MustardSeedNetworks/seed/internal/engine"
+	"github.com/MustardSeedNetworks/seed/internal/testutil"
+
 	"github.com/MustardSeedNetworks/roots/pkg/apierr"
 
 	"github.com/MustardSeedNetworks/seed/internal/database"
@@ -185,6 +191,60 @@ func TestLicensedPollerTargetsStopAtLimit(t *testing.T) {
 			if got[0].ID != "t-00" {
 				t.Errorf("first polled target = %s, want the repository's first", got[0].ID)
 			}
+		})
+	}
+}
+
+// Free, and so a trial that ended, keeps targets without polling them.
+func TestThePollerSaysThatItNeedsALicense(t *testing.T) {
+	for name, tc := range map[string]struct {
+		manager func(*testing.T) *license.Manager
+		needs   bool
+		hint    string
+	}{
+		"free": {
+			func(t *testing.T) *license.Manager { t.Helper(); return licenseManagerAt(t, license.TierFree) },
+			true, "Start a 14-day Pro trial",
+		},
+		"a trial that ended": {
+			func(t *testing.T) *license.Manager {
+				t.Helper()
+				return managerWithState(t, trialState(t, license.TrialDays+1))
+			},
+			true, "\"Enter a Starter key",
+		},
+		"a trial": {
+			func(t *testing.T) *license.Manager { t.Helper(); return managerWithState(t, trialState(t, 1)) },
+			false, "",
+		},
+		"starter": {
+			func(t *testing.T) *license.Manager { t.Helper(); return licenseManagerAt(t, license.TierStarter) },
+			false, "",
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			s, db := newPollingTargetsTestServer(t)
+			s.config = testutil.NewConfigBuilder().Build()
+			require.NoError(t, s.config.InitCredentialKeyring(t.TempDir()))
+			s.engines = engine.NewRegistry(nil)
+			s.licenseMgr = tc.manager(t)
+			engines := app.NewEnginePersistence(s.persist)
+			s.initSNMPPoller(engines.SNMPPoller, engines.SNMPAnomalyHistory)
+			require.NotNil(t, s.snmpPoller)
+			target := seedTarget(t, db, "router-1")
+
+			var list PollingTargetListResponse
+			body := serveClaimed(t, s.handlePollingTargets, pollingTargetsPath).Body.Bytes()
+			require.NoError(t, json.Unmarshal(body, &list))
+			require.Equal(t, tc.needs, list.NeedsLicense)
+			require.Equal(t, 1, list.Count)
+			if !tc.needs {
+				return
+			}
+			w := postPoll(t, s, target.ID)
+			require.Equal(t, http.StatusUnprocessableEntity, w.Code, w.Body.String())
+			require.Contains(t, w.Body.String(), "polling needs Seed Starter or Pro")
+			require.Contains(t, w.Body.String(), tc.hint)
 		})
 	}
 }

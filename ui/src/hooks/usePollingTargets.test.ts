@@ -36,10 +36,14 @@ describe('usePollingTargets', () => {
 
 describe('usePollingTargets on other networks', () => {
   it('reads the license limit, and posts what to delete or to ask everywhere', async () => {
-    mockGet.mockReset().mockResolvedValue({ count: 0, targets: [], limit: 25, pastLimit: 3 });
+    mockGet
+      .mockReset()
+      .mockResolvedValue({ count: 0, targets: [], limit: 25, pastLimit: 3, needsLicense: true });
     mockPost.mockReset().mockResolvedValue({});
     const { result } = renderHook(() => usePollingTargets());
-    await waitFor(() => expect(result.current.license).toEqual({ limit: 25, pastLimit: 3 }));
+    await waitFor(() =>
+      expect(result.current.license).toEqual({ limit: 25, pastLimit: 3, needed: true }),
+    );
 
     await act(() => result.current.removeElsewhere(['a', 'b']));
     expect(mockPost).toHaveBeenLastCalledWith('/api/v1/polling-targets/delete-elsewhere', {
