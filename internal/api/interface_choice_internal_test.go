@@ -201,7 +201,7 @@ func TestSeedReturnsToTheChosenInterface(t *testing.T) {
 // After power-on the approved interface can get its address later than another one.
 func TestAutomaticChangesToAnApprovedInterfaceThatComesLater(t *testing.T) {
 	host := loopbackName(t)
-	s := choiceServer(t, newSettings(t), nil, "eth0", host)
+	s := choiceServer(t, newSettings(t), nil, "eth0")
 	ApproveInterfacesForTest(t, s, host, "eth2")
 	s.choice.names = s.interfaces
 	present := func(names ...string) {
