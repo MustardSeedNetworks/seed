@@ -8,6 +8,8 @@ import (
 	"path/filepath"
 	"testing"
 
+	"github.com/stretchr/testify/require"
+
 	"github.com/MustardSeedNetworks/seed/internal/paths"
 )
 
@@ -17,49 +19,47 @@ func TestInstallTakesIperf3Along(t *testing.T) {
 	archive, prefix := t.TempDir(), t.TempDir()
 	write := func(path, text string) {
 		t.Helper()
-		if err := os.WriteFile(path, []byte(text), 0o600); err != nil {
-			t.Fatal(err)
-		}
+		require.NoError(t, os.WriteFile(path, []byte(text), 0o600))
+	}
+	requireText := func(want string, file io.Reader, err error) {
+		t.Helper()
+		require.NoError(t, err)
+		got, err := io.ReadAll(file)
+		require.NoError(t, err)
+		require.Equal(t, want, string(got))
 	}
 	write(filepath.Join(archive, "iperf3"), "new iperf3")
 	write(filepath.Join(archive, "iperf3.LICENSE"), "its license")
 	seed := filepath.Join(prefix, "bin", "seed")
 	program := filepath.Join(prefix, "lib", "seed", "iperf3")
-	for _, file := range []string{seed, program} {
-		if err := makeProgramDir(file); err != nil {
-			t.Fatal(err)
-		}
-	}
+	require.NoError(t, makeProgramDir(seed))
+	require.NoError(t, makeProgramDir(program))
 	write(program, "old iperf3")
 	running, err := os.Open(program)
-	if err != nil {
-		t.Fatal(err)
-	}
+	require.NoError(t, err)
 	t.Cleanup(func() { _ = running.Close() })
 
-	install := func(force bool, want string) {
-		t.Helper()
-		if installErr := installIperf3(filepath.Join(archive, "seed"), seed, force); installErr != nil {
-			t.Fatal(installErr)
-		}
-		if got, readErr := os.ReadFile(program); readErr != nil || string(got) != want {
-			t.Errorf("force %v: the installed iperf3 is %q (%v), want %q", force, got, readErr, want)
-		}
+	// Without --force the older iperf3 stays, and gets no license of another one.
+	require.NoError(t, installIperf3(filepath.Join(archive, "seed"), seed, false))
+	installed, err := os.Open(program)
+	requireText("old iperf3", installed, err)
+	require.NoFileExists(t, program+".LICENSE")
+
+	require.NoError(t, installIperf3(filepath.Join(archive, "seed"), seed, true))
+	installed, err = os.Open(program)
+	requireText("new iperf3", installed, err)
+	requireText("old iperf3", running, nil)
+	license, err := os.Open(program + ".LICENSE")
+	requireText("its license", license, err)
+	for file, mode := range map[string]os.FileMode{program: 0o755, program + ".LICENSE": 0o644} {
+		info, statErr := os.Stat(file)
+		require.NoError(t, statErr)
+		require.Equal(t, mode, info.Mode().Perm(), file)
 	}
-	install(false, "old iperf3")
-	install(true, "new iperf3")
-	if old, readErr := io.ReadAll(running); readErr != nil || string(old) != "old iperf3" {
-		t.Errorf("the running iperf3 became %q (%v)", old, readErr)
-	}
-	if license, readErr := os.ReadFile(program + ".LICENSE"); readErr != nil || string(license) != "its license" {
-		t.Errorf("the license beside iperf3 is %q (%v)", license, readErr)
-	}
-	if entries, readErr := os.ReadDir(filepath.Join(prefix, "bin")); readErr != nil || len(entries) != 0 {
-		t.Errorf("the binary's folder holds %v (%v), want nothing for iperf3", entries, readErr)
-	}
+	entries, err := os.ReadDir(filepath.Join(prefix, "bin"))
+	require.NoError(t, err)
+	require.Empty(t, entries, "the bin folder gets no iperf3")
 
 	removeBinary(t.Context(), &paths.Paths{BinaryDir: filepath.Dir(seed)}, paths.ModeSystem)
-	if _, statErr := os.Stat(filepath.Dir(program)); !os.IsNotExist(statErr) {
-		t.Errorf("uninstall left the folder of iperf3: %v", statErr)
-	}
+	require.NoDirExists(t, filepath.Dir(program))
 }

@@ -128,6 +128,10 @@ assert_config_rejected \
   "iperf-sha-empty" IPERF3_PIN_PATH "$iperf3_pin" \
   "$iperf_sha" \
   'IPERF3_SHA256='
+assert_config_rejected \
+  "iperf-pin-runs-a-command" IPERF3_PIN_PATH "$iperf3_pin" \
+  "$iperf_sha" \
+  "$iperf_sha"$'\ntouch planted'
 assert_rejected \
   "mutable-latest-url" \
   "releases/download/\${COSIGN_VERSION}/cosign-linux-amd64" \

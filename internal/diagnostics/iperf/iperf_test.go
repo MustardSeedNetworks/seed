@@ -1072,6 +1072,21 @@ func TestLibPath(t *testing.T) {
 	}
 }
 
+// TestOwnPath keeps the distribution's iperf3 from passing as Seed's: it lies beside
+// /usr/bin/seed.
+func TestOwnPath(t *testing.T) {
+	for program, want := range map[string]string{
+		"/usr/bin/seed":             "/usr/lib/seed/iperf3",
+		"/home/ann/.local/bin/seed": "/home/ann/.local/lib/seed/iperf3",
+		"/tmp/unpacked/seed":        "/tmp/unpacked/iperf3",
+		"/usr/local/seed/seed":      "/usr/local/seed/iperf3",
+	} {
+		if got := iperf.OwnPath(filepath.FromSlash(program)); got != filepath.FromSlash(want) {
+			t.Errorf("OwnPath(%q) = %q, want %q", program, got, want)
+		}
+	}
+}
+
 // TestValidateBinary tests binary validation.
 func TestValidateBinary(t *testing.T) {
 	tests := []struct {

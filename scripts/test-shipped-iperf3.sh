@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # test-shipped-iperf3.sh PACKAGE: unpack a finished .tar.gz, .deb, .rpm or .pkg for
 # this system, start the Seed in it, and have it start its iperf3 server. The program
-# that then runs must be the one the package brought, and not the one in PATH.
+# that then runs must be the one the package brought, and no other one on the computer.
 set -euo pipefail
 
 if [ "$#" -ne 1 ]; then
@@ -56,14 +56,21 @@ case "$package" in
 esac
 test -x "$seed"
 test -s "$iperf3.LICENSE"
-printf '#!/bin/sh\necho "iperf 99.0"\n' >"$work/path/iperf3"
-chmod +x "$work/path/iperf3"
+# Iperf3s that are not Seed's: in PATH, where the distribution installs its own, and in
+# a folder beside the unpacked archive that anybody could have made.
+mkdir -p "$work/lib/seed"
+others=("$work/path/iperf3" "$work/lib/seed/iperf3")
+[ "$iperf3" = "$(dirname "$seed")/iperf3" ] || others+=("$(dirname "$seed")/iperf3")
+for other in "${others[@]}"; do
+  printf '#!/bin/sh\necho "iperf 99.0"\n' >"$other"
+  chmod +x "$other"
+done
 
 port=18443
 loopback=lo
 [ "$(uname)" = Linux ] || loopback=lo0
 url="https://127.0.0.1:$port"
-printf '{"server":{"port":%d},"interface":{"chosen":{"name":"%s"},"fallbacks":[]},"database":{"path":"%s/seed.db"}}\n' \
+printf '{"version":2,"server":{"port":%d},"interface":{"chosen":{"name":"%s"},"fallbacks":[]},"database":{"path":"%s/seed.db"}}\n' \
   "$port" "$loopback" "$work/run" >"$work/run/config.json"
 "$(dirname "$0")/e2e-approve-interfaces.sh" "$work/run"
 (

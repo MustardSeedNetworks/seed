@@ -32,10 +32,9 @@ func resolveIperf3() (iperfBinary, error) {
 		if resolved, linkErr := filepath.EvalSymlinks(program); linkErr == nil {
 			program = resolved
 		}
-		searchedPaths = OwnPaths(program)
-	}
-	for _, path := range searchedPaths {
-		if info, err := os.Stat(path); err == nil && info.Mode()&0o111 != 0 {
+		path := OwnPath(program)
+		searchedPaths = []string{path}
+		if info, statErr := os.Stat(path); statErr == nil && info.Mode()&0o111 != 0 {
 			if version, ok := probeVersion(path); ok {
 				b := iperfBinary{path: path, version: version}
 				setIperfBinary(b)
@@ -64,10 +63,14 @@ func resolveIperf3() (iperfBinary, error) {
 	}
 }
 
-// OwnPaths returns where the iperf3 that came with the Seed at program can lie: beside it
-// in an archive and on macOS, else at [LibPath].
-func OwnPaths(program string) []string {
-	return []string{filepath.Join(filepath.Dir(program), "iperf3"), LibPath(program)}
+// OwnPath returns the one place where the iperf3 that came with the Seed at program lies:
+// beside it in an unpacked archive and on macOS, and at [LibPath] for a Seed in a bin
+// folder, because an iperf3 in there is the distribution's.
+func OwnPath(program string) string {
+	if folder := filepath.Dir(program); filepath.Base(folder) != "bin" {
+		return filepath.Join(folder, "iperf3")
+	}
+	return LibPath(program)
 }
 
 // LibPath returns where the .deb, the .rpm and `seed install` put the iperf3 for the Seed

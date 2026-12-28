@@ -313,6 +313,11 @@ for pin in '^IPERF3_VERSION=[0-9]+(\.[0-9]+)+$' '^IPERF3_SHA256=[0-9a-f]{64}$'; 
     exit 1
   fi
 done
+# The build reads the file as shell, so it holds nothing but the two pins.
+if grep -Ev '^(#.*)?$|^IPERF3_VERSION=[0-9.]+$|^IPERF3_SHA256=[0-9a-f]+$' "$iperf3_pin" >&2; then
+  echo "release workflow contract: $iperf3_pin holds more than comments and the two pins" >&2
+  exit 1
+fi
 if ! awk '
   /^set -euo pipefail$/ { strict = 1 }
   /releases\/download\/\$\{IPERF3_VERSION\}\/iperf-\$\{IPERF3_VERSION\}\.tar\.gz/ { download = 1 }

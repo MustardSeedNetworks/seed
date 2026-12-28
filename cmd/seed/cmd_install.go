@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -235,55 +234,49 @@ func installBinary(executable, destBinary string, force bool) error {
 		return nil
 	}
 
-	// A program that is running cannot be written to, so a new file takes its place.
 	fmt.Fprintf(os.Stdout, "\nCopying binary to %s...\n", destBinary)
-	next := destBinary + ".new"
+	return replaceFile(executable, destBinary, programMode)
+}
+
+const (
+	programMode os.FileMode = 0o755
+	licenseMode os.FileMode = 0o644
+)
+
+// replaceFile puts a copy of source at dest. A program that is running cannot be written
+// to, so a new file takes its place.
+func replaceFile(source, dest string, mode os.FileMode) error {
+	next := dest + ".new"
 	defer func() { _ = os.Remove(next) }()
-	if err := copyFile(executable, next); err != nil {
-		return fmt.Errorf("copying binary: %w", err)
+	if err := copyFile(source, next); err != nil {
+		return fmt.Errorf("copying %s: %w", source, err)
 	}
-
-	//nolint:gosec // G302: Binary file needs execute permission (0755)
-	if err := os.Chmod(next, 0o755); err != nil {
-		return fmt.Errorf("setting binary permissions: %w", err)
+	if err := os.Chmod(next, mode); err != nil {
+		return fmt.Errorf("setting the permissions of %s: %w", dest, err)
 	}
-	if err := os.Rename(next, destBinary); err != nil {
-		return fmt.Errorf("putting the binary in place: %w", err)
+	if err := os.Rename(next, dest); err != nil {
+		return fmt.Errorf("putting %s in place: %w", dest, err)
 	}
-
 	return nil
 }
 
 // installIperf3 takes the iperf3 that came with executable, and its license, along to the
 // Seed at destBinary. A Seed that came without one uses the iperf3 in PATH.
 func installIperf3(executable, destBinary string, force bool) error {
-	dest := iperf.LibPath(destBinary)
-	for _, source := range iperf.OwnPaths(executable) {
-		if source == dest {
-			return nil
-		}
-		license, err := os.Open(source + iperf3LicenseSuffix)
-		if os.IsNotExist(err) {
-			continue
-		}
-		if err != nil {
-			return fmt.Errorf("reading the license of iperf3: %w", err)
-		}
-		defer func() { _ = license.Close() }()
-		if err = makeProgramDir(dest); err != nil {
-			return err
-		}
-		if err = installBinary(source, dest, force); err != nil {
-			return err
-		}
-		copied, err := os.Create(dest + iperf3LicenseSuffix)
-		if err != nil {
-			return fmt.Errorf("copying the license of iperf3: %w", err)
-		}
-		_, err = io.Copy(copied, license)
-		return errors.Join(err, copied.Close())
+	source, dest := iperf.OwnPath(executable), iperf.LibPath(destBinary)
+	if _, err := os.Stat(source + iperf3LicenseSuffix); source == dest || os.IsNotExist(err) {
+		return nil
 	}
-	return nil
+	if _, err := os.Stat(dest); err == nil && !force {
+		return nil
+	}
+	if err := makeProgramDir(dest); err != nil {
+		return err
+	}
+	if err := replaceFile(source+iperf3LicenseSuffix, dest+iperf3LicenseSuffix, licenseMode); err != nil {
+		return err
+	}
+	return replaceFile(source, dest, programMode)
 }
 
 // makeProgramDir creates the folder of program for every account to read.
