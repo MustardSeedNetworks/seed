@@ -175,6 +175,12 @@ do_upgrade() {
     cp "$binary_path" "$INSTALL_DIR/$BINARY_NAME"
     chmod 755 "$INSTALL_DIR/$BINARY_NAME"
     log_info "Binary installed"
+    local iperf3
+    iperf3="$(dirname "$binary_path")/iperf3"
+    if [[ -f "$iperf3" ]]; then
+        install -m 0755 "$iperf3" "$INSTALL_DIR/iperf3"
+        install -m 0644 "$iperf3.LICENSE" "$INSTALL_DIR/iperf3.LICENSE"
+    fi
 
     # Step 4: Start service
     log_step "4/4 Starting service..."

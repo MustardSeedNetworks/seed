@@ -14,6 +14,7 @@ import (
 	"github.com/MustardSeedNetworks/roots/pkg/truststore"
 	"github.com/spf13/cobra"
 
+	"github.com/MustardSeedNetworks/seed/internal/diagnostics/iperf"
 	"github.com/MustardSeedNetworks/seed/internal/logging"
 	"github.com/MustardSeedNetworks/seed/internal/paths"
 )
@@ -191,7 +192,7 @@ func reloadSystemd(ctx context.Context, mode paths.Mode) {
 	}
 }
 
-// removeBinary removes the seed binary.
+// removeBinary removes the seed binary and the iperf3 that `seed install` put with it.
 func removeBinary(ctx context.Context, p *paths.Paths, mode paths.Mode) {
 	fmt.Fprintln(os.Stdout, "Removing binary...")
 
@@ -199,6 +200,8 @@ func removeBinary(ctx context.Context, p *paths.Paths, mode paths.Mode) {
 	if mode == paths.ModeUser {
 		binaryDir = filepath.Join(os.Getenv("HOME"), ".local", "bin")
 	}
+
+	removeIperf3(ctx, filepath.Join(binaryDir, binaryName))
 
 	// The binary directory is trusted (Paths or $HOME), but the removal
 	// itself is scoped to it via os.Root rather than a bare os.Remove, so
@@ -215,6 +218,28 @@ func removeBinary(ctx context.Context, p *paths.Paths, mode paths.Mode) {
 
 	if removeErr := root.Remove("seed"); removeErr != nil && !os.IsNotExist(removeErr) {
 		logging.GetLogger().WarnContext(ctx, "Failed to remove binary", "error", removeErr)
+	}
+}
+
+// removeIperf3 removes what installIperf3 put there, and the folder once it is empty. Like
+// removeBinary it cannot leave the folder it works in.
+func removeIperf3(ctx context.Context, binary string) {
+	program := iperf.LibPath(binary)
+	folder := filepath.Dir(program)
+	root, err := os.OpenRoot(filepath.Dir(folder))
+	if err != nil {
+		if !os.IsNotExist(err) {
+			logging.GetLogger().WarnContext(ctx, "Failed to open the folder of Seed's iperf3", "error", err)
+		}
+		return
+	}
+	defer func() { _ = root.Close() }()
+
+	name := filepath.Join(filepath.Base(folder), filepath.Base(program))
+	for _, path := range []string{name, name + iperf3LicenseSuffix, filepath.Dir(name)} {
+		if removeErr := root.Remove(path); removeErr != nil && !os.IsNotExist(removeErr) {
+			logging.GetLogger().WarnContext(ctx, "Failed to remove Seed's iperf3", "path", path, "error", removeErr)
+		}
 	}
 }
 

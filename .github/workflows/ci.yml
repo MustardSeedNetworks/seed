@@ -150,7 +150,10 @@ jobs:
           - 'cmd/seed/cmd_license*'
           - 'internal/license/**'
           - 'scripts/build-license-test.sh'
+          - 'internal/diagnostics/iperf/shipped.env'
+          - 'scripts/build-iperf3.sh'
           - 'scripts/build-test-package.sh'
+          - 'scripts/test-shipped-iperf3.sh'
           - 'scripts/test-package-license.sh'
           - 'go.mod'
         # The Windows installer and the service it registers. Read as
@@ -730,6 +733,14 @@ jobs:
 
       - name: Build seed
         run: ./scripts/build-license-test.sh
+
+      - name: Build iperf3
+        run: ./scripts/build-iperf3.sh bin/iperf3-linux-amd64
+
+      - name: Assert Seed runs the iperf3 in the package
+        run: |
+          ./scripts/build-test-package.sh dist/license-test/seed 0.0.1 "$RUNNER_TEMP/seed.deb"
+          ./scripts/test-shipped-iperf3.sh "$RUNNER_TEMP/seed.deb"
 
       - name: Update, remove and purge the package with a license and after a trial
         run: ./scripts/test-package-license.sh
@@ -1472,31 +1483,12 @@ jobs:
         uses: ./.github/actions/setup-libpcap
         timeout-minutes: 10
 
-      # Built from source, not apt. Ubuntu's package is iperf3 3.16, and the
-      # product refuses anything below 3.17 (minSupportedVersion) -- so the very
-      # first run of this job failed on `ValidateVersion rejected the installed
-      # iperf3 (v3.16)`. Installing a version the product will not use would
-      # test nothing. Same version and checksum as the release workflow builds
-      # and ships, so this job exercises what users actually get.
+      # Not from apt: the suite tests the iperf3 that Seed ships.
       - name: Build iperf3
         shell: bash
-        env:
-          IPERF3_VERSION: "3.22.2"
-          # SHA-256 of the upstream release tarball; rotate with IPERF3_VERSION.
-          IPERF3_SHA256: "b9c1cc6c7e16152e0fff7921bd3a88d9d242c4670edf4df6ef815e89d9b260a4"
         run: |
-          set -euo pipefail
-          build_dir=$(mktemp -d)
-          trap 'rm -rf "$build_dir"' EXIT
-          curl -sSfL -o "$build_dir/iperf3.tar.gz" \
-            "https://github.com/esnet/iperf/releases/download/${IPERF3_VERSION}/iperf-${IPERF3_VERSION}.tar.gz"
-          echo "${IPERF3_SHA256}  $build_dir/iperf3.tar.gz" | sha256sum -c -
-          tar -xzf "$build_dir/iperf3.tar.gz" -C "$build_dir"
-          cd "$build_dir/iperf-${IPERF3_VERSION}"
-          ./configure --prefix=/usr/local --disable-shared --enable-static-bin
-          make -j"$(nproc)"
-          sudo make install
-          sudo ldconfig || true
+          ./scripts/build-iperf3.sh "$RUNNER_TEMP/iperf3"
+          sudo install -m 0755 "$RUNNER_TEMP/iperf3" /usr/local/bin/iperf3
 
       # Fail here, with the version printed, rather than inside a test: a
       # missing or too-old iperf3 is a job-setup problem and should read as one.

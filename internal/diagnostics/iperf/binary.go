@@ -20,16 +20,34 @@ func findIperf3Binary() (string, error) {
 }
 
 // resolveIperf3 locates the iperf3 binary, probing each candidate once and
-// caching the first that answers: the one in PATH, then the ones beside Seed.
+// caching the first that answers: the one that came with Seed, then the one in PATH.
 func resolveIperf3() (iperfBinary, error) {
 	if cached := getIperfBinary(); cached.path != "" {
 		return cached, nil
 	}
 
 	var searchedPaths []string
-	var systemErr error
+	if program, err := os.Executable(); err == nil {
+		// On macOS the seed command is a link into Seed's folder.
+		if resolved, linkErr := filepath.EvalSymlinks(program); linkErr == nil {
+			program = resolved
+		}
+		searchedPaths = OwnPaths(program)
+	}
+	for _, path := range searchedPaths {
+		if info, err := os.Stat(path); err == nil && info.Mode()&0o111 != 0 {
+			if version, ok := probeVersion(path); ok {
+				b := iperfBinary{path: path, version: version}
+				setIperfBinary(b)
+				logging.GetLogger().Info("Using the iperf3 that came with Seed", "path", path)
+				return b, nil
+			}
+			logging.GetLogger().Warn("The iperf3 that came with Seed does not start", "path", path)
+		}
+	}
 
-	if path, err := findSystemIperf3(); err == nil {
+	path, systemErr := findSystemIperf3()
+	if systemErr == nil {
 		if version, ok := probeVersion(path); ok {
 			b := iperfBinary{path: path, version: version}
 			setIperfBinary(b)
@@ -37,21 +55,6 @@ func resolveIperf3() (iperfBinary, error) {
 			return b, nil
 		}
 		logging.GetLogger().Warn("System iperf3 binary failed validation", "path", path)
-	} else {
-		systemErr = err
-	}
-
-	// The Linux archive carries an iperf3 beside Seed.
-	for _, path := range getBesidePaths() {
-		searchedPaths = append(searchedPaths, path)
-		if info, err := os.Stat(path); err == nil && info.Mode()&0o111 != 0 {
-			if version, ok := probeVersion(path); ok {
-				b := iperfBinary{path: path, version: version}
-				setIperfBinary(b)
-				logging.GetLogger().Info("Using the iperf3 beside Seed", "path", path)
-				return b, nil
-			}
-		}
 	}
 
 	// Not found - return detailed error with install instructions.
@@ -61,27 +64,16 @@ func resolveIperf3() (iperfBinary, error) {
 	}
 }
 
-// getBesidePaths returns where an iperf3 that came with Seed can lie.
-func getBesidePaths() []string {
-	var paths []string
+// OwnPaths returns where the iperf3 that came with the Seed at program can lie: beside it
+// in an archive and on macOS, else at [LibPath].
+func OwnPaths(program string) []string {
+	return []string{filepath.Join(filepath.Dir(program), "iperf3"), LibPath(program)}
+}
 
-	// Paths relative to executable
-	if execPath, err := os.Executable(); err == nil {
-		execDir := filepath.Dir(execPath)
-		paths = append(paths,
-			filepath.Join(execDir, "bin", "iperf3"),
-			filepath.Join(execDir, "iperf3"),
-		)
-	}
-
-	// Paths relative to working directory (for development)
-	if cwd, err := os.Getwd(); err == nil {
-		paths = append(paths,
-			filepath.Join(cwd, "bin", "iperf3"),
-		)
-	}
-
-	return paths
+// LibPath returns where the .deb, the .rpm and `seed install` put the iperf3 for the Seed
+// at program: /usr/lib/seed/iperf3 for /usr/bin/seed. No bin folder gets a second iperf3.
+func LibPath(program string) string {
+	return filepath.Join(filepath.Dir(filepath.Dir(program)), "lib", "seed", "iperf3")
 }
 
 // probeVersion runs the binary's --version and reports whether it answered as

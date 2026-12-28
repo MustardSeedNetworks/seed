@@ -12,7 +12,8 @@
 #
 # Requirements:
 #   - Xcode command line tools (pkgbuild, productbuild, lipo)
-#   - Seed binary built for macOS
+#   - Seed binary built for macOS, with iperf3 and iperf3.LICENSE beside it
+#     (scripts/build-iperf3.sh); without them the package brings no iperf3
 #
 # The release workflow (macos-pkg job) runs this with SEED_SIGN_IDENTITY and
 # SEED_INSTALLER_IDENTITY set, so the daemon, the Wi-Fi helper and the package
@@ -96,23 +97,31 @@ mkdir -p "$BUILD_DIR/resources"
 log_step "2/6 Copying binary..."
 cp "$BINARY_PATH" "$BUILD_DIR/payload$INSTALL_LOCATION/$PKG_NAME"
 chmod 755 "$BUILD_DIR/payload$INSTALL_LOCATION/$PKG_NAME"
+PROGRAMS=("$BUILD_DIR/payload$INSTALL_LOCATION/$PKG_NAME")
+
+IPERF3="$(dirname "$BINARY_PATH")/iperf3"
+if [[ -f "$IPERF3" ]]; then
+    install -m 0755 "$IPERF3" "$BUILD_DIR/payload$INSTALL_LOCATION/iperf3"
+    install -m 0644 "$IPERF3.LICENSE" "$BUILD_DIR/payload$INSTALL_LOCATION/iperf3.LICENSE"
+    PROGRAMS+=("$BUILD_DIR/payload$INSTALL_LOCATION/iperf3")
+else
+    log_warn "No $IPERF3: this package brings no iperf3."
+fi
 
 # A running product cannot remove itself, so the way out ships with it.
 install -m 0755 "$REPO_ROOT/deploy/launchd/uninstall.sh" "$BUILD_DIR/payload$INSTALL_LOCATION/uninstall.sh"
 install -m 0644 "$REPO_ROOT/LICENSE" "$BUILD_DIR/payload$INSTALL_LOCATION/LICENSE"
 
-# Sign the daemon. Notarization rejects a package containing an unsigned
+# Sign the daemon and iperf3. Notarization rejects a package containing an unsigned
 # executable, and the three things it checks are all set here: a Developer ID
 # signature, the hardened runtime, and a secure timestamp. Skipped only when no
 # identity is present, so a local dev build still works — such a package cannot
 # be notarized, which is stated rather than discovered at submission.
 SIGN_IDENTITY="${SEED_SIGN_IDENTITY:-Developer ID Application}"
 if security find-identity -v -p codesigning | grep -q "$SIGN_IDENTITY"; then
-    log_step "2b/6 Signing binary..."
-    codesign --force --timestamp --options runtime \
-        --sign "$SIGN_IDENTITY" \
-        "$BUILD_DIR/payload$INSTALL_LOCATION/$PKG_NAME"
-    codesign --verify --strict "$BUILD_DIR/payload$INSTALL_LOCATION/$PKG_NAME"
+    log_step "2b/6 Signing binaries..."
+    codesign --force --timestamp --options runtime --sign "$SIGN_IDENTITY" "${PROGRAMS[@]}"
+    codesign --verify --strict "${PROGRAMS[@]}"
 else
     log_warn "No '$SIGN_IDENTITY' identity — shipping an unsigned daemon."
     log_warn "This package cannot be notarized; Gatekeeper will not open it by double-click."

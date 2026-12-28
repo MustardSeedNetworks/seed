@@ -2,7 +2,6 @@ package iperf_test
 
 import (
 	"context"
-	"path/filepath"
 	"slices"
 	"strings"
 	"sync"
@@ -414,32 +413,6 @@ func TestBinaryPathCaching(t *testing.T) {
 	iperf.ClearIperfBinaryPath()
 	if got := iperf.IperfBinaryPath(); got != "" {
 		t.Errorf("After clear, IperfBinaryPath() = %q, want empty", got)
-	}
-}
-
-// TestGetBesidePathsContent tests that beside paths contain expected elements.
-func TestGetBesidePathsContent(t *testing.T) {
-	t.Parallel()
-
-	paths := iperf.GetBesidePaths()
-
-	// All paths should end with iperf3
-	for _, path := range paths {
-		if filepath.Base(path) != "iperf3" {
-			t.Errorf("Path %q does not end with 'iperf3'", path)
-		}
-	}
-
-	// Should have at least one path containing "bin"
-	hasBinPath := false
-	for _, path := range paths {
-		if strings.Contains(path, "bin") {
-			hasBinPath = true
-			break
-		}
-	}
-	if !hasBinPath && len(paths) > 0 {
-		t.Error("Expected at least one path containing 'bin'")
 	}
 }
 

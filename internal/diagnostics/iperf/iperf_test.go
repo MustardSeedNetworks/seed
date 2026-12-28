@@ -5,6 +5,7 @@ import (
 	"context"
 	"os"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"testing"
 	"time"
@@ -1056,32 +1057,18 @@ func TestBuildClientArgs(t *testing.T) {
 	}
 }
 
-// TestGetBesidePaths tests the beside path lookup.
-func TestGetBesidePaths(t *testing.T) {
-	paths := iperf.GetBesidePaths()
-
-	// Should return at least some paths
-	if len(paths) == 0 {
-		t.Error("GetBesidePaths() returned empty slice")
+// TestLibPath holds Seed to the folder that .goreleaser.yml puts iperf3 in.
+func TestLibPath(t *testing.T) {
+	want := filepath.FromSlash("/usr/lib/seed/iperf3")
+	if got := iperf.LibPath(filepath.FromSlash("/usr/bin/seed")); got != want {
+		t.Errorf("LibPath() = %q, want %q", got, want)
 	}
-
-	// All paths should be absolute
-	for _, path := range paths {
-		if !filepath.IsAbs(path) {
-			t.Errorf("Path %q is not absolute", path)
-		}
+	packages, err := os.ReadFile(filepath.Join("..", "..", "..", ".goreleaser.yml"))
+	if err != nil {
+		t.Fatal(err)
 	}
-
-	// Should contain expected path patterns
-	foundBinIperf := false
-	for _, path := range paths {
-		if filepath.Base(path) == "iperf3" {
-			foundBinIperf = true
-			break
-		}
-	}
-	if !foundBinIperf {
-		t.Error("Expected path ending in 'iperf3' not found")
+	if !regexp.MustCompile(`(?m)dst: /usr/lib/seed/iperf3\r?$`).Match(packages) {
+		t.Error(".goreleaser.yml puts no iperf3 at /usr/lib/seed/iperf3")
 	}
 }
 

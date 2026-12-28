@@ -14,8 +14,8 @@
 #   - release-please CHANGELOG.md as release body
 #
 # Handled outside goreleaser by sidecar jobs in release.yml:
-#   - iperf3 binary bundled into Linux archives — pre-built by the
-#     build-iperf3 matrix; goreleaser picks it up from bin/ via archive files
+#   - the iperf3 in the Linux and macOS archives and packages — pre-built by the
+#     build-iperf3 matrix; goreleaser picks it up from bin/
 #   - UI frontend (npm run build) — pre-built by the build-ui job and
 #     downloaded into ui/dist/ before the Go build embeds it
 #   - SLSA L3 provenance — actions/attest-build-provenance@v2 reads
@@ -129,13 +129,12 @@ archives:
         dst: configs
       - src: internal/api/ui
         dst: ui
-      # iperf3 binary, pre-built by the build-iperf3 job and downloaded into
-      # bin/ before goreleaser runs. One per arch.
-      - src: "bin/iperf3-linux-{{ .Arch }}"
+      # Built by scripts/build-iperf3.sh, one per system, before goreleaser runs.
+      - src: "bin/iperf3-{{ .Os }}-{{ .Arch }}"
         dst: iperf3
         info:
           mode: 0o755
-      - src: "bin/iperf3-linux-{{ .Arch }}.LICENSE"
+      - src: "bin/iperf3-{{ .Os }}-{{ .Arch }}.LICENSE"
         dst: iperf3.LICENSE
         info:
           mode: 0o644
@@ -150,6 +149,15 @@ archives:
         dst: configs
       - src: internal/api/ui
         dst: ui
+      # Built by scripts/build-iperf3.sh, one per system, before goreleaser runs.
+      - src: "bin/iperf3-{{ .Os }}-{{ .Arch }}"
+        dst: iperf3
+        info:
+          mode: 0o755
+      - src: "bin/iperf3-{{ .Os }}-{{ .Arch }}.LICENSE"
+        dst: iperf3.LICENSE
+        info:
+          mode: 0o644
       # `seed install` is systemd-only; these install the launchd daemon.
       # install.sh copies com.seed.plist from its own directory.
       - src: deploy/launchd/com.seed.plist
@@ -309,6 +317,15 @@ nfpms:
           mode: 0o644
       - src: ./LICENSE
         dst: /usr/share/doc/seed/LICENSE
+        file_info:
+          mode: 0o644
+      # Seed looks for its own iperf3 here first (internal/diagnostics/iperf).
+      - src: "bin/iperf3-linux-{{ .Arch }}"
+        dst: /usr/lib/seed/iperf3
+        file_info:
+          mode: 0o755
+      - src: "bin/iperf3-linux-{{ .Arch }}.LICENSE"
+        dst: /usr/lib/seed/iperf3.LICENSE
         file_info:
           mode: 0o644
       - src: ./ui/public/favicon.svg

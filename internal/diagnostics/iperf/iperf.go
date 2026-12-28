@@ -23,7 +23,7 @@
 //   - Reverse mode support (server sends, client receives)
 //
 // Requirements:
-//   - iperf3 binary must be installed and in PATH or beside Seed
+//   - iperf3 binary that came with Seed, else one in PATH
 //   - Minimum version: 3.17 (for reliable JSON output)
 //   - Server mode requires firewall rules allowing inbound connections on test port
 //   - Client mode requires network connectivity to target server
@@ -44,7 +44,7 @@
 // Platform support:
 //   - Linux: Full support with optimal performance
 //   - macOS: Full support
-//   - Windows: Requires iperf3.exe in PATH or ./bin/
+//   - Windows: Requires iperf3.exe in PATH
 //
 // Typical usage:
 //
