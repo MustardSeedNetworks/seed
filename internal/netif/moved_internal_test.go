@@ -146,6 +146,8 @@ func TestAnAdapterWithAnAddressHasALink(t *testing.T) {
 func TestTheLinkGoesDownAndComesUp(t *testing.T) {
 	m := NewLinkMonitor("test0")
 	m.minCallbackGap = 0
+	// The clock of Windows gives the same time twice within half a millisecond.
+	m.startTime = m.startTime.Add(-time.Hour)
 	events := make(chan LinkState, 9)
 	m.OnStateChange(func(event LinkEvent) { events <- event.State })
 	m.OnMoved(func(LinkEvent) { t.Error("the change of the link says it already") })
