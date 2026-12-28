@@ -3,7 +3,6 @@
 # =============================================================================
 #
 # Local build targets for The Seed:
-#   - iperf3 compilation for the current host
 #   - Frontend build (React/Vite)
 #   - Backend build (Go with embedded assets)
 #
@@ -11,8 +10,7 @@
 #
 # =============================================================================
 
-.PHONY: build build-iperf3 build-iperf3-quiet \
-        frontend-deps generate-types schema openapi build-frontend build-frontend-quiet \
+.PHONY: build frontend-deps generate-types schema openapi build-frontend build-frontend-quiet \
         build-backend build-backend-quiet build-backend-dev \
         run dev dev-frontend
 
@@ -23,37 +21,16 @@
 # Build complete application (frontend embedded in Go binary)
 build: ## Build current host binary with embedded frontend
 	@printf "$(BOLD)$(CYAN)┌─ Building Application ───────────────────────────────────────────────────────┐$(RESET)\n"
-	@printf "$(CYAN)│$(RESET) $(BOLD)[1/3]$(RESET) iperf3 (native platform)                                              $(CYAN)│$(RESET)\n"
-	$(call timer-start,build-iperf3)
-	@$(MAKE) --no-print-directory build-iperf3-quiet
-	$(call timer-end,build-iperf3,iperf3 build)
-	@printf "$(CYAN)│$(RESET) $(BOLD)[2/3]$(RESET) Frontend (React/TypeScript)                                           $(CYAN)│$(RESET)\n"
+	@printf "$(CYAN)│$(RESET) $(BOLD)[1/2]$(RESET) Frontend (React/TypeScript)                                           $(CYAN)│$(RESET)\n"
 	$(call timer-start,build-frontend)
 	@$(MAKE) --no-print-directory build-frontend-quiet
 	$(call timer-end,build-frontend,Frontend build)
-	@printf "$(CYAN)│$(RESET) $(BOLD)[3/3]$(RESET) Backend (Go)                                                          $(CYAN)│$(RESET)\n"
+	@printf "$(CYAN)│$(RESET) $(BOLD)[2/2]$(RESET) Backend (Go)                                                          $(CYAN)│$(RESET)\n"
 	$(call timer-start,build-backend)
 	@$(MAKE) --no-print-directory build-backend-quiet
 	$(call timer-end,build-backend,Backend build)
 	@printf "$(CYAN)└──────────────────────────────────────────────────────────────────────────────┘$(RESET)\n"
 	@printf "$(GREEN)✓ Build complete: $(BINARY_NAME) ($(VERSION))$(RESET)\n"
-
-# =============================================================================
-# iperf3 Builds
-# =============================================================================
-
-build-iperf3: ## Build iperf3 from source (native platform)
-	@echo "Building iperf3 for native platform..."
-	@./scripts/build-iperf3.sh
-
-build-iperf3-quiet:
-	@if [ ! -f internal/iperf/binaries/iperf3-$$(uname -s | tr '[:upper:]' '[:lower:]')-$$(uname -m | sed 's/x86_64/amd64/;s/aarch64/arm64/') ]; then \
-		printf "   Building iperf3...\n"; \
-		./scripts/build-iperf3.sh > /dev/null 2>&1; \
-		printf "   Output: internal/iperf/binaries/\n"; \
-	else \
-		printf "   iperf3 already built (skipping)\n"; \
-	fi
 
 # =============================================================================
 # Frontend Build

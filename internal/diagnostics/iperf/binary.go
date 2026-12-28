@@ -19,38 +19,16 @@ func findIperf3Binary() (string, error) {
 	return b.path, err
 }
 
-// resolveIperf3 locates the iperf3 binary using a robust detection strategy,
-// probing each candidate once and caching the first that answers:
-//  1. Try embedded binary (extracted to user cache directory).
-//  2. Search system PATH using [exec.LookPath] (the proper way).
-//  3. Return detailed error with OS-specific install instructions if not found.
+// resolveIperf3 locates the iperf3 binary, probing each candidate once and
+// caching the first that answers: the one in PATH, then the ones beside Seed.
 func resolveIperf3() (iperfBinary, error) {
 	if cached := getIperfBinary(); cached.path != "" {
 		return cached, nil
 	}
 
-	searchedPaths := make([]string, 0, searchPathsPrealloc) // Preallocate for typical search paths
-	var embeddedErr, systemErr error
+	var searchedPaths []string
+	var systemErr error
 
-	// Strategy 1: Try embedded binary (extract to cache if needed)
-	if HasEmbeddedBinary() {
-		if path, err := extractEmbeddedBinary(); err == nil {
-			if version, ok := probeVersion(path); ok {
-				b := iperfBinary{path: path, version: version}
-				setIperfBinary(b)
-				logging.GetLogger().
-					Info("Using embedded iperf3 binary", "path", path, "version", EmbeddedVersion)
-				return b, nil
-			}
-			logging.GetLogger().Warn("Extracted iperf3 binary failed validation", "path", path)
-		} else {
-			embeddedErr = err
-			logging.GetLogger().Debug("Failed to extract embedded iperf3", "error", err)
-		}
-	}
-
-	// Strategy 2: Search system PATH using exec.LookPath
-	// This is the proper way to find executables - it searches the entire PATH
 	if path, err := findSystemIperf3(); err == nil {
 		if version, ok := probeVersion(path); ok {
 			b := iperfBinary{path: path, version: version}
@@ -63,16 +41,14 @@ func resolveIperf3() (iperfBinary, error) {
 		systemErr = err
 	}
 
-	// Strategy 3: Check legacy paths for backwards compatibility
-	// These are less reliable but may help in edge cases
-	legacyPaths := getLegacyPaths()
-	for _, path := range legacyPaths {
+	// The Linux archive carries an iperf3 beside Seed.
+	for _, path := range getBesidePaths() {
 		searchedPaths = append(searchedPaths, path)
 		if info, err := os.Stat(path); err == nil && info.Mode()&0o111 != 0 {
 			if version, ok := probeVersion(path); ok {
 				b := iperfBinary{path: path, version: version}
 				setIperfBinary(b)
-				logging.GetLogger().Info("Using iperf3 from legacy path", "path", path)
+				logging.GetLogger().Info("Using the iperf3 beside Seed", "path", path)
 				return b, nil
 			}
 		}
@@ -82,12 +58,11 @@ func resolveIperf3() (iperfBinary, error) {
 	return iperfBinary{}, &NotFoundError{
 		SearchedPaths: searchedPaths,
 		SystemError:   systemErr,
-		EmbeddedError: embeddedErr,
 	}
 }
 
-// getLegacyPaths returns platform-specific paths to check as a last resort.
-func getLegacyPaths() []string {
+// getBesidePaths returns where an iperf3 that came with Seed can lie.
+func getBesidePaths() []string {
 	var paths []string
 
 	// Paths relative to executable

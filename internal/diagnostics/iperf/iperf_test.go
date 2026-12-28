@@ -5,7 +5,6 @@ import (
 	"context"
 	"os"
 	"path/filepath"
-	"runtime"
 	"slices"
 	"testing"
 	"time"
@@ -1057,13 +1056,13 @@ func TestBuildClientArgs(t *testing.T) {
 	}
 }
 
-// TestGetLegacyPaths tests the legacy path lookup.
-func TestGetLegacyPaths(t *testing.T) {
-	paths := iperf.GetLegacyPaths()
+// TestGetBesidePaths tests the beside path lookup.
+func TestGetBesidePaths(t *testing.T) {
+	paths := iperf.GetBesidePaths()
 
 	// Should return at least some paths
 	if len(paths) == 0 {
-		t.Error("GetLegacyPaths() returned empty slice")
+		t.Error("GetBesidePaths() returned empty slice")
 	}
 
 	// All paths should be absolute
@@ -1108,128 +1107,6 @@ func TestValidateBinary(t *testing.T) {
 	}
 }
 
-// TestGetCacheDir tests cache directory retrieval.
-func TestGetCacheDir(t *testing.T) {
-	dir, err := iperf.GetCacheDir()
-	if err != nil {
-		t.Fatalf("GetCacheDir() error = %v", err)
-	}
-
-	if dir == "" {
-		t.Error("GetCacheDir() returned empty string")
-	}
-
-	// Should be an absolute path
-	if !filepath.IsAbs(dir) {
-		t.Errorf("GetCacheDir() returned non-absolute path: %q", dir)
-	}
-
-	// Should contain "seed" in the path
-	if !findSubstring(dir, "seed") {
-		t.Errorf("GetCacheDir() path should contain 'seed': %q", dir)
-	}
-}
-
-// binaryTestCase defines a test case for binary validation.
-type binaryTestCase struct {
-	name        string
-	binaryPerm  os.FileMode // 0 means don't create binary
-	versionPerm os.FileMode // 0 means don't create version file
-	version     string
-	expected    bool
-}
-
-// getBinaryTestCases returns test cases for IsValidExtractedBinary.
-func getBinaryTestCases() []binaryTestCase {
-	return []binaryTestCase{
-		{name: "non-existent binary", expected: false},
-		{name: "missing version file", binaryPerm: 0o755, expected: false},
-		{
-			name:        "wrong version",
-			binaryPerm:  0o755,
-			versionPerm: 0o600,
-			version:     "1.0.0",
-			expected:    false,
-		},
-		{
-			name:        "non-executable binary",
-			binaryPerm:  0o600,
-			versionPerm: 0o600,
-			version:     iperf.EmbeddedVersion,
-			// Windows files carry no execute permission.
-			expected: runtime.GOOS == "windows",
-		},
-		{
-			name:        "valid binary and version",
-			binaryPerm:  0o755,
-			versionPerm: 0o600,
-			version:     iperf.EmbeddedVersion,
-			expected:    true,
-		},
-	}
-}
-
-// TestIsValidExtractedBinary tests the extracted binary validation.
-func TestIsValidExtractedBinary(t *testing.T) {
-	for i, tc := range getBinaryTestCases() {
-		t.Run(tc.name, func(t *testing.T) {
-			tempDir := t.TempDir()
-			binaryPath := filepath.Join(tempDir, "binary")
-			versionFile := filepath.Join(tempDir, "version")
-
-			if tc.binaryPerm != 0 {
-				if err := os.WriteFile(binaryPath, []byte("test"), tc.binaryPerm); err != nil {
-					t.Fatalf("Failed to create test binary: %v", err)
-				}
-			}
-			if tc.versionPerm != 0 {
-				if err := os.WriteFile(versionFile, []byte(tc.version), tc.versionPerm); err != nil {
-					t.Fatalf("Failed to create version file: %v", err)
-				}
-			}
-
-			result := iperf.IsValidExtractedBinary(binaryPath, versionFile)
-			if result != tc.expected {
-				t.Errorf(
-					"test case %d: IsValidExtractedBinary() = %v, want %v",
-					i,
-					result,
-					tc.expected,
-				)
-			}
-		})
-	}
-}
-
-// TestGetPlatformBinaryMap tests the platform binary mapping.
-func TestGetPlatformBinaryMap(t *testing.T) {
-	platformMap := iperf.GetPlatformBinaryMap()
-
-	// Should have entries for major platforms
-	expectedPlatforms := []string{
-		"linux-amd64",
-		"linux-arm64",
-		"darwin-amd64",
-		"darwin-arm64",
-	}
-
-	for _, platform := range expectedPlatforms {
-		if _, ok := platformMap[platform]; !ok {
-			t.Errorf("Platform %q not found in platform binary map", platform)
-		}
-	}
-
-	// Each entry should have a valid binary name
-	for platform, binaryName := range platformMap {
-		if binaryName == "" {
-			t.Errorf("Platform %q has empty binary name", platform)
-		}
-		if !findSubstring(binaryName, "iperf3") {
-			t.Errorf("Binary name %q for platform %q should contain 'iperf3'", binaryName, platform)
-		}
-	}
-}
-
 // TestNotFoundError tests the NotFoundError type.
 func TestNotFoundError(t *testing.T) {
 	tests := []struct {
@@ -1242,7 +1119,6 @@ func TestNotFoundError(t *testing.T) {
 			err: &iperf.NotFoundError{
 				SearchedPaths: []string{"/usr/bin/iperf3", "/usr/local/bin/iperf3"},
 				SystemError:   nil,
-				EmbeddedError: nil,
 			},
 			shouldContain: []string{"iperf3 not found", "/usr/bin/iperf3", "/usr/local/bin/iperf3"},
 		},
@@ -1251,27 +1127,8 @@ func TestNotFoundError(t *testing.T) {
 			err: &iperf.NotFoundError{
 				SearchedPaths: []string{"/usr/bin/iperf3"},
 				SystemError:   os.ErrNotExist,
-				EmbeddedError: nil,
 			},
 			shouldContain: []string{"iperf3 not found", "System PATH"},
-		},
-		{
-			name: "with embedded error",
-			err: &iperf.NotFoundError{
-				SearchedPaths: []string{},
-				SystemError:   nil,
-				EmbeddedError: os.ErrNotExist,
-			},
-			shouldContain: []string{"iperf3 not found", "Embedded binary"},
-		},
-		{
-			name: "with both errors",
-			err: &iperf.NotFoundError{
-				SearchedPaths: []string{"/usr/bin/iperf3"},
-				SystemError:   os.ErrNotExist,
-				EmbeddedError: os.ErrNotExist,
-			},
-			shouldContain: []string{"iperf3 not found", "System PATH", "Embedded binary"},
 		},
 	}
 
@@ -1286,14 +1143,6 @@ func TestNotFoundError(t *testing.T) {
 			}
 		})
 	}
-}
-
-// TestHasEmbeddedBinary tests the embedded binary detection.
-func TestHasEmbeddedBinary(t *testing.T) {
-	// This just tests the function doesn't panic
-	// The actual result depends on whether binaries are embedded
-	result := iperf.HasEmbeddedBinary()
-	t.Logf("HasEmbeddedBinary() = %v", result)
 }
 
 // TestGetInstallInstructions tests install instructions generation.
@@ -1391,35 +1240,4 @@ func TestManagerStartServerInvalidPort(t *testing.T) {
 			t.Errorf("Expected error for invalid port %d", port)
 		}
 	}
-}
-
-// TestEmbeddedVersion tests the embedded version constant.
-func TestEmbeddedVersion(t *testing.T) {
-	if iperf.EmbeddedVersion == "" {
-		t.Error("EmbeddedVersion should not be empty")
-	}
-
-	// Should be a valid version format
-	parts := splitString(iperf.EmbeddedVersion, ".")
-	if len(parts) < 2 {
-		t.Errorf(
-			"EmbeddedVersion should have at least major.minor format: %q",
-			iperf.EmbeddedVersion,
-		)
-	}
-}
-
-// splitString splits a string by a separator.
-func splitString(s, sep string) []string {
-	var parts []string
-	start := 0
-	for i := 0; i <= len(s)-len(sep); i++ {
-		if s[i:i+len(sep)] == sep {
-			parts = append(parts, s[start:i])
-			start = i + len(sep)
-			i += len(sep) - 1
-		}
-	}
-	parts = append(parts, s[start:])
-	return parts
 }

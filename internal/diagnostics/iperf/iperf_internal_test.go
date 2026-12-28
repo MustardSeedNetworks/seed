@@ -417,11 +417,11 @@ func TestBinaryPathCaching(t *testing.T) {
 	}
 }
 
-// TestGetLegacyPathsContent tests that legacy paths contain expected elements.
-func TestGetLegacyPathsContent(t *testing.T) {
+// TestGetBesidePathsContent tests that beside paths contain expected elements.
+func TestGetBesidePathsContent(t *testing.T) {
 	t.Parallel()
 
-	paths := iperf.GetLegacyPaths()
+	paths := iperf.GetBesidePaths()
 
 	// All paths should end with iperf3
 	for _, path := range paths {

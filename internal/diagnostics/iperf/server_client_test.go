@@ -240,7 +240,7 @@ func TestManagerConcurrentOperationsSafe(t *testing.T) {
 // idempotent against the package-level binary-path cache.
 //
 // This intentionally does NOT use t.Parallel: other tests in this
-// package call CheckInstalled / ExtractEmbeddedBinary in parallel
+// package call CheckInstalled in parallel
 // and mutate the same cache, so a parallel run here would observe a
 // "not found" result on the first call and a populated path on the
 // fifth call (or vice versa) — a real interleaving, not a logic bug

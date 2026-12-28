@@ -27,8 +27,7 @@
 "component: iperf":
   - changed-files:
       - any-glob-to-any-file:
-          - "internal/iperf/**"
-          - "scripts/build-iperf3*.sh"
+          - "internal/diagnostics/iperf/**"
 
 "component: dhcp":
   - changed-files:
