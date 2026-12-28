@@ -60,6 +60,22 @@ describe('InterfaceUnusableNotice', () => {
     expect(screen.queryByTestId('interface-unusable')).not.toBeInTheDocument();
   });
 
+  it('says that a working interface still needs an approval, and how to give it', () => {
+    selection = {
+      interface: 'eth0.200',
+      isWireless: false,
+      available: true,
+      up: true,
+      automatic: true,
+      notApproved: 'Seed may not run an active discovery scan on eth0.200.',
+      notApprovedHint: 'Run `sudo seed interface approve eth0.200`.',
+    };
+    renderNotice(vi.fn());
+    const notice = screen.getByTestId('interface-not-approved');
+    expect(notice).toHaveTextContent('Seed may not run an active discovery scan on eth0.200.');
+    expect(notice).toHaveTextContent('Next step: Run `sudo seed interface approve eth0.200`.');
+  });
+
   it('shows nothing while the selected interface can carry a scan', async () => {
     selection = { interface: 'en0', isWireless: true, available: true, up: true, automatic: false };
     renderNotice(vi.fn());

@@ -16,6 +16,8 @@ func host(infos ...netif.InterfaceInfo) *netif.Manager {
 	return netif.CreateManagerWithInterfaces(m)
 }
 
+func noneApproved(string) bool { return false }
+
 func TestWhichInterfaceSeedPicksItself(t *testing.T) {
 	const (
 		eth, wifi = netif.InterfaceTypeEthernet, netif.InterfaceTypeWiFi
@@ -92,8 +94,8 @@ func TestWhichInterfaceSeedPicksItself(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			require.Equal(t, tt.withAddress, tt.host.FindWithAddress(tt.preferred))
-			require.Equal(t, tt.any, tt.host.FindFirstAvailable(tt.preferred))
+			require.Equal(t, tt.withAddress, tt.host.FindWithAddress(tt.preferred, noneApproved))
+			require.Equal(t, tt.any, tt.host.FindFirstAvailable(tt.preferred, noneApproved))
 		})
 	}
 }

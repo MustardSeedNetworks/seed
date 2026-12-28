@@ -3,7 +3,6 @@ package netif
 import (
 	"cmp"
 	"fmt"
-	"maps"
 	"net"
 	"os"
 	"path/filepath"
@@ -11,114 +10,116 @@ import (
 	"strings"
 )
 
-// interfaceCandidates holds the interfaces Seed may pick itself, each group in
-// the order of their names, so that a start picks the same one as the last.
-type interfaceCandidates struct {
-	ethernetWithIP, wifiWithIP, otherWithIP, ethernetUp, wifiUp, down []string
+// Approved reports whether an administrator approved the interface with that name. Seed
+// sends and captures on no other.
+type Approved func(name string) bool
+
+// candidate is an interface Seed may pick itself, with what counts for it.
+type candidate struct {
+	name                string
+	addressed, up       bool
+	approved            bool
+	preferred, software int
+	route, kind         int
 }
 
 // FindWithAddress is the interface to use when nobody chose one, if any has an
-// address already: the first of preferred, else Ethernet, else Wi-Fi, else
-// another kind.
-func (m *Manager) FindWithAddress(preferred []string) string {
-	m.mu.RLock()
-	defer m.mu.RUnlock()
-	return m.withAddressLocked(preferred)
-}
-
-func (m *Manager) withAddressLocked(preferred []string) string {
-	for _, name := range preferred {
-		if info, ok := m.interfaces[name]; ok && info.Up && hasRoutableAddress(info.Addresses) {
-			return name
-		}
+// address already. An approved one comes first, then the first of preferred, then
+// hardware, then the one with the best default route, then Ethernet before Wi-Fi.
+func (m *Manager) FindWithAddress(preferred []string, approved Approved) string {
+	if best := m.best(preferred, approved); best.addressed {
+		return best.name
 	}
-	c := m.collectCandidates()
-	return firstOf(c.ethernetWithIP, c.wifiWithIP, c.otherWithIP)
+	return ""
 }
 
 // FindFirstAvailable is the interface to use when nobody chose one: the one of
 // [Manager.FindWithAddress], else one that need not have an address, or be up if
 // none is. Virtual interfaces (docker, bridge,
 // veth) are never picked.
-func (m *Manager) FindFirstAvailable(preferred []string) string {
-	m.mu.RLock()
-	defer m.mu.RUnlock()
-
-	if name := m.withAddressLocked(preferred); name != "" {
-		return name
-	}
-	for _, name := range preferred {
-		if info, ok := m.interfaces[name]; ok && info.Up {
-			return name
-		}
-	}
-	return m.collectCandidates().selectBest()
+func (m *Manager) FindFirstAvailable(preferred []string, approved Approved) string {
+	return m.best(preferred, approved).name
 }
 
-// collectCandidates categorizes interfaces by type and connectivity.
-func (m *Manager) collectCandidates() *interfaceCandidates {
-	c := &interfaceCandidates{}
-	for _, name := range slices.Sorted(maps.Keys(m.interfaces)) {
-		info := m.interfaces[name]
-		hasIP := info.Up && hasRoutableAddress(info.Addresses)
+func (m *Manager) best(preferred []string, approved Approved) candidate {
+	m.mu.RLock()
+	interfaces := m.interfaces // a refresh makes a new map
+	m.mu.RUnlock()
+
+	found := candidates(interfaces, preferred, approved)
+	if len(found) == 0 {
+		return candidate{}
+	}
+	if len(found) > 1 {
+		order(found, defaultRouteInterfaces())
+	}
+	return found[0]
+}
+
+func candidates(interfaces map[string]*InterfaceInfo, preferred []string, approved Approved) []candidate {
+	var found []candidate
+	for name, info := range interfaces {
+		c := candidate{
+			name: name, up: info.Up, addressed: info.Up && hasRoutableAddress(info.Addresses),
+			preferred: len(preferred),
+		}
+		if at := slices.Index(preferred, name); at >= 0 && info.Up {
+			c.preferred = at
+		}
 		switch info.Type {
 		case InterfaceTypeEthernet:
-			switch {
-			case hasIP:
-				c.ethernetWithIP = append(c.ethernetWithIP, name)
-			case info.Up:
-				c.ethernetUp = append(c.ethernetUp, name)
-			default:
-				c.down = append(c.down, name)
-			}
 		case InterfaceTypeWiFi:
-			switch {
-			case hasIP:
-				c.wifiWithIP = append(c.wifiWithIP, name)
-			case info.Up:
-				c.wifiUp = append(c.wifiUp, name)
-			default:
-				c.down = append(c.down, name)
+			if info.Up {
+				c.kind = 1
 			}
 		case InterfaceTypeOther:
-			if hasIP {
-				c.otherWithIP = append(c.otherWithIP, name)
+			c.software = 1
+			if !c.addressed && c.preferred == len(preferred) {
+				continue
 			}
 		case InterfaceTypeLoopback, InterfaceTypeVirtual:
+			if c.preferred == len(preferred) {
+				continue
+			}
 		}
+		c.approved = approved(name)
+		found = append(found, c)
 	}
-	if len(c.otherWithIP) > 1 {
-		c.orderOthers(defaultRouteInterfaces())
-	}
-	return c
+	return found
 }
 
-// orderOthers puts the interfaces of another kind that have a default route first, in the
-// order of the routes.
-func (c *interfaceCandidates) orderOthers(defaultRoutes []string) {
-	rank := func(name string) int {
-		if at := slices.Index(defaultRoutes, name); at >= 0 {
-			return at
+// order puts the one to use first. defaultRoutes are the interfaces with a default
+// route, the one the system prefers first. The name comes last, so that a start picks the
+// same one as the last.
+func order(found []candidate, defaultRoutes []string) {
+	for i := range found {
+		found[i].route = slices.Index(defaultRoutes, found[i].name)
+		if found[i].route < 0 {
+			found[i].route = len(defaultRoutes)
 		}
-		return len(defaultRoutes)
 	}
-	slices.SortStableFunc(c.otherWithIP, func(a, b string) int {
-		return cmp.Compare(rank(a), rank(b))
+	slices.SortFunc(found, func(a, b candidate) int {
+		return cmp.Or(
+			trueFirst(a.addressed, b.addressed),
+			trueFirst(a.up, b.up),
+			trueFirst(a.approved, b.approved),
+			cmp.Compare(a.preferred, b.preferred),
+			cmp.Compare(a.software, b.software),
+			cmp.Compare(a.route, b.route),
+			cmp.Compare(a.kind, b.kind),
+			cmp.Compare(a.name, b.name),
+		)
 	})
 }
 
-// selectBest returns the best interface in priority order.
-func (c *interfaceCandidates) selectBest() string {
-	return firstOf(c.ethernetWithIP, c.wifiWithIP, c.otherWithIP, c.ethernetUp, c.wifiUp, c.down)
-}
-
-func firstOf(groups ...[]string) string {
-	for _, group := range groups {
-		if len(group) > 0 {
-			return group[0]
-		}
+func trueFirst(a, b bool) int {
+	switch {
+	case a == b:
+		return 0
+	case a:
+		return -1
 	}
-	return ""
+	return 1
 }
 
 // GetLinkStatus returns the link status for an interface.

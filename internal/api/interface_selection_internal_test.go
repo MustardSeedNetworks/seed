@@ -10,6 +10,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/MustardSeedNetworks/seed/internal/config"
+	"github.com/MustardSeedNetworks/seed/internal/ifapproval"
 	"github.com/MustardSeedNetworks/seed/internal/netif"
 )
 
@@ -77,10 +78,48 @@ func TestInterfaceSelectionResponseShape(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
 			s := interfaceTestServer(tt.current, tt.mutate)
+			ApproveInterfacesForTest(t, s, tt.current)
 			w := serve(t, s.handleInterface, "/api/v1/interface")
 			require.JSONEq(t, tt.want, w.Body.String())
 		})
 	}
+}
+
+// Without the sentence the page shows an interface that works, and nothing says why Seed
+// finds no devices.
+func TestTheSelectionSaysThatTheInterfaceIsNotApproved(t *testing.T) {
+	t.Parallel()
+	name := loopbackName(t) // only an interface of this computer can be approved
+	s := interfaceTestServer(name, func(m map[string]*netif.InterfaceInfo) {
+		info := *m["eth0"]
+		info.Name = name
+		m[name] = &info
+	})
+	resp := s.interfaceSelection(httptest.NewRequest(http.MethodGet, "/api/v1/interface", http.NoBody))
+	require.True(t, resp.Available)
+	require.Contains(t, resp.NotApproved, "no administrator has approved")
+	require.Contains(t, resp.NotApprovedHint, ifapproval.Command("approve", name))
+
+	ApproveInterfacesForTest(t, s, name)
+	resp = s.interfaceSelection(httptest.NewRequest(http.MethodGet, "/api/v1/interface", http.NoBody))
+	require.Empty(t, resp.NotApproved)
+	require.Empty(t, resp.NotApprovedHint)
+}
+
+// Automatic on the page picks as a start does.
+func TestChoosingAutomaticTakesAnApprovedInterface(t *testing.T) {
+	t.Parallel()
+	s := interfaceTestServer("eth0", nil)
+	s.configPath = filepath.Join(t.TempDir(), "seed.json")
+	ApproveInterfacesForTest(t, s, "wlan0")
+	s.choice.names = s.interfaces
+	w := httptest.NewRecorder()
+	s.handleInterface(
+		w,
+		httptest.NewRequest(http.MethodPut, "/api/v1/interface", strings.NewReader(`{"automatic":true}`)),
+	)
+	require.Equal(t, http.StatusOK, w.Code, w.Body)
+	require.Equal(t, "wlan0", s.currentInterface())
 }
 
 func TestSetInterfaceResponseShape(t *testing.T) {

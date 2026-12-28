@@ -5413,6 +5413,10 @@ components:
                     type: string
                 isWireless:
                     type: boolean
+                notApproved:
+                    type: string
+                notApprovedHint:
+                    type: string
                 type:
                     type: string
                 up:

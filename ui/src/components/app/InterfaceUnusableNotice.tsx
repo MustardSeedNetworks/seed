@@ -5,7 +5,8 @@
  * dead port until the operator moves it; this says so by name and offers each
  * active interface. Switching goes through `onSwitch`, the rail selector's own
  * path, so an unapproved interface still waits on an administrator. It also says
- * when Seed uses another interface only until the chosen one is back.
+ * when Seed uses another interface only until the chosen one is back, and when it may not
+ * scan on this one yet.
  */
 
 import { Alert } from '@mustardseednetworks/ui-shared/Alert';
@@ -29,6 +30,17 @@ export function InterfaceUnusableNotice({
     </Alert>
   ) : null;
 
+  if (selection?.notApproved) {
+    return (
+      <>
+        {awaited}
+        <Alert tone="warning" data-testid="interface-not-approved">
+          <p>{selection.notApproved}</p>
+          <NextStep hint={selection.notApprovedHint} />
+        </Alert>
+      </>
+    );
+  }
   if (!selection || selection.available || !selection.warning) {
     return awaited;
   }
@@ -38,12 +50,7 @@ export function InterfaceUnusableNotice({
       {awaited}
       <Alert tone="warning" data-testid="interface-unusable">
         <p>{selection.warning}</p>
-        {selection.warningHint ? (
-          <p className="mt-1">
-            <span className="font-medium">{t('actionError.nextStep')} </span>
-            {selection.warningHint}
-          </p>
-        ) : null}
+        <NextStep hint={selection.warningHint} />
         {selection.activeInterfaces?.length ? (
           <div className="mt-2 flex flex-wrap gap-compact">
             {selection.activeInterfaces.map((name) => (
@@ -62,4 +69,14 @@ export function InterfaceUnusableNotice({
       </Alert>
     </>
   );
+}
+
+function NextStep({ hint }: { hint?: string }): React.JSX.Element | null {
+  const { t } = useTranslation('common');
+  return hint ? (
+    <p className="mt-1">
+      <span className="font-medium">{t('actionError.nextStep')} </span>
+      {hint}
+    </p>
+  ) : null;
 }

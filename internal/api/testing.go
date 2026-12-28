@@ -160,6 +160,9 @@ func (a adapterNames) NameNow(name, guid string) (string, error) {
 	return "", ifapproval.ErrNoAdapter
 }
 
+// IsApproved knows of no approval; a test that needs one has an [ifapproval.Store].
+func (adapterNames) IsApproved(string) (bool, error) { return false, nil }
+
 // NewTestServerWithConfig creates a test server with a specific config.
 // This allows tests to customize the server configuration.
 // Uses a mock network manager to avoid slow hardware detection while still

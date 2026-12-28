@@ -46,6 +46,10 @@ type InterfaceSelectionResponse struct {
 	// there, and AwaitedMessage says so.
 	Awaited        string `json:"awaited,omitempty"`
 	AwaitedMessage string `json:"awaitedMessage,omitempty"`
+	// NotApproved says that Seed may not scan on the interface before an administrator
+	// approves it, and NotApprovedHint how.
+	NotApproved     string `json:"notApproved,omitempty"`
+	NotApprovedHint string `json:"notApprovedHint,omitempty"`
 }
 
 // SetInterfaceResponse is the PUT /api/v1/interface body. Warning is set when
@@ -373,6 +377,11 @@ func (s *Server) interfaceSelection(r *http.Request) InterfaceSelectionResponse 
 		resp.Warning = unusable.Message
 		resp.WarningHint = unusable.Hint
 		resp.ActiveInterfaces = s.netManager().ActiveInterfaces()
+		return resp
+	}
+	refusal := s.interfaceRefusal(i18n.FromRequest(r), currentIface, actionDiscovery)
+	if refusal != nil && refusal.Code != apierr.InterfaceNotFound {
+		resp.NotApproved, resp.NotApprovedHint = refusal.Message, refusal.Hint
 	}
 	return resp
 }

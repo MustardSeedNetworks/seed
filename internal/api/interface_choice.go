@@ -165,7 +165,7 @@ func (s *Server) resolveChoice(
 		s.config.RLock()
 		fallbacks := slices.Clone(s.config.Interface.Fallbacks)
 		s.config.RUnlock()
-		name = mgr.FindFirstAvailable(fallbacks)
+		name = mgr.FindFirstAvailable(fallbacks, app.Approved(s.choice.names))
 	}
 	info, err := mgr.GetInterface(name)
 	if err != nil {
