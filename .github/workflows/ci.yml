@@ -303,11 +303,15 @@ jobs:
         sudo env "PATH=$PATH" TMPDIR=/private/tmp "GOCACHE=$(mktemp -d)" "GOMODCACHE=$(go env GOMODCACHE)" \
           go test -count=1 -v -run 'TestRootCommandsServeOnlyRootsInstall' ./cmd/seed
       # The second run adds network adapters, which other packages' tests would
-      # try to use. scripts/skipped-tests.txt says that this job runs its test.
+      # try to use. scripts/skipped-tests.txt says that this job runs its test. It comes
+      # after a failure too, or the check would blame it for one of the first run's tests.
+      # The command runs in a plain sh, which forgets the exit code before a pipe: the line
+      # after || tells the check of a go test that was ended without a word.
       windows-test-command: |
+        failed='{"Action":"fail","Package":"go test"}'
         {
-          SKIP_NETWORK_TESTS=1 SEED_NEEDS_LINK_LOCAL=1 go test -json ./...
-          SEED_ADAPTER_TESTS=1 go test -json -count=1 -run '^TestTheStatesMatchGetNetNeighbor$' ./internal/discovery/enumerate/
+          SKIP_NETWORK_TESTS=1 SEED_NEEDS_LINK_LOCAL=1 go test -json ./... || echo "$failed"
+          SEED_ADAPTER_TESTS=1 go test -json -count=1 -run '^TestTheStatesMatchGetNetNeighbor$' ./internal/discovery/enumerate/ || echo "$failed"
         } | ./scripts/shared-check.sh skipped-tests -- --job windows
       extra-command: |
         node --test scripts/check-ui-file-reachability.test.ts
@@ -333,7 +337,8 @@ jobs:
         go build -trimpath -buildvcs=false ./...
         CGO_ENABLED=0 go build ./...
       test-command: >-
-        SKIP_NETWORK_TESTS=1 go test -json -coverprofile=coverage.out ./...
+        { SKIP_NETWORK_TESTS=1 go test -json -coverprofile=coverage.out ./...
+        || echo '{"Action":"fail","Package":"go test"}'; }
         | ./scripts/shared-check.sh skipped-tests -- --job backend
       coverage-command: |
         COVERAGE=$(go tool cover -func=coverage.out | grep total: | awk '{print $3}' | sed 's/%//')
@@ -1524,6 +1529,7 @@ jobs:
       # They skip themselves in the backend job; scripts/skipped-tests.txt says so. The
       # host has a link-local address, the container of the backend job has none.
       - name: Run the tests that need root or a link-local address
+        shell: bash # with pipefail
         run: |
           {
             go test -exec sudo -json -count=1 -run 'TestRootCommands|OwnedByAnotherUser|TestDHCPMonitorStartStop' \
