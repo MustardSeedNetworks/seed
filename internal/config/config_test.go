@@ -853,7 +853,7 @@ func TestDefaultDisplayOptions(t *testing.T) {
 func TestRogueDetectionConfig(t *testing.T) {
 	rogue := config.RogueDetectionConfig{
 		Enabled:          true,
-		KnownServers:     []string{"192.168.1.1", "192.168.1.2"},
+		KnownServers:     []config.KnownDHCPServer{{Address: "192.168.1.1"}, {Address: "192.168.1.2"}},
 		AlertOnDetection: true,
 	}
 

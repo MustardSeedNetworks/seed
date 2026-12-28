@@ -17,4 +17,5 @@ export interface RogueServer {
   lastSeen: string;
   offerCount: number;
   isAuthorized: boolean;
+  isShared: boolean;
 }

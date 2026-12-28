@@ -107,11 +107,13 @@ func (rd *RogueDetector) RogueConfig() *RogueDetectorConfig {
 	return rd.config
 }
 
-// RogueKnownServerSet returns the knownServerSet for testing.
-func (rd *RogueDetector) RogueKnownServerSet() map[string]bool {
-	rd.mu.RLock()
-	defer rd.mu.RUnlock()
-	return rd.knownServerSet
+// KnownAddresses returns servers listed by address only.
+func KnownAddresses(addresses ...string) []KnownServer {
+	servers := make([]KnownServer, 0, len(addresses))
+	for _, address := range addresses {
+		servers = append(servers, KnownServer{Address: address})
+	}
+	return servers
 }
 
 // RogueRunning returns the running state for testing.
@@ -132,15 +134,19 @@ func (rd *RogueDetector) SetRogueRunning(running bool) {
 func (rd *RogueDetector) AddDetectedServer(server *RogueServer) {
 	rd.mu.Lock()
 	defer rd.mu.Unlock()
-	rd.detectedServers[server.IP] = server
+	rd.detectedServers[device{server.IP, server.MAC}] = server
 }
 
 // GetDetectedServer gets a server from the detected servers map for testing.
 func (rd *RogueDetector) GetDetectedServer(ip string) (*RogueServer, bool) {
 	rd.mu.RLock()
 	defer rd.mu.RUnlock()
-	server, exists := rd.detectedServers[ip]
-	return server, exists
+	for key, server := range rd.detectedServers {
+		if key.ip == ip {
+			return server, true
+		}
+	}
+	return nil, false
 }
 
 // RecordPhaseForTest is a test helper that records a phase and returns the transaction state.
@@ -256,7 +262,10 @@ func (rd *RogueDetector) GetDHCPMessageType(_ any) byte {
 func (rd *RogueDetector) SetDetectedServers(servers map[string]*RogueServer) {
 	rd.mu.Lock()
 	defer rd.mu.Unlock()
-	rd.detectedServers = servers
+	rd.detectedServers = make(map[device]*RogueServer, len(servers))
+	for ip, server := range servers {
+		rd.detectedServers[device{ip, server.MAC}] = server
+	}
 }
 
 // DetectedServersCount returns the count of detected servers for testing.
@@ -277,14 +286,7 @@ func (rd *RogueDetector) PruneExpiredServers(now time.Time) {
 func (rd *RogueDetector) AddNewServer(serverIP, serverMAC string, now time.Time) {
 	rd.mu.Lock()
 	defer rd.mu.Unlock()
-	rd.addNewServer(serverIP, serverMAC, now)
-}
-
-// UpdateExistingServer exports updateExistingServer for testing.
-func (rd *RogueDetector) UpdateExistingServer(server *RogueServer, serverMAC string, now time.Time) {
-	rd.mu.Lock()
-	defer rd.mu.Unlock()
-	rd.updateExistingServer(server, serverMAC, now)
+	rd.addNewServer(device{serverIP, serverMAC}, now)
 }
 
 // RecordDetectedServer exports recordDetectedServer for testing.

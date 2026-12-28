@@ -64,7 +64,7 @@ func (a securityRogueDetector) Config() settings.DetectorConfig {
 	c := d.GetConfig()
 	return settings.DetectorConfig{
 		Interface:        c.Interface,
-		KnownServers:     c.KnownServers,
+		KnownServers:     fromKnownServers(c.KnownServers),
 		AlertOnDetection: c.AlertOnDetection,
 	}
 }
@@ -75,8 +75,25 @@ func (a securityRogueDetector) SetAlertOnDetection(on bool) {
 	}
 }
 
-func (a securityRogueDetector) UpdateKnownServers(servers []string) {
+func (a securityRogueDetector) UpdateKnownServers(servers []config.KnownDHCPServer) {
 	if d := a.detector(); d != nil {
-		d.UpdateKnownServers(servers)
+		d.UpdateKnownServers(KnownDHCPServers(servers))
 	}
+}
+
+// KnownDHCPServers maps the stored known DHCP servers onto the detector's.
+func KnownDHCPServers(servers []config.KnownDHCPServer) []dhcp.KnownServer {
+	out := make([]dhcp.KnownServer, 0, len(servers))
+	for _, server := range servers {
+		out = append(out, dhcp.KnownServer(server))
+	}
+	return out
+}
+
+func fromKnownServers(servers []dhcp.KnownServer) []config.KnownDHCPServer {
+	out := make([]config.KnownDHCPServer, 0, len(servers))
+	for _, server := range servers {
+		out = append(out, config.KnownDHCPServer(server))
+	}
+	return out
 }

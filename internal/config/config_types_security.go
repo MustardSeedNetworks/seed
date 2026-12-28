@@ -102,9 +102,16 @@ type DHCPConfig struct {
 
 // RogueDetectionConfig contains settings for rogue DHCP server detection.
 type RogueDetectionConfig struct {
-	Enabled          bool     `json:"enabled"`
-	KnownServers     []string `json:"known_servers"`
-	AlertOnDetection bool     `json:"alert_on_detection"`
+	Enabled          bool              `json:"enabled"`
+	KnownServers     []KnownDHCPServer `json:"known,omitempty"`
+	AlertOnDetection bool              `json:"alert_on_detection"`
+}
+
+// KnownDHCPServer is a DHCP server the operator vouches for. With no hardware
+// address, only the address is compared.
+type KnownDHCPServer struct {
+	Address           string   `json:"address"`
+	HardwareAddresses []string `json:"hardware_addresses"`
 }
 
 // VulnerabilityScanConfig contains settings for CVE vulnerability scanning.

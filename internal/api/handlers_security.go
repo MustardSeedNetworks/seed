@@ -10,6 +10,7 @@ import (
 	"github.com/MustardSeedNetworks/roots/pkg/apierr"
 	"github.com/MustardSeedNetworks/roots/pkg/apierr/classify"
 
+	"github.com/MustardSeedNetworks/seed/internal/config"
 	"github.com/MustardSeedNetworks/seed/internal/dhcp"
 	"github.com/MustardSeedNetworks/seed/internal/diagnostics/gateway"
 	"github.com/MustardSeedNetworks/seed/internal/i18n"
@@ -49,6 +50,18 @@ type RogueServer struct {
 	LastSeen     time.Time `json:"lastSeen"`
 	OfferCount   int       `json:"offerCount"`
 	IsAuthorized bool      `json:"isAuthorized"`
+	// IsShared is true if other devices offer as this known server too, and the
+	// list names no hardware address that tells which of them is the real one.
+	IsShared bool `json:"isShared"`
+}
+
+// KnownDHCPServer is a DHCP server the operator vouches for. With no hardware
+// address, only the address is compared.
+type KnownDHCPServer struct {
+	Address string `json:"address"`
+	// HardwareAddresses are the devices that may offer as the server: the one
+	// that sent the frame, which behind a relay is the router.
+	HardwareAddresses []string `json:"hardwareAddresses"`
 }
 
 // toRogueServers maps detected DHCP servers onto their flat transport view.
@@ -65,6 +78,7 @@ func toRogueServers(servers []*dhcp.RogueServer) []RogueServer {
 			LastSeen:     srv.LastSeen,
 			OfferCount:   srv.OfferCount,
 			IsAuthorized: srv.IsAuthorized,
+			IsShared:     srv.Shared,
 		})
 	}
 	return out
@@ -72,10 +86,10 @@ func toRogueServers(servers []*dhcp.RogueServer) []RogueServer {
 
 // RogueDHCPConfigResponse contains the rogue DHCP detector configuration.
 type RogueDHCPConfigResponse struct {
-	Enabled          bool     `json:"enabled"`
-	KnownServers     []string `json:"knownServers"`
-	AlertOnDetection bool     `json:"alertOnDetection"`
-	Interface        string   `json:"interface"`
+	Enabled          bool              `json:"enabled"`
+	KnownServers     []KnownDHCPServer `json:"knownServers"`
+	AlertOnDetection bool              `json:"alertOnDetection"`
+	Interface        string            `json:"interface"`
 }
 
 // handleRogueDHCP starts/stops rogue DHCP detection (POST) or gets status (GET).
@@ -234,9 +248,9 @@ func (s *Server) handleRogueDHCPConfig(w http.ResponseWriter, r *http.Request) {
 
 	case http.MethodPut:
 		var req struct {
-			Enabled          *bool    `json:"enabled,omitempty"`
-			KnownServers     []string `json:"knownServers,omitempty"`
-			AlertOnDetection *bool    `json:"alertOnDetection,omitempty"`
+			Enabled          *bool             `json:"enabled,omitempty"`
+			KnownServers     []KnownDHCPServer `json:"knownServers,omitempty"`
+			AlertOnDetection *bool             `json:"alertOnDetection,omitempty"`
 		}
 		if !decodeJSONStrictLocalized(w, r, &req, MaxBodySizeJSON, logger, localizer) {
 			return
@@ -244,12 +258,13 @@ func (s *Server) handleRogueDHCPConfig(w http.ResponseWriter, r *http.Request) {
 		before := rogueViewToResponse(s.securitySettings.RogueDHCP())
 		err := s.securitySettings.UpdateRogueDHCP(securitysettings.RogueUpdate{
 			Enabled:          req.Enabled,
-			KnownServers:     req.KnownServers,
+			KnownServers:     storedKnownServers(req.KnownServers),
 			AlertOnDetection: req.AlertOnDetection,
 		})
 		if invalid, ok := errors.AsType[securitysettings.KnownServerError](err); ok {
 			writeErr(w, r, apierr.Invalid("knownServers", localizer.T("errors.rogueDhcp.invalidServer"),
-				localizer.TWithData("errors.rogueDhcp.invalidServerHint", map[string]any{"number": invalid.Number}),
+				localizer.TWithData(knownServerHints()[invalid.Problem],
+					map[string]any{"number": invalid.Number, "max": dhcp.MaxServerDevices}),
 			).WithCause(err))
 			return
 		}
@@ -267,11 +282,40 @@ func (s *Server) handleRogueDHCPConfig(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
+// knownServerHints is the catalog key that says how to correct each problem.
+func knownServerHints() map[securitysettings.KnownServerProblem]string {
+	return map[securitysettings.KnownServerProblem]string{
+		securitysettings.KnownServerAddress:  "errors.rogueDhcp.invalidServerHint.address",
+		securitysettings.KnownServerTwice:    "errors.rogueDhcp.invalidServerHint.twice",
+		securitysettings.KnownServerHardware: "errors.rogueDhcp.invalidServerHint.hardware",
+		securitysettings.KnownServerTooMany:  "errors.rogueDhcp.invalidServerHint.tooMany",
+	}
+}
+
+// storedKnownServers maps the known servers of a request; nil leaves the stored ones.
+func storedKnownServers(servers []KnownDHCPServer) []config.KnownDHCPServer {
+	if servers == nil {
+		return nil
+	}
+	out := make([]config.KnownDHCPServer, 0, len(servers))
+	for _, server := range servers {
+		out = append(out, config.KnownDHCPServer(server))
+	}
+	return out
+}
+
 // rogueViewToResponse maps the service read model to the wire DTO.
 func rogueViewToResponse(v securitysettings.RogueView) RogueDHCPConfigResponse {
+	known := make([]KnownDHCPServer, 0, len(v.KnownServers))
+	for _, server := range v.KnownServers {
+		known = append(known, KnownDHCPServer{
+			Address:           server.Address,
+			HardwareAddresses: append([]string{}, server.HardwareAddresses...),
+		})
+	}
 	return RogueDHCPConfigResponse{
 		Enabled:          v.Enabled,
-		KnownServers:     v.KnownServers,
+		KnownServers:     known,
 		AlertOnDetection: v.AlertOnDetection,
 		Interface:        v.Interface,
 	}

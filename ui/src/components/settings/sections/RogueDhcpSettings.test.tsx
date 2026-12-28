@@ -1,10 +1,13 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { render, screen, waitFor } from '@testing-library/react';
+import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { ApiError } from '../../../api/client';
-import type { RogueDHCPConfigResponse } from '../../../types/generated/rogue-dhcp-config-response';
+import type {
+  KnownDHCPServer,
+  RogueDHCPConfigResponse,
+} from '../../../types/generated/rogue-dhcp-config-response';
 import type { RogueDHCPResponse } from '../../../types/generated/rogue-dhcp-response';
 import type { RogueServer } from '../../../types/generated/rogue-servers-response';
 import { RogueDhcpSettings } from './RogueDhcpSettings';
@@ -26,9 +29,21 @@ let config: RogueDHCPConfigResponse;
 let state: RogueDHCPResponse;
 let servers: RogueServer[];
 
-function found(ip: string, isAuthorized: boolean): RogueServer {
+function found(ip: string, isAuthorized: boolean, mac = `mac of ${ip}`): RogueServer {
   const seen = '2026-12-27T08:05:00Z';
-  return { ip, mac: `mac of ${ip}`, firstSeen: seen, lastSeen: seen, offerCount: 1, isAuthorized };
+  return {
+    ip,
+    mac,
+    firstSeen: seen,
+    lastSeen: seen,
+    offerCount: 1,
+    isAuthorized,
+    isShared: false,
+  };
+}
+
+function known(address: string, ...hardwareAddresses: string[]): KnownDHCPServer {
+  return { address, hardwareAddresses };
 }
 
 beforeEach(() => {
@@ -76,12 +91,13 @@ describe('RogueDhcpSettings', () => {
 
     await userEvent.click(enabled());
     await userEvent.type(screen.getByLabelText('Known DHCP server'), '192.0.2.1');
+    await userEvent.type(screen.getByLabelText(/^MAC addresses/), '02-00-00-00-00-AB');
     await userEvent.click(screen.getByRole('button', { name: 'Add server' }));
     await userEvent.click(screen.getByTestId('rogue-dhcp-save'));
 
     expect(api.put).toHaveBeenCalledWith(CONFIG, {
       enabled: true,
-      knownServers: ['192.0.2.1'],
+      knownServers: [known('192.0.2.1', '02:00:00:00:00:ab')],
       alertOnDetection: true,
     });
     await waitFor(() =>
@@ -100,20 +116,22 @@ describe('RogueDhcpSettings', () => {
   });
 
   it('lists what it found, unknown servers first, and takes one into the known servers', async () => {
-    config = { ...config, enabled: true, knownServers: ['192.0.2.1'] };
+    config = { ...config, enabled: true, knownServers: [known('192.0.2.1')] };
     state = { enabled: true, running: true };
     servers = [found('192.0.2.1', true), found('192.0.2.66', false)];
     await renderOpened();
 
     const list = await screen.findByTestId('rogue-dhcp-found');
     expect(list.children[0]).toHaveTextContent(/192\.0\.2\.66 \(not in your list\).*mac of 192/);
-    expect(list.children[1]).toHaveTextContent('192.0.2.1 (address in your list)');
+    expect(list.children[1]).toHaveTextContent('192.0.2.1 (address in your list;');
 
     await userEvent.click(await screen.findByRole('button', { name: /add 192\.0\.2\.66/i }));
     await userEvent.click(screen.getByTestId('rogue-dhcp-save'));
     expect(api.put).toHaveBeenCalledWith(
       CONFIG,
-      expect.objectContaining({ knownServers: ['192.0.2.1', '192.0.2.66'] }),
+      expect.objectContaining({
+        knownServers: [known('192.0.2.1'), known('192.0.2.66', 'mac of 192.0.2.66')],
+      }),
     );
   });
 
@@ -146,8 +164,95 @@ describe('RogueDhcpSettings', () => {
     );
   });
 
+  describe('with two devices on a known address', () => {
+    const [MINE, OTHER] = ['00:00:5e:00:01:0a', '02:00:00:00:00:66'];
+    const choice = (mac: string, answer: 'Mine' | 'Not mine'): HTMLElement =>
+      within(screen.getByRole('group', { name: new RegExp(mac) })).getByRole('radio', {
+        name: answer,
+      });
+
+    beforeEach(() => {
+      config = { ...config, enabled: true, knownServers: [known('192.0.2.1')] };
+      state = { enabled: true, running: true };
+      servers = [MINE, OTHER].map((mac) => ({ ...found('192.0.2.1', true, mac), isShared: true }));
+    });
+
+    it('says so, and keeps the one that is mine', async () => {
+      await renderOpened();
+      expect(await screen.findByTestId('rogue-dhcp-shared')).toHaveTextContent(
+        '2 devices offer addresses as 192.0.2.1.',
+      );
+      expect(screen.getAllByText(/any device can send with one/)).toHaveLength(1);
+      expect(screen.getByTestId('rogue-dhcp-known')).toHaveTextContent('compares only the IP');
+      expect(choice(MINE, 'Mine')).not.toBeChecked();
+      expect(choice(OTHER, 'Not mine')).not.toBeChecked();
+
+      await userEvent.click(choice(MINE, 'Mine'));
+      expect(choice(OTHER, 'Not mine')).toBeChecked();
+      await userEvent.click(screen.getByTestId('rogue-dhcp-save'));
+      expect(api.put).toHaveBeenCalledWith(
+        CONFIG,
+        expect.objectContaining({ knownServers: [known('192.0.2.1', MINE)] }),
+      );
+    });
+
+    it('does not save that one is not mine while the entry lets every device through', async () => {
+      await renderOpened();
+      await screen.findByTestId('rogue-dhcp-shared');
+      await userEvent.click(choice(OTHER, 'Not mine'));
+      expect(screen.getByTestId('rogue-dhcp-undecided')).toHaveTextContent('192.0.2.1');
+      expect(screen.getByTestId('rogue-dhcp-save')).toBeDisabled();
+
+      await userEvent.click(choice(MINE, 'Not mine'));
+      expect(screen.queryByTestId('rogue-dhcp-undecided')).toBeNull();
+      await userEvent.click(screen.getByTestId('rogue-dhcp-save'));
+      expect(api.put).toHaveBeenCalledWith(CONFIG, expect.objectContaining({ knownServers: [] }));
+    });
+
+    it('takes both redundant routers', async () => {
+      await renderOpened();
+      await screen.findByTestId('rogue-dhcp-shared');
+      await userEvent.click(choice(MINE, 'Mine'));
+      await userEvent.click(choice(OTHER, 'Mine'));
+      await userEvent.click(screen.getByTestId('rogue-dhcp-save'));
+      expect(api.put).toHaveBeenCalledWith(
+        CONFIG,
+        expect.objectContaining({ knownServers: [known('192.0.2.1', MINE, OTHER)] }),
+      );
+    });
+
+    it('names a device with another hardware address than the saved one', async () => {
+      config.knownServers = [known('192.0.2.1', MINE)];
+      servers = [found('192.0.2.1', true, MINE), found('192.0.2.1', false, OTHER)];
+      await renderOpened();
+      const list = await screen.findByTestId('rogue-dhcp-found');
+      await waitFor(() =>
+        expect(list.children[0]).toHaveTextContent(/another MAC address.*02:00:00:00:00:66/),
+      );
+      expect(list.children[1]).toHaveTextContent('(in your list)');
+      expect(screen.queryByTestId('rogue-dhcp-shared')).toBeNull();
+    });
+
+    it('shows a viewer the warning and no choice', async () => {
+      role.canWrite = false;
+      await renderOpened();
+      expect(await screen.findByTestId('rogue-dhcp-shared')).toBeVisible();
+      expect(screen.queryByRole('radio')).toBeNull();
+    });
+  });
+
+  it('does not add a server with a hardware address that is none', async () => {
+    await renderOpened();
+    await waitFor(() => expect(enabled()).toBeEnabled());
+    await userEvent.type(screen.getByLabelText('Known DHCP server'), '192.0.2.1');
+    await userEvent.type(screen.getByLabelText(/^MAC addresses/), '02:00:00:00:00:01, router');
+    await userEvent.click(screen.getByRole('button', { name: 'Add server' }));
+    expect(screen.queryByTestId('rogue-dhcp-known')).toBeNull();
+    expect(screen.getByLabelText(/^MAC addresses/)).toBeInvalid();
+  });
+
   it('removes the last known server', async () => {
-    config.knownServers = ['192.0.2.1'];
+    config.knownServers = [known('192.0.2.1')];
     await renderOpened();
     await userEvent.click(
       await screen.findByRole('button', { name: 'Remove DHCP server 192.0.2.1' }),
@@ -158,7 +263,7 @@ describe('RogueDhcpSettings', () => {
   });
 
   it.each(['router', '192.0.2.1'])('does not add %s', async (server) => {
-    config.knownServers = ['192.0.2.1'];
+    config.knownServers = [known('192.0.2.1')];
     await renderOpened();
     await waitFor(() => expect(enabled()).toBeEnabled());
     await userEvent.type(screen.getByLabelText('Known DHCP server'), server);
@@ -188,7 +293,7 @@ describe('RogueDhcpSettings', () => {
 
   it('shows a viewer the settings and the state, and nothing to change them', async () => {
     role.canWrite = false;
-    config = { ...config, enabled: true, knownServers: ['192.0.2.1'] };
+    config = { ...config, enabled: true, knownServers: [known('192.0.2.1')] };
     state = { enabled: true, running: true };
     servers = [found('192.0.2.66', false)];
     await renderOpened();

@@ -26,18 +26,15 @@ func TestNewRogueDetector(t *testing.T) {
 	// Test with custom config
 	config := &dhcp.RogueDetectorConfig{
 		Interface:        "wlan0",
-		KnownServers:     []string{"192.168.1.1", "192.168.1.2"},
+		KnownServers:     dhcp.KnownAddresses("192.168.1.1", "192.168.1.2"),
 		AlertOnDetection: false,
 	}
 	rd = dhcp.NewRogueDetector(config)
 	if rd.RogueConfig().Interface != "wlan0" {
 		t.Errorf("expected interface wlan0, got %s", rd.RogueConfig().Interface)
 	}
-	if len(rd.RogueKnownServerSet()) != 2 {
-		t.Errorf("expected 2 known servers, got %d", len(rd.RogueKnownServerSet()))
-	}
-	if !rd.RogueKnownServerSet()["192.168.1.1"] {
-		t.Error("192.168.1.1 should be in known server set")
+	if got := rd.GetConfig().KnownServers; len(got) != 2 || got[0].Address != "192.168.1.1" {
+		t.Errorf("known servers = %v", got)
 	}
 }
 
@@ -59,7 +56,7 @@ func TestRogueDetector_IsRunning(t *testing.T) {
 func TestRogueDetector_UpdateKnownServers(t *testing.T) {
 	config := &dhcp.RogueDetectorConfig{
 		Interface:        "eth0",
-		KnownServers:     []string{"192.168.1.1"},
+		KnownServers:     dhcp.KnownAddresses("192.168.1.1"),
 		AlertOnDetection: true,
 	}
 	rd := dhcp.NewRogueDetector(config)
@@ -75,7 +72,7 @@ func TestRogueDetector_UpdateKnownServers(t *testing.T) {
 	})
 
 	// Update known servers to include the rogue
-	rd.UpdateKnownServers([]string{"192.168.1.1", "192.168.1.100"})
+	rd.UpdateKnownServers(dhcp.KnownAddresses("192.168.1.1", "192.168.1.100"))
 
 	// Verify both servers are now authorized
 	servers := rd.GetDetectedServers()
@@ -83,11 +80,6 @@ func TestRogueDetector_UpdateKnownServers(t *testing.T) {
 		if !server.IsAuthorized {
 			t.Errorf("server %s should now be authorized", server.IP)
 		}
-	}
-
-	// Verify known server set
-	if !rd.RogueKnownServerSet()["192.168.1.100"] {
-		t.Error("192.168.1.100 should be in known server set")
 	}
 }
 
@@ -156,7 +148,7 @@ func TestRogueDetector_GetDetectedServers(t *testing.T) {
 func TestRogueDetector_GetRogueServers(t *testing.T) {
 	config := &dhcp.RogueDetectorConfig{
 		Interface:        "eth0",
-		KnownServers:     []string{"192.168.1.1"},
+		KnownServers:     dhcp.KnownAddresses("192.168.1.1"),
 		AlertOnDetection: true,
 	}
 	rd := dhcp.NewRogueDetector(config)
@@ -198,7 +190,7 @@ func TestRogueDetector_GetRogueServers(t *testing.T) {
 func TestRogueDetector_GetConfig(t *testing.T) {
 	originalConfig := &dhcp.RogueDetectorConfig{
 		Interface:        "wlan0",
-		KnownServers:     []string{"192.168.1.1", "192.168.1.2"},
+		KnownServers:     dhcp.KnownAddresses("192.168.1.1", "192.168.1.2"),
 		AlertOnDetection: false,
 	}
 	rd := dhcp.NewRogueDetector(originalConfig)
@@ -222,7 +214,7 @@ func TestRogueDetector_GetConfig(t *testing.T) {
 	}
 
 	// Modify returned config should not affect original
-	config.KnownServers = []string{"10.0.0.1"}
+	config.KnownServers = dhcp.KnownAddresses("10.0.0.1")
 	retrievedConfig := rd.GetConfig()
 	if len(retrievedConfig.KnownServers) != 2 {
 		t.Error("modifying returned config should not affect original")
@@ -232,7 +224,7 @@ func TestRogueDetector_GetConfig(t *testing.T) {
 func TestRogueDetector_Start_InvalidInterface(t *testing.T) {
 	config := &dhcp.RogueDetectorConfig{
 		Interface:        "nonexistent999",
-		KnownServers:     []string{},
+		KnownServers:     dhcp.KnownAddresses(),
 		AlertOnDetection: false,
 	}
 	rd := dhcp.NewRogueDetector(config)

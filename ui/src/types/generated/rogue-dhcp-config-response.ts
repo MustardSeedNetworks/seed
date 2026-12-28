@@ -7,7 +7,11 @@
  */
 export interface RogueDHCPConfigResponse {
   enabled: boolean;
-  knownServers: string[];
+  knownServers: KnownDHCPServer[];
   alertOnDetection: boolean;
   interface: string;
+}
+export interface KnownDHCPServer {
+  address: string;
+  hardwareAddresses: string[];
 }

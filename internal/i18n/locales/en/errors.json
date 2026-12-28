@@ -334,8 +334,13 @@
   "rogueDhcp": {
     "notRunning": "Rogue DHCP detection is turned on but does not run.",
     "notRunningHint": "Check that the interface is connected. Seed starts the detection again when the link comes up; if it does not, restart Seed.",
-    "invalidServer": "Invalid DHCP server address",
-    "invalidServerHint": "Known server number {{number}} is not an IPv4 address. Example of a valid one: 192.0.2.1."
+    "invalidServer": "The list of known DHCP servers was not saved",
+    "invalidServerHint": {
+      "address": "Known server number {{number}} is not an IPv4 address. Example of a valid one: 192.0.2.1.",
+      "twice": "Known server number {{number}} is in the list twice. Put all its MAC addresses in one entry.",
+      "hardware": "Known server number {{number}} has an invalid MAC address. Example of a valid one: 02:00:5e:10:00:01.",
+      "tooMany": "Known server number {{number}} has more than {{max}} MAC addresses."
+    }
   },
   "guestAudit": {
     "notEnabled": "The guest network audit is turned off.",

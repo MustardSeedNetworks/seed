@@ -1,6 +1,6 @@
 /**
  * RogueDhcpSettings — turns on the detection of rogue DHCP servers, says
- * whether it runs, and lists the DHCP servers it found (D-SEED-411).
+ * whether it runs, lists the DHCP servers it found (D-SEED-411), and keeps the list of the known ones.
  *
  * The switch and the state are two things: the detection can be on and still
  * not run, because nobody approved the interface or the system refuses the
@@ -14,22 +14,22 @@ import { CollapsibleSection } from '@mustardseednetworks/ui-shared/CollapsibleSe
 import { FormField } from '@mustardseednetworks/ui-shared/FormField';
 import { Input } from '@mustardseednetworks/ui-shared/Input';
 import { Tooltip } from '@mustardseednetworks/ui-shared/Tooltip';
-import { useLocale } from '@mustardseednetworks/ui-shared/useLocale';
 import { type JSX, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useRole } from '../../../contexts/RoleContext';
 import {
   type RogueDhcpSettingsUpdate,
   useRogueDhcpConfig,
-  useRogueDhcpServers,
   useRogueDhcpState,
   useSaveRogueDhcp,
 } from '../../../hooks/useRogueDhcp';
 import { isIPv4 } from '../../../lib/ipv4';
-import { cn, layout, radius, spacing } from '../../../styles/theme';
+import { parseMac } from '../../../lib/macAddress';
 import { ApiActionError, useApiActionError } from '../../ui/ApiActionError';
 import { ShieldAlert } from '../../ui/Icons';
+import { type OfferingDevice, undecided } from './knownDhcpServers';
 import { ReadOnlyInfo } from './ReadOnlyInfo';
+import { ROW, RogueDhcpFound } from './RogueDhcpFound';
 
 /** Whether the detection runs, as the server last said. */
 function DetectionState({ iface }: { iface: string }): JSX.Element | null {
@@ -53,97 +53,17 @@ function DetectionState({ iface }: { iface: string }): JSX.Element | null {
   );
 }
 
-const ROW = cn(
-  layout.flex.between,
-  spacing.pad.xs,
-  'bg-surface-base',
-  radius.default,
-  'border border-surface-border',
-);
-
-/** Forged offers can fill the detector's list with a thousand servers. */
-const MAX_LISTED = 50;
-
-/**
- * The DHCP servers the detection found since Seed started, unknown ones first.
- * That none was found is said only while it listens.
- */
-function FoundServers({
-  knownServers,
-  onAdd,
-}: {
-  knownServers: string[];
-  onAdd: ((ip: string) => void) | undefined;
-}): JSX.Element | null {
-  const { t } = useTranslation('settings');
-  const locale = useLocale();
-  const { data: state } = useRogueDhcpState();
-  const { data } = useRogueDhcpServers();
-  if (!data || (data.servers.length === 0 && !state?.running)) {
-    return null;
-  }
-  const servers = [...data.servers].sort(
-    (a, b) => Number(a.isAuthorized) - Number(b.isAuthorized) || a.ip.localeCompare(b.ip),
-  );
-  return (
-    <div className="stack-sm">
-      <p className="body-small text-text-primary">{t('rogueDhcp.found')}</p>
-      {servers.length === 0 ? (
-        <p className="caption text-text-muted" data-testid="rogue-dhcp-none-found">
-          {t('rogueDhcp.noneFound')}
-        </p>
-      ) : (
-        <ul className="stack-sm" data-testid="rogue-dhcp-found">
-          {servers.slice(0, MAX_LISTED).map((server) => (
-            <li key={server.ip} className={ROW}>
-              <div>
-                <p
-                  className={cn(
-                    'body-small',
-                    server.isAuthorized ? 'text-text-primary' : 'text-status-warning',
-                  )}
-                >
-                  {server.ip} ({server.isAuthorized ? t('rogueDhcp.known') : t('rogueDhcp.unknown')}
-                  )
-                </p>
-                <p className="caption text-text-muted">
-                  {t('rogueDhcp.lastSeen', {
-                    mac: server.mac,
-                    time: new Date(server.lastSeen).toLocaleString(locale),
-                  })}
-                </p>
-              </div>
-              {onAdd && !server.isAuthorized && !knownServers.includes(server.ip) ? (
-                <Button
-                  variant="secondary"
-                  size="sm"
-                  onClick={(): void => onAdd(server.ip)}
-                  aria-label={t('rogueDhcp.allowServerNamed', { ip: server.ip })}
-                >
-                  {t('rogueDhcp.allowServer')}
-                </Button>
-              ) : null}
-            </li>
-          ))}
-          {servers.length > MAX_LISTED ? (
-            <li className="caption text-text-muted">
-              {t('rogueDhcp.moreFound', { count: servers.length - MAX_LISTED })}
-            </li>
-          ) : null}
-        </ul>
-      )}
-    </div>
-  );
-}
-
 export function RogueDhcpSettings(): JSX.Element {
   const { t } = useTranslation('settings');
   const { canWrite } = useRole();
   const config = useRogueDhcpConfig();
   const { mutateAsync, isPending } = useSaveRogueDhcp();
   const [draft, setDraft] = useState<RogueDhcpSettingsUpdate | null>(null);
+  const [rejected, setRejected] = useState<OfferingDevice[]>([]);
   const [server, setServer] = useState('');
   const [serverError, setServerError] = useState<string | null>(null);
+  const [hardware, setHardware] = useState('');
+  const [hardwareError, setHardwareError] = useState<string | null>(null);
   const action = useApiActionError([draft]);
 
   const saved = config.data;
@@ -152,6 +72,8 @@ export function RogueDhcpSettings(): JSX.Element {
   const change = (next: Partial<RogueDhcpSettingsUpdate>): void =>
     setDraft({ enabled, knownServers, alertOnDetection, ...next });
 
+  const decisions = { known: knownServers, rejected };
+  const undecidedServers = undecided(decisions);
   const locked = !canWrite || !saved || isPending;
   const readOnlyReason = canWrite ? undefined : t('rogueDhcp.readOnly');
 
@@ -161,12 +83,19 @@ export function RogueDhcpSettings(): JSX.Element {
       setServerError(t('rogueDhcp.invalidServer'));
       return;
     }
-    if (knownServers.includes(ip)) {
+    if (knownServers.some((known) => known.address === ip)) {
       setServerError(t('rogueDhcp.duplicateServer'));
       return;
     }
-    change({ knownServers: [...knownServers, ip] });
+    const macs = hardware.split(/[\s,;]+/).filter(Boolean);
+    const hardwareAddresses = macs.map(parseMac).filter((mac) => mac !== null);
+    if (hardwareAddresses.length < macs.length) {
+      setHardwareError(t('rogueDhcp.invalidHardware'));
+      return;
+    }
+    change({ knownServers: [...knownServers, { address: ip, hardwareAddresses }] });
     setServer('');
+    setHardware('');
   };
 
   const save = async (): Promise<void> => {
@@ -175,6 +104,7 @@ export function RogueDhcpSettings(): JSX.Element {
     );
     if (outcome.ok) {
       setDraft(null);
+      setRejected([]);
     }
   };
 
@@ -192,9 +122,17 @@ export function RogueDhcpSettings(): JSX.Element {
       <div className="stack-sm">
         <p className="caption text-text-muted">{t('rogueDhcp.description')}</p>
         <DetectionState iface={saved?.interface ?? ''} />
-        <FoundServers
-          knownServers={knownServers}
-          onAdd={locked ? undefined : (ip): void => change({ knownServers: [...knownServers, ip] })}
+        <RogueDhcpFound
+          saved={saved?.knownServers ?? []}
+          decisions={decisions}
+          onChange={
+            locked
+              ? undefined
+              : (next): void => {
+                  change({ knownServers: next.known });
+                  setRejected(next.rejected);
+                }
+          }
         />
 
         <Tooltip text={readOnlyReason}>
@@ -224,15 +162,22 @@ export function RogueDhcpSettings(): JSX.Element {
 
         {knownServers.length > 0 ? (
           <ul className="stack-sm" data-testid="rogue-dhcp-known">
-            {knownServers.map((ip) => (
+            {knownServers.map(({ address: ip, hardwareAddresses }) => (
               <li key={ip} className={ROW}>
-                <span className="body-small text-text-primary">{ip}</span>
+                <div>
+                  <p className="body-small text-text-primary">{ip}</p>
+                  <p className="caption text-text-muted">
+                    {hardwareAddresses.length > 0
+                      ? hardwareAddresses.join(', ')
+                      : t('rogueDhcp.addressOnly')}
+                  </p>
+                </div>
                 {canWrite ? (
                   <Button
                     variant="destructive"
                     size="sm"
                     onClick={(): void =>
-                      change({ knownServers: knownServers.filter((known) => known !== ip) })
+                      change({ knownServers: knownServers.filter((known) => known.address !== ip) })
                     }
                     disabled={locked}
                     aria-label={t('rogueDhcp.removeServerNamed', { ip })}
@@ -264,14 +209,39 @@ export function RogueDhcpSettings(): JSX.Element {
                 />
               )}
             </FormField>
+            <FormField
+              id="rogue-dhcp-hardware"
+              label={t('rogueDhcp.hardware')}
+              hint={t('rogueDhcp.hardwareHelp')}
+              error={hardwareError}
+            >
+              {(control) => (
+                <Input
+                  {...control}
+                  type="text"
+                  value={hardware}
+                  disabled={locked}
+                  placeholder="02:00:5e:10:00:01"
+                  onChange={(event): void => {
+                    setHardware(event.target.value);
+                    setHardwareError(null);
+                  }}
+                />
+              )}
+            </FormField>
             <Button variant="secondary" onClick={addServer} disabled={locked} className="w-full">
               {t('rogueDhcp.addServer')}
             </Button>
+            {undecidedServers.length > 0 ? (
+              <Alert tone="warning" data-testid="rogue-dhcp-undecided">
+                {t('rogueDhcp.undecided', { ip: undecidedServers.join(', ') })}
+              </Alert>
+            ) : null}
             <ApiActionError error={action.error} data-testid="rogue-dhcp-action-error" />
             <Button
               variant="primary"
               onClick={(): void => void save()}
-              disabled={locked || draft === null}
+              disabled={locked || draft === null || undecidedServers.length > 0}
               loading={isPending}
               className="w-full"
               data-testid="rogue-dhcp-save"

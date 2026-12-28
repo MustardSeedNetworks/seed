@@ -940,7 +940,7 @@ func TestRogueDetectorRecordDetectedServer(t *testing.T) {
 	t.Run("add new server", func(t *testing.T) {
 		config := &dhcp.RogueDetectorConfig{
 			Interface:        "eth0",
-			KnownServers:     []string{"192.168.1.1"},
+			KnownServers:     dhcp.KnownAddresses("192.168.1.1"),
 			AlertOnDetection: false, // Suppress alerts in tests
 		}
 		rd := dhcp.NewRogueDetector(config)
@@ -968,7 +968,7 @@ func TestRogueDetectorRecordDetectedServer(t *testing.T) {
 	t.Run("add authorized server", func(t *testing.T) {
 		config := &dhcp.RogueDetectorConfig{
 			Interface:        "eth0",
-			KnownServers:     []string{"192.168.1.1"},
+			KnownServers:     dhcp.KnownAddresses("192.168.1.1"),
 			AlertOnDetection: false,
 		}
 		rd := dhcp.NewRogueDetector(config)
@@ -997,22 +997,6 @@ func TestRogueDetectorRecordDetectedServer(t *testing.T) {
 		}
 		if servers[0].OfferCount != 3 {
 			t.Errorf("OfferCount = %d, want 3", servers[0].OfferCount)
-		}
-	})
-
-	t.Run("update MAC if initially empty", func(t *testing.T) {
-		rd := dhcp.NewRogueDetector(nil)
-
-		// Add server without MAC
-		rd.AddNewServer("192.168.1.100", "", time.Now())
-
-		// Update with MAC
-		server, _ := rd.GetDetectedServer("192.168.1.100")
-		rd.UpdateExistingServer(server, "aa:bb:cc:dd:ee:ff", time.Now())
-
-		updatedServer, _ := rd.GetDetectedServer("192.168.1.100")
-		if updatedServer.MAC != "aa:bb:cc:dd:ee:ff" {
-			t.Errorf("MAC = %q, want %q", updatedServer.MAC, "aa:bb:cc:dd:ee:ff")
 		}
 	})
 }
@@ -1179,7 +1163,7 @@ func TestRogueServerFields(t *testing.T) {
 func TestRogueDetectorConfigFields(t *testing.T) {
 	config := dhcp.RogueDetectorConfig{
 		Interface:        "eth0",
-		KnownServers:     []string{"192.168.1.1", "192.168.1.2"},
+		KnownServers:     dhcp.KnownAddresses("192.168.1.1", "192.168.1.2"),
 		AlertOnDetection: true,
 	}
 
@@ -1280,7 +1264,7 @@ func TestParseLeaseLineRouterEmptyAfter(t *testing.T) {
 func TestRogueDetectorSetInterfaceWhileNotRunning(t *testing.T) {
 	config := &dhcp.RogueDetectorConfig{
 		Interface:        "eth0",
-		KnownServers:     []string{},
+		KnownServers:     dhcp.KnownAddresses(),
 		AlertOnDetection: false,
 	}
 	rd := dhcp.NewRogueDetector(config)
@@ -1326,51 +1310,6 @@ func TestRogueDetectorRecordDetectedServerMultipleCalls(t *testing.T) {
 	}
 	if servers[0].OfferCount != 5 {
 		t.Errorf("OfferCount = %d, want 5", servers[0].OfferCount)
-	}
-}
-
-// TestUpdateExistingServerMAC tests that MAC is updated when initially empty.
-func TestUpdateExistingServerMAC(t *testing.T) {
-	rd := dhcp.NewRogueDetector(nil)
-
-	// Add server with empty MAC
-	now := time.Now()
-	rd.AddNewServer("192.168.1.100", "", now)
-
-	// Get the server and update with MAC
-	server, exists := rd.GetDetectedServer("192.168.1.100")
-	if !exists {
-		t.Fatal("server not found")
-	}
-
-	rd.UpdateExistingServer(server, "aa:bb:cc:dd:ee:ff", now.Add(time.Second))
-
-	// Verify MAC was updated
-	updatedServer, _ := rd.GetDetectedServer("192.168.1.100")
-	if updatedServer.MAC != "aa:bb:cc:dd:ee:ff" {
-		t.Errorf("MAC = %q, want %q", updatedServer.MAC, "aa:bb:cc:dd:ee:ff")
-	}
-	if updatedServer.OfferCount != 2 {
-		t.Errorf("OfferCount = %d, want 2", updatedServer.OfferCount)
-	}
-}
-
-// TestUpdateExistingServerMACNotOverwritten tests that existing MAC is not overwritten.
-func TestUpdateExistingServerMACNotOverwritten(t *testing.T) {
-	rd := dhcp.NewRogueDetector(nil)
-
-	// Add server with MAC
-	now := time.Now()
-	rd.AddNewServer("192.168.1.100", "original:mac:addr:01:02:03", now)
-
-	// Get the server and try to update with different MAC
-	server, _ := rd.GetDetectedServer("192.168.1.100")
-	rd.UpdateExistingServer(server, "new:mac:addr:04:05:06", now.Add(time.Second))
-
-	// Original MAC should be preserved
-	updatedServer, _ := rd.GetDetectedServer("192.168.1.100")
-	if updatedServer.MAC != "original:mac:addr:01:02:03" {
-		t.Errorf("MAC = %q, should be preserved as %q", updatedServer.MAC, "original:mac:addr:01:02:03")
 	}
 }
 
@@ -1458,7 +1397,7 @@ func TestLeaseFieldMappingFields(t *testing.T) {
 func TestRogueDetectorStartWithInvalidInterface(t *testing.T) {
 	config := &dhcp.RogueDetectorConfig{
 		Interface:        "invalid_nonexistent_interface_xyz",
-		KnownServers:     []string{},
+		KnownServers:     dhcp.KnownAddresses(),
 		AlertOnDetection: false,
 	}
 	rd := dhcp.NewRogueDetector(config)
@@ -1626,7 +1565,7 @@ func TestSetInterfaceCoverage(t *testing.T) {
 func TestAddNewServerWithAlert(t *testing.T) {
 	config := &dhcp.RogueDetectorConfig{
 		Interface:        "eth0",
-		KnownServers:     []string{"192.168.1.1"},
+		KnownServers:     dhcp.KnownAddresses("192.168.1.1"),
 		AlertOnDetection: true, // Enable alerts
 	}
 	rd := dhcp.NewRogueDetector(config)
@@ -1677,7 +1616,7 @@ func TestStartLockedBranches(t *testing.T) {
 func TestSetInterfaceRogueDetectorNotRunning(t *testing.T) {
 	config := &dhcp.RogueDetectorConfig{
 		Interface:        "eth0",
-		KnownServers:     []string{},
+		KnownServers:     dhcp.KnownAddresses(),
 		AlertOnDetection: false,
 	}
 	rd := dhcp.NewRogueDetector(config)
@@ -1808,7 +1747,7 @@ func TestNewMonitorInitialization(t *testing.T) {
 func TestRogueDetectorConfigCopy(t *testing.T) {
 	original := &dhcp.RogueDetectorConfig{
 		Interface:        "eth0",
-		KnownServers:     []string{"192.168.1.1"},
+		KnownServers:     dhcp.KnownAddresses("192.168.1.1"),
 		AlertOnDetection: true,
 	}
 	rd := dhcp.NewRogueDetector(original)
@@ -1818,7 +1757,7 @@ func TestRogueDetectorConfigCopy(t *testing.T) {
 
 	// Modify the copy
 	copy1.Interface = "modified"
-	copy1.KnownServers = append(copy1.KnownServers, "10.0.0.1")
+	copy1.KnownServers = append(copy1.KnownServers, dhcp.KnownServer{Address: "10.0.0.1"})
 
 	// Get another copy - should not be affected
 	copy2 := rd.GetConfig()

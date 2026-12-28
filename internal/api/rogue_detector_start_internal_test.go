@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"path/filepath"
@@ -227,20 +228,39 @@ func TestRogueDetectorStatusSaysWhyItDoesNotRun(t *testing.T) {
 	}
 }
 
-func TestKnownDHCPServersAreIPv4Addresses(t *testing.T) {
+func TestKnownDHCPServersAreChecked(t *testing.T) {
 	s := rogueServer(t, false)
 	put := func(body string) *httptest.ResponseRecorder {
 		w := httptest.NewRecorder()
 		s.handleRogueDHCPConfig(w, httptest.NewRequest(http.MethodPut, "/", strings.NewReader(body)))
 		return w
 	}
-	require.Equal(t, http.StatusOK, put(`{"knownServers":["192.0.2.1"]}`).Code)
-	for _, server := range []string{"", "router", "192.0.2", "2001:db8::1"} {
-		w := put(`{"enabled":true,"knownServers":["192.0.2.2","` + server + `"]}`)
-		require.Equal(t, http.StatusBadRequest, w.Code, "%q: %s", server, w.Body)
-		require.Contains(t, w.Body.String(), "number 2")
+	require.Equal(t, http.StatusOK, put(`{"knownServers":[{"address":"192.0.2.1",`+
+		`"hardwareAddresses":["02-00-00-00-00-AB","02:00:00:00:00:ab"]}]}`).Code)
+	macs := func(n int) string {
+		list := make([]string, n)
+		for i := range list {
+			list[i] = fmt.Sprintf(`"02:00:00:00:00:%02x"`, i)
+		}
+		return strings.Join(list, ",")
 	}
-	require.Equal(t, []string{"192.0.2.1"}, s.config.DHCP.RogueDetection.KnownServers)
+	for name, server := range map[string]string{
+		"empty":            `{"address":""}`,
+		"name":             `{"address":"router"}`,
+		"short":            `{"address":"192.0.2"}`,
+		"IPv6":             `{"address":"2001:db8::1"}`,
+		"twice":            `{"address":"192.0.2.2"}`,
+		"no hardware":      `{"address":"192.0.2.3","hardwareAddresses":["router"]}`,
+		"longer hardware":  `{"address":"192.0.2.3","hardwareAddresses":["02:00:00:00:00:00:00:01"]}`,
+		"too many devices": `{"address":"192.0.2.3","hardwareAddresses":[` + macs(dhcp.MaxServerDevices+1) + `]}`,
+	} {
+		w := put(`{"enabled":true,"knownServers":[{"address":"192.0.2.2"},` + server + `]}`)
+		require.Equal(t, http.StatusBadRequest, w.Code, "%s: %s", name, w.Body)
+		require.Contains(t, w.Body.String(), "number 2", name)
+	}
+	require.Equal(t, []config.KnownDHCPServer{
+		{Address: "192.0.2.1", HardwareAddresses: []string{"02:00:00:00:00:ab"}},
+	}, s.config.DHCP.RogueDetection.KnownServers)
 	require.False(t, s.config.DHCP.RogueDetection.Enabled)
 	require.Equal(t, http.StatusOK, put(`{"knownServers":[]}`).Code)
 	require.Empty(t, s.rogueDetector().GetConfig().KnownServers)

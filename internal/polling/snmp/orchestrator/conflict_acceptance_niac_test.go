@@ -209,7 +209,7 @@ func TestNIACRogueDHCP(t *testing.T) {
 	opener := pcap.New()
 	quiet := time.Duration(targets.QuietSeconds) * time.Second
 	rogue := dhcp.NewRogueDetector(&dhcp.RogueDetectorConfig{
-		Interface: targets.Interface, KnownServers: []string{targets.Authorized}, AlertOnDetection: true,
+		Interface: targets.Interface, KnownServers: []dhcp.KnownServer{{Address: targets.Authorized}}, AlertOnDetection: true,
 	}, dhcp.WithCapture(opener), dhcp.WithQuietWindow(quiet))
 	rogue.SetListener(rogues)
 	if err = rogue.Start(); err != nil {

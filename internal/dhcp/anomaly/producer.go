@@ -1,6 +1,7 @@
 package dhcpanomaly
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -22,6 +23,9 @@ const (
 	// EvidenceServers is the listed rogue servers' addresses, most credible
 	// first, comma-separated.
 	EvidenceServers = "servers"
+	// EvidenceDevices is the devices behind the finding, each as its address, a
+	// slash and its hardware address, comma-separated. A restart reads it back.
+	EvidenceDevices = "devices"
 	// EvidenceTotal is how many rogue servers offer, listed or not.
 	EvidenceTotal = "total"
 )
@@ -40,7 +44,8 @@ var errNilCoordinator = errors.New("dhcpanomaly: nil coordinator")
 
 // Producer keeps one rogue DHCP anomaly per capture interface open while any
 // rogue server offers there, folds every further server into its evidence,
-// and resolves it once every server in it has stopped.
+// and resolves it once every server in it has stopped. It keeps a second one
+// open while several devices offer as one known server.
 //
 // After a restart the Coordinator restores the anomalies still open, and
 // Restore hands their servers back to the detector: a rogue that keeps
@@ -55,8 +60,13 @@ type Producer struct {
 	// iface is the interface the open anomaly is about, kept so it still
 	// resolves if the detector moves to another interface.
 	iface   string
-	servers map[string]dhcp.RogueServer
+	servers map[serverDevice]dhcp.RogueServer
+	// sharedIface is the interface of the open anomaly about shared addresses,
+	// empty with none open.
+	sharedIface string
 }
+
+type serverDevice struct{ ip, mac string }
 
 var _ dhcp.RogueListener = (*Producer)(nil)
 
@@ -69,35 +79,73 @@ func New(coord *anomaly.Coordinator, iface func() string, logger *slog.Logger) (
 	if logger == nil {
 		logger = slog.Default()
 	}
-	return &Producer{coord: coord, logger: logger, captureIface: iface, servers: make(map[string]dhcp.RogueServer)}, nil
+	return &Producer{
+		coord: coord, logger: logger, captureIface: iface,
+		servers: make(map[serverDevice]dhcp.RogueServer),
+	}, nil
 }
 
-// Restore takes up the anomaly left open on the capture interface before a
-// restart and returns the servers in its evidence, for the detector to watch.
+// Restore takes up the anomalies left open on the capture interface before a
+// restart and returns the devices in their evidence, for the detector to watch.
 // It resolves one left open on any other interface, or on every interface when
 // watching is false: nothing could ever report that rogue gone.
-func (p *Producer) Restore(watching bool) []string {
+func (p *Producer) Restore(watching bool) ([]dhcp.RogueServer, []dhcp.SharedAddress) {
 	ctx, cancel := context.WithTimeout(context.Background(), writeTimeout)
 	defer cancel()
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	iface := p.captureIface()
-	var restored []string
-	for _, a := range p.coord.OpenOf(DefRogueServer) {
-		if watching && a.Subject == subject(iface) && a.Evidence[EvidenceServers] != "" {
-			p.iface = iface
-			restored = strings.Split(a.Evidence[EvidenceServers], ",")
-			p.coord.KeepRestored(DefRogueServer, a.Subject)
-			continue
+	take := func(def string) []serverDevice {
+		var devices []serverDevice
+		for _, a := range p.coord.OpenOf(def) {
+			found := readDevices(a.Evidence[EvidenceDevices])
+			if watching && a.Subject == subject(iface) && len(found) > 0 {
+				devices = found
+				p.coord.KeepRestored(def, a.Subject)
+				continue
+			}
+			if _, err := p.coord.ResolveInstance(ctx, def, a.Subject, time.Now().UTC()); err != nil {
+				p.logger.WarnContext(ctx, "DHCP anomaly resolve failed", "interface", a.Subject.ID, "error", err)
+			}
 		}
-		if _, err := p.coord.ResolveInstance(ctx, DefRogueServer, a.Subject, time.Now().UTC()); err != nil {
-			p.logger.WarnContext(ctx, "rogue DHCP anomaly resolve failed", "interface", a.Subject.ID, "error", err)
+		return devices
+	}
+	var rogues []dhcp.RogueServer
+	for _, d := range take(DefRogueServer) {
+		p.iface = iface
+		server := dhcp.RogueServer{IP: d.ip, MAC: d.mac}
+		p.servers[d] = server
+		rogues = append(rogues, server)
+	}
+	var shared []dhcp.SharedAddress
+	for _, d := range take(DefSharedAddress) {
+		p.sharedIface = iface
+		if n := len(shared); n == 0 || shared[n-1].IP != d.ip {
+			shared = append(shared, dhcp.SharedAddress{IP: d.ip})
+		}
+		last := &shared[len(shared)-1]
+		last.MACs = append(last.MACs, d.mac)
+	}
+	return rogues, shared
+}
+
+// writeDevices is the evidence that readDevices reads.
+func writeDevices(devices []serverDevice) string {
+	out := make([]string, len(devices))
+	for i, d := range devices {
+		out[i] = d.ip + "/" + d.mac
+	}
+	return strings.Join(out, ",")
+}
+
+func readDevices(evidence string) []serverDevice {
+	var devices []serverDevice
+	for entry := range strings.SplitSeq(evidence, ",") {
+		if ip, mac, ok := strings.Cut(entry, "/"); ok {
+			devices = append(devices, serverDevice{ip, mac})
 		}
 	}
-	for _, ip := range restored {
-		p.servers[ip] = dhcp.RogueServer{IP: ip}
-	}
-	return restored
+	return devices
 }
 
 // OnRogueDetected implements dhcp.RogueListener: the interface's first rogue
@@ -110,7 +158,7 @@ func (p *Producer) OnRogueDetected(server dhcp.RogueServer) {
 	if len(p.servers) == 0 {
 		p.iface = p.captureIface()
 	}
-	p.servers[server.IP] = server
+	p.servers[serverDevice{server.IP, server.MAC}] = server
 	if err := p.observe(ctx, server.LastSeen); err != nil {
 		p.logger.WarnContext(ctx, "rogue DHCP anomaly persist failed",
 			"interface", p.iface, "server", server.IP, "error", err)
@@ -124,20 +172,83 @@ func (p *Producer) OnRogueResolved(server dhcp.RogueServer) {
 	defer cancel()
 	p.mu.Lock()
 	defer p.mu.Unlock()
-	if _, tracked := p.servers[server.IP]; !tracked {
+	key := serverDevice{server.IP, server.MAC}
+	if _, tracked := p.servers[key]; !tracked {
 		return
 	}
-	delete(p.servers, server.IP)
+	delete(p.servers, key)
 	now := time.Now().UTC()
 	var err error
 	if len(p.servers) == 0 {
-		_, err = p.coord.ResolveSubject(ctx, subject(p.iface), now)
+		_, err = p.coord.ResolveInstance(ctx, DefRogueServer, subject(p.iface), now)
 	} else {
 		err = p.observe(ctx, now)
 	}
 	if err != nil {
 		p.logger.WarnContext(ctx, "rogue DHCP anomaly resolve failed",
 			"interface", p.iface, "server", server.IP, "error", err)
+	}
+}
+
+// OnSharedAddresses implements dhcp.RogueListener: the anomaly about them is
+// open while there is one, with all of them in its evidence.
+func (p *Producer) OnSharedAddresses(shared []dhcp.SharedAddress) {
+	ctx, cancel := context.WithTimeout(context.Background(), writeTimeout)
+	defer cancel()
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	now := time.Now().UTC()
+	var err error
+	switch {
+	case len(shared) > 0:
+		if p.sharedIface == "" {
+			p.sharedIface = p.captureIface()
+		}
+		err = errors.Join(p.coord.Observe(ctx, sharedDetection(p.sharedIface, shared), now), p.coord.Flush(ctx))
+	case p.sharedIface != "":
+		_, err = p.coord.ResolveInstance(ctx, DefSharedAddress, subject(p.sharedIface), now)
+		p.sharedIface = ""
+	}
+	if err != nil {
+		p.logger.WarnContext(ctx, "shared DHCP server address persist failed", "interface", p.sharedIface, "error", err)
+	}
+}
+
+// sharedDetection is the anomaly for the shared addresses on iface. It names at
+// most MaxListedServers of them.
+func sharedDetection(iface string, shared []dhcp.SharedAddress) anomaly.Detection {
+	listed := shared[:min(len(shared), MaxListedServers)]
+	addrs := make([]string, 0, len(listed))
+	names := make([]string, 0, len(listed)+1)
+	var devices []serverDevice
+	for _, s := range listed {
+		count := strconv.Itoa(len(s.MACs))
+		if len(s.MACs) >= dhcp.MaxServerDevices {
+			count += " or more"
+		}
+		addrs = append(addrs, s.IP)
+		names = append(names, fmt.Sprintf("%s devices as %s (MAC %s)", count, s.IP, strings.Join(s.MACs, ", ")))
+		for _, mac := range s.MACs {
+			devices = append(devices, serverDevice{s.IP, mac})
+		}
+	}
+	if more := len(shared) - len(listed); more > 0 {
+		names = append(names, fmt.Sprintf("and %d more addresses", more))
+	}
+	return anomaly.Detection{
+		DefKey:  DefSharedAddress,
+		Subject: subject(iface),
+		Source:  anomaly.SourceWired,
+		Evidence: map[string]string{
+			anomaly.EvidenceFinding: fmt.Sprintf(
+				"Several devices offered addresses as one known DHCP server on %s: %s.",
+				iface, strings.Join(names, "; "),
+			),
+			anomaly.EvidenceTarget: iface,
+			EvidenceServers:        strings.Join(addrs, ","),
+			EvidenceDevices:        writeDevices(devices),
+			EvidenceTotal:          strconv.Itoa(len(shared)),
+		},
 	}
 }
 
@@ -157,10 +268,17 @@ func detection(iface string, servers []dhcp.RogueServer) anomaly.Detection {
 	listed := servers[:min(len(servers), MaxListedServers)]
 	addrs := make([]string, 0, len(listed))
 	names := make([]string, 0, len(listed))
+	devices := make([]serverDevice, 0, len(listed))
 	for _, s := range listed {
-		addrs = append(addrs, s.IP)
+		if !slices.Contains(addrs, s.IP) {
+			addrs = append(addrs, s.IP)
+		}
+		devices = append(devices, serverDevice{s.IP, s.MAC})
 		name := s.IP
-		if s.MAC != "" {
+		switch {
+		case s.KnownAddress:
+			name = fmt.Sprintf("%s (MAC %s, not the hardware address on the list)", s.IP, cmp.Or(s.MAC, "unknown"))
+		case s.MAC != "":
 			name = fmt.Sprintf("%s (MAC %s)", s.IP, s.MAC)
 		}
 		names = append(names, name)
@@ -182,6 +300,7 @@ func detection(iface string, servers []dhcp.RogueServer) anomaly.Detection {
 			anomaly.EvidenceFinding: finding,
 			anomaly.EvidenceTarget:  iface,
 			EvidenceServers:         strings.Join(addrs, ","),
+			EvidenceDevices:         writeDevices(devices),
 			EvidenceTotal:           strconv.Itoa(len(servers)),
 		},
 	}
@@ -206,7 +325,7 @@ func byEvidence(a, b dhcp.RogueServer) int {
 	case !a.FirstSeen.Equal(b.FirstSeen):
 		return a.FirstSeen.Compare(b.FirstSeen)
 	default:
-		return compareIP(a.IP, b.IP)
+		return cmp.Or(compareIP(a.IP, b.IP), strings.Compare(a.MAC, b.MAC))
 	}
 }
 

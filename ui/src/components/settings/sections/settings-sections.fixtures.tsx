@@ -405,7 +405,7 @@ export const API_GET_BODIES: Record<string, unknown> = {
   },
   '/api/v1/telemetry/dhcp/rogue/config': {
     enabled: true,
-    knownServers: ['192.0.2.1'],
+    knownServers: [{ address: '192.0.2.1', hardwareAddresses: [] }],
     alertOnDetection: true,
     interface: 'eth0',
   },
@@ -419,6 +419,7 @@ export const API_GET_BODIES: Record<string, unknown> = {
         lastSeen: '2026-12-27T08:05:00Z',
         offerCount: 3,
         isAuthorized: false,
+        isShared: false,
       },
     ],
     rogueCount: 1,

@@ -24,6 +24,9 @@
         },
         "isAuthorized": {
           "type": "boolean"
+        },
+        "isShared": {
+          "type": "boolean"
         }
       },
       "additionalProperties": false,
@@ -34,7 +37,8 @@
         "firstSeen",
         "lastSeen",
         "offerCount",
-        "isAuthorized"
+        "isAuthorized",
+        "isShared"
       ]
     },
     "RogueServersResponse": {

@@ -126,7 +126,7 @@ func (s *Server) initCaptureServices(cfg *config.Config) {
 	s.dhcpMon = dhcp.NewMonitor(s.currentInterface(), dhcp.WithCapture(captureOpener))
 	s.rogueDet = dhcp.NewRogueDetector(&dhcp.RogueDetectorConfig{
 		Interface:        s.currentInterface(),
-		KnownServers:     cfg.DHCP.RogueDetection.KnownServers,
+		KnownServers:     app.KnownDHCPServers(cfg.DHCP.RogueDetection.KnownServers),
 		AlertOnDetection: cfg.DHCP.RogueDetection.AlertOnDetection,
 	}, dhcp.WithCapture(captureOpener))
 }

@@ -205,16 +205,61 @@ func TestProducerRestoresOpenAnomalies(t *testing.T) {
 	before.OnRogueDetected(rogue("10.0.0.7", 1, false))
 
 	after := start("eth0")
-	require.ElementsMatch(t, []string{"10.0.0.7", "10.0.0.9"}, after.Restore(true))
+	const mac = "02:00:00:00:00:09"
+	rogues, shared := after.Restore(true)
+	require.ElementsMatch(t, []dhcp.RogueServer{{IP: "10.0.0.7", MAC: mac}, {IP: "10.0.0.9", MAC: mac}}, rogues)
+	require.Empty(t, shared)
 	require.Equal(t, []string{id("eth1")}, p.resolved)
-	after.OnRogueResolved(dhcp.RogueServer{IP: "10.0.0.7"})
+	after.OnRogueResolved(dhcp.RogueServer{IP: "10.0.0.7", MAC: mac})
 	require.Contains(t, p.active, id("eth0"))
-	after.OnRogueResolved(dhcp.RogueServer{IP: "10.0.0.9"})
+	after.OnRogueResolved(dhcp.RogueServer{IP: "10.0.0.9", MAC: mac})
 	require.Equal(t, []string{id("eth1"), id("eth0")}, p.resolved)
 	require.Empty(t, p.active)
 	require.Len(t, p.raised, 2)
 
 	start("eth0").OnRogueDetected(rogue("10.0.0.9", 1, false))
-	require.Empty(t, start("eth0").Restore(false))
+	rogues, _ = start("eth0").Restore(false)
+	require.Empty(t, rogues)
 	require.Empty(t, p.active, "nothing watches the interface once detection is off")
+}
+
+// Two devices on one known address are a warning of their own, which ends
+// without touching a rogue's, and which a restart takes up.
+func TestSharedAddressIsAWarningOfItsOwn(t *testing.T) {
+	t.Parallel()
+	p := &platform{active: map[string]anomaly.Record{}}
+	cat, err := anomaly.NewCatalog(dhcpanomaly.Defs()...)
+	require.NoError(t, err)
+	coord := anomaly.NewCoordinator(anomaly.NewEngine(cat), p)
+	coord.SetAlertSink(p)
+	start := func() *dhcpanomaly.Producer {
+		producer, newErr := dhcpanomaly.New(coord, func() string { return "eth0" }, nil)
+		require.NoError(t, newErr)
+		return producer
+	}
+	id := func(def string) string {
+		return anomaly.RecordID(def, anomaly.SubjectRef{Kind: anomaly.SubjectInterface, ID: "eth0"})
+	}
+	addresses := []dhcp.SharedAddress{
+		{IP: "192.0.2.1", MACs: []string{"02:00:00:00:00:01", "02:00:00:00:00:02"}},
+		{IP: "192.0.2.2", MACs: []string{"02:00:00:00:00:03", "02:00:00:00:00:04"}},
+	}
+	before := start()
+	before.OnRogueDetected(rogue("10.0.0.9", 1, false))
+	before.OnSharedAddresses(addresses)
+	require.Equal(t, []string{id(dhcpanomaly.DefRogueServer), id(dhcpanomaly.DefSharedAddress)}, p.raised)
+	rec := p.active[id(dhcpanomaly.DefSharedAddress)].Anomaly
+	require.Equal(t, anomaly.SeverityWarning, rec.Severity)
+	require.Equal(t, "Several devices offered addresses as one known DHCP server on eth0: "+
+		"2 devices as 192.0.2.1 (MAC 02:00:00:00:00:01, 02:00:00:00:00:02); "+
+		"2 devices as 192.0.2.2 (MAC 02:00:00:00:00:03, 02:00:00:00:00:04).", rec.Evidence[anomaly.EvidenceFinding])
+
+	after := start()
+	rogues, shared := after.Restore(true)
+	require.Len(t, rogues, 1)
+	require.Equal(t, addresses, shared)
+	after.OnRogueResolved(rogues[0])
+	require.Equal(t, []string{id(dhcpanomaly.DefRogueServer)}, p.resolved)
+	after.OnSharedAddresses(nil)
+	require.Empty(t, p.active)
 }

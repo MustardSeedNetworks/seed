@@ -58,9 +58,15 @@ test('an operator turns the detection on, sees what it finds and turns it off', 
   const found = section.getByTestId('rogue-dhcp-found').getByRole('listitem');
   const row = found.filter({ hasText: `${server} (` });
   await expect(row).toContainText('not in your list', { timeout: 30_000 });
-  await row.getByRole('button', { name: `Add ${server} to the known servers` }).click();
+  await row
+    .getByRole('button', {
+      name: new RegExp(
+        `^Add ${server.replaceAll('.', String.raw`\.`)} with .* to the known servers$`,
+      ),
+    })
+    .click();
   await section.getByTestId('rogue-dhcp-save').click();
-  await expect(row).toContainText('(address in your list)');
+  await expect(row).toContainText('(in your list)');
 
   section = await openRogueDhcp(page);
   await expect(section.getByTestId('rogue-dhcp-state')).toContainText('The detection runs on lo');

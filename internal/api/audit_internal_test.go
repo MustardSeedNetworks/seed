@@ -72,7 +72,7 @@ func auditCases() []auditCase {
 		},
 		{
 			name: "rogue dhcp", method: http.MethodPut, path: "/api/v1/telemetry/dhcp/rogue/config",
-			body:   `{"enabled":true,"knownServers":["192.0.2.53"],"alertOnDetection":true}`,
+			body:   `{"enabled":true,"knownServers":[{"address":"192.0.2.53"}],"alertOnDetection":true}`,
 			action: "config.rogue_dhcp.updated", resourceID: "rogue-dhcp",
 		},
 		{
