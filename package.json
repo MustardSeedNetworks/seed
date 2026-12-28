@@ -23,7 +23,7 @@
     "build-storybook": "cd ui && npm run build-storybook"
   },
   "devDependencies": {
-    "typescript": "7.0.2"
+    "typescript": "7.1.2"
   },
   "overrides": {
     "fast-uri": "4.2.4",
