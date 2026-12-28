@@ -226,7 +226,7 @@ export function TargetForm({ mode, initial, onSubmit, onCancel }: TargetFormProp
           <Checkbox
             checked={form.enabled}
             onChange={(checked): void => update('enabled', checked)}
-            label={t('pollingTargets.enabledHint')}
+            label={t('pollingTargets.labelEnabled')}
           />
           {/* Read-only: the chain is the server's, and a form that retypes
               the server's default is the mirror this row exists to remove.

@@ -93,8 +93,8 @@ func TestTheMonitorTimesThisComputersOwnExchange(t *testing.T) {
 			start := time.Now()
 			opener := &capturetest.ReplayOpener{LinkType: layers.LinkTypeEthernet}
 			// The last frame is one that every case ends with: once it is recorded, the
-			// others are too.
-			last := message{layers.DHCPMsgTypeRequest, 0, own}
+			// others are too. No case has a message at its time.
+			last := message{layers.DHCPMsgTypeRequest, 2000 * ms, own}
 			for _, m := range tt.messages {
 				opener.Frames = append(opener.Frames, frame(t, start, m))
 			}
@@ -110,7 +110,7 @@ func TestTheMonitorTimesThisComputersOwnExchange(t *testing.T) {
 			require.Eventually(t, func() bool {
 				monitor.mu.RLock()
 				defer monitor.mu.RUnlock()
-				return len(monitor.transactions) == 1 && monitor.transactions[7].Started.Equal(start)
+				return len(monitor.transactions) == 1 && monitor.transactions[7].Started.Equal(start.Add(last.after))
 			}, 5*time.Second, ms)
 			got := monitor.GetLastTiming()
 			if tt.want == nil {
@@ -122,6 +122,7 @@ func TestTheMonitorTimesThisComputersOwnExchange(t *testing.T) {
 			tt.want.At = got.At
 			require.Equal(t, tt.want, got)
 
+			opener.Frames = nil // eth1 has not seen the exchange
 			require.NoError(t, monitor.SetInterface("eth1"))
 			require.Nil(t, monitor.GetLastTiming(), "measured on the interface before")
 		})

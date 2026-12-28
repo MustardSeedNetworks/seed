@@ -6,6 +6,7 @@
 import { cleanup, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
+import { LicenseProvider } from '../contexts/LicenseContext';
 import { type CurrentUser, RoleProvider } from '../contexts/RoleContext';
 import type { PollingTargetResponse } from '../types/generated/polling-target-response';
 import type { SNMPWalkResponse } from '../types/generated/snmp-walk-response';
@@ -101,7 +102,8 @@ let targets: PollingTargetResponse[] = [
 
 const mockRemoveElsewhere = vi.fn<(ids: string[]) => Promise<void>>();
 const mockAskEverywhere = vi.fn<(id: string) => Promise<void>>();
-let license = { limit: 0, pastLimit: 0 };
+let license = { limit: 0, pastLimit: 0, needed: false };
+const licenseStatus = {};
 const mockPoll = vi.fn<(id: string) => Promise<PollingTargetResponse>>();
 const mockRemove = vi.fn<(id: string) => Promise<void>>();
 const mockWalk = vi.fn<(id: string, oid: string) => Promise<SNMPWalkResponse>>();
@@ -124,6 +126,7 @@ vi.mock('../hooks/usePollingTargets', () => ({
 const mockGet = vi.fn<(path: string) => Promise<unknown>>();
 vi.mock('../api/client', () => ({
   api: { get: (path: string): Promise<unknown> => mockGet(path) },
+  setActionRefusedCallback: vi.fn(),
 }));
 
 const { PollingTargetsPage } = await import('./PollingTargetsPage');
@@ -133,11 +136,13 @@ function renderAs(role: CurrentUser['role']): void {
   mockGet.mockImplementation((path: string) =>
     path.includes('/users/me')
       ? Promise.resolve({ username: 'u', role, isActive: true })
-      : Promise.resolve({}),
+      : Promise.resolve(path.endsWith('/license') ? licenseStatus : {}),
   );
   render(
     <RoleProvider isAuthenticated={true}>
-      <PollingTargetsPage />
+      <LicenseProvider isAuthenticated={true}>
+        <PollingTargetsPage />
+      </LicenseProvider>
     </RoleProvider>,
   );
 }
@@ -145,7 +150,7 @@ function renderAs(role: CurrentUser['role']): void {
 describe('PollingTargetsPage — list + detail', () => {
   beforeEach(() => {
     mockGet.mockReset();
-    license = { limit: 0, pastLimit: 0 };
+    license = { limit: 0, pastLimit: 0, needed: false };
     mockRemoveElsewhere.mockReset().mockResolvedValue(undefined);
     mockAskEverywhere.mockReset().mockResolvedValue(undefined);
     mockPoll.mockReset();
@@ -258,7 +263,7 @@ describe('PollingTargetsPage — list + detail', () => {
   it('says what the license kept out', () => {
     expect(screen.queryByTestId('targets-past-limit')).toBeNull();
     cleanup();
-    license = { limit: 25, pastLimit: 3 };
+    license = { limit: 25, pastLimit: 3, needed: false };
     renderAs('operator');
     expect(screen.getByTestId('targets-past-limit')).toHaveTextContent(
       'The device limit of your license is 25, resting ones included. The last scan found 3 more',

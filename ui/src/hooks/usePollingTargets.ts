@@ -25,8 +25,11 @@ const ENDPOINT = '/api/v1/polling-targets';
 
 export interface UsePollingTargetsResult {
   targets: PollingTargetResponse[];
-  /** How many the license covers, 0 for any number, and how many more the last scan found. */
-  license: { limit: number; pastLimit: number };
+  /**
+   * How many the license covers, 0 for any number, how many more the last scan found, and
+   * whether polling needs a license that Seed does not run with.
+   */
+  license: { limit: number; pastLimit: number; needed: boolean };
   loading: boolean;
   error: string | null;
   refresh: () => Promise<void>;
@@ -45,7 +48,7 @@ export interface UsePollingTargetsResult {
 
 export function usePollingTargets(): UsePollingTargetsResult {
   const [targets, setTargets] = useState<PollingTargetResponse[]>([]);
-  const [license, setLicense] = useState({ limit: 0, pastLimit: 0 });
+  const [license, setLicense] = useState({ limit: 0, pastLimit: 0, needed: false });
   const [loading, setLoading] = useState<boolean>(true);
   const [error, setError] = useState<string | null>(null);
 
@@ -56,7 +59,11 @@ export function usePollingTargets(): UsePollingTargetsResult {
       .get<PollingTargetListResponse>(ENDPOINT)
       .then((resp) => {
         setTargets(resp.targets ?? []);
-        setLicense({ limit: resp.limit ?? 0, pastLimit: resp.pastLimit ?? 0 });
+        setLicense({
+          limit: resp.limit ?? 0,
+          pastLimit: resp.pastLimit ?? 0,
+          needed: resp.needsLicense ?? false,
+        });
       })
       .catch((err: unknown) => {
         // The api client throws Error on non-2xx; surface the message
