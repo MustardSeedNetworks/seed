@@ -5,6 +5,7 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"strings"
 	"testing"
 
@@ -26,6 +27,7 @@ const (
 	secretBearer    = "bearerSENTINELtokenvalue123"
 	secretWebhook   = "T0SENTINEL/B1SENTINEL/webhook"
 	secretUndoneLog = "undone-log-SENTINEL-line"
+	secretAside     = "set-aside-SENTINEL-value"
 )
 
 func TestSupportBundleNeverCarriesSecrets(t *testing.T) {
@@ -40,6 +42,9 @@ func TestSupportBundleNeverCarriesSecrets(t *testing.T) {
 	})
 	t.Setenv(keyringEnv, secretEnvKey)
 	in.writeFile(in.keyringPath(), secretKeyring)
+	for _, name := range []string{".unread-20270101T000000Z", ".backup.2027-01-01T00-00-00.000000000"} {
+		in.writeFile(in.configPath+name, `{"version": 99, "password": "`+secretAside+`"}`)
+	}
 	in.writeFile(in.keyFile, "-----BEGIN PRIVATE KEY-----\n"+secretTLSKey+"\n-----END PRIVATE KEY-----\n")
 	in.writeFile(in.dbPath, secretDB)
 	in.plantUndoneLog()
@@ -67,13 +72,13 @@ func TestSupportBundleNeverCarriesSecrets(t *testing.T) {
 	}
 	files := readTarGz(t, out)
 
-	for _, want := range []string{
+	want := []string{
 		"manifest.json", "config.json", "daemon.json", "platform.txt", "logs/seed.log",
 		api.InterfaceInUseFile,
-	} {
-		if _, ok := files[want]; !ok {
-			t.Errorf("bundle lacks %s; has %v", want, keys(files))
-		}
+	}
+	slices.Sort(want)
+	if got := keys(files); !slices.Equal(got, want) {
+		t.Errorf("the bundle holds %v, want %v", got, want)
 	}
 	if noted := files[api.InterfaceInUseFile]; !strings.Contains(noted, "eth7") ||
 		!strings.Contains(noted, "2026-11-21") {
@@ -85,7 +90,7 @@ func TestSupportBundleNeverCarriesSecrets(t *testing.T) {
 		"nvd api key": secretNVD, "trap community": secretCommunity, "keyring file": secretKeyring,
 		"tls private key": secretTLSKey, "database": secretDB, "keyring env override": secretEnvKey,
 		"bearer token": secretBearer, "webhook address": secretWebhook,
-		"undone release's log": secretUndoneLog,
+		"undone release's log": secretUndoneLog, "settings file set aside": secretAside,
 	} {
 		if strings.Contains(everything, secret) {
 			t.Errorf("the bundle carries the %s (%q)", name, secret)
@@ -155,6 +160,7 @@ func TestSupportBundleWithAConfigThatCannotBeUsed(t *testing.T) {
 		name    string
 		config  func(in *opsInstall) string
 		problem string
+		logged  string
 		wantLog bool
 	}{
 		{
@@ -171,11 +177,37 @@ func TestSupportBundleWithAConfigThatCannotBeUsed(t *testing.T) {
 			config:  func(*opsInstall) string { return `{"auth": {"jwt_secret": "` + secret + `",}` },
 			problem: "invalid character",
 		},
+		{
+			name: "of a later version",
+			config: func(*opsInstall) string {
+				return `{"version": 99, "of_a_later_version": "` + secret + `"}`
+			},
+			problem: "later version",
+			logged:  secret + "\n",
+		},
+		{
+			name: "of a later version that this one may read",
+			config: func(in *opsInstall) string {
+				raw, _ := in.read(in.configPath)
+				doc := map[string]any{}
+				if err := json.Unmarshal([]byte(raw), &doc); err != nil {
+					t.Fatal(err)
+				}
+				doc["version"], doc["readable_from"], doc["of_a_later_version"] = 99, 2, secret
+				later, err := json.Marshal(doc)
+				if err != nil {
+					t.Fatal(err)
+				}
+				return string(later)
+			},
+			problem: "a later version of Seed saved it",
+			logged:  secret + "\n",
+		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			in := newOpsInstall(t, func(doc map[string]any) { setPath(doc, "logging.file", "") })
 			in.writeFile(in.configPath, tc.config(in))
-			in.writeFile(in.logFile, "level=ERROR msg=\"cannot start\"\n")
+			in.writeFile(in.logFile, "level=ERROR msg=\"cannot start\"\n"+tc.logged)
 			out := filepath.Join(t.TempDir(), "bundle.tar.gz")
 			code, _, stderr := in.run("support-bundle", "-o", out)
 			if code != 0 || !strings.Contains(stderr, tc.problem) {

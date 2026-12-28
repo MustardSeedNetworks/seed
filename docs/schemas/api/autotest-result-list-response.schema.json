@@ -165,7 +165,10 @@
             "interfaceMissing",
             "addressInvalid",
             "locationServices",
-            "windowsLocation"
+            "windowsLocation",
+            "wifiServiceOff",
+            "wifiNoAdapter",
+            "wifiFailed"
           ]
         },
         "readings": {

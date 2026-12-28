@@ -37,6 +37,7 @@ const NEWS_ONCE: ReadonlySet<LicenseStatus['reason']> = new Set<LicenseStatus['r
 const WITHOUT_COMMAND: ReadonlySet<LicenseStatus['reason']> = new Set<LicenseStatus['reason']>([
   'expired',
   'withdrawn',
+  'newerVersion',
   'trialStart',
 ]);
 
@@ -92,6 +93,9 @@ export function LicenseProblem({ status }: { status: LicenseStatus }): JSX.Eleme
       ) : null}
       {reason === 'withdrawn' && !status.restartFor ? (
         <p data-testid="license-new-key">{step('newKeyHint')}</p>
+      ) : null}
+      {reason === 'newerVersion' && !status.restartFor ? (
+        <p data-testid="license-newer">{step('newerVersionHint')}</p>
       ) : null}
       {reason === 'trialStart' && !status.restartFor ? (
         <p data-testid="license-clock">{step('clockHint')}</p>

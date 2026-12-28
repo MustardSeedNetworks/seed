@@ -9,6 +9,8 @@ The Seed loads a single JSON config file. `seed.json` in this directory is the
 - **JSON**, snake_case keys (see ADR-0010). The loader is `encoding/json`
   (`internal/config`). JSON input is required; the older `.yaml` names are read
   as a legacy fallback only.
+- **`version` is required.** It names the format of the file, and Seed writes it itself.
+  Seed refuses a file without it, or one that a later version wrote, and leaves it as it is.
 - **Keys are documented by the JSON Schema**, not inline comments. See
   [`../docs/schemas/config.schema.json`](../docs/schemas/config.schema.json) for
   every field, its type, value constraints, and description. Point your editor at

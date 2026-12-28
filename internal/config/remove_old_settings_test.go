@@ -71,7 +71,7 @@ func TestWhatIsNotOneJSONObjectIsLeftAlone(t *testing.T) {
 		path := filepath.Join(t.TempDir(), "seed.json")
 		require.NoError(t, os.WriteFile(path, []byte(doc), 0o600))
 		removed, err := config.DefaultConfig().RemoveOldSettings(path)
-		require.NoError(t, err)
+		require.True(t, config.Unusable(err), "%v", err)
 		require.False(t, removed)
 		data, err := os.ReadFile(path)
 		require.NoError(t, err)

@@ -54,7 +54,8 @@ func ReadForCommand(path string, limit int64) ([]byte, error) {
 }
 
 // Load reads configuration from a JSON file.
-// If the config has no version or an older version, it will be updated.
+// An older format is converted. A file without a number is refused, and so is one of a
+// later format, unless that names this one in readable_from.
 func Load(path string) (*Config, error) { return load(path, os.ReadFile) }
 
 func load(path string, read func(string) ([]byte, error)) (*Config, error) {
@@ -68,16 +69,14 @@ func load(path string, read func(string) ([]byte, error)) (*Config, error) {
 		if !errors.Is(readErr, fs.ErrNotExist) {
 			return nil, fmt.Errorf("read config file: %w", readErr)
 		}
-	} else if decodeErr := decodeAndMigrate(data, cfg); decodeErr != nil {
+	} else if dropped, decodeErr := decode(data, cfg); decodeErr == nil {
+		sayDropped(dropped)
+	} else if Unusable(decodeErr) {
+		return nil, fmt.Errorf("%s: %w. %s", path, decodeErr, advice(decodeErr))
+	} else {
 		return nil, decodeErr
 	}
 
-	// Handle unversioned configs (version 0 means unversioned)
-	if cfg.Version == 0 {
-		cfg.Version = ConfigVersion
-		logging.GetLogger().
-			Info("Upgraded unversioned config to current version", "version", ConfigVersion)
-	}
 	if envErr := applyConfigServerEnv(cfg); envErr != nil {
 		return nil, envErr
 	}
@@ -93,23 +92,25 @@ func load(path string, read func(string) ([]byte, error)) (*Config, error) {
 // idempotent and costs a map walk, and the first Save after this writes the
 // new spelling anyway. So an install that never changes a setting keeps its
 // file as the operator left it, and one that does self-heals.
-func decodeAndMigrate(data []byte, cfg *Config) error {
+func decodeAndMigrate(data []byte, cfg *Config) ([]removedKey, error) {
 	migrated, stripped, _, err := migrateJSON(data)
 	if err != nil {
-		return err
+		return nil, err
 	}
-	for _, removed := range stripped {
-		// One line per key, naming where the setting went. Without this the
-		// operator would find the setting quietly absent after an upgrade.
+	if unmarshalErr := json.Unmarshal(migrated, cfg); unmarshalErr != nil {
+		return nil, fmt.Errorf("parse config JSON: %w", unmarshalErr)
+	}
+	return stripped, nil
+}
+
+// sayDropped logs one line per key, naming where the setting went. Without this the
+// operator would find the setting quietly absent after an upgrade.
+func sayDropped(keys []removedKey) {
+	for _, removed := range keys {
 		logging.GetLogger().Warn("Dropped a setting this version no longer has",
 			"key", removed.String(),
 			"replacement", removed.replacement)
 	}
-	if unmarshalErr := json.Unmarshal(migrated, cfg); unmarshalErr != nil {
-		return fmt.Errorf("parse config JSON: %w", unmarshalErr)
-	}
-
-	return nil
 }
 
 // RemoveOldSettings takes the settings this version no longer has out of the file
@@ -125,6 +126,12 @@ func (c *Config) RemoveOldSettings(path string) (bool, error) {
 			return false, nil
 		}
 		return false, fmt.Errorf("read config file: %w", err)
+	}
+	if err = checkNumber(data); err != nil {
+		return false, err
+	}
+	if numberOf(data) > ConfigVersion {
+		return false, nil // its settings are the later version's to remove
 	}
 	cleaned, _, changed, err := migrateJSON(data)
 	if err != nil || !changed {
@@ -245,6 +252,9 @@ func (c *Config) Save(path string) error {
 	if err != nil {
 		return err
 	}
+	if err = MayReplace(path); err != nil {
+		return err
+	}
 	return writeFile(path, data)
 }
 
@@ -256,6 +266,7 @@ func (c *Config) Marshal() ([]byte, error) {
 	defer c.mu.RUnlock()
 	saved := c.cloneFields()
 	saved.Server = c.serverToSave()
+	saved.Version = ConfigVersion
 	data, err := json.MarshalIndent(saved, "", "  ")
 	if err != nil {
 		return nil, fmt.Errorf("marshal config JSON: %w", err)

@@ -205,6 +205,8 @@ func trialRefusal(r *http.Request, saved string, usable bool, res *license.Activ
 	switch {
 	case saved == license.ReasonWithdrawn:
 		return &licenseRefusal{reason: saved, err: reasonErr(r, apierr.Conflict, fnd.ReasonWithdrawn, nil)}
+	case saved == license.ReasonNewerVersion:
+		return &licenseRefusal{reason: saved, err: reasonErr(r, apierr.Conflict, fnd.ReasonNewerVersion, nil)}
 	case !usable:
 		return trialConflict(r, saved, "errors.license.trialUnusable")
 	case saved == license.ReasonOtherDevice:

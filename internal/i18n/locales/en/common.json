@@ -388,6 +388,7 @@
       "unverified": "Seed could not verify your license, so its features are off. Enter a new license key.",
       "otherDevice": "This license file cannot be opened on this computer. Enter your current license key.",
       "withdrawn": "This license key is no longer valid.",
+      "newerVersion": "A newer version of Seed saved your license, and this version cannot read it, so its features are off.",
       "expired": "Your license expired on {{date}}, so its features are off. The features of the Free edition still work.",
       "expiredNoDate": "Your license has expired, so its features are off. The features of the Free edition still work.",
       "trialExpired": "Your trial has ended, so its features are off.",

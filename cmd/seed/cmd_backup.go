@@ -48,7 +48,9 @@ credential keyring, the database, and the TLS certificate and key.
 
 The archive holds the install's secrets (the keyring that decrypts stored
 SNMP credentials, the TLS private key). Keep it as private as the install
-itself; only you and the system's administrators can open it.
+itself; only you and the system's administrators can open it. It also holds
+settings files that were set aside (seed.json.unread-<time>), of any version,
+and these can contain passwords.
 
 The license activation is not included: it is bound to this device and lives
 in your home directory, so re-activate it on a rebuilt host.
@@ -224,6 +226,10 @@ Files are written owner-only (the certificate world-readable). On a Linux
 package install, a restore run as root works as the service's account, so the
 daemon can read them, and it can write nowhere that account cannot. A file or directory
 there that belongs to another account is refused.
+
+Settings files that were set aside (seed.json.unread-<time>) come back beside
+the config, never in its place or over a file that is there. They can be of a
+later version and contain passwords; delete them when you no longer need them.
 
 The TLS certificate and key come from the archive too, so a rebuilt host keeps
 the certificate browsers already trust. On Windows, run restore in a

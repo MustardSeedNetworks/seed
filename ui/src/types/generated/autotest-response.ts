@@ -60,7 +60,10 @@ export interface StageReport {
     | 'interfaceMissing'
     | 'addressInvalid'
     | 'locationServices'
-    | 'windowsLocation';
+    | 'windowsLocation'
+    | 'wifiServiceOff'
+    | 'wifiNoAdapter'
+    | 'wifiFailed';
   readings?: Reading[];
   durationMs: number;
 }

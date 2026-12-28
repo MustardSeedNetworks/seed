@@ -23,7 +23,7 @@ import (
 // (#2377). That one is migrated away with a warning instead.
 func TestLoadAndConfigureConfigForServiceReportsRemovedSetting(t *testing.T) {
 	path := filepath.Join(privateTempDir(t), "seed.json")
-	if err := os.WriteFile(path, []byte(`{"server":{"https":false}}`), 0o600); err != nil {
+	if err := os.WriteFile(path, []byte(`{"version":2,"server":{"https":false}}`), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	_, err := loadAndConfigureConfigForService(path, testDirOptions(t))
@@ -36,7 +36,7 @@ func TestLoadAndConfigureConfigForServiceReportsRemovedSetting(t *testing.T) {
 // half: the service loader must start on a config that only asks for HTTPS.
 func TestLoadAndConfigureConfigForServiceMigratesSatisfiedHTTPSToggle(t *testing.T) {
 	path := filepath.Join(privateTempDir(t), "seed.json")
-	if err := os.WriteFile(path, []byte(`{"server":{"https":true}}`), 0o600); err != nil {
+	if err := os.WriteFile(path, []byte(`{"version":2,"server":{"https":true}}`), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := loadAndConfigureConfigForService(path, testDirOptions(t)); err != nil {

@@ -53,7 +53,9 @@ func WiFiStage(link WiFiLink) Stage {
 				Outcome: OutcomeUnknown, Reason: ReasonWithheld, Message: obs.Reason, Cause: withheldBy(runtime.GOOS),
 			}
 		case wifi.StatusUnknown:
-			return StageReport{Outcome: OutcomeUnknown, Reason: ReasonError, Message: obs.Reason}
+			return StageReport{
+				Outcome: OutcomeUnknown, Reason: ReasonError, Message: obs.Reason, Cause: unreadWiFi(obs.Cause),
+			}
 		case wifi.StatusAssociated:
 		}
 		th := link.Thresholds()

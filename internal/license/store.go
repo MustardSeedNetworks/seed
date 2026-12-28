@@ -88,7 +88,7 @@ type Problem struct {
 // NextStep is the fix as one line for a log or a terminal.
 func (p *Problem) NextStep() string {
 	switch p.Reason {
-	case fnd.StatusUnreadable.String():
+	case fnd.StatusUnreadable.String(), ReasonNewerVersion:
 		return UnreadableStep(p.Cause)
 	case ReasonUnavailable:
 		return cmp.Or(RejectedFor(p.Cause).Hint(), "fix the error, then restart Seed")
@@ -128,7 +128,7 @@ func (s Store) Diagnose(m *Manager) *Problem {
 		return nil
 	}
 	verb := verbActivate
-	if m.LoadStatus() == fnd.StatusUnreadable {
+	if reason == fnd.StatusUnreadable.String() {
 		verb = verbStatus
 	}
 	return &Problem{Reason: reason, File: stateFile(s.dir), Cause: m.LoadError(), Command: s.command(verb)}
@@ -270,6 +270,9 @@ func copyState(fromDir, toDir string) error {
 // it is given names the path, and for a path roots securedir refuses, why:
 // its owner, a link, or access beyond the trusted accounts.
 func UnreadableStep(reason error) string {
+	if hint := RejectedFor(reason).Hint(); hint != "" {
+		return hint
+	}
 	if errors.Is(reason, securedir.ErrUntrustedOwner) || errors.Is(reason, securedir.ErrReparsePoint) ||
 		errors.Is(reason, securedir.ErrUnsafeAccess) {
 		return "seed keeps its license only where this account or root controls it: a regular file, " +

@@ -202,6 +202,8 @@ switch ($Stage) {
         Assert-ServiceEdition "Free"
     }
     "uninstall" {
+        # What Seed keeps when a key is entered over a license a newer version saved.
+        $null = New-Item -ItemType File (Join-Path $dataDir "config\.license.unread-x")
         Invoke-Msiexec uninstall "/x", "`"$newer`"", "/qn", "PURGE=1"
         if (Get-Service SeedNetworkDiagnostics -ErrorAction SilentlyContinue) { throw "service still registered after uninstall" }
         if (Test-Path -LiteralPath $dataDir) { throw "the purge left $dataDir" }

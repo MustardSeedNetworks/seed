@@ -8,6 +8,7 @@ import (
 
 	"github.com/MustardSeedNetworks/seed/internal/diagnostics/dhcp"
 	"github.com/MustardSeedNetworks/seed/internal/diagnostics/gateway"
+	"github.com/MustardSeedNetworks/seed/internal/wifi"
 )
 
 // Cause is what stopped a check, as a code: the page and the printed result
@@ -25,7 +26,22 @@ const (
 	CauseAddressInvalid   Cause = "addressInvalid"
 	CauseLocationServices Cause = "locationServices"
 	CauseWindowsLocation  Cause = "windowsLocation"
+	CauseWiFiServiceOff   Cause = "wifiServiceOff"
+	CauseWiFiNoAdapter    Cause = "wifiNoAdapter"
+	CauseWiFiFailed       Cause = "wifiFailed"
 )
+
+// unreadWiFi is the cause of a Wi-Fi connection that the system could not be asked about.
+func unreadWiFi(cause wifi.Cause) Cause {
+	switch cause {
+	case wifi.CauseServiceOff:
+		return CauseWiFiServiceOff
+	case wifi.CauseNoAdapter:
+		return CauseWiFiNoAdapter
+	case wifi.CauseFailed:
+	}
+	return CauseWiFiFailed
+}
 
 // withheldBy names the setting that hides Wi-Fi details on a system.
 func withheldBy(goos string) Cause {

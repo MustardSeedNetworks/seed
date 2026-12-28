@@ -1,6 +1,7 @@
 package database
 
 import (
+	"crypto/sha256"
 	"errors"
 	"fmt"
 	"io/fs"
@@ -201,22 +202,7 @@ func TestTheCheckLeavesNothingBeside(t *testing.T) {
 			t.Parallel()
 			path, _ := changedByLater(t, known)
 			if logged {
-				// The mark that shuts this version out is only in the log, as after a crash.
-				live := openRaw(t, path)
-				for _, stmt := range []string{
-					"PRAGMA journal_mode = WAL", "PRAGMA wal_autocheckpoint = 0",
-					fmt.Sprintf("PRAGMA user_version = %d", known+1),
-				} {
-					_, execErr := live.ExecContext(t.Context(), stmt)
-					require.NoError(t, execErr)
-				}
-				crashed := filepath.Join(t.TempDir(), "seed.db")
-				for _, suffix := range []string{"", "-wal"} {
-					data, readErr := os.ReadFile(path + suffix)
-					require.NoError(t, readErr)
-					require.NoError(t, os.WriteFile(crashed+suffix, data, 0o600))
-				}
-				path = crashed
+				path = crashedByLater(t)
 			}
 			before := filesIn(t, filepath.Dir(path))
 			refused := RefuseNewer(t.Context(), path)
@@ -227,7 +213,51 @@ func TestTheCheckLeavesNothingBeside(t *testing.T) {
 	}
 }
 
-// filesIn is the content of every file in dir, by name.
+// crashedByLater is a database whose log alone has the mark that shuts this version
+// out, as after a crash.
+func crashedByLater(t *testing.T) string {
+	t.Helper()
+	known, err := newestSchema()
+	require.NoError(t, err)
+	path, _ := changedByLater(t, known)
+	live := openRaw(t, path)
+	for _, stmt := range []string{
+		"PRAGMA journal_mode = WAL", "PRAGMA wal_autocheckpoint = 0",
+		fmt.Sprintf("PRAGMA user_version = %d", known+1),
+	} {
+		_, err = live.ExecContext(t.Context(), stmt)
+		require.NoError(t, err)
+	}
+	crashed := filepath.Join(t.TempDir(), "seed.db")
+	for _, suffix := range []string{"", walSuffix} {
+		data, readErr := os.ReadFile(path + suffix)
+		require.NoError(t, readErr)
+		require.NoError(t, os.WriteFile(crashed+suffix, data, 0o600))
+	}
+	return crashed
+}
+
+func TestARefusedStartChangesNoFile(t *testing.T) {
+	t.Parallel()
+	known, err := newestSchema()
+	require.NoError(t, err)
+	for name, database := range map[string]func() string{
+		"with a log":    func() string { return crashedByLater(t) },
+		"without a log": func() string { path, _ := changedByLater(t, known+1); return path },
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			path := database()
+			before := filesIn(t, filepath.Dir(path))
+			_, openErr := Open(path)
+			var newer *NewerSchemaError
+			require.ErrorAs(t, openErr, &newer)
+			require.Equal(t, before, filesIn(t, filepath.Dir(path)))
+		})
+	}
+}
+
+// filesIn is every file in dir by name, with its mode, size and a sum of its content.
 func filesIn(t *testing.T, dir string) map[string]string {
 	t.Helper()
 	entries, err := os.ReadDir(dir)
@@ -236,7 +266,9 @@ func filesIn(t *testing.T, dir string) map[string]string {
 	for _, entry := range entries {
 		data, readErr := os.ReadFile(filepath.Join(dir, entry.Name()))
 		require.NoError(t, readErr)
-		files[entry.Name()] = string(data)
+		info, infoErr := entry.Info()
+		require.NoError(t, infoErr)
+		files[entry.Name()] = fmt.Sprintf("%v %d %x", info.Mode(), info.Size(), sha256.Sum256(data))
 	}
 	return files
 }

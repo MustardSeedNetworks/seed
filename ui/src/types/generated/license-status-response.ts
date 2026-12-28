@@ -22,6 +22,7 @@ export interface LicenseStatusResponse {
     | 'malformed'
     | 'unverified'
     | 'withdrawn'
+    | 'newerVersion'
     | 'expired'
     | 'trialExpired'
     | 'trialStart'

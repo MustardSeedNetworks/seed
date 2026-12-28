@@ -192,6 +192,7 @@ func TestTheSpanishSheetHasNoEnglishInIt(t *testing.T) {
 		"vlan",
 		"wi",
 		"windows",
+		"wlan",
 		"zyx",
 	}
 	for _, word := range reporttexttest.SharedWords(english, spanish) {

@@ -911,7 +911,10 @@
       "noLease": "No se encontró ninguna concesión DHCP",
       "notPermitted": "Seed no tiene el permiso que necesita esta comprobación",
       "timeout": "No hubo respuesta a tiempo",
-      "windowsLocation": "Windows ocultó los detalles de la red a Seed, probablemente porque el ajuste de ubicación de Windows está desactivado o aún sin decidir. Es posible que la conexión Wi-Fi siga activa."
+      "windowsLocation": "Windows ocultó los detalles de la red a Seed, probablemente porque el ajuste de ubicación de Windows está desactivado o aún sin decidir. Es posible que la conexión Wi-Fi siga activa.",
+      "wifiFailed": "Seed no pudo leer la conexión Wi-Fi. Es posible que siga activa.",
+      "wifiNoAdapter": "Windows no encuentra este adaptador Wi-Fi en este momento.",
+      "wifiServiceOff": "Seed no puede leer la conexión Wi-Fi porque el servicio de Windows «Configuración automática de WLAN» (WlanSvc) no está en ejecución."
     },
     "reading": {
       "speed": "Velocidad",

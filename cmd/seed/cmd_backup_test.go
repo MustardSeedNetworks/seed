@@ -144,7 +144,7 @@ func TestBackupRestoreRoundTripWithPreRestoreCopy(t *testing.T) {
 	})
 	in.plantDatabase("ben")
 	replaced, _ := in.read(in.dbPath)
-	in.writeFile(in.configPath, `{"server":{"port":9999}}`)
+	in.writeFile(in.configPath, `{"version":2,"server":{"port":9999}}`)
 
 	code, stdout, stderr = in.run("restore", "--yes", archive)
 	if code != 0 {
@@ -168,7 +168,7 @@ func TestBackupRestoreRoundTripWithPreRestoreCopy(t *testing.T) {
 		t.Errorf("restore did not say where the pre-restore copy is:\n%s", stdout)
 	}
 	kept := readTarGz(t, preRestore[0])
-	if kept[support.EntryDatabase] != replaced || kept[support.EntryConfig] != `{"server":{"port":9999}}` {
+	if kept[support.EntryDatabase] != replaced || kept[support.EntryConfig] != `{"version":2,"server":{"port":9999}}` {
 		t.Errorf("the pre-restore copy does not hold the state that was replaced: %v", keys(kept))
 	}
 
@@ -178,6 +178,35 @@ func TestBackupRestoreRoundTripWithPreRestoreCopy(t *testing.T) {
 	}
 	if got := in.accounts(); got != "ben:hash-ben:true" {
 		t.Errorf("accounts after undo = %q", got)
+	}
+}
+
+// A restore that was cut off can leave an unfinished file, and the next one must say so.
+func TestRestoreNamesTheSettingsFilesItLeavesOut(t *testing.T) {
+	in := newOpsInstall(t, nil)
+	aside := in.configPath + ".unread-20270101T000000Z"
+	in.writeFile(aside, "a later version's")
+	archive := filepath.Join(t.TempDir(), "seed-backup.tar.gz")
+	if code, _, stderr := in.run("backup", "-o", archive); code != 0 {
+		t.Fatalf("backup exit = %d (stderr %q)", code, stderr)
+	}
+	in.writeFile(aside, "a later")
+	code, stdout, stderr := in.run("restore", "--yes", archive)
+	if code != 0 || !strings.Contains(stdout, "files with these names already: "+aside+".") {
+		t.Fatalf("restore exit = %d\nstdout: %s\nstderr: %s", code, stdout, stderr)
+	}
+	if got, _ := in.read(aside); got != "a later" {
+		t.Errorf("the file that was there is now %q", got)
+	}
+	if err := os.Remove(aside); err != nil {
+		t.Fatal(err)
+	}
+	code, stdout, stderr = in.run("restore", "--yes", archive)
+	if code != 0 || strings.Contains(stdout, "Not restored") {
+		t.Fatalf("restore exit = %d\nstdout: %s\nstderr: %s", code, stdout, stderr)
+	}
+	if got, _ := in.read(aside); got != "a later version's" {
+		t.Errorf("the restored file holds %q", got)
 	}
 }
 

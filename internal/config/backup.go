@@ -1,7 +1,6 @@
 package config
 
 import (
-	"encoding/json"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -194,10 +193,8 @@ func (m *BackupManager) RestoreBackup(backupName string) error {
 		return fmt.Errorf("failed to read backup file: %w", err)
 	}
 
-	// Validate the backup is valid JSON config
-	cfg := DefaultConfig()
-	if unmarshalErr := json.Unmarshal(data, cfg); unmarshalErr != nil {
-		return fmt.Errorf("backup file contains invalid configuration: %w", unmarshalErr)
+	if _, decodeErr := decode(data, DefaultConfig()); decodeErr != nil {
+		return fmt.Errorf("the backup cannot be used: %w", decodeErr)
 	}
 
 	// Create backup of current config before restoring
@@ -277,13 +274,4 @@ func (m *BackupManager) GetBackupDir() string {
 
 // ExtractVersion attempts to extract the version number from config JSON data.
 // Returns 0 if version cannot be determined.
-func (m *BackupManager) ExtractVersion(data []byte) int {
-	// Quick parse to extract just the version
-	var partial struct {
-		Version int `json:"version"`
-	}
-	if err := json.Unmarshal(data, &partial); err != nil {
-		return 0
-	}
-	return partial.Version
-}
+func (m *BackupManager) ExtractVersion(data []byte) int { return numberOf(data) }

@@ -171,7 +171,7 @@ done
 
 port=$(python3 -c 'import socket; s=socket.socket(); s.bind(("127.0.0.1", 0)); print(s.getsockname()[1]); s.close()')
 printf '%s\n' \
-  "{\"server\":{\"port\":$port},\"interface\":{\"chosen\":{\"name\":\"$seed_link\"},\"fallbacks\":[],\"startup_retries\":0,\"startup_retry_wait\":0},\"database\":{\"path\":\"$root_dir/seed.db\"},\"logging\":{\"file\":\"$root_dir/seed.log\"}}" |
+  "{\"version\":2,\"server\":{\"port\":$port},\"interface\":{\"chosen\":{\"name\":\"$seed_link\"},\"fallbacks\":[],\"startup_retries\":0,\"startup_retry_wait\":0},\"database\":{\"path\":\"$root_dir/seed.db\"},\"logging\":{\"file\":\"$root_dir/seed.log\"}}" |
   sudo tee "$root_dir/config.json" >/dev/null
 
 # Root for the raw sockets the sweep uses. Root's licence is in /etc/seed, so

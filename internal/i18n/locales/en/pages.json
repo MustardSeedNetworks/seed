@@ -911,7 +911,10 @@
       "noLease": "No DHCP lease was found",
       "notPermitted": "Seed does not have the permission this check needs",
       "timeout": "No answer in time",
-      "windowsLocation": "Windows withheld the network details from Seed, probably because its location setting is off or still undecided. The Wi-Fi connection may still be active."
+      "windowsLocation": "Windows withheld the network details from Seed, probably because its location setting is off or still undecided. The Wi-Fi connection may still be active.",
+      "wifiFailed": "Seed could not read the Wi-Fi connection. It may still be active.",
+      "wifiNoAdapter": "Windows does not have this Wi-Fi adapter now.",
+      "wifiServiceOff": "Seed cannot read the Wi-Fi connection, because the Windows service WLAN AutoConfig is not running."
     },
     "reading": {
       "speed": "Speed",

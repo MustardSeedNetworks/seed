@@ -131,7 +131,7 @@ type bundleManifest struct {
 	LogFile     string            `json:"logFile"`
 	ConfigFound bool              `json:"configFound"`
 	LogFound    bool              `json:"logFound"`
-	// ConfigProblem is why Seed does not start with this config.
+	// ConfigProblem is why Seed does not start with this config, or why it is left out.
 	ConfigProblem string `json:"configProblem,omitempty"`
 	// Unreadable says which secrets could not be read, so that the bundle was
 	// not searched for them.
@@ -172,6 +172,10 @@ func collectBundle(cmd *cobra.Command, in foundInstall, now time.Time) ([]suppor
 	var files []support.File
 	configDoc, found, configErr := redactedConfig(l.ConfigPath)
 	manifest.ConfigFound = found || configErr != nil
+	if configErr != nil && in.problem == nil {
+		manifest.ConfigProblem = configErr.Error()
+		_, _ = fmt.Fprintf(cmd.ErrOrStderr(), "The bundle leaves the config out: %v\n", configErr)
+	}
 	secrets = append(secrets, configDoc.secrets...)
 	// A credential under a misspelled name would not be recognised.
 	if found && in.problem == nil {
@@ -213,7 +217,7 @@ func collectBundle(cmd *cobra.Command, in foundInstall, now time.Time) ([]suppor
 		})
 	} else if logFound {
 		_, _ = fmt.Fprintln(cmd.ErrOrStderr(),
-			"The log is left out too: the config cannot be read, so its credentials cannot be removed from the log.")
+			"The log is left out too: the config's credentials cannot all be removed from it.")
 	}
 
 	manifestDoc, err := json.MarshalIndent(manifest, "", "  ")
@@ -228,6 +232,9 @@ type redactedDoc struct {
 	secrets []string
 }
 
+// errLaterConfig is a config whose credentials this version may not all recognise.
+var errLaterConfig = errors.New("a later version of Seed saved it, so this version may not know all its secrets")
+
 // redactedConfig reads the config file as a document and redacts it. A missing
 // file is reported as not found rather than failing the bundle: a host where
 // seed never ran is exactly the host support gets asked about.
@@ -238,6 +245,9 @@ func redactedConfig(configPath string) (redactedDoc, bool, error) {
 	}
 	if err != nil {
 		return redactedDoc{}, false, fmt.Errorf("read %s: %w", configPath, err)
+	}
+	if config.OfLaterVersion(raw) {
+		return redactedDoc{}, false, fmt.Errorf("%s: %w", configPath, errLaterConfig)
 	}
 	data, secrets, err := support.RedactJSON(raw)
 	if err != nil {

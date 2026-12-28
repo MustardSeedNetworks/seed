@@ -257,7 +257,7 @@ func linkedInstall(t *testing.T, owner string) string {
 			t.Fatalf("%v: %v: %s", args, runErr, out)
 		}
 	}
-	settings := []byte(`{"database":{"path":"named.db"}}`)
+	settings := []byte(`{"version":2,"database":{"path":"named.db"}}`)
 	if err := os.WriteFile(filepath.Join(link, "seed.json"), settings, 0o600); err != nil {
 		t.Fatal(err)
 	}

@@ -2286,6 +2286,8 @@ components:
                     type: string
                 reason:
                     type: string
+                text:
+                    $ref: '#/components/schemas/Text'
             required:
                 - reason
             type: object
@@ -3292,6 +3294,20 @@ components:
                                 type: string
                             reason:
                                 type: string
+                            text:
+                                description: Names the reason as text names the message. A list that was cut ends with the code more_findings and the number count.
+                                properties:
+                                    code:
+                                        type: string
+                                    values:
+                                        additionalProperties:
+                                            oneOf:
+                                                - type: string
+                                                - type: number
+                                        type: object
+                                required:
+                                    - code
+                                type: object
                         required:
                             - reason
                         type: object
@@ -6075,6 +6091,7 @@ components:
                         - malformed
                         - unverified
                         - withdrawn
+                        - newerVersion
                         - expired
                         - trialExpired
                         - trialStart
@@ -10459,6 +10476,9 @@ components:
                         - addressInvalid
                         - locationServices
                         - windowsLocation
+                        - wifiServiceOff
+                        - wifiNoAdapter
+                        - wifiFailed
                     type: string
                 durationMs:
                     type: integer

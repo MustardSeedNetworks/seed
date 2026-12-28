@@ -33,7 +33,7 @@ func isolateConfigDir(t *testing.T) string {
 	t.Setenv("XDG_DATA_HOME", filepath.Join(dir, "data"))
 	configPath := filepath.Join(dir, "seed.json")
 	t.Setenv("SEED_CONFIG_PATH", configPath)
-	if err := os.WriteFile(configPath, []byte(`{"server":{"port":18443}}`), 0o600); err != nil {
+	if err := os.WriteFile(configPath, []byte(`{"version":2,"server":{"port":18443}}`), 0o600); err != nil {
 		t.Fatalf("write config: %v", err)
 	}
 	return configPath
@@ -302,6 +302,7 @@ func buildSeedBinary(t *testing.T) string {
 func writeQuietConfig(t *testing.T, path string, port int) {
 	t.Helper()
 	cfg := fmt.Sprintf(`{
+  "version": 2,
   "server": {"port": %d},
   "networkDiscovery": {"enabled": false},
   "database": {"path": "seed.db"}

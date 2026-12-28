@@ -198,6 +198,7 @@ func TestRemovedKeysAreStripped(t *testing.T) {
 		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
+			tc.document["version"] = 1
 			encoded, err := json.MarshalIndent(tc.document, "", "  ")
 			if err != nil {
 				t.Fatalf("encode: %v", err)
@@ -227,7 +228,7 @@ func TestRemovedKeyIsNotStrippedWhenItCountermands(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			encoded, err := json.MarshalIndent(
-				map[string]any{"server": map[string]any{"https": tc.https}}, "", "  ")
+				map[string]any{"version": 1, "server": map[string]any{"https": tc.https}}, "", "  ")
 			if err != nil {
 				t.Fatalf("encode: %v", err)
 			}

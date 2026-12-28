@@ -256,7 +256,7 @@ func writeUnusableLicense(w io.Writer, mgr *license.Manager) {
 	status := mgr.LoadStatus()
 	_, _ = fmt.Fprintf(w, "Tier:        Free (license state is %s)\n", status)
 	_, _ = fmt.Fprintf(w, "Reason:      %v\n", mgr.LoadError())
-	if status == fnd.StatusUnreadable {
+	if license.InactiveReason(mgr) == fnd.StatusUnreadable.String() {
 		_, _ = fmt.Fprintf(w, "Next step:   %s\n", license.UnreadableStep(mgr.LoadError()))
 		_, _ = fmt.Fprintln(w, "Neither a trial nor a new key replaces state that cannot be read.")
 		return

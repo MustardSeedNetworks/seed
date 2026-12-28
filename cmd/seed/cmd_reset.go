@@ -2,7 +2,9 @@ package main
 
 import (
 	"bufio"
+	"errors"
 	"fmt"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"strings"
@@ -116,6 +118,19 @@ func preserveExistingCredentials(newCfg, existingCfg *config.Config, flags reset
 	}
 }
 
+// configToReset loads the present configuration, if there is one, and reports whether
+// this version cannot use its file. That is an error when the account in it is to be kept.
+func configToReset(configPath string, preserveAuth bool) (*config.Config, bool, error) {
+	if _, err := os.Stat(configPath); errors.Is(err, fs.ErrNotExist) {
+		return nil, false, nil
+	}
+	cfg, err := config.LoadForCommand(configPath)
+	if config.Unusable(err) && !preserveAuth {
+		return nil, true, nil
+	}
+	return cfg, false, err
+}
+
 func saveNewConfig(cfg *config.Config, configPath string) error {
 	if err := os.MkdirAll(filepath.Dir(configPath), privateDirMode); err != nil {
 		return err
@@ -136,10 +151,10 @@ func runReset(cmd *cobra.Command, _ []string, state *cliState) {
 		os.Exit(1)
 	}
 
-	// Load existing config if it exists (for preservation)
-	var existingCfg *config.Config
-	if _, statErr := os.Stat(configPath); statErr == nil {
-		existingCfg, _ = config.LoadForCommand(configPath)
+	existingCfg, unusable, loadErr := configToReset(configPath, flags.preserveAuth)
+	if loadErr != nil {
+		fmt.Fprintf(os.Stderr, "Error: %v\n", loadErr)
+		os.Exit(1)
 	}
 
 	// Confirm unless --force
@@ -151,6 +166,15 @@ func runReset(cmd *cobra.Command, _ []string, state *cliState) {
 	// Create backup
 	if flags.backup && existingCfg != nil {
 		createConfigBackup(configPath)
+	}
+
+	if unusable {
+		aside, asideErr := config.SetAside(configPath)
+		if asideErr != nil {
+			fmt.Fprintf(os.Stderr, "Error: could not keep the present configuration: %v\n", asideErr)
+			os.Exit(1)
+		}
+		fmt.Fprintf(os.Stdout, "This version cannot use the present configuration. It was kept as %s\n", aside)
 	}
 
 	// Create new default config and preserve credentials if requested
