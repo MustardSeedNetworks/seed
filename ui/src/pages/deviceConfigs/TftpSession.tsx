@@ -18,8 +18,8 @@ import { useLocale } from '@mustardseednetworks/ui-shared/useLocale';
 import { type FormEvent, type JSX, useId, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useRole } from '../../contexts/RoleContext';
-import { useProfileInterfaces } from '../../contexts/useProfileInterfaces';
 import { useInterfaceSelection } from '../../hooks/useInterfaceSelection';
+import { useInterfaceList } from '../../hooks/useMonitoredInterfaces';
 import { useTftpSession } from '../../hooks/useTftpSession';
 import type { TftpSessionRunning, TftpStartRequest } from '../../types/tftp';
 import { DetailFacts } from '../../ui/ListDetail';
@@ -125,9 +125,9 @@ function StartForm({
 }): JSX.Element {
   const { t } = useTranslation(['pages']);
   const id = useId();
-  const { getAllEthernetInterfaces, getAllWifiInterfaces } = useProfileInterfaces();
+  const available = useInterfaceList().data;
   const current = useInterfaceSelection().data?.interface ?? '';
-  const listed = [...getAllEthernetInterfaces(), ...getAllWifiInterfaces()].map((i) => i.name);
+  const listed = [...(available?.ethernet ?? []), ...(available?.wifi ?? [])].map((i) => i.name);
   const known = [...new Set([current, ...listed])].filter(Boolean);
   const [typed, setIface] = useState<string | null>(null);
   const iface = typed ?? current;

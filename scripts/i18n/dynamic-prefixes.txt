@@ -293,3 +293,12 @@ errors:wifiCapture.
 # t(`reportSchedules.outcome.${lastOutcome.result}`) and why it failed via
 # t(`reportSchedules.outcome.reasons.${reason}.message`) and `.hint`.
 cards:reportSchedules.outcome.
+
+# InterfacesSettings names a group by its kind and a link by its state:
+#   t(`interfaces.${kind}`), t(`interfaces.none.${kind}`),
+#   t(`interfaces.state.${state}`), t(`interfaces.stateSince.${state}`)
+settings:interfaces.ethernet
+settings:interfaces.wifi
+settings:interfaces.none.
+settings:interfaces.state.
+settings:interfaces.stateSince.

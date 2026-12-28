@@ -351,59 +351,8 @@ export interface ProfileConfig {
   thresholds?: ThresholdsConfig;
   discovery?: DiscoveryConfig;
   notes?: string;
-  /** Interface configurations for multi-interface support */
-  interfaces?: ProfileInterfaceConfigs;
   /** All user settings - profiles are the single source of truth */
   settings?: ProfileSettings;
-}
-
-// ============================================================================
-// Multi-Interface Support Types
-// ============================================================================
-
-/**
- * ProfileInterfaceConfigs stores the interfaces listed for a profile.
- * Each profile can have multiple ethernet and WiFi interfaces, each with independent settings.
- */
-export interface ProfileInterfaceConfigs {
-  /** All configured ethernet interfaces for this profile */
-  ethernet?: ProfileInterfaceSelection[];
-  /** All configured WiFi interfaces for this profile */
-  wifi?: ProfileInterfaceSelection[];
-}
-
-/**
- * ProfileInterfaceSelection stores configuration for a selected interface.
- * Each interface can have its own thresholds and health check configuration.
- */
-export interface ProfileInterfaceSelection {
-  /** Interface name (e.g., "eth0", "wlan0") */
-  name: string;
-  /** Whether this interface is enabled for testing */
-  enabled: boolean;
-  /** Optional per-interface thresholds */
-  thresholds?: ProfileInterfaceThresholds;
-  /** Optional per-interface health check overrides */
-  healthChecks?: ProfileInterfaceHealthChecks;
-}
-
-/**
- * ProfileInterfaceThresholds for per-interface latency/signal thresholds.
- */
-export interface ProfileInterfaceThresholds {
-  latencyWarningMs?: number;
-  latencyCriticalMs?: number;
-  signalWarningDbm?: number;
-  signalCriticalDbm?: number;
-}
-
-/**
- * ProfileInterfaceHealthChecks for per-interface health check overrides.
- */
-export interface ProfileInterfaceHealthChecks {
-  pingTargets?: string[];
-  tcpChecks?: TcpCheck[];
-  httpChecks?: HttpCheck[];
 }
 
 /**

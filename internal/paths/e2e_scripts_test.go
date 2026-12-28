@@ -10,6 +10,7 @@ import (
 	"regexp"
 	"slices"
 	"strings"
+	"syscall"
 	"testing"
 
 	"github.com/MustardSeedNetworks/seed/internal/paths"
@@ -51,6 +52,10 @@ func standInRepo(t *testing.T, installed string) string {
 
 func writeProgram(t *testing.T, file, text string) {
 	t.Helper()
+	// A process that another test starts meanwhile would hold the file open for
+	// writing, and Linux runs no such file ("text file busy").
+	syscall.ForkLock.RLock()
+	defer syscall.ForkLock.RUnlock()
 	if err := os.WriteFile(file, []byte(text), 0o700); err != nil {
 		t.Fatal(err)
 	}

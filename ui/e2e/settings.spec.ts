@@ -51,6 +51,22 @@ test.describe('Settings', () => {
     expect((await totp.boundingBox())?.x).toBe(password?.x);
   });
 
+  // The daemon reads the link from the system, so this shows the real interface.
+  test('should watch an interface of this computer and show its link', async ({ page }) => {
+    const { currentInterface } = await (await page.request.get('/api/v1/interfaces')).json();
+    await page.getByRole('tab', { name: 'Network' }).click();
+    await page.getByTestId('interfaces-settings').getByRole('button').first().click();
+    const row = page.getByTestId(`interface-row-${currentInterface}`);
+    // Not check(): the box shows what is saved, so it changes only with the answer.
+    await row.getByRole('checkbox').click();
+    await expect(row.getByRole('checkbox')).toBeChecked();
+    await expect(row).toContainText(/In use now\. (Up|Down), seen since .+ changes? since /);
+
+    await row.getByRole('checkbox').click();
+    await expect(row.getByRole('checkbox')).not.toBeChecked();
+    await expect(page.getByTestId(`link-${currentInterface}`)).toBeHidden();
+  });
+
   test('should persist settings after drawer close and reopen', async ({ page }) => {
     await page.getByRole('tab', { name: 'General' }).click();
     await page.getByTestId('appearance-settings-section').click();

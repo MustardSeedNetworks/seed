@@ -23,8 +23,10 @@ import type { TraceHopMessage } from '../components/cards/PathDiscoveryCard';
 import type { SwitchData, VlanData } from '../components/cards/SwitchCard';
 import type { WiFiData } from '../components/cards/WiFiCard';
 import { LogComponents, logger } from '../lib/logger';
+import { getQueryClient } from '../lib/queryClient';
 import { useTestRunStore } from '../stores/testRunStore';
 import type { PublicIPResponse } from '../types/generated/public-ip-response';
+import { monitoredInterfacesKey } from './useMonitoredInterfaces';
 import { isPathMonitorUpdate, type PathMonitorUpdate } from './usePathMonitor';
 import type { SseCardUpdate as CardUpdate, SseMessage as Message } from './useSse';
 
@@ -142,6 +144,11 @@ export function useCardState(): {
       if (isPathMonitorUpdate(message.payload)) {
         pathMonitorHandlerRef.current?.(message.payload);
       }
+      return;
+    }
+
+    if (message.type === 'linkState') {
+      void getQueryClient().invalidateQueries({ queryKey: monitoredInterfacesKey });
       return;
     }
 

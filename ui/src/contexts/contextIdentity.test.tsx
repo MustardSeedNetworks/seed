@@ -10,16 +10,13 @@
  */
 
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { act, render, renderHook, screen, waitFor } from '@testing-library/react';
+import { renderHook, waitFor } from '@testing-library/react';
 import type { ReactElement, ReactNode } from 'react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { useProfileStore } from '../stores/profileStore';
-import type { Profile } from '../types/profile';
 import { LicenseProvider, useLicense } from './LicenseContext';
 import { ProfileProvider, useProfileContext } from './profileContext';
 import { RoleProvider, useRole } from './RoleContext';
-import { useProfileInterfaces } from './useProfileInterfaces';
 import { useSettings } from './useSettings';
 
 const { mockGet, apiMock } = vi.hoisted(() => {
@@ -100,39 +97,5 @@ describe('provider value identity across an unrelated re-render', () => {
     }
     expect(result.current.profile).toBe(before.profile);
     expect(result.current.settings).toBe(before.settings);
-  });
-});
-
-function profileWith(ethernet: string): Profile {
-  return {
-    id: 'p1',
-    name: 'p',
-    description: '',
-    isDefault: true,
-    createdAt: '2026-10-04T00:00:00Z',
-    updatedAt: '2026-10-04T00:00:00Z',
-    config: { interfaces: { ethernet: [{ name: ethernet, enabled: true }], wifi: [] } },
-  };
-}
-
-// Reads a getter while rendering, as InterfacesSettings does.
-function EthernetNames(): ReactElement {
-  const { getAllEthernetInterfaces } = useProfileInterfaces();
-  return (
-    <span data-testid="names">
-      {getAllEthernetInterfaces()
-        .map((i) => i.name)
-        .join(',')}
-    </span>
-  );
-}
-
-describe('useProfileInterfaces', () => {
-  it('a getter read during render follows the active profile', () => {
-    act(() => useProfileStore.getState().setActiveProfile(profileWith('eth0')));
-    render(<EthernetNames />);
-    expect(screen.getByTestId('names')).toHaveTextContent('eth0');
-    act(() => useProfileStore.getState().setActiveProfile(profileWith('eth1')));
-    expect(screen.getByTestId('names')).toHaveTextContent('eth1');
   });
 });

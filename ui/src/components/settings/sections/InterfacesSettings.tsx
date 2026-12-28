@@ -1,240 +1,174 @@
 /**
- * InterfacesSettings Component
- *
- * Settings → Network Interfaces panel for the multi_interface feature
- * (seed#1192). Lists the active profile's ethernet + Wi-Fi interfaces
- * and lets the operator add and remove. Free / Starter
- * tiers are capped server-side at 1 ethernet + 1 Wi-Fi; the add button
- * is disabled with an explanatory message once the cap is reached and
- * the operator lacks multi_interface.
- *
- * The actual probe-loop fan-out across multiple interfaces is a
- * follow-up on the monitor pool — this panel persists the slice; the
- * selected interface continues to be the one that's actively monitored today.
+ * InterfacesSettings: which interfaces' link Seed watches beside the one in
+ * use, and what it saw (D-SEED-377). The choice is among the interfaces this
+ * computer has; a chosen one that is unplugged stays on the list. How many the
+ * license allows is the daemon's to say: it refuses, and the refusal shows here.
  */
 
-import { Button } from '@mustardseednetworks/ui-shared/Button';
+import { Checkbox } from '@mustardseednetworks/ui-shared/Checkbox';
 import { CollapsibleSection } from '@mustardseednetworks/ui-shared/CollapsibleSection';
-import { ConfirmDialog } from '@mustardseednetworks/ui-shared/ConfirmDialog';
-import { Input } from '@mustardseednetworks/ui-shared/Input';
-import { Tooltip } from '@mustardseednetworks/ui-shared/Tooltip';
-import type React from 'react';
-import { useState } from 'react';
+import { useLocale } from '@mustardseednetworks/ui-shared/useLocale';
+import { type JSX, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { useLicense } from '../../../contexts/LicenseContext';
-import { useProfileContext } from '../../../contexts/profileContext';
 import { useRole } from '../../../contexts/RoleContext';
-import { Plus, Trash2, Wifi } from '../../ui/Icons';
+import {
+  useInterfaceList,
+  useMonitoredInterfaces,
+  useSetMonitored,
+} from '../../../hooks/useMonitoredInterfaces';
+import type { MonitoredInterface } from '../../../types/generated/monitored-interfaces-response';
+import { ApiActionError } from '../../ui/ApiActionError';
+import { Wifi } from '../../ui/Icons';
 
-type IfaceKind = 'ethernet' | 'wifi';
-
-export function InterfacesSettings(): React.ReactElement {
-  const { t } = useTranslation(['settings', 'errors', 'common']);
+export function InterfacesSettings(): JSX.Element {
+  const { t } = useTranslation('settings');
   const { canWrite } = useRole();
-  const readOnlyReason = canWrite ? undefined : t('settings:common.readOnly');
-  const { status: licenseStatus } = useLicense();
-  const {
-    getAllEthernetInterfaces,
-    getAllWifiInterfaces,
-    addEthernetInterface,
-    addWifiInterface,
-    removeEthernetInterface,
-    removeWifiInterface,
-  } = useProfileContext();
-
-  const [newEthernetName, setNewEthernetName] = useState('');
-  const [newWifiName, setNewWifiName] = useState('');
-  const [error, setError] = useState<string | null>(null);
-  const [removeTarget, setRemoveTarget] = useState<{ kind: IfaceKind; name: string } | null>(null);
-
-  const ethernetInterfaces = getAllEthernetInterfaces();
-  const wifiInterfaces = getAllWifiInterfaces();
-
-  const hasMultiInterface = Boolean(licenseStatus?.features?.includes?.('multi_interface'));
-
-  // Operator may always have 1 ethernet + 1 wifi without multi_interface;
-  // adding a SECOND of either type is the gated action.
-  const canAddEthernet = hasMultiInterface || ethernetInterfaces.length < 1;
-  const canAddWifi = hasMultiInterface || wifiInterfaces.length < 1;
-
-  const handleAdd = async (kind: IfaceKind, name: string): Promise<void> => {
-    const trimmed = name.trim();
-    if (!trimmed) return;
-    setError(null);
-    const ok =
-      kind === 'ethernet'
-        ? await addEthernetInterface(trimmed, true)
-        : await addWifiInterface(trimmed, true);
-    if (!ok) {
-      setError(t('errors:profile.multiInterfaceRequired'));
-      return;
-    }
-    if (kind === 'ethernet') setNewEthernetName('');
-    else setNewWifiName('');
-  };
-
-  const handleRemove = async (kind: IfaceKind, name: string): Promise<void> => {
-    setRemoveTarget(null);
-    setError(null);
-    if (kind === 'ethernet') {
-      await removeEthernetInterface(name);
-    } else {
-      await removeWifiInterface(name);
-    }
-  };
-
   return (
     <CollapsibleSection
-      readOnlyReason={readOnlyReason}
+      readOnlyReason={canWrite ? undefined : t('common.readOnly')}
       title={
         <div className="inline-flex items-center gap-compact">
           <Wifi className="w-4 h-4" />
-          <span>{t('settings:interfaces.title')}</span>
+          <span>{t('interfaces.title')}</span>
         </div>
       }
       defaultOpen={false}
       data-testid="interfaces-settings"
     >
-      <div className="stack-sm" data-testid="interfaces-settings-section">
-        <p className="text-sm text-text-secondary">{t('settings:interfaces.description')}</p>
-
-        {(!canAddEthernet || !canAddWifi) && (
-          <div className="rounded-lg border border-status-warning/30 bg-status-warning/5 pad-sm text-sm text-status-warning-strong">
-            {t('settings:interfaces.limitReachedFreeStarter')}
-          </div>
-        )}
-
-        {error ? (
-          <div
-            className="rounded-lg border border-status-error/30 bg-status-error/5 pad-sm text-sm text-status-error-strong"
-            data-testid="interfaces-error"
-          >
-            {error}
-          </div>
-        ) : null}
-
-        <InterfaceGroup
-          kind="ethernet"
-          label={t('settings:interfaces.ethernet')}
-          interfaces={ethernetInterfaces}
-          newName={newEthernetName}
-          setNewName={setNewEthernetName}
-          canAdd={canAddEthernet}
-          onAdd={() => void handleAdd('ethernet', newEthernetName)}
-          onRemove={(name) => setRemoveTarget({ kind: 'ethernet', name })}
-        />
-
-        <InterfaceGroup
-          kind="wifi"
-          label={t('settings:interfaces.wifi')}
-          interfaces={wifiInterfaces}
-          newName={newWifiName}
-          setNewName={setNewWifiName}
-          canAdd={canAddWifi}
-          onAdd={() => void handleAdd('wifi', newWifiName)}
-          onRemove={(name) => setRemoveTarget({ kind: 'wifi', name })}
-        />
-      </div>
-      <ConfirmDialog
-        open={removeTarget !== null}
-        title={t('settings:interfaces.removeConfirm', { name: removeTarget?.name ?? '' })}
-        message={t('settings:interfaces.removeConfirmPrompt')}
-        confirmLabel={t('settings:interfaces.removeInterface')}
-        cancelLabel={t('common:buttons.cancel')}
-        closeLabel={t('common:buttons.close')}
-        onConfirm={() => {
-          if (removeTarget) void handleRemove(removeTarget.kind, removeTarget.name);
-        }}
-        onCancel={() => setRemoveTarget(null)}
-      />
+      <WatchedInterfaces />
     </CollapsibleSection>
   );
 }
 
-interface InterfaceGroupProps {
-  kind: IfaceKind;
+interface Row {
+  name: string;
   label: string;
-  interfaces: { name: string; enabled: boolean }[];
-  newName: string;
-  setNewName: (s: string) => void;
-  canAdd: boolean;
-  onAdd: () => void;
-  onRemove: (name: string) => void;
+  watched: MonitoredInterface | undefined;
+}
+
+function WatchedInterfaces(): JSX.Element {
+  const { t } = useTranslation(['settings', 'common']);
+  const available = useInterfaceList();
+  const monitored = useMonitoredInterfaces();
+  const { error, setMonitored } = useSetMonitored();
+  const [saving, setSaving] = useState(false);
+
+  const toggle = async (name: string, watched: boolean): Promise<void> => {
+    setSaving(true);
+    await setMonitored(name, watched);
+    setSaving(false);
+  };
+
+  const failed = available.isError || monitored.isError;
+  const list = monitored.data?.interfaces ?? [];
+  const rows = (wireless: boolean): Row[] => {
+    const here = (wireless ? available.data?.wifi : available.data?.ethernet) ?? [];
+    return [
+      ...here.map(({ name, friendlyName }) => ({
+        name,
+        // Some of the daemon's names have the system's in them: "Wi-Fi (en0)".
+        label: friendlyName?.includes(name)
+          ? friendlyName
+          : friendlyName
+            ? `${friendlyName} (${name})`
+            : name,
+        watched: list.find((entry) => entry.name === name),
+      })),
+      ...list
+        .filter((e) => e.wireless === wireless && !here.some(({ name }) => name === e.name))
+        .map((entry) => ({ name: entry.name, label: entry.name, watched: entry })),
+    ];
+  };
+
+  return (
+    <div className="stack-sm" data-testid="interfaces-settings-section">
+      <p className="text-sm text-text-secondary">{t('settings:interfaces.description')}</p>
+      {failed ? (
+        <p role="alert" className="text-sm text-status-error">
+          {t('settings:interfaces.loadFailed')}
+        </p>
+      ) : null}
+      <ApiActionError error={error} data-testid="interfaces-error" />
+      {available.data && monitored.data ? (
+        <>
+          <InterfaceGroup kind="ethernet" rows={rows(false)} saving={saving} onToggle={toggle} />
+          <InterfaceGroup kind="wifi" rows={rows(true)} saving={saving} onToggle={toggle} />
+        </>
+      ) : failed ? null : (
+        <p className="text-sm text-text-muted">{t('common:status.loading')}</p>
+      )}
+    </div>
+  );
 }
 
 function InterfaceGroup({
   kind,
-  label,
-  interfaces,
-  newName,
-  setNewName,
-  canAdd,
-  onAdd,
-  onRemove,
-}: InterfaceGroupProps): React.ReactElement {
+  rows,
+  saving,
+  onToggle,
+}: {
+  kind: 'ethernet' | 'wifi';
+  rows: Row[];
+  saving: boolean;
+  onToggle: (name: string, watched: boolean) => Promise<void>;
+}): JSX.Element {
   const { t } = useTranslation('settings');
-  const placeholder = kind === 'ethernet' ? 'eth0' : 'wlan0';
-
+  const heading = `interfaces-${kind}-heading`;
   return (
-    <div className="stack-xs" data-testid={`interface-group-${kind}`}>
-      <div className="flex-between">
-        <h4 className="label">{label}</h4>
-        <span className="text-xs text-text-muted">{interfaces.length}</span>
-      </div>
-
-      {interfaces.length === 0 ? (
-        <div className="text-sm text-text-muted italic">
-          {t('interfaces.noInterfaces', { kind: label })}
-        </div>
+    <section className="stack-xs" aria-labelledby={heading} data-testid={`interface-group-${kind}`}>
+      <h4 id={heading} className="label">
+        {t(`interfaces.${kind}`)}
+      </h4>
+      {rows.length === 0 ? (
+        <p className="text-sm text-text-muted">{t(`interfaces.none.${kind}`)}</p>
       ) : (
         <ul className="stack-xs">
-          {interfaces.map((iface) => (
-            <li
-              key={iface.name}
-              className="flex items-center gap-compact rounded border border-surface-border pad-xs"
-              data-testid={`interface-row-${kind}-${iface.name}`}
-            >
-              <span className="font-mono text-sm flex-1">{iface.name}</span>
-              <Button
-                variant="destructive"
-                size="sm"
-                icon={<Trash2 className="w-3 h-3" />}
-                onClick={() => onRemove(iface.name)}
-                data-testid={`remove-${kind}-${iface.name}`}
-              >
-                {t('interfaces.removeInterface')}
-              </Button>
+          {rows.map(({ name, label, watched }) => (
+            <li key={name} data-testid={`interface-row-${name}`}>
+              <Checkbox
+                label={label}
+                checked={watched !== undefined}
+                disabled={saving}
+                onChange={(checked) => void onToggle(name, checked)}
+                data-testid={`watch-${name}`}
+              />
+              {watched ? <LinkFacts watched={watched} /> : null}
             </li>
           ))}
         </ul>
       )}
+    </section>
+  );
+}
 
-      <div className="flex items-end gap-compact">
-        <div className="flex-1">
-          <Input
-            id={`add-${kind}-name`}
-            aria-label={label}
-            value={newName}
-            onChange={(e) => setNewName(e.target.value)}
-            placeholder={placeholder}
-            maxLength={32}
-            disabled={!canAdd}
-            data-testid={`add-${kind}-input`}
-          />
-        </div>
-        <Tooltip text={canAdd ? undefined : t('interfaces.limitReachedFreeStarter')}>
-          <Button
-            variant="primary"
-            size="sm"
-            icon={<Plus className="w-3 h-3" />}
-            disabled={!canAdd || !newName.trim()}
-            onClick={onAdd}
-            data-testid={`add-${kind}-button`}
-          >
-            {kind === 'ethernet' ? t('interfaces.addEthernet') : t('interfaces.addWifi')}
-          </Button>
-        </Tooltip>
-      </div>
-    </div>
+function LinkFacts({ watched }: { watched: MonitoredInterface }): JSX.Element {
+  const { t } = useTranslation('settings');
+  const locale = useLocale();
+  const { present, inUse, needsLicense, state, since, changes, countedSince } = watched;
+  const time = (value: string): string => new Date(value).toLocaleString(locale);
+
+  const facts: string[] = [];
+  if (inUse) {
+    facts.push(t('interfaces.inUse'));
+  }
+  if (!present) {
+    facts.push(t('interfaces.absent'));
+  } else if (state === 'up' || state === 'down') {
+    facts.push(
+      since
+        ? t(`interfaces.stateSince.${state}`, { time: time(since) })
+        : t(`interfaces.state.${state}`),
+    );
+  }
+  if (needsLicense) {
+    facts.push(t('interfaces.needsLicense'));
+  }
+  if (countedSince) {
+    facts.push(t('interfaces.changes', { count: changes ?? 0, time: time(countedSince) }));
+  }
+  return (
+    <p className="ml-6 text-xs text-text-muted" data-testid={`link-${watched.name}`}>
+      {facts.join(' ')}
+    </p>
   );
 }
