@@ -6,12 +6,12 @@ import (
 
 	"github.com/MustardSeedNetworks/seed/internal/polling"
 	"github.com/MustardSeedNetworks/seed/internal/polling/snmp"
-	"github.com/MustardSeedNetworks/seed/internal/polling/snmp/snmpwalkfile"
+	"github.com/MustardSeedNetworks/seed/internal/polling/snmp/snmpwalktest"
 )
 
 func recordedBrowser(t *testing.T) *snmp.Browser {
 	t.Helper()
-	walk, err := snmpwalkfile.Open("snmpwalkfile/testdata/cisco-c3750-03.walk")
+	walk, err := snmpwalktest.Open("snmpwalktest/testdata/cisco-c3750-03.walk")
 	if err != nil {
 		t.Fatalf("open recorded walk: %v", err)
 	}

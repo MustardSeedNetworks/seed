@@ -9,7 +9,7 @@ import (
 	"testing"
 
 	"github.com/MustardSeedNetworks/seed/internal/logging"
-	"github.com/MustardSeedNetworks/seed/internal/testutil/tmpdir"
+	"github.com/MustardSeedNetworks/seed/internal/testutil/accesstest"
 )
 
 func TestDefaultLoggingConfig(t *testing.T) {
@@ -124,7 +124,7 @@ func TestInitLogger(t *testing.T) {
 	})
 
 	t.Run("with file output", func(t *testing.T) {
-		logFile := filepath.Join(tmpdir.LeftOpen(t), "test.log")
+		logFile := filepath.Join(accesstest.LeftOpen(t), "test.log")
 
 		cfg := &logging.LoggingConfig{
 			Level:      "info",

@@ -1,4 +1,4 @@
-package snmpwalkfile_test
+package snmpwalktest_test
 
 import (
 	"context"
@@ -9,7 +9,7 @@ import (
 	"testing"
 
 	"github.com/MustardSeedNetworks/seed/internal/polling/snmp"
-	"github.com/MustardSeedNetworks/seed/internal/polling/snmp/snmpwalkfile"
+	"github.com/MustardSeedNetworks/seed/internal/polling/snmp/snmpwalktest"
 )
 
 const (
@@ -36,7 +36,7 @@ func fixtures(t *testing.T) []string {
 func TestEveryFixtureParses(t *testing.T) {
 	for _, path := range fixtures(t) {
 		t.Run(filepath.Base(path), func(t *testing.T) {
-			walk, err := snmpwalkfile.Open(path)
+			walk, err := snmpwalktest.Open(path)
 			if err != nil {
 				t.Fatalf("open: %v", err)
 			}
@@ -60,7 +60,7 @@ func TestEveryFixtureParses(t *testing.T) {
 func TestEveryFixtureAnswersTheSystemGroup(t *testing.T) {
 	for _, path := range fixtures(t) {
 		t.Run(filepath.Base(path), func(t *testing.T) {
-			walk, err := snmpwalkfile.Open(path)
+			walk, err := snmpwalktest.Open(path)
 			if err != nil {
 				t.Fatalf("open: %v", err)
 			}
@@ -85,7 +85,7 @@ func TestEveryFixtureAnswersTheSystemGroup(t *testing.T) {
 func TestWalkReturnsWholeTables(t *testing.T) {
 	for _, path := range fixtures(t) {
 		t.Run(filepath.Base(path), func(t *testing.T) {
-			walk, err := snmpwalkfile.Open(path)
+			walk, err := snmpwalktest.Open(path)
 			if err != nil {
 				t.Fatalf("open: %v", err)
 			}
@@ -126,7 +126,7 @@ func assertAllInSubtree(t *testing.T, vars []snmp.Varbind, prefix string) {
 // lexical order, which would put index 10 before index 2 and hide the ordering
 // bugs these fixtures exist to catch.
 func TestWalkOrdersNumerically(t *testing.T) {
-	walk, err := snmpwalkfile.Parse(strings.NewReader(`
+	walk, err := snmpwalktest.Parse(strings.NewReader(`
 .1.3.6.1.2.1.2.2.1.2.10 = STRING: ten
 .1.3.6.1.2.1.2.2.1.2.2 = STRING: two
 .1.3.6.1.2.1.2.2.1.2.1 = STRING: one
@@ -153,7 +153,7 @@ func TestWalkOrdersNumerically(t *testing.T) {
 // TestWalkLimitStopsAtTheLimit pins that a bounded walk returns the first
 // rows in OID order and no more, the way a GETBULK walk ended early does.
 func TestWalkLimitStopsAtTheLimit(t *testing.T) {
-	walk, err := snmpwalkfile.Parse(strings.NewReader(`
+	walk, err := snmpwalktest.Parse(strings.NewReader(`
 .1.3.6.1.2.1.2.2.1.2.10 = STRING: ten
 .1.3.6.1.2.1.2.2.1.2.2 = STRING: two
 .1.3.6.1.2.1.2.2.1.2.1 = STRING: one
@@ -190,7 +190,7 @@ func TestWalkLimitStopsAtTheLimit(t *testing.T) {
 // here and fail on a type assertion against real gear — which is the exact
 // class of bug these fixtures exist to catch.
 func TestTypesMatchGosnmp(t *testing.T) {
-	walk, err := snmpwalkfile.Parse(strings.NewReader(`
+	walk, err := snmpwalktest.Parse(strings.NewReader(`
 .1.3.6.1.2.1.1.1.0 = STRING: Test Switch
 .1.3.6.1.2.1.1.2.0 = OID: .1.3.6.1.4.1.9.1.1719
 .1.3.6.1.2.1.1.3.0 = Timeticks: (123456789) 14 days, 6:56:07.89
@@ -244,7 +244,7 @@ func TestTypesMatchGosnmp(t *testing.T) {
 // OID is a varbind with a nil Value, never an error, so one absent scalar
 // cannot fail a whole collector pass.
 func TestAbsentOIDYieldsNilValue(t *testing.T) {
-	walk, err := snmpwalkfile.Open(fixtures(t)[0])
+	walk, err := snmpwalktest.Open(fixtures(t)[0])
 	if err != nil {
 		t.Fatalf("open: %v", err)
 	}
@@ -264,7 +264,7 @@ func TestAbsentOIDYieldsNilValue(t *testing.T) {
 // TestWalkOfUnimplementedSubtreeIsEmpty pins that a device merely lacking a MIB
 // yields no rows and no error, rather than aborting a collector chain.
 func TestWalkOfUnimplementedSubtreeIsEmpty(t *testing.T) {
-	walk, err := snmpwalkfile.Open(fixtures(t)[0])
+	walk, err := snmpwalktest.Open(fixtures(t)[0])
 	if err != nil {
 		t.Fatalf("open: %v", err)
 	}
@@ -278,7 +278,7 @@ func TestWalkOfUnimplementedSubtreeIsEmpty(t *testing.T) {
 }
 
 func TestCancelledContextIsHonoured(t *testing.T) {
-	walk, err := snmpwalkfile.Open(fixtures(t)[0])
+	walk, err := snmpwalktest.Open(fixtures(t)[0])
 	if err != nil {
 		t.Fatalf("open: %v", err)
 	}
@@ -294,7 +294,7 @@ func TestCancelledContextIsHonoured(t *testing.T) {
 }
 
 func TestOpenRejectsAMissingFile(t *testing.T) {
-	if _, err := snmpwalkfile.Open(filepath.Join(t.TempDir(), "no-such.walk")); err == nil {
+	if _, err := snmpwalktest.Open(filepath.Join(t.TempDir(), "no-such.walk")); err == nil {
 		t.Error("Open of a missing file returned no error")
 	}
 }

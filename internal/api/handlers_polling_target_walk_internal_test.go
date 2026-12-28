@@ -15,7 +15,7 @@ import (
 	"github.com/MustardSeedNetworks/seed/internal/database"
 	"github.com/MustardSeedNetworks/seed/internal/polling"
 	snmppoller "github.com/MustardSeedNetworks/seed/internal/polling/snmp"
-	"github.com/MustardSeedNetworks/seed/internal/polling/snmp/snmpwalkfile"
+	"github.com/MustardSeedNetworks/seed/internal/polling/snmp/snmpwalktest"
 )
 
 const pollingTargetWalkPath = pollingTargetPath + "/walk"
@@ -33,7 +33,7 @@ func newWalkTestServer(t *testing.T) (*Server, *database.DB, *polling.Target) {
 	if err := s.mibDB.LoadBuiltinOIDs(); err != nil {
 		t.Fatalf("load builtin OIDs: %v", err)
 	}
-	walk, err := snmpwalkfile.Open("../polling/snmp/snmpwalkfile/testdata/cisco-c3750-03.walk")
+	walk, err := snmpwalktest.Open("../polling/snmp/snmpwalktest/testdata/cisco-c3750-03.walk")
 	if err != nil {
 		t.Fatalf("open recorded walk: %v", err)
 	}

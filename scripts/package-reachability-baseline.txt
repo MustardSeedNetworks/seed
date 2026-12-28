@@ -14,12 +14,3 @@
 # which is how stem's live locale files came to sit inside a dead package.
 #
 # format: <package path>   # reason
-
-# Test-only by design: a recorded-walk replayer that serves fixtures to the
-# collector tests. It has no place in a shipped binary and should stay here.
-internal/polling/snmp/snmpwalkfile   # test helper, intentionally not shipped
-
-# Test-only by design: temporary directories that only administrators can change, which
-# the tests need on Windows (#4734). internal/testutil cannot hold it: it imports
-# internal/config and with it internal/logging, whose tests need these directories.
-internal/testutil/tmpdir   # test helper, intentionally not shipped
