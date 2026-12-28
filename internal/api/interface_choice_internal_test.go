@@ -202,7 +202,7 @@ func TestSeedReturnsToTheChosenInterface(t *testing.T) {
 func TestAutomaticChangesToAnApprovedInterfaceThatComesLater(t *testing.T) {
 	host := loopbackName(t)
 	s := choiceServer(t, newSettings(t), nil, "eth0")
-	ApproveInterfacesForTest(t, s, host, "eth2")
+	ApproveInterfacesForTest(t, s, host)
 	s.choice.names = s.interfaces
 	present := func(names ...string) {
 		s.netMgr = netif.NewMockManager(netif.MockManagerConfig{
@@ -224,10 +224,19 @@ func TestAutomaticChangesToAnApprovedInterfaceThatComesLater(t *testing.T) {
 	require.Equal(t, "eth0", look(time.Hour+interfaceReturnAfter-time.Second), "it may go away again")
 	require.Equal(t, host, look(time.Hour+interfaceReturnAfter))
 	require.True(t, s.chosenInterface().Automatic())
+}
 
-	present("eth0", "eth2", host)
-	look(2 * time.Hour)
-	require.Equal(t, host, look(3*time.Hour), "it never leaves an approved one")
+func TestAutomaticStaysOnAnApprovedInterface(t *testing.T) {
+	host := loopbackName(t)
+	s := choiceServer(t, newSettings(t), nil, "wan0")
+	ApproveInterfacesForTest(t, s, "wan0", host)
+	s.choice.names = s.interfaces
+	s.netMgr = netif.NewMockManager(netif.MockManagerConfig{CurrentInterface: "wan0", Interfaces: up("wan0", host)})
+	require.Equal(t, host, s.netMgr.FindWithAddress(nil, app.Approved(s.choice.names)), "a start would take it")
+	now := time.Now()
+	s.takeBetterInterface(context.Background(), now)
+	s.takeBetterInterface(context.Background(), now.Add(time.Hour))
+	require.Equal(t, "wan0", s.currentInterface())
 }
 
 func TestAChosenInterfaceStaysWithoutAnApproval(t *testing.T) {
