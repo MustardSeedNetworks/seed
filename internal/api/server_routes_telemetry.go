@@ -62,6 +62,7 @@ func (s *Server) setupTelemetryRoutes() {
 			Path:    APIVersionPrefix + "/telemetry/dhcp/rogue",
 			Handler: s.handleRogueDHCP,
 			Methods: getPost,
+			Scope:   op,
 			Auth:    true,
 			CSRF:    true,
 		},

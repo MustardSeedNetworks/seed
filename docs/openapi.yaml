@@ -22585,6 +22585,7 @@ paths:
                                 $ref: '#/components/schemas/Error'
                     description: Internal error.
         post:
+            description: Requires an operator-scoped token.
             operationId: postApiV1TelemetryDhcpRogue
             responses:
                 "200":
@@ -22604,7 +22605,7 @@ paths:
                         application/json:
                             schema:
                                 $ref: '#/components/schemas/Error'
-                    description: Missing or invalid CSRF token.
+                    description: Operator scope required, or CSRF token missing or invalid.
                 "405":
                     content:
                         application/json:
