@@ -503,6 +503,14 @@ func (s *Server) setupCoreRoutes() {
 		},
 		{Path: APIVersionPrefix + "/interfaces", Handler: s.handleInterfaces, Methods: get, Auth: true},
 		{
+			Path:    APIVersionPrefix + "/interfaces/monitored",
+			Handler: s.handleMonitoredInterfaces,
+			Methods: getPut,
+			Scope:   op, // PUT saves the list in the settings file
+			Auth:    true,
+			CSRF:    true,
+		},
+		{
 			// Approving an interface lets Seed send and capture on it, so it
 			// takes an administrator at the keyboard (ADR 0036, D-SEED-128).
 			Path:    APIVersionPrefix + "/interfaces/approvals",

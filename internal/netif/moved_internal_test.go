@@ -146,6 +146,8 @@ func TestAnAdapterWithAnAddressHasALink(t *testing.T) {
 func TestTheLinkGoesDownAndComesUp(t *testing.T) {
 	m := NewLinkMonitor("test0")
 	m.minCallbackGap = 0
+	// The clock of Windows gives the same time twice within half a millisecond.
+	m.startTime = m.startTime.Add(-time.Hour)
 	events := make(chan LinkState, 9)
 	m.OnStateChange(func(event LinkEvent) { events <- event.State })
 	m.OnMoved(func(LinkEvent) { t.Error("the change of the link says it already") })
@@ -166,8 +168,18 @@ func TestTheLinkGoesDownAndComesUp(t *testing.T) {
 	tick(LinkStateUp, nil)
 	require.False(t, m.unreadable)
 	require.Equal(t, LinkStateUp, <-events)
-	require.Len(t, m.GetHistory(), 3)
+	require.Len(t, m.GetHistory(), 2, "the first look is no change")
 	require.Empty(t, events)
+
+	seen := m.Watch()
+	require.Equal(t, LinkStateUp, seen.State)
+	require.Equal(t, 2, seen.Changes)
+	require.True(t, seen.Since.After(seen.CountedSince))
+	m.SetInterface("test1")
+	require.Empty(t, m.GetHistory(), "it is about the interface before")
+	require.Zero(t, m.Watch().Changes)
+	require.True(t, m.Watch().CountedSince.After(seen.CountedSince))
+	require.Equal(t, m.Watch().CountedSince, m.Watch().Since, "the state is of the new interface")
 }
 
 // An adapter that is not plugged in yet, or was renamed.

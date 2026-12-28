@@ -28,16 +28,7 @@ func (s *Server) onLinkStateChange(event netif.LinkEvent) {
 	case netif.LinkStateUp:
 		s.rescanAfterLinkUp(event)
 
-		// Notify clients with linkState message (SSE primary, WebSocket for backwards compat)
-		linkStateMsg := Message{
-			Type: "linkState",
-			Payload: map[string]any{
-				jsonKeyInterface: event.Interface,
-				"state":          "up",
-				jsonKeyTimestamp: event.Timestamp.Format(time.RFC3339),
-			},
-		}
-		s.sseHub().Broadcast(linkStateMsg)
+		s.broadcastLinkState(event)
 
 		// Also broadcast link card update immediately to trigger frontend auto-run tests.
 		// The frontend listens for card_update messages on the "link" card to detect
@@ -48,18 +39,7 @@ func (s *Server) onLinkStateChange(event netif.LinkEvent) {
 		}
 	case netif.LinkStateDown:
 		s.discoveryService().LinkDown(event.Interface, event.Change)
-
-		// Link went down - notify clients
-		logging.GetLogger().Info("Link down - notifying clients")
-		linkStateMsg := Message{
-			Type: "linkState",
-			Payload: map[string]any{
-				jsonKeyInterface: event.Interface,
-				"state":          "down",
-				jsonKeyTimestamp: event.Timestamp.Format(time.RFC3339),
-			},
-		}
-		s.sseHub().Broadcast(linkStateMsg)
+		s.broadcastLinkState(event)
 
 		// Also broadcast link card update for proper state tracking.
 		// Frontend uses this to track DOWN state for detecting DOWN→UP transitions.
@@ -71,6 +51,17 @@ func (s *Server) onLinkStateChange(event netif.LinkEvent) {
 		// Unknown state - log but don't take action
 		logging.GetLogger().Warn("Link state unknown", "interface", event.Interface)
 	}
+}
+
+func (s *Server) broadcastLinkState(event netif.LinkEvent) {
+	s.sseHub().Broadcast(Message{
+		Type: "linkState",
+		Payload: map[string]any{
+			jsonKeyInterface: event.Interface,
+			"state":          event.State.String(),
+			jsonKeyTimestamp: event.Timestamp.Format(time.RFC3339),
+		},
+	})
 }
 
 // rescanAfterLinkUp re-enumerates the network a newly-connected link leads to. A computer
@@ -179,6 +170,10 @@ func (s *Server) stopServices(ctx context.Context) {
 	// Before what it could start again.
 	if s.choice.stop != nil {
 		stopPart(ctx, "watch for the chosen interface", noError(s.choice.stop))
+	}
+
+	if s.stopInterfaceWatch != nil {
+		stopPart(ctx, "watch for the listed interfaces", noError(s.stopInterfaceWatch))
 	}
 
 	if s.tftp.sessions != nil {

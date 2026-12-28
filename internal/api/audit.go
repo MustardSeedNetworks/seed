@@ -57,6 +57,7 @@ const (
 	auditIPUpdated              settingsAction[IPSettingsRequest]                = "config.ip.updated"
 	auditLifecycleFeedUpdated   settingsAction[LifecycleFeedResponse]            = "lifecycle.feed.updated"
 	auditMerakiUpdated          settingsAction[IntegrationSettingsResponse]      = "integrations.meraki.updated"
+	auditMonitoredUpdated       settingsAction[SetMonitoredInterfacesRequest]    = "config.interfaces_monitored.updated"
 	auditMTUUpdated             settingsAction[mtuAudit]                         = "config.mtu.updated"
 	auditPaloAltoUpdated        settingsAction[IntegrationSettingsResponse]      = "integrations.paloalto.updated"
 	auditProbesUpdated          settingsAction[TestsSettingsResponse]            = "config.probes.updated"

@@ -248,12 +248,12 @@ type Server struct {
 	stepUpSSOLimiter *ratelimit.Limiter
 
 	// --- Network services ---
-	// linkMon watches the current interface, linkMonPool also those of the Pro
-	// multi_interface lists.
-	netMgr      *netif.Manager
-	choice      interfaceChoice
-	linkMon     *netif.LinkMonitor
-	linkMonPool *netif.LinkMonitorPool
+	// linkMon watches the current interface, linkMonPool the other listed ones.
+	netMgr             *netif.Manager
+	choice             interfaceChoice
+	linkMon            *netif.LinkMonitor
+	linkMonPool        *netif.LinkMonitorPool
+	stopInterfaceWatch func()
 
 	// --- Device & network discovery ---
 	deviceDisc    *enumerate.DeviceDiscovery
@@ -504,11 +504,7 @@ func NewServer(d Deps) (*Server, error) {
 	s.netMgr = d.NetManager
 	s.initInterfaceChoice(cfg)
 	s.linkMon = netif.NewLinkMonitor(s.currentInterface())
-	// LinkMonitorPool tracks every interface in the multi_interface set
-	// (Pro). Reconcile primes the pool from the active profile; the pool
-	// itself is not started here — server_lifecycle.go owns Start/Stop.
 	s.linkMonPool = netif.NewLinkMonitorPool()
-	s.reconcileLinkMonitors()
 
 	// Initialize discovery + capture-using diagnostics services. WithCapture
 	// injects the build-tagged capture adapter (libpcap or CGO-free no-op) so the
@@ -536,6 +532,7 @@ func NewServer(d Deps) (*Server, error) {
 	// Set up link state change callback
 	s.linkMonitor().OnStateChange(s.onLinkStateChange)
 	s.linkMonitor().OnMoved(s.rescanAfterLinkUp)
+	s.linkMonPool.OnStateChange(s.onWatchedLinkChange)
 
 	// Initialize network services (DNS, device discovery subnets)
 	s.initNetworkServices(cfg)
