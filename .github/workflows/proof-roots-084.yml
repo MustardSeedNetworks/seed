@@ -1,0 +1,61 @@
+name: Proof roots 0.84
+on:
+  push:
+    branches: [proof/roots-084]
+permissions:
+  contents: read
+jobs:
+  test:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 40
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - run: git config --global core.autocrlf false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: MustardSeedNetworks/.github/.github/actions/setup-go@15485b006c2bc0c8a2758e2c47a838124aaf9444 # v3.1.0
+      - if: runner.os == 'Linux'
+        uses: ./.github/actions/setup-libpcap
+      - name: Roots main with the open changes
+        run: |
+          git apply --index .github/proof/change.patch
+          git clone -q https://github.com/MustardSeedNetworks/roots ../roots
+          git -C ../roots fetch -q origin proof/link-owner
+          git -C ../roots checkout -q e37ab373
+          printf '%s\nuse .\nuse ../roots\n' "$(grep '^go ' go.mod)" >go.work
+      - name: Temp folder as the Windows CI job has it
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $admins, $system, $users = '*S-1-5-32-544', '*S-1-5-18', '*S-1-5-32-545'
+          function Set-Rights { icacls @args; if ($LASTEXITCODE) { throw "icacls $args failed" } }
+          Set-Rights D:\ /setowner $admins
+          Set-Rights D:\ /inheritance:r /grant:r "${admins}:(OI)(CI)F" "${system}:(OI)(CI)F" "${users}:(OI)(CI)RX" /remove '*S-1-1-0' '*S-1-3-0' '*S-1-5-11'
+          fsutil 8dot3name set D: 0
+          if ($LASTEXITCODE) { throw 'fsutil could not turn on short file names' }
+          New-Item -ItemType Directory D:\temp | Out-Null
+          Set-Rights D:\temp /inheritance:r /grant "${admins}:(OI)(CI)F" "${system}:(OI)(CI)F"
+          'TEMP=D:\temp', 'TMP=D:\temp' >> $env:GITHUB_ENV
+      - if: always()
+        env:
+          CGO_ENABLED: ${{ runner.os == 'Windows' && '0' || '1' }}
+        run: go test -count=1 -timeout 25m -json ./cmd/seed ./internal/support ./internal/config ./internal/database ./internal/wifi/... > result.json || true
+      - if: always() && runner.os == 'Linux'
+        run: go test -exec sudo -json -count=1 -run 'TestRootCommands|OwnedByAnotherUser|TestAStart|TestNothingWorks|NeverFollows' ./cmd/seed ./internal/support >> result.json || true
+      - if: always() && runner.os == 'macOS'
+        run: |
+          # shellcheck disable=SC2024
+          sudo env "PATH=$PATH" TMPDIR=/private/tmp "GOCACHE=$(mktemp -d)" "GOMODCACHE=$(go env GOMODCACHE)" \
+            go test -count=1 -json -run 'TestRootCommands(ServeOnlyRootsInstall|RestoreThroughAnAdministratorsLink|RefuseAnUnfinishedRestoreBehindALink)|TestAStart|TestNothingWorks' ./cmd/seed >> result.json || true
+      - if: always()
+        run: |
+          jq -r 'select(.Action=="fail" or .Action=="skip" or (.Action=="pass" and ((.Test // "") | test("CutOff|TestNothingWorks|Link|RootCommands|ObservedPartial|Scan"))) or (.Test==null and .Action=="pass")) | "\(.Action) \(.Package) \(.Test // "")"' result.json
+          jq -rs '(map(select(.Action=="fail")|[.Package,.Test])|unique) as $f | .[] | select(.Action=="build-output" or (.Action=="output" and ([.Package,.Test]|IN($f[])))) | .Output | rtrimstr("\n")' result.json | tail -n 300
+          jq -es 'any(.Action=="fail" or .Action=="build-fail")|not' result.json
