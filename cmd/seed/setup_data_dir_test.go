@@ -21,8 +21,9 @@ func TestSetupHeadlessCreatesTheDataDirectory(t *testing.T) {
 	}
 	dataDir := filepath.Join(install, "state", "data")
 
-	if _, err := setupHeadless(t.Context(), filepath.Join(install, "etc", "seed.json"),
-		filepath.Join(dataDir, "seed.db"), "admin", false, setupcode.UpdatesOff,
+	if _, err := setupHeadless(t.Context(), layout{
+		ConfigPath: filepath.Join(install, "etc", "seed.json"), DBPath: filepath.Join(dataDir, "seed.db"),
+	}, "admin", false, setupcode.UpdatesOff,
 		strings.NewReader(headlessPassphrase)); err != nil {
 		t.Fatalf("setupHeadless: %v", err)
 	}

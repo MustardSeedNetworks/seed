@@ -142,7 +142,7 @@ func runSetup(cmd *cobra.Command, state *cliState) error {
 	if err != nil {
 		return err
 	}
-	creds, err := setupHeadless(cmd.Context(), l.ConfigPath, l.DBPath, username, generate, choice, cmd.InOrStdin())
+	creds, err := setupHeadless(cmd.Context(), l, username, generate, choice, cmd.InOrStdin())
 	if err != nil {
 		if errors.Is(err, errAlreadySetUp) {
 			return withExitCode(exitRefused, err)
@@ -160,16 +160,16 @@ func runSetup(cmd *cobra.Command, state *cliState) error {
 // database; and only then are the name and hash written to the config, the
 // write that marks the install claimed and opens the update gate.
 func setupHeadless(
-	ctx context.Context, configPath, dbPath, username string, generate bool, updates setupcode.Updates,
-	stdin io.Reader,
+	ctx context.Context, l layout, username string, generate bool, updates setupcode.Updates, stdin io.Reader,
 ) (setupCredentials, error) {
+	configPath, dbPath := l.ConfigPath, l.DBPath
 	if err := credstore.ValidateUsername(username); err != nil {
 		return setupCredentials{}, fmt.Errorf("--username: %w", err)
 	}
 	if err := updates.Validate(); err != nil {
 		return setupCredentials{}, fmt.Errorf("--updates: %w", err)
 	}
-	releaseData, err := layout{ConfigPath: configPath, DBPath: dbPath}.holdData(toChange)
+	releaseData, err := l.holdData(toChange)
 	if err != nil {
 		return setupCredentials{}, err
 	}
@@ -215,6 +215,11 @@ func setupHeadless(
 	if err = os.MkdirAll(filepath.Dir(dbPath), privateDirMode); err != nil {
 		return setupCredentials{}, fmt.Errorf("creating the data directory: %w", err)
 	}
+	// Before the account too, so a failure here leaves none whose generated
+	// password was never shown. The lock keeps a daemon from writing a new code.
+	if err = clearSetupCode(ctx, l.SetupCodeDir); err != nil {
+		return setupCredentials{}, err
+	}
 	if err = storeSetupAdmin(ctx, dbPath, creds.Username, hash); err != nil {
 		return setupCredentials{}, err
 	}
@@ -230,6 +235,16 @@ func setupHeadless(
 		creds.Password = password
 	}
 	return creds, nil
+}
+
+// clearSetupCode removes the code a daemon left in dir for the setup page. That
+// daemon is gone, so the code can no longer claim anything.
+func clearSetupCode(ctx context.Context, dir string) error {
+	if dir == "" {
+		return nil
+	}
+	codes := setupcode.CLI{Program: binaryName, Dir: func() (string, error) { return dir, nil }}
+	return codes.Reset(ctx, io.Discard, nil)
 }
 
 func readSetupPassword(generate bool, stdin io.Reader) (string, error) {

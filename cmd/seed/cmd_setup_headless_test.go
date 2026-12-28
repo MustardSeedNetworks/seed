@@ -2,10 +2,13 @@ package main
 
 import (
 	"errors"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/spf13/cobra"
 
 	"github.com/MustardSeedNetworks/roots/pkg/instance"
 	fndpw "github.com/MustardSeedNetworks/roots/pkg/password"
@@ -13,11 +16,13 @@ import (
 	"github.com/MustardSeedNetworks/roots/pkg/setupcode"
 	"github.com/MustardSeedNetworks/roots/pkg/update"
 
+	"github.com/MustardSeedNetworks/seed/internal/api"
 	"github.com/MustardSeedNetworks/seed/internal/auth"
 	"github.com/MustardSeedNetworks/seed/internal/config"
 	"github.com/MustardSeedNetworks/seed/internal/database"
 	"github.com/MustardSeedNetworks/seed/internal/identity/mfa"
 	"github.com/MustardSeedNetworks/seed/internal/identity/roles"
+	"github.com/MustardSeedNetworks/seed/internal/paths"
 )
 
 const headlessPassphrase = "quokka lantern orbit marmalade thistle"
@@ -77,8 +82,7 @@ func TestSetupHeadless(t *testing.T) {
 			configPath, dbPath := headlessInstall(t, tt.hash)
 			creds, setupErr := setupHeadless(
 				t.Context(),
-				configPath,
-				dbPath,
+				layout{ConfigPath: configPath, DBPath: dbPath},
 				"admin",
 				tt.generate,
 				setupcode.UpdatesOn,
@@ -103,6 +107,47 @@ func TestSetupHeadless(t *testing.T) {
 			}
 			assertAdminPassword(t, cfg.Auth.DefaultPasswordHash, dbPath, password)
 		})
+	}
+}
+
+func TestSetupHeadlessRemovesTheCodeADaemonLeft(t *testing.T) {
+	configPath, dbPath := headlessInstall(t, auth.SetupModePlaceholder)
+	// The service keeps its database one folder below the setup code.
+	codeDir := api.SetupCodeDir(t.TempDir())
+	codes, err := setupcode.New(codeDir, setupcode.DefaultTTL, setupcode.Options{Trust: paths.ProcessTrust(codeDir)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err = codes.Issue(); err != nil {
+		t.Fatal(err)
+	}
+
+	l := layout{ConfigPath: configPath, DBPath: dbPath, SetupCodeDir: codeDir}
+	if _, err = setupHeadless(t.Context(), l, "admin", true, setupcode.UpdatesOn, os.Stdin); err != nil {
+		t.Fatalf("setupHeadless: %v", err)
+	}
+	if _, err = os.Stat(codeDir); !errors.Is(err, fs.ErrNotExist) {
+		t.Fatalf("the setup code is still in %s: %v", codeDir, err)
+	}
+}
+
+// The code of the service is no business of a setup for another config.
+func TestLayoutNamesTheSetupCodeOfItsOwnInstallOnly(t *testing.T) {
+	installed := paths.Resolve(paths.ModeAuto)
+	for config, want := range map[string]string{
+		installed.ConfigFile:                       api.SetupCodeDir(installed.DataDir),
+		filepath.Join(t.TempDir(), "another.json"): "",
+	} {
+		cmd := &cobra.Command{}
+		addWorkDirFlag(cmd)
+		// Not resolveLayout: this machine's own config may not be readable here.
+		l, err := findInstall(&cliState{cfgFile: config}, cmd)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if l.SetupCodeDir != want {
+			t.Errorf("config %s: setup code in %q, want %q", config, l.SetupCodeDir, want)
+		}
 	}
 }
 
@@ -164,8 +209,7 @@ func TestSetupHeadlessResetsAnExistingAdmin(t *testing.T) {
 
 	if _, err = setupHeadless(
 		ctx,
-		configPath,
-		dbPath,
+		layout{ConfigPath: configPath, DBPath: dbPath},
 		"admin",
 		false,
 		setupcode.UpdatesOn,
@@ -197,7 +241,8 @@ func TestSetupHeadlessRefusesWhileLocked(t *testing.T) {
 	}
 	t.Cleanup(func() { _ = lock.Release() })
 
-	_, err = setupHeadless(t.Context(), configPath, dbPath, "admin", true, setupcode.UpdatesOn, os.Stdin)
+	_, err = setupHeadless(t.Context(), layout{ConfigPath: configPath, DBPath: dbPath}, "admin", true,
+		setupcode.UpdatesOn, os.Stdin)
 	if _, held := errors.AsType[*instance.HeldError](err); !held || exitCodeFor(err) != exitRefused {
 		t.Fatalf("err = %v (exit %d), want a refused HeldError", err, exitCodeFor(err))
 	}
@@ -210,8 +255,7 @@ func TestSetupHeadlessLeavesAMissingDatabaseToTheDaemon(t *testing.T) {
 	missing := filepath.Join(t.TempDir(), "not-yet.db")
 	if _, err := setupHeadless(
 		t.Context(),
-		configPath,
-		missing,
+		layout{ConfigPath: configPath, DBPath: missing},
 		"admin",
 		true,
 		setupcode.UpdatesOn,
@@ -250,7 +294,7 @@ func TestSetupHeadlessUsername(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			configPath, dbPath := headlessInstallWithViewer(t, "kris")
-			creds, err := setupHeadless(t.Context(), configPath, dbPath, tt.username, false,
+			creds, err := setupHeadless(t.Context(), layout{ConfigPath: configPath, DBPath: dbPath}, tt.username, false,
 				setupcode.UpdatesOn, strings.NewReader(headlessPassphrase))
 			cfg, loadErr := config.Load(configPath)
 			if loadErr != nil {
@@ -308,8 +352,8 @@ func TestSetupHeadlessSavesTheUpdateChoice(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			configPath, dbPath := headlessInstall(t, "")
-			if _, err := setupHeadless(t.Context(), configPath, dbPath, "admin", false, tt.updates,
-				strings.NewReader(headlessPassphrase)); err != nil {
+			if _, err := setupHeadless(t.Context(), layout{ConfigPath: configPath, DBPath: dbPath}, "admin", false,
+				tt.updates, strings.NewReader(headlessPassphrase)); err != nil {
 				t.Fatalf("setupHeadless: %v", err)
 			}
 			got, err := update.LoadSettings(filepath.Dir(dbPath))
@@ -326,8 +370,8 @@ func TestSetupHeadlessRefusesAnInvalidUpdateChoice(t *testing.T) {
 	for _, updates := range []setupcode.Updates{"maybe", "", "ON"} {
 		t.Run(string(updates), func(t *testing.T) {
 			configPath, dbPath := headlessInstall(t, "")
-			_, err := setupHeadless(t.Context(), configPath, dbPath, "admin", false, updates,
-				strings.NewReader(headlessPassphrase))
+			_, err := setupHeadless(t.Context(), layout{ConfigPath: configPath, DBPath: dbPath}, "admin", false,
+				updates, strings.NewReader(headlessPassphrase))
 			if !errors.Is(err, setupcode.ErrUpdates) {
 				t.Fatalf("err = %v, want %v", err, setupcode.ErrUpdates)
 			}
