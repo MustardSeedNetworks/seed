@@ -15,12 +15,14 @@ func (f *fakeStore) Write(fn func(*config.Config) error) error { return fn(f.cfg
 
 type fakeDetector struct {
 	cfg          settings.DetectorConfig
-	lastKnownSet []string
+	lastKnownSet []config.KnownDHCPServer
 }
 
-func (d *fakeDetector) Config() settings.DetectorConfig     { return d.cfg }
-func (d *fakeDetector) UpdateKnownServers(servers []string) { d.lastKnownSet = servers }
-func (d *fakeDetector) SetAlertOnDetection(on bool)         { d.cfg.AlertOnDetection = on }
+func (d *fakeDetector) Config() settings.DetectorConfig { return d.cfg }
+func (d *fakeDetector) UpdateKnownServers(servers []config.KnownDHCPServer) {
+	d.lastKnownSet = servers
+}
+func (d *fakeDetector) SetAlertOnDetection(on bool) { d.cfg.AlertOnDetection = on }
 
 func newService(t *testing.T) (*settings.Service, *config.Config, *fakeDetector) {
 	t.Helper()
@@ -55,7 +57,7 @@ func TestRogueDHCPReadComposesConfigAndDetector(t *testing.T) {
 	svc, cfg, det := newService(t)
 	cfg.DHCP.RogueDetection.Enabled = true
 	det.cfg = settings.DetectorConfig{
-		Interface: "eth0", KnownServers: []string{"10.0.0.1"}, AlertOnDetection: true,
+		Interface: "eth0", KnownServers: []config.KnownDHCPServer{{Address: "10.0.0.1"}}, AlertOnDetection: true,
 	}
 	view := svc.RogueDHCP()
 	if !view.Enabled || view.Interface != "eth0" || !view.AlertOnDetection ||
@@ -69,7 +71,7 @@ func TestUpdateRogueDHCPAppliesAndSyncsDetector(t *testing.T) {
 	enabled := true
 	err := svc.UpdateRogueDHCP(settings.RogueUpdate{
 		Enabled:      &enabled,
-		KnownServers: []string{"10.0.0.1", "10.0.0.2"},
+		KnownServers: []config.KnownDHCPServer{{Address: "10.0.0.1"}, {Address: "10.0.0.2"}},
 	})
 	if err != nil {
 		t.Fatalf("UpdateRogueDHCP: %v", err)

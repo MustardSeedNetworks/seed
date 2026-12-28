@@ -107,6 +107,12 @@ func removedKeys() []removedKey {
 			replacement: neverShownInterfaceList,
 		},
 		{
+			path: []string{"dhcp", "rogue_detection"},
+			key:  "known_servers",
+			replacement: "a known DHCP server can have hardware addresses now; " +
+				"enter the servers again under Settings > Network & Discovery",
+		},
+		{
 			key: "ip",
 			replacement: "Seed reads the interface's address settings from the system; " +
 				"there is nothing to keep",

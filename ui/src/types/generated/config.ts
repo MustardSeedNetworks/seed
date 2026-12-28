@@ -359,8 +359,12 @@ export interface DHCPConfig {
 }
 export interface RogueDetectionConfig {
   enabled: boolean;
-  known_servers: string[];
+  known?: KnownDHCPServer[];
   alert_on_detection: boolean;
+}
+export interface KnownDHCPServer {
+  address: string;
+  hardware_addresses: string[];
 }
 export interface SNMPConfig {
   timeout: number;

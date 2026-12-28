@@ -570,6 +570,19 @@ components:
                 - window
                 - days
             type: object
+        ApiKnownDHCPServer:
+            additionalProperties: false
+            properties:
+                address:
+                    type: string
+                hardwareAddresses:
+                    items:
+                        type: string
+                    type: array
+            required:
+                - address
+                - hardwareAddresses
+            type: object
         ApiMonitoredInterface:
             additionalProperties: false
             properties:
@@ -1638,6 +1651,19 @@ components:
             required:
                 - status
                 - backup
+            type: object
+        ConfigKnownDHCPServer:
+            additionalProperties: false
+            properties:
+                address:
+                    type: string
+                hardware_addresses:
+                    items:
+                        type: string
+                    type: array
+            required:
+                - address
+                - hardware_addresses
             type: object
         ConfigMonitoredInterface:
             additionalProperties: false
@@ -8932,7 +8958,7 @@ components:
                     type: string
                 knownServers:
                     items:
-                        type: string
+                        $ref: '#/components/schemas/ApiKnownDHCPServer'
                     type: array
             required:
                 - enabled
@@ -8964,13 +8990,12 @@ components:
                     type: boolean
                 enabled:
                     type: boolean
-                known_servers:
+                known:
                     items:
-                        type: string
+                        $ref: '#/components/schemas/ConfigKnownDHCPServer'
                     type: array
             required:
                 - enabled
-                - known_servers
                 - alert_on_detection
             type: object
         RogueServer:
@@ -8982,6 +9007,8 @@ components:
                 ip:
                     type: string
                 isAuthorized:
+                    type: boolean
+                isShared:
                     type: boolean
                 lastSeen:
                     format: date-time
@@ -8997,6 +9024,7 @@ components:
                 - lastSeen
                 - offerCount
                 - isAuthorized
+                - isShared
             type: object
         RogueServersResponse:
             additionalProperties: false

@@ -3,6 +3,25 @@
   "$id": "https://raw.githubusercontent.com/MustardSeedNetworks/seed/main/docs/schemas/api/rogue-dhcp-config-response.schema.json",
   "$ref": "#/$defs/RogueDHCPConfigResponse",
   "$defs": {
+    "KnownDHCPServer": {
+      "properties": {
+        "address": {
+          "type": "string"
+        },
+        "hardwareAddresses": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        }
+      },
+      "additionalProperties": false,
+      "type": "object",
+      "required": [
+        "address",
+        "hardwareAddresses"
+      ]
+    },
     "RogueDHCPConfigResponse": {
       "properties": {
         "enabled": {
@@ -10,7 +29,7 @@
         },
         "knownServers": {
           "items": {
-            "type": "string"
+            "$ref": "#/$defs/KnownDHCPServer"
           },
           "type": "array"
         },

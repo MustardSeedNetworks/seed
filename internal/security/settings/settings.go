@@ -8,10 +8,13 @@ package settings
 
 import (
 	"fmt"
+	"net"
 	"net/netip"
+	"slices"
 	"time"
 
 	"github.com/MustardSeedNetworks/seed/internal/config"
+	"github.com/MustardSeedNetworks/seed/internal/dhcp"
 	"github.com/MustardSeedNetworks/seed/internal/validation"
 )
 
@@ -28,14 +31,14 @@ type Store interface {
 // effective config (interface/known-servers/alert) and a known-servers update.
 type RogueDetector interface {
 	Config() DetectorConfig
-	UpdateKnownServers(servers []string)
+	UpdateKnownServers(servers []config.KnownDHCPServer)
 	SetAlertOnDetection(on bool)
 }
 
 // DetectorConfig mirrors the live detector's effective configuration.
 type DetectorConfig struct {
 	Interface        string
-	KnownServers     []string
+	KnownServers     []config.KnownDHCPServer
 	AlertOnDetection bool
 }
 
@@ -154,7 +157,7 @@ func (s *Service) UpdateVuln(in VulnUpdate) error {
 // the rest from the live detector.
 type RogueView struct {
 	Enabled          bool
-	KnownServers     []string
+	KnownServers     []config.KnownDHCPServer
 	AlertOnDetection bool
 	Interface        string
 }
@@ -163,7 +166,7 @@ type RogueView struct {
 // unchanged (the original partial-update contract).
 type RogueUpdate struct {
 	Enabled          *bool
-	KnownServers     []string
+	KnownServers     []config.KnownDHCPServer
 	AlertOnDetection *bool
 }
 
@@ -189,23 +192,72 @@ func (s *Service) RogueDHCP() RogueView {
 	}
 }
 
-// KnownServerError reports a known DHCP server that is not an IPv4 address, by
-// its place in the list. The value is left out, as in [GuestAuditValidationError].
+// KnownServerProblem is what is wrong with an entry in the list of known servers.
+type KnownServerProblem string
+
+// The problems of a known server.
+const (
+	KnownServerAddress  KnownServerProblem = "address"  // not an IPv4 address
+	KnownServerTwice    KnownServerProblem = "twice"    // the address is listed already
+	KnownServerHardware KnownServerProblem = "hardware" // not a hardware address
+	KnownServerTooMany  KnownServerProblem = "tooMany"  // more than [dhcp.MaxServerDevices]
+)
+
+// KnownServerError reports a known DHCP server that cannot be stored, by its place
+// in the list. The value is left out, as in [GuestAuditValidationError].
 type KnownServerError struct {
-	Number int
+	Problem KnownServerProblem
+	Number  int
 }
 
 func (e KnownServerError) Error() string {
-	return fmt.Sprintf("settings: known DHCP server number %d is not an IPv4 address", e.Number)
+	return fmt.Sprintf("settings: known DHCP server number %d: %s", e.Number, e.Problem)
 }
 
-// UpdateRogueDHCP applies the partial update to the config, persists it, then
-// syncs the live detector's known-server set when the caller supplied one.
-func (s *Service) UpdateRogueDHCP(in RogueUpdate) error {
-	for i, server := range in.KnownServers {
-		if addr, err := netip.ParseAddr(server); err != nil || !addr.Is4() {
-			return KnownServerError{Number: i + 1}
+// checkKnownServers returns servers with every hardware address in one spelling.
+func checkKnownServers(servers []config.KnownDHCPServer) ([]config.KnownDHCPServer, error) {
+	checked := make([]config.KnownDHCPServer, 0, len(servers))
+	listed := make(map[string]bool, len(servers))
+	for i, server := range servers {
+		refuse := func(p KnownServerProblem) error { return KnownServerError{Problem: p, Number: i + 1} }
+		if addr, err := netip.ParseAddr(server.Address); err != nil || !addr.Is4() {
+			return nil, refuse(KnownServerAddress)
 		}
+		if listed[server.Address] {
+			return nil, refuse(KnownServerTwice)
+		}
+		listed[server.Address] = true
+		macs := make([]string, 0, len(server.HardwareAddresses))
+		for _, mac := range server.HardwareAddresses {
+			hw, err := net.ParseMAC(mac)
+			if err != nil || len(hw) != macLength {
+				return nil, refuse(KnownServerHardware)
+			}
+			if !slices.Contains(macs, hw.String()) {
+				macs = append(macs, hw.String())
+			}
+		}
+		if len(macs) > dhcp.MaxServerDevices {
+			return nil, refuse(KnownServerTooMany)
+		}
+		server.HardwareAddresses = macs
+		checked = append(checked, server)
+	}
+	return checked, nil
+}
+
+// macLength is the length of an Ethernet hardware address.
+const macLength = 6
+
+// UpdateRogueDHCP applies the partial update to the config, persists it, then
+// syncs the live detector's known servers when the caller supplied them.
+func (s *Service) UpdateRogueDHCP(in RogueUpdate) error {
+	if in.KnownServers != nil {
+		checked, err := checkKnownServers(in.KnownServers)
+		if err != nil {
+			return err
+		}
+		in.KnownServers = checked
 	}
 	err := s.store.Write(func(cfg *config.Config) error {
 		if in.Enabled != nil {

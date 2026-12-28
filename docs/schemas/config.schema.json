@@ -1228,7 +1228,7 @@
     "RogueDetectionConfig": {
       "type": "object",
       "description": "Rogue DHCP server detection settings",
-      "required": ["enabled", "known_servers", "alert_on_detection"],
+      "required": ["enabled", "alert_on_detection"],
       "additionalProperties": false,
       "properties": {
         "enabled": {
@@ -1236,12 +1236,26 @@
           "description": "Enable rogue DHCP server detection",
           "default": false
         },
-        "known_servers": {
+        "known": {
           "type": "array",
-          "description": "List of known/authorized DHCP server IP addresses",
+          "description": "Known DHCP servers. With no hardware address, only the address is compared.",
           "items": {
-            "type": "string",
-            "format": "ipv4"
+            "type": "object",
+            "required": ["address", "hardware_addresses"],
+            "additionalProperties": false,
+            "properties": {
+              "address": {
+                "type": "string",
+                "format": "ipv4"
+              },
+              "hardware_addresses": {
+                "type": "array",
+                "description": "The devices that may offer as this server",
+                "items": {
+                  "type": "string"
+                }
+              }
+            }
           },
           "default": []
         },

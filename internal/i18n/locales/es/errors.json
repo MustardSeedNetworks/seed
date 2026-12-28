@@ -334,8 +334,13 @@
   "rogueDhcp": {
     "notRunning": "La detección de servidores DHCP no autorizados está activada, pero no se está ejecutando.",
     "notRunningHint": "Compruebe que la interfaz esté conectada. Seed vuelve a iniciar la detección cuando se restablece el enlace; si no lo hace, reinicie Seed.",
-    "invalidServer": "Dirección de servidor DHCP no válida",
-    "invalidServerHint": "El servidor conocido número {{number}} no es una dirección IPv4. Ejemplo de dirección válida: 192.0.2.1."
+    "invalidServer": "No se guardó la lista de servidores DHCP conocidos",
+    "invalidServerHint": {
+      "address": "El servidor conocido número {{number}} no es una dirección IPv4. Ejemplo de dirección válida: 192.0.2.1.",
+      "twice": "El servidor conocido número {{number}} está dos veces en la lista. Ponga todas sus direcciones MAC en una sola entrada.",
+      "hardware": "El servidor conocido número {{number}} tiene una dirección MAC no válida. Ejemplo de dirección válida: 02:00:5e:10:00:01.",
+      "tooMany": "El servidor conocido número {{number}} tiene más de {{max}} direcciones MAC."
+    }
   },
   "guestAudit": {
     "notEnabled": "La auditoría de la red de invitados está desactivada.",

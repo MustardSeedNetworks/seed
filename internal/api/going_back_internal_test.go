@@ -15,13 +15,21 @@ import (
 )
 
 // Going back to an earlier version does not bring the settings file back, because it is
-// outside the data directory, and Seed 0.310.0 refuses a file with a field that it does
-// not know. testdata has the fields of 0.310.0.
-func TestSeed0310KnowsEveryFieldInTheSettingsFile(t *testing.T) {
-	list, err := os.ReadFile(filepath.Join("testdata", "settings-fields-0.310.0.txt"))
-	require.NoError(t, err)
-	known := strings.Fields(string(list))
+// outside the data directory. Seed 0.311.0 and earlier refuse a file with a field that
+// they do not know, readable_from included. testdata has the fields of each. So a field
+// that is new since then is written only while somebody uses it.
+func TestAnEarlierSeedKnowsEveryFieldInTheSettingsFile(t *testing.T) {
+	for _, version := range []string{"0.310.0", "0.311.0"} {
+		t.Run(version, func(t *testing.T) {
+			list, err := os.ReadFile(filepath.Join("testdata", "settings-fields-"+version+".txt"))
+			require.NoError(t, err)
+			requireKnownFields(t, strings.Fields(string(list)))
+		})
+	}
+}
 
+func requireKnownFields(t *testing.T, known []string) {
+	t.Helper()
 	path := newSettings(t)
 	requireOnly(t, path, known, "at the first start")
 
@@ -41,6 +49,19 @@ func TestSeed0310KnowsEveryFieldInTheSettingsFile(t *testing.T) {
 	require.Contains(t, savedFields(t, path), "interface.monitored.name")
 	require.Equal(t, http.StatusOK, putMonitored(t, s, `{"interfaces":[]}`).Code)
 	requireOnly(t, path, known, "after the list of watched interfaces was emptied")
+
+	putKnownServers(t, s, `[{"address":"192.0.2.1","hardwareAddresses":["02:00:5e:10:00:01"]}]`)
+	require.Contains(t, savedFields(t, path), "dhcp.rogue_detection.known.hardware_addresses")
+	putKnownServers(t, s, `[]`)
+	requireOnly(t, path, known, "after the list of known DHCP servers was emptied")
+}
+
+func putKnownServers(t *testing.T, s *Server, list string) {
+	t.Helper()
+	w := httptest.NewRecorder()
+	s.handleRogueDHCPConfig(w, httptest.NewRequest(http.MethodPut, "/api/v1/telemetry/dhcp/rogue/config",
+		strings.NewReader(`{"knownServers":`+list+`}`)))
+	require.Equal(t, http.StatusOK, w.Code, w.Body)
 }
 
 func requireOnly(t *testing.T, path string, known []string, when string) {

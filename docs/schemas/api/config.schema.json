@@ -1104,6 +1104,25 @@
         "enable_server"
       ]
     },
+    "KnownDHCPServer": {
+      "properties": {
+        "address": {
+          "type": "string"
+        },
+        "hardware_addresses": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        }
+      },
+      "additionalProperties": false,
+      "type": "object",
+      "required": [
+        "address",
+        "hardware_addresses"
+      ]
+    },
     "LDAPEndpoint": {
       "properties": {
         "name": {
@@ -1439,9 +1458,9 @@
         "enabled": {
           "type": "boolean"
         },
-        "known_servers": {
+        "known": {
           "items": {
-            "type": "string"
+            "$ref": "#/$defs/KnownDHCPServer"
           },
           "type": "array"
         },
@@ -1453,7 +1472,6 @@
       "type": "object",
       "required": [
         "enabled",
-        "known_servers",
         "alert_on_detection"
       ]
     },

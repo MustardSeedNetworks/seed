@@ -46,7 +46,7 @@ func decode(t *testing.T, frame []byte) gopacket.Packet {
 func detectorWithKnown(known ...string) *dhcp.RogueDetector {
 	return dhcp.NewRogueDetector(&dhcp.RogueDetectorConfig{
 		Interface:        "test0",
-		KnownServers:     known,
+		KnownServers:     dhcp.KnownAddresses(known...),
 		AlertOnDetection: true,
 	})
 }
@@ -105,7 +105,7 @@ func TestRogueDetectorStopsAlertingOnceServerIsAuthorized(t *testing.T) {
 
 	// Operator adds it to the known-good list; alerting must stop without the
 	// detector needing to see the server again.
-	rd.UpdateKnownServers([]string{authorizedIP, rogueIP})
+	rd.UpdateKnownServers(dhcp.KnownAddresses(authorizedIP, rogueIP))
 
 	if rogues := detectedIPs(rd.GetRogueServers()); len(rogues) != 0 {
 		t.Errorf("still rogue after authorisation: %v", rogues)

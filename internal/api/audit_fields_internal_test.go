@@ -139,7 +139,7 @@ func plainAuditFields() map[string][]string {
 			".sso.providers.roleMap.role", ".sso.providers.scopes",
 		},
 		"config.rogue_dhcp.updated": {
-			".interface", ".knownServers",
+			".interface", ".knownServers.address", ".knownServers.hardwareAddresses",
 		},
 		"config.settings.updated": {
 			".alerts.email.from", ".alerts.email.host", ".alerts.email.tls", ".alerts.email.to",
