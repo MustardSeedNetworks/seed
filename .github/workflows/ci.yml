@@ -81,6 +81,13 @@ permissions:
 
 jobs:
 
+  # The queue gives every attempt of a PR a branch of its own, so the
+  # concurrency group above never cancels the one it replaces.
+  cancel-overtaken-queue-runs:
+    permissions:
+      actions: write
+    uses: MustardSeedNetworks/.github/.github/workflows/cancel-overtaken-queue-runs.yml@2325706117625b23e2ee94d26b51a28e6195ed47 # v3.2.0
+
   # ===========================================================================
   # Path filter — classifies which areas changed so downstream jobs can skip
   # ===========================================================================
@@ -96,7 +103,7 @@ jobs:
       contents: read
       pull-requests: read
       id-token: write
-    uses: MustardSeedNetworks/.github/.github/workflows/ci-changes.yml@15485b006c2bc0c8a2758e2c47a838124aaf9444 # v3.1.0
+    uses: MustardSeedNetworks/.github/.github/workflows/ci-changes.yml@2325706117625b23e2ee94d26b51a28e6195ed47 # v3.2.0
     with:
       full: ${{ inputs.full == true }}
       filters: |
@@ -231,7 +238,7 @@ jobs:
           persist-credentials: false
 
       - name: Set up Node.js
-        uses: MustardSeedNetworks/.github/.github/actions/setup-node@15485b006c2bc0c8a2758e2c47a838124aaf9444 # v3.1.0
+        uses: MustardSeedNetworks/.github/.github/actions/setup-node@2325706117625b23e2ee94d26b51a28e6195ed47 # v3.2.0
 
       - name: Install dependencies
         working-directory: ui
@@ -284,8 +291,10 @@ jobs:
     permissions:
       contents: read
       actions: read
-    uses: MustardSeedNetworks/.github/.github/workflows/ci-backend.yml@15485b006c2bc0c8a2758e2c47a838124aaf9444 # v3.1.0
+    uses: MustardSeedNetworks/.github/.github/workflows/ci-backend.yml@2325706117625b23e2ee94d26b51a28e6195ed47 # v3.2.0
     with:
+      # The label full-ci brings macOS and Windows to a pull request as well.
+      skip-native-on-pull-request: ${{ !contains(github.event.pull_request.labels.*.name, 'full-ci') }}
       windows-on-pull-request: ${{ fromJSON(needs.changes.outputs.filters).windows_go == 'true' }}
       setup-node: true
       ui-artifact: frontend-dist
@@ -413,7 +422,7 @@ jobs:
           echo "changed=$changed" | tee -a "$GITHUB_OUTPUT"
 
       - name: Set up Go
-        uses: MustardSeedNetworks/.github/.github/actions/setup-go@15485b006c2bc0c8a2758e2c47a838124aaf9444 # v3.1.0
+        uses: MustardSeedNetworks/.github/.github/actions/setup-go@2325706117625b23e2ee94d26b51a28e6195ed47 # v3.2.0
 
       - name: Download frontend build
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
@@ -461,7 +470,7 @@ jobs:
           echo "version=${VERSION}" >> "$GITHUB_OUTPUT"
 
       - name: Build the MSI
-        uses: MustardSeedNetworks/.github/.github/actions/windows-msi@15485b006c2bc0c8a2758e2c47a838124aaf9444 # v3.1.0
+        uses: MustardSeedNetworks/.github/.github/actions/windows-msi@2325706117625b23e2ee94d26b51a28e6195ed47 # v3.2.0
         with:
           product-name: Seed
           version: ${{ steps.build.outputs.version }}
@@ -484,7 +493,7 @@ jobs:
           output: dist/seed-windows-amd64.msi
 
       - name: Build a newer MSI to upgrade to
-        uses: MustardSeedNetworks/.github/.github/actions/windows-msi@15485b006c2bc0c8a2758e2c47a838124aaf9444 # v3.1.0
+        uses: MustardSeedNetworks/.github/.github/actions/windows-msi@2325706117625b23e2ee94d26b51a28e6195ed47 # v3.2.0
         with:
           product-name: Seed
           version: '255.0.0'
@@ -526,7 +535,7 @@ jobs:
           go build -ldflags="-s -w" -o dist/iperf3.exe ./internal/diagnostics/iperf/testdata/fakeiperf3
 
       - name: Build the older MSI
-        uses: MustardSeedNetworks/.github/.github/actions/windows-msi@15485b006c2bc0c8a2758e2c47a838124aaf9444 # v3.1.0
+        uses: MustardSeedNetworks/.github/.github/actions/windows-msi@2325706117625b23e2ee94d26b51a28e6195ed47 # v3.2.0
         with:
           product-name: Seed
           version: 0.0.1
@@ -547,7 +556,7 @@ jobs:
           output: dist/seed-0.0.1.msi
 
       - name: Build the newer MSI
-        uses: MustardSeedNetworks/.github/.github/actions/windows-msi@15485b006c2bc0c8a2758e2c47a838124aaf9444 # v3.1.0
+        uses: MustardSeedNetworks/.github/.github/actions/windows-msi@2325706117625b23e2ee94d26b51a28e6195ed47 # v3.2.0
         with:
           product-name: Seed
           version: 0.0.2
@@ -601,7 +610,7 @@ jobs:
           path: dist/
 
       - name: Install, check, uninstall
-        uses: MustardSeedNetworks/.github/.github/actions/windows-msi-smoke@15485b006c2bc0c8a2758e2c47a838124aaf9444 # v3.1.0
+        uses: MustardSeedNetworks/.github/.github/actions/windows-msi-smoke@2325706117625b23e2ee94d26b51a28e6195ed47 # v3.2.0
         with:
           part: ${{ matrix.part }}
           msi: dist/seed-windows-amd64.msi
@@ -729,7 +738,7 @@ jobs:
           persist-credentials: false
 
       - name: Set up Go
-        uses: MustardSeedNetworks/.github/.github/actions/setup-go@15485b006c2bc0c8a2758e2c47a838124aaf9444 # v3.1.0
+        uses: MustardSeedNetworks/.github/.github/actions/setup-go@2325706117625b23e2ee94d26b51a28e6195ed47 # v3.2.0
 
       - name: Install libpcap-dev
         uses: ./.github/actions/setup-libpcap
@@ -800,7 +809,7 @@ jobs:
     permissions:
       contents: read
       actions: read
-    uses: MustardSeedNetworks/.github/.github/workflows/ci-race.yml@15485b006c2bc0c8a2758e2c47a838124aaf9444 # v3.1.0
+    uses: MustardSeedNetworks/.github/.github/workflows/ci-race.yml@2325706117625b23e2ee94d26b51a28e6195ed47 # v3.2.0
     with:
       ui-artifact: frontend-dist
       go-cache: true
@@ -842,7 +851,7 @@ jobs:
           fetch-depth: 0
 
       - name: Set up Go
-        uses: MustardSeedNetworks/.github/.github/actions/setup-go@15485b006c2bc0c8a2758e2c47a838124aaf9444 # v3.1.0
+        uses: MustardSeedNetworks/.github/.github/actions/setup-go@2325706117625b23e2ee94d26b51a28e6195ed47 # v3.2.0
 
       - name: Install libpcap-dev
         uses: ./.github/actions/setup-libpcap
@@ -930,7 +939,7 @@ jobs:
     if: needs.changes.outputs.frontend == 'true' || needs.changes.outputs.ci_infra == 'true'
     permissions:
       contents: read
-    uses: MustardSeedNetworks/.github/.github/workflows/ci-frontend.yml@15485b006c2bc0c8a2758e2c47a838124aaf9444 # v3.1.0
+    uses: MustardSeedNetworks/.github/.github/workflows/ci-frontend.yml@2325706117625b23e2ee94d26b51a28e6195ed47 # v3.2.0
     with:
       timeout-minutes: 15
 
@@ -945,7 +954,7 @@ jobs:
     if: needs.changes.outputs.frontend == 'true' || needs.changes.outputs.ci_infra == 'true'
     permissions:
       contents: read
-    uses: MustardSeedNetworks/.github/.github/workflows/ci-storybook.yml@15485b006c2bc0c8a2758e2c47a838124aaf9444 # v3.1.0
+    uses: MustardSeedNetworks/.github/.github/workflows/ci-storybook.yml@2325706117625b23e2ee94d26b51a28e6195ed47 # v3.2.0
     with:
       playwright-image: mcr.microsoft.com/playwright:v1.65.2-noble@sha256:d25b33f3d4d72b7cdc149823ebe8ced8df5d9cd2ceb543cfc92e1bfac071d2e5
 
@@ -955,7 +964,7 @@ jobs:
   ui-visual:
     permissions:
       contents: read
-    uses: MustardSeedNetworks/.github/.github/workflows/ui-visual.yml@15485b006c2bc0c8a2758e2c47a838124aaf9444 # v3.1.0
+    uses: MustardSeedNetworks/.github/.github/workflows/ui-visual.yml@2325706117625b23e2ee94d26b51a28e6195ed47 # v3.2.0
     with:
       playwright-image: mcr.microsoft.com/playwright:v1.65.2-noble@sha256:d25b33f3d4d72b7cdc149823ebe8ced8df5d9cd2ceb543cfc92e1bfac071d2e5
       snapshot-dir: e2e-visual/__screenshots__
@@ -971,7 +980,7 @@ jobs:
       contents: read
       security-events: write
       actions: read
-    uses: MustardSeedNetworks/.github/.github/workflows/ci-security.yml@15485b006c2bc0c8a2758e2c47a838124aaf9444 # v3.1.0
+    uses: MustardSeedNetworks/.github/.github/workflows/ci-security.yml@2325706117625b23e2ee94d26b51a28e6195ed47 # v3.2.0
     with:
       apt-packages: libpcap-dev
       gosec: true
@@ -997,7 +1006,7 @@ jobs:
   # ci-complete still needs: [dependency-review].
   dependency-review:
     if: github.event_name == 'pull_request'
-    uses: MustardSeedNetworks/.github/.github/workflows/dependency-review.yml@15485b006c2bc0c8a2758e2c47a838124aaf9444 # v3.1.0
+    uses: MustardSeedNetworks/.github/.github/workflows/dependency-review.yml@2325706117625b23e2ee94d26b51a28e6195ed47 # v3.2.0
     permissions:
       contents: read
       # Only to post the findings comment when it fails.
@@ -1028,7 +1037,7 @@ jobs:
       # copy for the fleet. The secret scan covers only the commits this run
       # tests, so an unmerged branch with a finding cannot fail every other PR.
       - name: Fleet checks
-        uses: MustardSeedNetworks/.github/.github/actions/short-checks@15485b006c2bc0c8a2758e2c47a838124aaf9444 # v3.1.0
+        uses: MustardSeedNetworks/.github/.github/actions/short-checks@2325706117625b23e2ee94d26b51a28e6195ed47 # v3.2.0
         with:
           gitleaks-config-test: scripts/test-gitleaks-config.sh
           workflow-lint: ${{ needs.changes.outputs.ci_infra }}
@@ -1041,7 +1050,7 @@ jobs:
       # scripts/shared-check.sh reads this pin to run the same copy locally.
       - name: Shared repo checks
         if: ${{ !cancelled() }}
-        uses: MustardSeedNetworks/.github/.github/actions/repo-checks@15485b006c2bc0c8a2758e2c47a838124aaf9444 # v3.1.0
+        uses: MustardSeedNetworks/.github/.github/actions/repo-checks@2325706117625b23e2ee94d26b51a28e6195ed47 # v3.2.0
         with:
           checks: >-
             banned-vocabulary component-variants file-size filename-policy
@@ -1246,7 +1255,7 @@ jobs:
       # check.
       - name: Set up Node.js
         if: ${{ !cancelled() && (needs.changes.outputs.frontend == 'true' || needs.changes.outputs.ci_infra == 'true') }}
-        uses: MustardSeedNetworks/.github/.github/actions/setup-node@15485b006c2bc0c8a2758e2c47a838124aaf9444 # v3.1.0
+        uses: MustardSeedNetworks/.github/.github/actions/setup-node@2325706117625b23e2ee94d26b51a28e6195ed47 # v3.2.0
 
       - name: Install UI dependencies for help-key analysis
         if: ${{ !cancelled() && (needs.changes.outputs.frontend == 'true' || needs.changes.outputs.ci_infra == 'true') }}
@@ -1261,7 +1270,7 @@ jobs:
 
       - name: Run shared i18n validator
         if: ${{ !cancelled() && (needs.changes.outputs.frontend == 'true' || needs.changes.outputs.ci_infra == 'true') }}
-        uses: MustardSeedNetworks/.github/.github/actions/i18n-validate@15485b006c2bc0c8a2758e2c47a838124aaf9444 # v3.1.0
+        uses: MustardSeedNetworks/.github/.github/actions/i18n-validate@2325706117625b23e2ee94d26b51a28e6195ed47 # v3.2.0
 
 
   # ===========================================================================
@@ -1294,7 +1303,7 @@ jobs:
         run: git config --global --add safe.directory "$GITHUB_WORKSPACE"
 
       - name: Set up Go
-        uses: MustardSeedNetworks/.github/.github/actions/setup-go@15485b006c2bc0c8a2758e2c47a838124aaf9444 # v3.1.0
+        uses: MustardSeedNetworks/.github/.github/actions/setup-go@2325706117625b23e2ee94d26b51a28e6195ed47 # v3.2.0
 
       - name: Download frontend build
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
@@ -1321,7 +1330,7 @@ jobs:
 
       - name: Install libpcap build tools
         if: steps.libpcap-cache.outputs.cache-hit != 'true'
-        uses: MustardSeedNetworks/.github/.github/actions/apt-install@15485b006c2bc0c8a2758e2c47a838124aaf9444 # v3.1.0
+        uses: MustardSeedNetworks/.github/.github/actions/apt-install@2325706117625b23e2ee94d26b51a28e6195ed47 # v3.2.0
         timeout-minutes: 10
         with:
           packages: flex bison
@@ -1444,7 +1453,7 @@ jobs:
       (needs.changes.outputs.backend == 'true' || needs.changes.outputs.frontend == 'true' || needs.changes.outputs.ci_infra == 'true')
     permissions:
       contents: read
-    uses: MustardSeedNetworks/.github/.github/workflows/ci-e2e.yml@15485b006c2bc0c8a2758e2c47a838124aaf9444 # v3.1.0
+    uses: MustardSeedNetworks/.github/.github/workflows/ci-e2e.yml@2325706117625b23e2ee94d26b51a28e6195ed47 # v3.2.0
     with:
       # A pull request that changes the UI outside the full_ci paths runs the
       # smoke tests alone; the merge queue always runs every shard.
@@ -1485,7 +1494,7 @@ jobs:
           persist-credentials: false
 
       - name: Set up Go
-        uses: MustardSeedNetworks/.github/.github/actions/setup-go@15485b006c2bc0c8a2758e2c47a838124aaf9444 # v3.1.0
+        uses: MustardSeedNetworks/.github/.github/actions/setup-go@2325706117625b23e2ee94d26b51a28e6195ed47 # v3.2.0
 
       # internal/api links the capture package, so its iperf3 route test needs
       # libpcap like the backend job does.
@@ -1553,7 +1562,7 @@ jobs:
     permissions:
       contents: read
       id-token: write
-    uses: MustardSeedNetworks/.github/.github/workflows/phone-width.yml@15485b006c2bc0c8a2758e2c47a838124aaf9444 # v3.1.0
+    uses: MustardSeedNetworks/.github/.github/workflows/phone-width.yml@2325706117625b23e2ee94d26b51a28e6195ed47 # v3.2.0
     with:
       base-url: https://127.0.0.1:8443
       prepare-command: CGO_ENABLED=0 ./scripts/build-backend-e2e.sh
@@ -1572,7 +1581,7 @@ jobs:
   # severity, several of which encode deliberate decisions.
   codeql-alert-gate:
     name: CodeQL Alert Gate
-    uses: MustardSeedNetworks/.github/.github/workflows/codeql-alert-gate.yml@15485b006c2bc0c8a2758e2c47a838124aaf9444 # v3.1.0
+    uses: MustardSeedNetworks/.github/.github/workflows/codeql-alert-gate.yml@2325706117625b23e2ee94d26b51a28e6195ed47 # v3.2.0
     permissions:
       security-events: read
 
@@ -1583,7 +1592,7 @@ jobs:
     permissions:
       contents: read
       pull-requests: read
-    uses: MustardSeedNetworks/.github/.github/workflows/release-pr-freshness.yml@15485b006c2bc0c8a2758e2c47a838124aaf9444 # v3.1.0
+    uses: MustardSeedNetworks/.github/.github/workflows/release-pr-freshness.yml@2325706117625b23e2ee94d26b51a28e6195ed47 # v3.2.0
     secrets:
       APP_CLIENT_ID: ${{ secrets.APP_CLIENT_ID }}
       APP_PRIVATE_KEY: ${{ secrets.APP_PRIVATE_KEY }}
@@ -1674,7 +1683,7 @@ jobs:
       # that rewrites the screenshots does not compare them, so it never counts.
       - name: Mark the full suite's result
         if: ${{ !cancelled() && inputs.update-snapshots != true && (needs.changes.outputs.full == 'true' || inputs.nightly == true) }}
-        uses: MustardSeedNetworks/.github/.github/actions/full-suite@15485b006c2bc0c8a2758e2c47a838124aaf9444 # v3.1.0
+        uses: MustardSeedNetworks/.github/.github/actions/full-suite@2325706117625b23e2ee94d26b51a28e6195ed47 # v3.2.0
         with:
           result: ${{ job.status }}
 
@@ -1686,7 +1695,7 @@ jobs:
     permissions:
       contents: read
       issues: write
-    uses: MustardSeedNetworks/.github/.github/workflows/nightly-issue.yml@15485b006c2bc0c8a2758e2c47a838124aaf9444 # v3.1.0
+    uses: MustardSeedNetworks/.github/.github/workflows/nightly-issue.yml@2325706117625b23e2ee94d26b51a28e6195ed47 # v3.2.0
     with:
       result: ${{ needs.ci-complete.result }}
       full: ${{ needs.changes.outputs.full == 'true' }}
