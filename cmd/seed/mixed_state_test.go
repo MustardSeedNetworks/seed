@@ -61,7 +61,8 @@ func TestNothingOpensAMixedDataDirectory(t *testing.T) {
 	}
 	assert.NoFileExists(t, archive)
 
-	_, err := setupHeadless(t.Context(), in.configPath, in.dbPath, "admin", true, setupcode.UpdatesOff, nil)
+	_, err := setupHeadless(t.Context(), layout{ConfigPath: in.configPath, DBPath: in.dbPath}, "admin", true,
+		setupcode.UpdatesOff, nil)
 	require.ErrorIs(t, err, update.ErrStateMixed)
 
 	cfg := config.DefaultConfig()

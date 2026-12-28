@@ -36,6 +36,11 @@ func TestSeed0310KnowsEveryFieldInTheSettingsFile(t *testing.T) {
 	require.Contains(t, savedFields(t, path), "interface.chosen.name")
 	require.Equal(t, http.StatusOK, putInterface(t, s, `{"automatic":true}`).Code)
 	requireOnly(t, path, known, "after choosing Automatic")
+
+	require.Equal(t, http.StatusOK, putMonitored(t, s, `{"interfaces":["eth0"]}`).Code)
+	require.Contains(t, savedFields(t, path), "interface.monitored.name")
+	require.Equal(t, http.StatusOK, putMonitored(t, s, `{"interfaces":[]}`).Code)
+	requireOnly(t, path, known, "after the list of watched interfaces was emptied")
 }
 
 func requireOnly(t *testing.T, path string, known []string, when string) {

@@ -41,14 +41,18 @@ export interface InterfaceConfig {
   chosen?: ChosenInterface;
   fallbacks: string[];
   wifi?: string;
-  ethernet?: string[];
-  wifi_list?: string[];
+  monitored?: MonitoredInterface[];
   startup_retries: number;
   startup_retry_wait: number;
 }
 export interface ChosenInterface {
   name: string;
   guid?: string;
+}
+export interface MonitoredInterface {
+  name: string;
+  guid?: string;
+  wireless: boolean;
 }
 export interface VLANConfig {
   enabled: boolean;

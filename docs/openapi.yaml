@@ -570,6 +570,40 @@ components:
                 - window
                 - days
             type: object
+        ApiMonitoredInterface:
+            additionalProperties: false
+            properties:
+                changes:
+                    type: integer
+                countedSince:
+                    format: date-time
+                    type: string
+                inUse:
+                    type: boolean
+                name:
+                    type: string
+                needsLicense:
+                    type: boolean
+                present:
+                    type: boolean
+                since:
+                    format: date-time
+                    type: string
+                state:
+                    enum:
+                        - up
+                        - down
+                        - unknown
+                    type: string
+                wireless:
+                    type: boolean
+            required:
+                - name
+                - wireless
+                - present
+                - inUse
+                - needsLicense
+            type: object
         ApiSSORoleMapping:
             additionalProperties: false
             properties:
@@ -1604,6 +1638,19 @@ components:
             required:
                 - status
                 - backup
+            type: object
+        ConfigMonitoredInterface:
+            additionalProperties: false
+            properties:
+                guid:
+                    type: string
+                name:
+                    type: string
+                wireless:
+                    type: boolean
+            required:
+                - name
+                - wireless
             type: object
         ConfigSSORoleMapping:
             additionalProperties: false
@@ -5163,13 +5210,13 @@ components:
             properties:
                 chosen:
                     $ref: '#/components/schemas/ChosenInterface'
-                ethernet:
-                    items:
-                        type: string
-                    type: array
                 fallbacks:
                     items:
                         type: string
+                    type: array
+                monitored:
+                    items:
+                        $ref: '#/components/schemas/ConfigMonitoredInterface'
                     type: array
                 startup_retries:
                     type: integer
@@ -5177,10 +5224,6 @@ components:
                     type: integer
                 wifi:
                     type: string
-                wifi_list:
-                    items:
-                        type: string
-                    type: array
             required:
                 - fallbacks
                 - startup_retries
@@ -6704,6 +6747,16 @@ components:
                 - unitId
                 - totalTimeMs
             type: object
+        MonitoredInterfacesResponse:
+            additionalProperties: false
+            properties:
+                interfaces:
+                    items:
+                        $ref: '#/components/schemas/ApiMonitoredInterface'
+                    type: array
+            required:
+                - interfaces
+            type: object
         MultiPathRequest:
             additionalProperties: false
             properties:
@@ -7731,6 +7784,8 @@ components:
                     type: integer
                 limit:
                     type: integer
+                needsLicense:
+                    type: boolean
                 pastLimit:
                     type: integer
                 targets:
@@ -10088,6 +10143,16 @@ components:
                 - message
                 - interface
                 - mtu
+            type: object
+        SetMonitoredInterfacesRequest:
+            additionalProperties: false
+            properties:
+                interfaces:
+                    items:
+                        type: string
+                    type: array
+            required:
+                - interfaces
             type: object
         SettingsResponse:
             additionalProperties: false
@@ -17468,6 +17533,85 @@ paths:
                             schema:
                                 $ref: '#/components/schemas/Error'
                     description: Rate limit exceeded for this route class.
+                "500":
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Error'
+                    description: Internal error.
+            security:
+                - BearerAuth: []
+                  CsrfToken: []
+    /api/v1/interfaces/monitored:
+        get:
+            operationId: getApiV1InterfacesMonitored
+            responses:
+                "200":
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/MonitoredInterfacesResponse'
+                    description: |
+                        The interfaces whose link Seed watches beside the one in use, and what it saw of each. The changes are counted since Seed started to watch it.
+                "401":
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Error'
+                    description: Missing or invalid bearer token.
+                "405":
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Error'
+                    description: Method not allowed; the Allow header lists the accepted set.
+                "500":
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Error'
+                    description: Internal error.
+        put:
+            description: Requires an operator-scoped token.
+            operationId: putApiV1InterfacesMonitored
+            requestBody:
+                content:
+                    application/json:
+                        schema:
+                            $ref: '#/components/schemas/SetMonitoredInterfacesRequest'
+                required: true
+            responses:
+                "200":
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/MonitoredInterfacesResponse'
+                    description: |
+                        The whole list is replaced and watched at once. Without Pro, a new interface beyond one Ethernet and one Wi-Fi interface answers 422; the one in use counts.
+                "401":
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Error'
+                    description: Missing or invalid bearer token.
+                "403":
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Error'
+                    description: Operator scope required, or CSRF token missing or invalid.
+                "405":
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Error'
+                    description: Method not allowed; the Allow header lists the accepted set.
+                "413":
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Error'
+                    description: Request body larger than 262144 bytes.
                 "500":
                     content:
                         application/json:

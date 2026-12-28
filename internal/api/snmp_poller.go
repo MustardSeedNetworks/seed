@@ -74,6 +74,7 @@ func (s *Server) initSNMPPoller(stores snmporchestrator.Config, history snmpanom
 		logger.Warn("snmp poller registry registration failed", "error", regErr)
 		return
 	}
+	s.pollingNeedsLicense = s.effectiveTier() < minTierForEngine(poller.Name())
 	poller.SetRests(s.targetRests)
 	s.snmpAsker, s.snmpBrowser = poller, snmppoller.NewBrowser(factory, resolver)
 	logWaiting(context.Background(), logger, stores.Targets)
@@ -96,7 +97,7 @@ func snmpClientOptions(cfg config.SNMPConfig) snmpclient.Options {
 }
 
 // reloadSNMPPoller asks the live poller to re-read polling_targets after a
-// create, update or delete. A server without a poller (Free tier, no
+// create, update or delete. A server without a poller (no config, no
 // keyring, tests) has nothing to reload.
 func (s *Server) reloadSNMPPoller(ctx context.Context) {
 	if s.snmpPoller == nil {

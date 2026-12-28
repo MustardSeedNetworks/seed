@@ -214,8 +214,6 @@ func (s *Server) handleCreateProfile(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	// Preserve the pre-strangle ordering: empty-name 400 fires before the
-	// multi_interface gate so the message is stable for an empty over-cap body.
 	if req.Name == "" {
 		writeErr(
 			w,
@@ -227,12 +225,6 @@ func (s *Server) handleCreateProfile(w http.ResponseWriter, r *http.Request) {
 				"errors.profile.nameRequiredHint",
 			).WithField("name"),
 		)
-		return
-	}
-
-	// multi_interface gate (seed#1192): if the saved profile.Config exceeds
-	// the Free/Starter 1+1 cap, Pro is required.
-	if !s.enforceMultiInterfaceGate(w, r, req.Config) {
 		return
 	}
 
@@ -289,12 +281,6 @@ func (s *Server) handleUpdateProfile(w http.ResponseWriter, r *http.Request, id 
 
 	var req ProfileRequest
 	if !decodeJSONStrictLocalized(w, r, &req, MaxBodySizeJSON, logger, localizer) {
-		return
-	}
-
-	// multi_interface gate (seed#1192): done before the DB read so a 422
-	// short-circuits without a wasted query.
-	if req.Config != nil && !s.enforceMultiInterfaceGate(w, r, req.Config) {
 		return
 	}
 

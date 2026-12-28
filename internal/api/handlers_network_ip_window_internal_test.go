@@ -1,6 +1,7 @@
 package api
 
 import (
+	"errors"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -23,12 +24,17 @@ func TestAnAddressChangeOutlastsTheServersLimits(t *testing.T) {
 			const limit = time.Second
 			server := httptest.NewUnstartedServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 				_, _ = io.Copy(io.Discard, r.Body)
+				// The server's limits, set here: as its own they would also count the
+				// handshake, which takes longer on a busy runner.
+				limits, soon := http.NewResponseController(w), time.Now().Add(limit)
+				if err := errors.Join(limits.SetReadDeadline(soon), limits.SetWriteDeadline(soon)); err != nil {
+					t.Error(err)
+				}
 				waitForAddressChange(w, r)
 				time.Sleep(3 * limit)
 				_, _ = io.WriteString(w, r.Proto)
 			}))
 			server.EnableHTTP2 = http2
-			server.Config.ReadTimeout, server.Config.WriteTimeout = limit, limit
 			server.StartTLS()
 			t.Cleanup(server.Close)
 			request, err := http.NewRequestWithContext(t.Context(), http.MethodPut, server.URL, http.NoBody)

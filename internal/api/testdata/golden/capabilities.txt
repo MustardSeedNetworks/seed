@@ -323,6 +323,18 @@ body:
     "csrf": true,
     "maxBodyBytes": 262144,
     "methods": [
+      "GET",
+      "PUT"
+    ],
+    "path": "/api/v1/interfaces/monitored",
+    "rateLimited": false,
+    "scope": "operator"
+  },
+  {
+    "auth": true,
+    "csrf": true,
+    "maxBodyBytes": 262144,
+    "methods": [
       "POST"
     ],
     "path": "/api/v1/interfaces/approvals",

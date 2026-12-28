@@ -1043,15 +1043,9 @@
         "wifi": {
           "type": "string"
         },
-        "ethernet": {
+        "monitored": {
           "items": {
-            "type": "string"
-          },
-          "type": "array"
-        },
-        "wifi_list": {
-          "items": {
-            "type": "string"
+            "$ref": "#/$defs/MonitoredInterface"
           },
           "type": "array"
         },
@@ -1264,6 +1258,25 @@
         "unit_id",
         "test_register",
         "enabled"
+      ]
+    },
+    "MonitoredInterface": {
+      "properties": {
+        "name": {
+          "type": "string"
+        },
+        "guid": {
+          "type": "string"
+        },
+        "wireless": {
+          "type": "boolean"
+        }
+      },
+      "additionalProperties": false,
+      "type": "object",
+      "required": [
+        "name",
+        "wireless"
       ]
     },
     "NetworkDiscoveryConfig": {

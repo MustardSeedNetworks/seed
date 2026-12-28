@@ -19,6 +19,9 @@
         },
         "pastLimit": {
           "type": "integer"
+        },
+        "needsLicense": {
+          "type": "boolean"
         }
       },
       "additionalProperties": false,

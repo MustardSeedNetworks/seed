@@ -191,12 +191,14 @@ interface
 interface.chosen
 interface.chosen.guid
 interface.chosen.name
-interface.ethernet
 interface.fallbacks
+interface.monitored
+interface.monitored.guid
+interface.monitored.name
+interface.monitored.wireless
 interface.startup_retries
 interface.startup_retry_wait
 interface.wifi
-interface.wifi_list
 iperf
 iperf.auto_run_on_link
 iperf.direction

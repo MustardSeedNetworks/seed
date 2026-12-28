@@ -29,7 +29,7 @@ import (
 func startedWork() []string {
 	return []string{
 		"Link monitor started|Link monitor failed to start",
-		"Link monitor pool started|Link monitor pool: partial start",
+		"Watching the listed interfaces|Not every listed interface can be watched",
 		"Discovery service started|Discovery service failed to start|Background listener not started",
 		"engine registry started|engine registry start failed",
 		"Removed the settings this version no longer has",
@@ -63,7 +63,7 @@ func checkFirstAnswer(t *testing.T, bin string, port int, mayAnswer bool) {
 	runDir := t.TempDir()
 	settings := filepath.Join(runDir, "seed.json")
 	writeQuietConfig(t, settings, port)
-	addOldSetting(t, settings)
+	addInterfaceSettings(t, settings)
 	before := readLog(settings)
 	copyDatabase(t, filepath.Join(runDir, "seed.db"), false)
 	cli := updateCLI(layout{
@@ -96,14 +96,17 @@ func checkFirstAnswer(t *testing.T, bin string, port int, mayAnswer bool) {
 	}
 }
 
-// addOldSetting puts a setting into the file at path that an earlier version had.
-func addOldSetting(t *testing.T, path string) {
+// addInterfaceSettings puts a setting into the file at path that an earlier version had,
+// and interfaces to watch: without a license Seed watches one of a kind, and the one in
+// use counts, so one of the two is left whatever this host uses.
+func addInterfaceSettings(t *testing.T, path string) {
 	t.Helper()
 	data, err := os.ReadFile(path)
 	if err != nil {
 		t.Fatal(err)
 	}
-	data = append([]byte(`{"interface": {"default": "eth0"},`), bytes.TrimPrefix(data, []byte("{"))...)
+	added := `{"interface": {"default": "eth0", "monitored": [{"name": "wired9"}, {"name": "wireless9", "wireless": true}]},`
+	data = append([]byte(added), bytes.TrimPrefix(data, []byte("{"))...)
 	if err = os.WriteFile(path, data, 0o600); err != nil {
 		t.Fatal(err)
 	}
