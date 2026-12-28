@@ -30,8 +30,8 @@ import (
 )
 
 const (
-	// interfaceReturnPoll is how often Seed looks whether the chosen interface is
-	// back, and interfaceReturnAfter how long it must have been there: a loose USB
+	// interfaceReturnPoll is how often Seed looks for a better interface than the one in
+	// use, and interfaceReturnAfter how long that must have been there: a loose USB
 	// adapter must not move every listener each time it comes and goes.
 	interfaceReturnPoll  = 10 * time.Second
 	interfaceReturnAfter = 30 * time.Second
@@ -43,9 +43,9 @@ type interfaceChoice struct {
 	mu    sync.Mutex
 	names app.InterfaceNames
 	// awaiting is true while Seed waits for the chosen interface to return. It
-	// begins only at a start: Seed never leaves an interface while it runs.
+	// begins only at a start: Seed never leaves a chosen interface while it runs.
 	awaiting atomic.Bool
-	// since and index are the awaited interface's presence without a break.
+	// since and index are the better interface's presence without a break.
 	since time.Time
 	index int
 	stop  func()
@@ -162,10 +162,7 @@ func (s *Server) resolveChoice(
 		if err := mgr.RefreshInterfaces(); err != nil {
 			return nil, none, osErr(r, err, "errors.network.refreshFailed")
 		}
-		s.config.RLock()
-		fallbacks := slices.Clone(s.config.Interface.Fallbacks)
-		s.config.RUnlock()
-		name = mgr.FindFirstAvailable(fallbacks, app.Approved(s.choice.names))
+		name = mgr.FindFirstAvailable(s.fallbacks(), app.Approved(s.choice.names))
 	}
 	info, err := mgr.GetInterface(name)
 	if err != nil {
@@ -319,14 +316,13 @@ func (s *Server) moveDiscovery(ctx context.Context, loc *i18n.Localizer, iface s
 	return warning, hint
 }
 
-// startInterfaceReturn notes the interface in use and, if that is not the chosen
-// one, looks for that until Seed uses it again, another one is selected, or the
+// startInterfaceReturn notes the interface in use and looks for a better one until the
 // server stops.
 func (s *Server) startInterfaceReturn() {
 	s.choice.mu.Lock()
 	defer s.choice.mu.Unlock()
 	s.recordInterfaceInUse()
-	if !s.choice.awaiting.Load() {
+	if s.netMgr == nil {
 		return
 	}
 	ctx, cancel := context.WithCancel(context.Background())
@@ -339,30 +335,51 @@ func (s *Server) startInterfaceReturn() {
 		defer close(done)
 		ticker := time.NewTicker(interfaceReturnPoll)
 		defer ticker.Stop()
-		for s.choice.awaiting.Load() {
+		for {
 			select {
 			case <-ctx.Done():
 				return
 			case now := <-ticker.C:
-				s.returnToChosen(ctx, now)
+				s.takeBetterInterface(ctx, now)
 			}
 		}
 	}()
 }
 
-// returnToChosen goes back to the chosen interface once it has been there for
-// interfaceReturnAfter and nothing runs that the change would spoil.
-func (s *Server) returnToChosen(ctx context.Context, now time.Time) {
-	s.choice.mu.Lock()
-	defer s.choice.mu.Unlock()
-	if !s.choice.awaiting.Load() {
-		return
+// betterInterface is the one Seed should use in place of the current one, or "": the
+// chosen one that is back, or an approved one if Seed picked the current one itself and
+// may not scan on it.
+func (s *Server) betterInterface(ctx context.Context) string {
+	chosen, approved := s.chosenInterface(), app.Approved(s.choice.names)
+	awaiting := s.choice.awaiting.Load()
+	if !awaiting && (!chosen.Automatic() || approved(s.currentInterface())) {
+		return ""
 	}
 	if err := s.netMgr.RefreshInterfaces(); err != nil {
 		logging.GetLogger().WarnContext(ctx, "Could not read the network interfaces", "error", err)
-		return
+		return ""
 	}
-	name := app.PresentInterface(s.netMgr, s.chosenInterface(), s.choice.names)
+	if awaiting {
+		return app.PresentInterface(s.netMgr, chosen, s.choice.names)
+	}
+	if name := s.netMgr.FindWithAddress(s.fallbacks(), approved); approved(name) {
+		return name
+	}
+	return ""
+}
+
+func (s *Server) fallbacks() []string {
+	s.config.RLock()
+	defer s.config.RUnlock()
+	return slices.Clone(s.config.Interface.Fallbacks)
+}
+
+// takeBetterInterface changes to the better interface once it has been there for
+// interfaceReturnAfter and nothing runs that the change would spoil.
+func (s *Server) takeBetterInterface(ctx context.Context, now time.Time) {
+	s.choice.mu.Lock()
+	defer s.choice.mu.Unlock()
+	name := s.betterInterface(ctx)
 	if name == "" {
 		s.choice.since = time.Time{}
 		return
@@ -379,30 +396,33 @@ func (s *Server) returnToChosen(ctx context.Context, now time.Time) {
 		return
 	}
 	instead := s.currentInterface()
-	back := false
+	changed := false
 	// A run that starts meanwhile waits, so only what is quick happens here.
 	s.updates.runs.whileIdle(func() {
 		if d := s.deviceDiscovery(); d != nil && d.GetStatus().Scanning {
 			return
 		}
 		if err := s.pointAt(name); err != nil {
-			logging.GetLogger().WarnContext(ctx, "The chosen network interface went away again", "error", err)
+			logging.GetLogger().WarnContext(ctx, "The better network interface went away again", "error", err)
 			return
 		}
-		back = true
+		changed = true
 	})
-	if !back {
+	if !changed {
 		return
 	}
-	s.choice.awaiting.Store(false)
+	message, event := "An approved network interface has an address now and is in use", "interface.approved_taken"
+	if s.choice.awaiting.Swap(false) {
+		message, event = "The chosen network interface is back and in use", "interface.returned"
+	}
 	// Discovery's captures may have failed to open while the interface was
 	// missing, and only a start opens them again.
 	if d := s.discoveryService(); d != nil {
 		d.Stop()
 	}
 	warning, _ := s.moveListeners(ctx, i18n.NewLocalizer(i18n.DefaultLanguage), name)
-	logging.GetLogger().InfoContext(ctx, "The chosen network interface is back and in use",
-		"event", "interface.returned", "interface", name, "instead_of", instead, "warning", warning)
+	logging.GetLogger().InfoContext(ctx, message,
+		"event", event, "interface", name, "instead_of", instead, "warning", warning)
 }
 
 // addressOnTrial reports whether the current interface has an address nobody has

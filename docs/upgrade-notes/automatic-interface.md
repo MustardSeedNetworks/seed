@@ -1,0 +1,1 @@
+- **If the interface menu says Automatic:** Seed may use another network interface after upgrading. It now takes one that an administrator approved first, and then the one with the best default route, so Wi-Fi with a route comes before a cable without one. To keep a certain interface, choose it in the menu.
