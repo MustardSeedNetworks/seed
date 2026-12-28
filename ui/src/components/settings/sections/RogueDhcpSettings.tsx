@@ -103,7 +103,8 @@ function FoundServers({
                     server.isAuthorized ? 'text-text-primary' : 'text-status-warning',
                   )}
                 >
-                  {server.ip} ({t(server.isAuthorized ? 'rogueDhcp.known' : 'rogueDhcp.unknown')})
+                  {server.ip} ({server.isAuthorized ? t('rogueDhcp.known') : t('rogueDhcp.unknown')}
+                  )
                 </p>
                 <p className="caption text-text-muted">
                   {t('rogueDhcp.lastSeen', {
