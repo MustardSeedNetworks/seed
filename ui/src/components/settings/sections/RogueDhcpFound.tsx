@@ -93,6 +93,12 @@ export function RogueDhcpFound({
       a.mac.localeCompare(b.mac),
   );
   const { known } = decisions;
+  const words = {
+    known: t('rogueDhcp.known'),
+    knownDevice: t('rogueDhcp.knownDevice'),
+    otherDevice: t('rogueDhcp.otherDevice'),
+    unknown: t('rogueDhcp.unknown'),
+  };
 
   const choice = (server: RogueServer): JSX.Element | null => {
     if (!onChange || server.mac === '') {
@@ -149,7 +155,7 @@ export function RogueDhcpFound({
                     server.isAuthorized ? 'text-text-primary' : 'text-status-warning',
                   )}
                 >
-                  {server.ip} ({t(`rogueDhcp.${standing(server, saved)}`)})
+                  {server.ip} ({words[standing(server, saved)]})
                 </p>
                 <p className="caption text-text-muted">
                   {t('rogueDhcp.lastSeen', {
