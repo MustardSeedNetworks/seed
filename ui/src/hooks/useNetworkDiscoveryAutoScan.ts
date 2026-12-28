@@ -26,6 +26,7 @@ import type {
   NetworkDiscoveryData,
   PortScanResult,
 } from '../components/cards/networkDiscoveryCardTypes';
+import { useRole } from '../contexts/RoleContext';
 import { submitJob } from '../lib/jobsClient';
 import { LogComponents, logger } from '../lib/logger';
 import type { DiscoveryOptionsResponse } from '../types/generated/discovery-options-response';
@@ -46,6 +47,7 @@ interface UseNetworkDiscoveryAutoScanResult {
 export function useNetworkDiscoveryAutoScan(
   data: NetworkDiscoveryData | null,
 ): UseNetworkDiscoveryAutoScanResult {
+  const { canWrite } = useRole();
   const [deepScanError, setDeepScanError] = useState<ActionErrorValue | null>(null);
   const [scanningDevices, setScanningDevices] = useState<Set<string>>(new Set());
   const [_scanResults, setScanResults] = useState<Map<string, DeepScanResult>>(new Map());
@@ -55,8 +57,12 @@ export function useNetworkDiscoveryAutoScan(
     vulnAutoScan: false,
   });
 
-  // Fetch settings for auto-scan behavior on mount
+  // Fetch settings for auto-scan behavior on mount. Its scans take the operator
+  // role, so without it they stay off.
   useEffect(() => {
+    if (!canWrite) {
+      return;
+    }
     const fetchSettings = async (): Promise<void> => {
       const apiBase = import.meta.env.VITE_API_BASE || '';
       try {
@@ -94,7 +100,7 @@ export function useNetworkDiscoveryAutoScan(
     fetchSettings().catch((error: unknown) => {
       logger.error(LogComponents.DISCOVERY, 'Auto-scan settings fetch failed', error);
     });
-  }, []);
+  }, [canWrite]);
 
   // Trigger vulnerability scan for a device based on any good info we have
   const triggerVulnScan = async (

@@ -723,9 +723,8 @@ func (s *Server) setupCoreRoutes() {
 
 // setupPathRoutes registers path-analysis routes.
 // Both endpoints are gated on the `path_analysis` feature (Pro tier);
-// Free / Starter receive 422 with an upgrade hint. The rate-limit
-// middleware still wraps traceroute so abuse remains capped even for
-// trial users.
+// Free / Starter receive 422 with an upgrade hint. They probe a host that the
+// caller names, so both take the operator role and are rate-limited.
 func (s *Server) setupPathRoutes() {
 	post := []string{http.MethodPost}
 	s.routes.RegisterAll([]route.Route{
@@ -733,6 +732,7 @@ func (s *Server) setupPathRoutes() {
 			Path:    APIVersionPrefix + "/path/traceroute",
 			Handler: s.handleTraceroute,
 			Methods: post,
+			Scope:   roles.Operator,
 			Feature: "path_analysis",
 			Limiter: limitEndpoint,
 			Auth:    true,
@@ -742,7 +742,9 @@ func (s *Server) setupPathRoutes() {
 			Path:    APIVersionPrefix + "/path/path",
 			Handler: s.handlePath,
 			Methods: post,
+			Scope:   roles.Operator,
 			Feature: "path_analysis",
+			Limiter: limitEndpoint,
 			Auth:    true,
 			CSRF:    true,
 		},

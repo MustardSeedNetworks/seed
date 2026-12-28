@@ -8,6 +8,7 @@ import { Spinner } from '@mustardseednetworks/ui-shared/Spinner';
 import type React from 'react';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { useRole } from '../../contexts/RoleContext';
 import { type CardStatus, useCardStatusLabel } from '../../hooks/useCardStatusLabel';
 import { useEnginePhase } from '../../hooks/useEnginePhase';
 import { useEngineScan } from '../../hooks/useEngineScan';
@@ -105,6 +106,7 @@ export function NetworkDiscoveryCard({
   onOpenSettings,
 }: NetworkDiscoveryCardProps): React.ReactElement | null {
   const { t } = useTranslation('cards');
+  const { canWrite } = useRole();
   const statusLabel = useCardStatusLabel();
   // Search and sort state lived here when the card embedded a sortable
   // device table; those rows now live entirely inside DiscoveryModal.
@@ -249,7 +251,10 @@ export function NetworkDiscoveryCard({
               // Submit an engine-scan job (name resolution + service
               // discovery at quick intensity) via the unified jobs spine.
               // The hook's default params encode the prior pipeline config.
-              retryEngineScan();
+              // Jobs take the operator role; the device scan below does not.
+              if (canWrite) {
+                retryEngineScan();
+              }
               // Also call onScan for backwards compatibility.
               onScan?.();
             }}
@@ -306,7 +311,7 @@ export function NetworkDiscoveryCard({
         onClose={(): void => setIsModalOpen(false)}
         data={data}
         onScan={onScan}
-        onDeepScan={handleDeepScan}
+        onDeepScan={canWrite ? handleDeepScan : undefined}
       />
     </Card>
   );

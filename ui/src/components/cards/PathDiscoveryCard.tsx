@@ -36,6 +36,7 @@ import { useEffect, useRef, useState } from 'react';
 import { useForm, useWatch } from 'react-hook-form';
 import { useTranslation } from 'react-i18next';
 import { api } from '../../api';
+import { useRole } from '../../contexts/RoleContext';
 import { type CardStatus, useCardStatusLabel } from '../../hooks/useCardStatusLabel';
 import { usePlatformCapabilities } from '../../hooks/usePlatformCapabilities';
 import { LogComponents, logger } from '../../lib/logger';
@@ -106,6 +107,7 @@ export function PathDiscoveryCard({
   onRegisterTraceHandler,
 }: PathDiscoveryCardProps): React.ReactElement {
   const { t } = useTranslation('cards');
+  const { canWrite } = useRole();
   const copyButton = useCopyButton();
 
   const {
@@ -313,122 +315,130 @@ export function PathDiscoveryCard({
       statusLabel={statusLabel(cardStatus)}
     >
       {/* Target Input Form - Responsive layout for various screen sizes */}
-      <form
-        // handleSubmit runs in the handler, not in render: the React
-        // Compiler refuses a render-time call that is handed the
-        // ref-writing onSubmit.
-        onSubmit={(event) => handleSubmit(onSubmit)(event)}
-        className={cn('stack-sm', spacing.margin.bottom.content)}
-      >
-        {/* Target Input Row - Stack on mobile, inline on larger screens */}
-        <div className="flex flex-col sm:flex-row gap-compact">
-          {/* Target input - full width on mobile */}
-          <Input
-            {...register('target')}
-            placeholder={t('pathDiscovery.enterTarget')}
-            aria-label={t('pathDiscovery.enterTarget')}
-            disabled={loading}
-            className="flex-1"
-          />
+      {canWrite ? (
+        <form
+          // handleSubmit runs in the handler, not in render: the React
+          // Compiler refuses a render-time call that is handed the
+          // ref-writing onSubmit.
+          onSubmit={(event) => handleSubmit(onSubmit)(event)}
+          className={cn('stack-sm', spacing.margin.bottom.content)}
+        >
+          {/* Target Input Row - Stack on mobile, inline on larger screens */}
+          <div className="flex flex-col sm:flex-row gap-compact">
+            {/* Target input - full width on mobile */}
+            <Input
+              {...register('target')}
+              placeholder={t('pathDiscovery.enterTarget')}
+              aria-label={t('pathDiscovery.enterTarget')}
+              disabled={loading}
+              className="flex-1"
+            />
 
-          {/* Protocol and Trace button group - inline always */}
-          <div className="flex items-center gap-compact shrink-0">
-            {/* Protocol selector - styled to match design system */}
-            {icmpOnly ? null : (
-              <Tooltip text={t('pathDiscovery.protocol')}>
-                <div className="w-24 shrink-0">
-                  {/* title alone does not name a form control (axe
-                    label-title-only); the inline layout has no room for a
-                    visible label beside a select this narrow. */}
-                  <Select
-                    aria-label={t('pathDiscovery.protocol')}
-                    value={protocol}
+            {/* Protocol and Trace button group - inline always */}
+            <div className="flex items-center gap-compact shrink-0">
+              {/* Protocol selector - styled to match design system */}
+              {icmpOnly ? null : (
+                <Tooltip text={t('pathDiscovery.protocol')}>
+                  <div className="w-24 shrink-0">
+                    {/* title alone does not name a form control (axe
+                      label-title-only); the inline layout has no room for a
+                      visible label beside a select this narrow. */}
+                    <Select
+                      aria-label={t('pathDiscovery.protocol')}
+                      value={protocol}
+                      disabled={loading}
+                      onValueChange={(value): void =>
+                        setValue('protocol', value as Protocol, { shouldDirty: true })
+                      }
+                      options={[
+                        { value: 'icmp', label: 'ICMP' },
+                        { value: 'udp', label: 'UDP' },
+                        { value: 'tcp', label: 'TCP' },
+                      ]}
+                    />
+                  </div>
+                </Tooltip>
+              )}
+
+              {/* Port input (only for TCP/UDP) */}
+              {usedProtocol !== 'icmp' && (
+                <div className="w-20 shrink-0">
+                  <Input
+                    type="number"
+                    {...register('port', { valueAsNumber: true })}
+                    placeholder={t('pathDiscovery.port')}
+                    aria-label={t('pathDiscovery.port')}
+                    min={1}
+                    max={65535}
                     disabled={loading}
-                    onValueChange={(value): void =>
-                      setValue('protocol', value as Protocol, { shouldDirty: true })
-                    }
-                    options={[
-                      { value: 'icmp', label: 'ICMP' },
-                      { value: 'udp', label: 'UDP' },
-                      { value: 'tcp', label: 'TCP' },
-                    ]}
                   />
                 </div>
-              </Tooltip>
-            )}
+              )}
 
-            {/* Port input (only for TCP/UDP) */}
-            {usedProtocol !== 'icmp' && (
-              <div className="w-20 shrink-0">
-                <Input
-                  type="number"
-                  {...register('port', { valueAsNumber: true })}
-                  placeholder={t('pathDiscovery.port')}
-                  aria-label={t('pathDiscovery.port')}
-                  min={1}
-                  max={65535}
-                  disabled={loading}
-                />
-              </div>
-            )}
-
-            <Button
-              type="submit"
-              variant="primary"
-              size="sm"
-              disabled={loading || !target?.trim()}
-              className="whitespace-nowrap"
-            >
-              {t('pathDiscovery.trace')}
-            </Button>
+              <Button
+                type="submit"
+                variant="primary"
+                size="sm"
+                disabled={loading || !target?.trim()}
+                className="whitespace-nowrap"
+              >
+                {t('pathDiscovery.trace')}
+              </Button>
+            </div>
           </div>
-        </div>
-        {icmpOnly ? <p className="caption text-text-muted">{t('pathDiscovery.icmpOnly')}</p> : null}
-        {errors.target ? (
-          <p className={cn('caption', statusColor.text.error)}>{errors.target.message}</p>
-        ) : null}
-        {errors.port ? (
-          <p className={cn('caption', statusColor.text.error)}>{errors.port.message}</p>
-        ) : null}
+          {icmpOnly ? (
+            <p className="caption text-text-muted">{t('pathDiscovery.icmpOnly')}</p>
+          ) : null}
+          {errors.target ? (
+            <p className={cn('caption', statusColor.text.error)}>{errors.target.message}</p>
+          ) : null}
+          {errors.port ? (
+            <p className={cn('caption', statusColor.text.error)}>{errors.port.message}</p>
+          ) : null}
 
-        {/* Quick Targets - Wrap on small screens */}
-        <div className="flex items-center gap-compact flex-wrap">
-          <span className="caption text-text-muted shrink-0">{t('pathDiscovery.quick')}:</span>
-          <div className="flex items-center gap-1.5 flex-wrap">
-            <Button
-              variant="ghost"
-              size="sm"
-              onClick={traceGateway}
-              disabled={loading || !gateway}
-              className="whitespace-nowrap"
-            >
-              {' '}
-              {t('pathDiscovery.gateway')}
-            </Button>
-            <Button
-              variant="ghost"
-              size="sm"
-              onClick={traceDns}
-              disabled={loading}
-              className="whitespace-nowrap"
-            >
-              {' '}
-              {t('pathDiscovery.dns')}
-            </Button>
-            <Button
-              variant="ghost"
-              size="sm"
-              onClick={traceInternet}
-              disabled={loading}
-              className="whitespace-nowrap"
-            >
-              {' '}
-              {t('pathDiscovery.internet')}
-            </Button>
+          {/* Quick Targets - Wrap on small screens */}
+          <div className="flex items-center gap-compact flex-wrap">
+            <span className="caption text-text-muted shrink-0">{t('pathDiscovery.quick')}:</span>
+            <div className="flex items-center gap-1.5 flex-wrap">
+              <Button
+                variant="ghost"
+                size="sm"
+                onClick={traceGateway}
+                disabled={loading || !gateway}
+                className="whitespace-nowrap"
+              >
+                {' '}
+                {t('pathDiscovery.gateway')}
+              </Button>
+              <Button
+                variant="ghost"
+                size="sm"
+                onClick={traceDns}
+                disabled={loading}
+                className="whitespace-nowrap"
+              >
+                {' '}
+                {t('pathDiscovery.dns')}
+              </Button>
+              <Button
+                variant="ghost"
+                size="sm"
+                onClick={traceInternet}
+                disabled={loading}
+                className="whitespace-nowrap"
+              >
+                {' '}
+                {t('pathDiscovery.internet')}
+              </Button>
+            </div>
           </div>
-        </div>
-      </form>
-      <CardDivider />
+        </form>
+      ) : (
+        <p className="body-small text-text-secondary" data-testid="path-discovery-read-only">
+          {t('pathCheck.readOnly')}
+        </p>
+      )}
+      {canWrite ? <CardDivider /> : null}
       {/* Loading State with Streaming Hops */}
       {loading ? (
         <div className="stack-sm">
@@ -528,7 +538,7 @@ export function PathDiscoveryCard({
         </div>
       ) : null}
       {/* Empty State - improved visual design */}
-      {result || loading || error ? null : (
+      {result || loading || error || !canWrite ? null : (
         <div
           className={cn(
             spacing.pad.default,

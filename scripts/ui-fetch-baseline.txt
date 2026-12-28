@@ -19,8 +19,8 @@
 
 ui/src/components/setup/setupStatus.ts:12  # read-only — bypasses the client 401 refresh/retry
 ui/src/hooks/useCapabilities.ts:48  # read-only — bypasses the client 401 refresh/retry
-ui/src/hooks/useNetworkDiscoveryAutoScan.ts:63  # read-only — bypasses the client 401 refresh/retry
-ui/src/hooks/useNetworkDiscoveryAutoScan.ts:70  # read-only — bypasses the client 401 refresh/retry
+ui/src/hooks/useNetworkDiscoveryAutoScan.ts:69  # read-only — bypasses the client 401 refresh/retry
+ui/src/hooks/useNetworkDiscoveryAutoScan.ts:76  # read-only — bypasses the client 401 refresh/retry
 ui/src/hooks/useNetworkFetchers.ts:110  # read-only — bypasses the client 401 refresh/retry
 ui/src/hooks/useNetworkFetchers.ts:161  # read-only — bypasses the client 401 refresh/retry
 ui/src/hooks/useNetworkFetchers.ts:188  # read-only — bypasses the client 401 refresh/retry
