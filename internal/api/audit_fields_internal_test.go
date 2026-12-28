@@ -69,6 +69,8 @@ func plainAuditFields() map[string][]string {
 			".awaitedMessage",
 			".friendlyName",
 			".interface",
+			".notApproved",
+			".notApprovedHint",
 			".type",
 			".warning",
 			".warningHint",
