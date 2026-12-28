@@ -1,5 +1,5 @@
 diff --git a/.github/workflows/ci.yml b/.github/workflows/ci.yml
-index 3091dfa26..49c8424ed 100644
+index 05575e4a4..15938d9aa 100644
 --- a/.github/workflows/ci.yml
 +++ b/.github/workflows/ci.yml
 @@ -301,7 +301,7 @@ jobs:
@@ -9,8 +9,8 @@ index 3091dfa26..49c8424ed 100644
 -          go test -count=1 -v -run 'TestRootCommandsServeOnlyRootsInstall' ./cmd/seed
 +          go test -count=1 -v -run 'TestRootCommands(ServeOnlyRootsInstall|RestoreThroughAnAdministratorsLink|RefuseAnUnfinishedRestoreBehindALink)' ./cmd/seed
        # The second run adds network adapters, which other packages' tests would
-       # try to use. scripts/skipped-tests.txt says that this job runs its test.
-       windows-test-command: |
+       # try to use. scripts/skipped-tests.txt says that this job runs its test. It comes
+       # after a failure too, or the check would blame it for one of the first run's tests.
 diff --git a/README.md b/README.md
 index 64e8d5d12..f8c6cd3a0 100644
 --- a/README.md
@@ -27,7 +27,7 @@ index 64e8d5d12..f8c6cd3a0 100644
  `msiexec /x <msi> PURGE=1` to delete everything without finishing it. For an unattended install:
  `msiexec /i seed-<version>-windows-amd64.msi /qn`. The MSI is not code-signed
 diff --git a/cmd/seed/act_as_owner_unix_test.go b/cmd/seed/act_as_owner_unix_test.go
-index c12b2e784..81c9edf0c 100644
+index e946124a9..897fca8f9 100644
 --- a/cmd/seed/act_as_owner_unix_test.go
 +++ b/cmd/seed/act_as_owner_unix_test.go
 @@ -136,7 +136,7 @@ func TestRootCommandsWorkAsTheServiceAccount(t *testing.T) {
@@ -48,7 +48,7 @@ index c12b2e784..81c9edf0c 100644
  	t.Helper()
  	backup, bundle := filepath.Join(p.admin, "backup.tar.gz"), filepath.Join(p.admin, "bundle.tar.gz")
  	dbPath := p.setUp()
-@@ -160,15 +160,8 @@ func assertLeavesTheServicesFiles(t *testing.T, p packagedInstall, linked bool)
+@@ -164,16 +164,9 @@ func assertLeavesTheServicesFiles(t *testing.T, p packagedInstall, linked bool)
  	p.mustRun("support-bundle", "-o", bundle)
  	p.mustRun("reset-database", "--force")
  	require.NoFileExists(t, dbPath)
@@ -60,17 +60,19 @@ index c12b2e784..81c9edf0c 100644
 -	} else {
 -		p.mustRun("restore", "--yes", backup)
 -		require.FileExists(t, dbPath)
+-		require.FileExists(t, aside)
 -	}
 +	p.mustRun("restore", "--yes", backup)
 +	require.FileExists(t, dbPath)
++	require.FileExists(t, aside)
  	p.mustRun("reset-config", "--force")
  	p.mustRun("update", "--unfinished") // a package asks this before it is removed
 
 diff --git a/cmd/seed/cmd_backup.go b/cmd/seed/cmd_backup.go
-index f9dee1816..af967723b 100644
+index 2c3462dc5..186dbb13b 100644
 --- a/cmd/seed/cmd_backup.go
 +++ b/cmd/seed/cmd_backup.go
-@@ -79,7 +79,7 @@ func runBackup(cmd *cobra.Command, state *cliState) error {
+@@ -81,7 +81,7 @@ func runBackup(cmd *cobra.Command, state *cliState) error {
  	if err != nil {
  		return err
  	}
@@ -79,7 +81,19 @@ index f9dee1816..af967723b 100644
  	if err != nil {
  		return err
  	}
-@@ -261,7 +261,7 @@ func runRestore(cmd *cobra.Command, state *cliState, archive string) error {
+@@ -228,8 +228,9 @@ daemon can read them, and it can write nowhere that account cannot. A file or di
+ there that belongs to another account is refused.
+
+ Settings files that were set aside (seed.json.unread-<time>) come back beside
+-the config, never in its place or over a file that is there. They can be of a
+-later version and contain passwords; delete them when you no longer need them.
++the config, never in its place or over a file that is there: one whose name another
++file has gets the next free name. They can be of a later version and contain
++passwords; delete them when you no longer need them.
+
+ The TLS certificate and key come from the archive too, so a rebuilt host keeps
+ the certificate browsers already trust. On Windows, run restore in a
+@@ -267,7 +268,7 @@ func runRestore(cmd *cobra.Command, state *cliState, archive string) error {
  	if err = restorePaths(choice).validate(); err != nil {
  		return err
  	}
@@ -88,6 +102,57 @@ index f9dee1816..af967723b 100644
  	if err != nil {
  		return err
  	}
+diff --git a/cmd/seed/cmd_backup_test.go b/cmd/seed/cmd_backup_test.go
+index c01afc8be..14f149171 100644
+--- a/cmd/seed/cmd_backup_test.go
++++ b/cmd/seed/cmd_backup_test.go
+@@ -181,8 +181,7 @@ func TestBackupRestoreRoundTripWithPreRestoreCopy(t *testing.T) {
+ 	}
+ }
+
+-// A restore that was cut off can leave an unfinished file, and the next one must say so.
+-func TestRestoreNamesTheSettingsFilesItLeavesOut(t *testing.T) {
++func TestRestoreKeepsASetAsideSettingsFileBesideAnotherOfItsName(t *testing.T) {
+ 	in := newOpsInstall(t, nil)
+ 	aside := in.configPath + ".unread-20270101T000000Z"
+ 	in.writeFile(aside, "a later version's")
+@@ -190,23 +189,20 @@ func TestRestoreNamesTheSettingsFilesItLeavesOut(t *testing.T) {
+ 	if code, _, stderr := in.run("backup", "-o", archive); code != 0 {
+ 		t.Fatalf("backup exit = %d (stderr %q)", code, stderr)
+ 	}
+-	in.writeFile(aside, "a later")
+-	code, stdout, stderr := in.run("restore", "--yes", archive)
+-	if code != 0 || !strings.Contains(stdout, "files with these names already: "+aside+".") {
+-		t.Fatalf("restore exit = %d\nstdout: %s\nstderr: %s", code, stdout, stderr)
++	in.writeFile(aside, "another")
++	for _, told := range []bool{true, false} { // the second restore finds the file there
++		code, stdout, stderr := in.run("restore", "--yes", archive)
++		if code != 0 || strings.Contains(stdout, "set aside are back as "+aside+"-2\n") != told {
++			t.Fatalf("restore exit = %d\nstdout: %s\nstderr: %s", code, stdout, stderr)
++		}
++		for path, want := range map[string]string{aside: "another", aside + "-2": "a later version's"} {
++			if got, _ := in.read(path); got != want {
++				t.Errorf("%s holds %q, want %q", path, got, want)
++			}
++		}
+ 	}
+-	if got, _ := in.read(aside); got != "a later" {
+-		t.Errorf("the file that was there is now %q", got)
+-	}
+-	if err := os.Remove(aside); err != nil {
+-		t.Fatal(err)
+-	}
+-	code, stdout, stderr = in.run("restore", "--yes", archive)
+-	if code != 0 || strings.Contains(stdout, "Not restored") {
+-		t.Fatalf("restore exit = %d\nstdout: %s\nstderr: %s", code, stdout, stderr)
+-	}
+-	if got, _ := in.read(aside); got != "a later version's" {
+-		t.Errorf("the restored file holds %q", got)
++	if _, there := in.read(aside + "-3"); there {
++		t.Error("the second restore made a third file")
+ 	}
+ }
+
 diff --git a/cmd/seed/cmd_compact_database.go b/cmd/seed/cmd_compact_database.go
 index 385e72d8c..b0c521ca3 100644
 --- a/cmd/seed/cmd_compact_database.go
@@ -115,7 +180,7 @@ index bab4ea1e6..8d285889e 100644
  		return err
  	}
 diff --git a/cmd/seed/cmd_setup.go b/cmd/seed/cmd_setup.go
-index 4e2f9927d..1154df76c 100644
+index 051676b0b..e97c4e555 100644
 --- a/cmd/seed/cmd_setup.go
 +++ b/cmd/seed/cmd_setup.go
 @@ -138,7 +138,7 @@ func runSetup(cmd *cobra.Command, state *cliState) error {
@@ -128,10 +193,10 @@ index 4e2f9927d..1154df76c 100644
  		return err
  	}
 diff --git a/cmd/seed/cmd_support_bundle.go b/cmd/seed/cmd_support_bundle.go
-index b3e0ac29b..af2dd705d 100644
+index 6cc98ecbc..2b0b08b77 100644
 --- a/cmd/seed/cmd_support_bundle.go
 +++ b/cmd/seed/cmd_support_bundle.go
-@@ -15,12 +15,12 @@ import (
+@@ -15,6 +15,7 @@ import (
  	"strings"
  	"time"
 
@@ -139,13 +204,7 @@ index b3e0ac29b..af2dd705d 100644
  	"github.com/MustardSeedNetworks/roots/pkg/securedir"
  	"github.com/MustardSeedNetworks/roots/pkg/supportbundle"
  	"github.com/spf13/cobra"
-
- 	"github.com/MustardSeedNetworks/seed/internal/api"
--	"github.com/MustardSeedNetworks/seed/internal/config"
- 	"github.com/MustardSeedNetworks/seed/internal/fsutil"
- 	"github.com/MustardSeedNetworks/seed/internal/license"
- 	"github.com/MustardSeedNetworks/seed/internal/support"
-@@ -232,7 +232,7 @@ type redactedDoc struct {
+@@ -239,7 +240,7 @@ var errLaterConfig = errors.New("a later version of Seed saved it, so this versi
  // file is reported as not found rather than failing the bundle: a host where
  // seed never ran is exactly the host support gets asked about.
  func redactedConfig(configPath string) (redactedDoc, bool, error) {
@@ -217,7 +276,7 @@ index ec10a31c8..ebce59e24 100644
  		return "", err
  	}
 diff --git a/cmd/seed/ops_layout.go b/cmd/seed/ops_layout.go
-index 5caa5bf0a..ae597c5f3 100644
+index d712f57f2..4300746be 100644
 --- a/cmd/seed/ops_layout.go
 +++ b/cmd/seed/ops_layout.go
 @@ -21,7 +21,9 @@ import (
@@ -230,7 +289,7 @@ index 5caa5bf0a..ae597c5f3 100644
  	"github.com/MustardSeedNetworks/roots/pkg/update"
  	"github.com/spf13/cobra"
 
-@@ -80,6 +82,22 @@ func resolveLayout(state *cliState, cmd *cobra.Command) (layout, error) {
+@@ -83,6 +85,22 @@ func resolveLayout(state *cliState, cmd *cobra.Command) (layout, error) {
  	return in.layout, nil
  }
 
@@ -253,7 +312,7 @@ index 5caa5bf0a..ae597c5f3 100644
  // foundInstall is an install whose config may be unusable.
  type foundInstall struct {
  	layout
-@@ -346,8 +364,8 @@ func (l layout) restoreTargets() []support.Target {
+@@ -361,8 +379,8 @@ func (l layout) restoreTargets() []support.Target {
  		{Entry: support.EntryConfig, Path: l.ConfigPath},
  		{Entry: support.EntryKeyring, Path: l.credentialKeyPath()},
  		{Entry: support.EntryDatabase, Path: l.DBPath},
@@ -264,7 +323,7 @@ index 5caa5bf0a..ae597c5f3 100644
  		{Entry: support.EntryCertificate, Path: l.CertFile},
  		{Entry: support.EntryKey, Path: l.KeyFile},
  	}
-@@ -486,7 +504,7 @@ func (l layout) fetchVersion(ctx context.Context, port int) (api.BuildVersionRes
+@@ -501,7 +519,7 @@ func (l layout) fetchVersion(ctx context.Context, port int) (api.BuildVersionRes
  // daemon serves it from, so the request is verified rather than sent with
  // verification off. The daemon's default certificate is self-signed.
  func (l layout) trustDaemonCert() (*tls.Config, error) {
@@ -274,10 +333,14 @@ index 5caa5bf0a..ae597c5f3 100644
  		return nil, fmt.Errorf("read the daemon certificate %s: %w", l.CertFile, err)
  	}
 diff --git a/cmd/seed/restore_access.go b/cmd/seed/restore_access.go
-index c72ae9741..d3beca21f 100644
+index c6702a5b1..da6e976b9 100644
 --- a/cmd/seed/restore_access.go
 +++ b/cmd/seed/restore_access.go
-@@ -16,8 +16,12 @@ import (
+@@ -13,12 +13,15 @@ import (
+ 	"path/filepath"
+ 	"regexp"
+ 	"runtime"
+-	"slices"
  	"strings"
  	"time"
 
@@ -290,7 +353,16 @@ index c72ae9741..d3beca21f 100644
  	"github.com/MustardSeedNetworks/seed/internal/support"
  )
 
-@@ -64,8 +68,16 @@ var restoreDirName = regexp.MustCompile("^" + regexp.QuoteMeta(restoreDirPrefix)
+@@ -45,8 +48,6 @@ type restorePlan struct {
+ 	beforeUpgrade bool
+ 	// auditErr is why the audit log since the backup is not carried over.
+ 	auditErr error
+-	// setAside names the backup's settings files that were set aside.
+-	setAside []string
+ 	// providers names the single sign-on providers the backup's config turns on.
+ 	providers []string
+ }
+@@ -67,8 +68,16 @@ var restoreDirName = regexp.MustCompile("^" + regexp.QuoteMeta(restoreDirPrefix)
  // removeRestoreLeftovers removes from dir the working directories of restores that
  // were killed, and returns their names. One holds a whole database, so it must not
  // stay. The caller holds the instance lock, or it could be a restore's that runs.
@@ -308,7 +380,16 @@ index c72ae9741..d3beca21f 100644
  	if errors.Is(err, fs.ErrNotExist) {
  		return nil, nil
  	}
-@@ -189,7 +201,8 @@ func (p *restorePlan) prepare(ctx context.Context, file io.ReadSeeker, choice re
+@@ -147,7 +156,7 @@ func (p *restorePlan) prepare(ctx context.Context, file io.ReadSeeker, choice re
+ 	if _, err = file.Seek(0, io.SeekStart); err != nil {
+ 		return fmt.Errorf("rewind archive: %w", err)
+ 	}
+-	p.beforeUpgrade, p.setAside = extracted.BeforeUpgrade, extracted.SetAside
++	p.beforeUpgrade = extracted.BeforeUpgrade
+ 	if configPath, found := extracted.Files[support.EntryConfig]; found {
+ 		if err = p.useBackupConfig(configPath, choice); err != nil {
+ 			return err
+@@ -192,7 +201,8 @@ func (p *restorePlan) prepare(ctx context.Context, file io.ReadSeeker, choice re
 
  // installPrepared has the restore install the database as it was prepared. A log
  // that came with it has some of the backup's rows and the access changes, so the
@@ -318,7 +399,7 @@ index c72ae9741..d3beca21f 100644
  func (p *restorePlan) installPrepared(dbPath string) error {
  	logged, err := fileExists(dbPath + "-wal")
  	if err != nil {
-@@ -261,7 +274,7 @@ func (p *restorePlan) install(archive string, file io.ReadSeeker, out io.Writer)
+@@ -264,7 +274,7 @@ func (p *restorePlan) install(archive string, file io.ReadSeeker, out io.Writer)
  		}
  	}
  	saved, staged := "", false
@@ -327,12 +408,50 @@ index c72ae9741..d3beca21f 100644
  		staged = true
  		var saveErr error
  		saved, saveErr = saveCurrentState(p.from, archive, p.dir)
+@@ -289,7 +299,7 @@ func (p *restorePlan) install(archive string, file io.ReadSeeker, out io.Writer)
+ 	if _, err = fmt.Fprintf(out, "Restored %d files from %s\n", len(restored), archive); err != nil {
+ 		return err
+ 	}
+-	if err = p.sayNotRestored(out, restored); err != nil {
++	if err = p.saySetAside(out, restored); err != nil {
+ 		return err
+ 	}
+ 	if p.hasDatabase {
+@@ -496,19 +506,18 @@ func confirm(in io.Reader, out io.Writer, question string) (bool, error) {
+ 	return answer == "y" || answer == "yes", nil
+ }
+
+-// sayNotRestored names the settings files whose names are taken here. One of them can be
+-// the unfinished file of a restore that was cut off.
+-func (p *restorePlan) sayNotRestored(out io.Writer, restored []string) error {
+-	var taken []string
+-	for _, entry := range p.setAside {
+-		if !slices.Contains(restored, entry) {
+-			taken = append(taken, p.to.ConfigPath+strings.TrimPrefix(entry, support.EntryConfig))
++// saySetAside names the settings files that came back beside the config. Their names can
++// be others than in the backup.
++func (p *restorePlan) saySetAside(out io.Writer, restored []string) error {
++	var paths []string
++	for _, entry := range restored {
++		if suffix, beside := strings.CutPrefix(entry, support.EntryConfig); beside && suffix != "" {
++			paths = append(paths, p.to.ConfigPath+suffix)
+ 		}
+ 	}
+-	if len(taken) == 0 {
++	if len(paths) == 0 {
+ 		return nil
+ 	}
+-	_, err := fmt.Fprintf(out, "Not restored, because there are files with these names already: %s. "+
+-		"To get the backup's, move them away and restore again.\n", strings.Join(taken, ", "))
++	_, err := fmt.Fprintf(out, "Settings files that were set aside are back as %s\n", strings.Join(paths, ", "))
+ 	return err
+ }
 diff --git a/cmd/seed/restore_cut_test.go b/cmd/seed/restore_cut_test.go
 new file mode 100644
-index 000000000..276c38ac2
+index 000000000..aa5d01cd6
 --- /dev/null
 +++ b/cmd/seed/restore_cut_test.go
-@@ -0,0 +1,303 @@
+@@ -0,0 +1,309 @@
 +// SPDX-License-Identifier: BUSL-1.1
 +
 +package main
@@ -362,6 +481,7 @@ index 000000000..276c38ac2
 +type restoredState struct {
 +	port               int
 +	cert, key, keyring string
++	aside              string // a settings file that was set aside
 +	accounts           string
 +}
 +
@@ -376,6 +496,7 @@ index 000000000..276c38ac2
 +	s.cert, _ = in.read(in.certFile)
 +	s.key, _ = in.read(in.keyFile)
 +	s.keyring, _ = in.read(in.keyringPath())
++	s.aside, _ = in.read(in.asidePath())
 +	// The database is read from a copy, since opening it changes files beside it.
 +	looked := *in
 +	looked.dbPath = filepath.Join(in.t.TempDir(), "seed.db")
@@ -389,6 +510,8 @@ index 000000000..276c38ac2
 +	}
 +	return s
 +}
++
++func (in *opsInstall) asidePath() string { return in.configPath + ".unread-20270101T000000Z" }
 +
 +func (in *opsInstall) dirs() []string { return []string{filepath.Dir(in.configPath), in.workDir} }
 +
@@ -442,10 +565,12 @@ index 000000000..276c38ac2
 +	}
 +	newKeyring()
 +	in.certificateAtStart()
++	in.writeFile(in.asidePath(), "a later version's")
 +	archive := filepath.Join(in.t.TempDir(), "seed-backup.tar.gz")
 +	code, _, stderr := in.run("backup", "-o", archive)
 +	require.Zero(in.t, code, stderr)
 +	after := in.state()
++	require.NoError(in.t, os.Remove(in.asidePath()))
 +
 +	newKeyring()
 +	require.NoError(in.t, os.RemoveAll(filepath.Dir(in.certFile)))
@@ -680,7 +805,7 @@ index 000000000..e3e28faa4
 +	assert.Contains(t, logged.String(), link)
 +}
 diff --git a/cmd/seed/service_datadir_windows_test.go b/cmd/seed/service_datadir_windows_test.go
-index a8675e333..6b582273d 100644
+index 7b7599a42..3ad45d801 100644
 --- a/cmd/seed/service_datadir_windows_test.go
 +++ b/cmd/seed/service_datadir_windows_test.go
 @@ -305,7 +305,7 @@ func TestCommandsReadTheInstallBehindAnAdministratorsLink(t *testing.T) {
@@ -693,7 +818,7 @@ index a8675e333..6b582273d 100644
  	}
  }
 diff --git a/internal/config/config_load.go b/internal/config/config_load.go
-index e3aef2d8c..3a426e60d 100644
+index 5acd81f20..511bd2de9 100644
 --- a/internal/config/config_load.go
 +++ b/internal/config/config_load.go
 @@ -10,12 +10,10 @@ import (
@@ -741,7 +866,7 @@ index e3aef2d8c..3a426e60d 100644
  }
 
  // Load reads configuration from a JSON file.
-@@ -149,7 +127,7 @@ func writeFile(path string, data []byte) error {
+@@ -156,7 +134,7 @@ func writeFile(path string, data []byte) error {
  // database is.
  func LoadPlaces(path string) (*Config, bool) {
  	cfg := DefaultConfig()
@@ -869,18 +994,80 @@ index 1c938320a..eb27a3f61 100644
  	require.NoError(t, err)
  	require.Equal(t, []string{support.EntryDatabase}, restored)
 diff --git a/internal/support/archive.go b/internal/support/archive.go
-index 3128e0d4c..8b91cff2f 100644
+index 9fa079cb3..174edf431 100644
 --- a/internal/support/archive.go
 +++ b/internal/support/archive.go
-@@ -14,6 +14,7 @@ import (
+@@ -1,25 +1,20 @@
+ package support
 
+ import (
+-	"cmp"
+ 	"encoding/json"
+ 	"errors"
+ 	"fmt"
+ 	"io"
+ 	"io/fs"
+-	"maps"
+ 	"os"
+ 	"path"
+ 	"path/filepath"
+-	"regexp"
+-	"slices"
+ 	"sort"
+-	"strings"
+ 	"time"
+
+-	"github.com/MustardSeedNetworks/roots/pkg/fileformat"
  	"github.com/MustardSeedNetworks/roots/pkg/securedir"
  	"github.com/MustardSeedNetworks/roots/pkg/supportbundle"
 +	"github.com/MustardSeedNetworks/roots/pkg/update"
 
  	"github.com/MustardSeedNetworks/seed/internal/fsutil"
  )
-@@ -73,18 +74,15 @@ type Member struct {
+@@ -76,61 +71,21 @@ func knownEntry(name string) bool {
+ 	}
+ }
+
+-// setAsidePattern is what fileformat adds to the name of a file that it sets aside.
+-var setAsidePattern = regexp.MustCompile(`^` + regexp.QuoteMeta(fileformat.UnreadMark) + `\d{8}T\d{6}Z(-\d{1,6})?$`)
+-
+-// SetAsideMember is the backup's member for path, a settings file that was set aside
+-// from the one at configPath.
+-func SetAsideMember(configPath, path string) (Member, bool) {
+-	suffix, beside := strings.CutPrefix(path, configPath)
+-	return Member{Entry: EntryConfig + suffix, Path: path}, beside && setAsidePattern.MatchString(suffix)
+-}
+-
+-// setAsideSuffix is what the entry name adds to [EntryConfig], or "" when it is no
+-// settings file that was set aside.
+-func setAsideSuffix(name string) string {
+-	suffix, _ := strings.CutPrefix(name, EntryConfig)
+-	if !setAsidePattern.MatchString(suffix) {
+-		return ""
+-	}
+-	return suffix
+-}
+-
+-// besideConfig is where a settings file that was set aside goes: beside the settings
+-// file under its own name, unless that name is taken. It may be another file there, and
+-// nobody would look for it in the state before the restore.
+-func besideConfig(entry string, config Target) (Target, error) {
+-	target := Target{Entry: entry}
+-	if config.Path == "" {
+-		return target, nil // [Extract] installs nothing
+-	}
+-	target.Path = config.Path + setAsideSuffix(entry)
+-	_, err := os.Lstat(target.Path)
+-	if err != nil && !errors.Is(err, fs.ErrNotExist) {
+-		return target, fmt.Errorf("inspect %s: %w", target.Path, err)
+-	}
+-	target.Skip = err == nil
+-	return target, nil
+-}
+-
+ // Member is one file to carry in a backup.
+ type Member struct {
+ 	Entry string
  	Path  string
  }
 
@@ -907,7 +1094,7 @@ index 3128e0d4c..8b91cff2f 100644
  }
 
  type manifest struct {
-@@ -159,10 +157,12 @@ func addMember(archive *supportbundle.Backup, member Member) error {
+@@ -205,52 +160,54 @@ func addMember(archive *supportbundle.Backup, member Member) error {
  // was. beforeInstall runs after staging and before the first live change,
  // which is where a caller keeps a copy of what is about to be replaced; its
  // error aborts the restore. keyTrust is what the daemon checks its TLS key
@@ -916,19 +1103,22 @@ index 3128e0d4c..8b91cff2f 100644
 +// with: on Windows it replaces the pair when anyone else can read the key.
 +// lockDir is the directory whose instance lock the caller holds: a restore that is
 +// cut off is ended when that lock is taken again. Restore returns the entries it
-+// restored.
++// restored; a settings file that was set aside has the name there that it got here.
  func Restore(
 -	src io.ReadSeeker, targets []Target, keyTrust securedir.Options, beforeInstall func() error,
 +	src io.ReadSeeker, targets []Target, lockDir string, keyTrust securedir.Options, beforeInstall func() error,
  ) ([]string, error) {
  	byEntry := make(map[string]Target, len(targets))
  	for _, target := range targets {
-@@ -172,32 +172,42 @@ func Restore(
+ 		byEntry[target.Entry] = target
+ 	}
+-	present, _, err := validate(src, byEntry)
++	archive, err := validate(src, byEntry)
  	if err != nil {
  		return nil, err
  	}
-+	if !present[EntryDatabase] {
-+		skipLogs(byEntry, present)
++	if !archive.present[EntryDatabase] {
++		skipLogs(byEntry, archive.present)
 +	}
  	if _, seekErr := src.Seek(0, io.SeekStart); seekErr != nil {
  		return nil, fmt.Errorf("rewind archive: %w", seekErr)
@@ -938,52 +1128,80 @@ index 3128e0d4c..8b91cff2f 100644
  	defer dirs.close()
 -	var swap supportbundle.Swap
 -	defer swap.Abort()
--	if err = stage(src, byEntry, dirs, &swap, keyTrust); err != nil {
+-	var beside newFiles
+-	defer beside.abort()
+-	if err = stage(src, byEntry, dirs, &swap, &beside, keyTrust); err != nil {
 +	home, err := dirs.openDir(lockDir)
 +	if err != nil {
  		return nil, err
  	}
+-	targets = slices.Clone(targets)
+-	for _, entry := range slices.Sorted(maps.Keys(present)) {
+-		if setAsideSuffix(entry) != "" {
+-			targets = append(targets, byEntry[entry])
+-		}
 +	// Only the record of the swap is kept there; every file is replaced through the
 +	// root on its own directory, which can be on another disk.
 +	swap, err := supportbundle.NewReplacement(filepath.Clean(home.Name()))
 +	if err != nil {
 +		return nil, err
-+	}
-+	defer swap.Abort()
-+	if err = stage(src, byEntry, dirs, swap, keyTrust); err != nil {
-+		return nil, err
-+	}
-+	if present[EntryDatabase] {
-+		root, base, openErr := dirs.open(byEntry[EntryDatabase].Path)
-+		if openErr != nil {
-+			return nil, openErr
-+		}
-+		if err = swap.RemoveDatabaseLogs(root, base); err != nil {
-+			return nil, err
-+		}
-+	}
- 	restored := make([]string, 0, len(present))
- 	for _, target := range targets {
- 		if present[target.Entry] {
- 			restored = append(restored, target.Entry)
+ 	}
+-	restored := make([]string, 0, len(present))
+-	for _, target := range targets {
+-		if present[target.Entry] {
+-			restored = append(restored, target.Entry)
 -			continue
 -		}
 -		if !target.RemoveIfAbsent {
 -			continue
 -		}
 -		root, base, openErr := dirs.open(target.Path)
--		if openErr != nil {
--			return nil, openErr
--		}
++	defer swap.Abort()
++	placed, err := placeSetAside(dirs, byEntry, archive.aside)
++	if err != nil {
++		return nil, err
++	}
++	if err = stage(src, byEntry, dirs, swap, keyTrust); err != nil {
++		return nil, err
++	}
++	if archive.present[EntryDatabase] {
++		root, base, openErr := dirs.open(byEntry[EntryDatabase].Path)
+ 		if openErr != nil {
+ 			return nil, openErr
+ 		}
 -		if err = swap.Remove(root, base); err != nil {
--			return nil, err
++		if err = swap.RemoveDatabaseLogs(root, base); err != nil {
+ 			return nil, err
  		}
  	}
- 	if beforeInstall != nil {
-@@ -211,6 +221,17 @@ func Restore(
- 	return restored, nil
- }
-
+@@ -259,11 +216,37 @@ func Restore(
+ 			return nil, fmt.Errorf("before restoring: %w", hookErr)
+ 		}
+ 	}
++	if err = stillFree(placed); err != nil {
++		return nil, err
++	}
+ 	if err = swap.Commit(); err != nil {
+ 		return nil, err
+ 	}
+-	beside = nil
+-	return restored, nil
++	return restoredEntries(targets, archive.present, placed), nil
++}
++
++func restoredEntries(targets []Target, present map[string]bool, placed []Target) []string {
++	restored := make([]string, 0, len(present)+len(placed))
++	for _, target := range targets {
++		if present[target.Entry] {
++			restored = append(restored, target.Entry)
++		}
++	}
++	for _, target := range placed {
++		restored = append(restored, target.Entry)
++	}
++	return restored
++}
++
 +// skipLogs leaves out the archive's database logs: a log goes with its own database,
 +// not with the one here.
 +func skipLogs(targets map[string]Target, present map[string]bool) {
@@ -993,25 +1211,177 @@ index 3128e0d4c..8b91cff2f 100644
 +		targets[entry] = target
 +		delete(present, entry)
 +	}
+ }
+
+ // Extracted is an archive's contents on disk.
+@@ -272,9 +255,6 @@ type Extracted struct {
+
+ 	// Files is each file's path by entry.
+ 	Files map[string]string
+-
+-	// SetAside names the archive's settings files that were set aside. They are not in dir.
+-	SetAside []string
+ }
+
+ // Extract checks the whole archive as [Restore] does and writes its config,
+@@ -287,13 +267,10 @@ func Extract(src io.ReadSeeker, dir string) (Extracted, error) {
+ 	} {
+ 		targets[entry] = Target{Entry: entry}
+ 	}
+-	present, doc, err := validate(src, targets)
++	archive, err := validate(src, targets)
+ 	if err != nil {
+ 		return Extracted{}, err
+ 	}
+-	aside := slices.DeleteFunc(slices.Sorted(maps.Keys(present)), func(entry string) bool {
+-		return setAsideSuffix(entry) == ""
+-	})
+ 	if _, err = src.Seek(0, io.SeekStart); err != nil {
+ 		return Extracted{}, fmt.Errorf("rewind archive: %w", err)
+ 	}
+@@ -321,32 +298,37 @@ func Extract(src io.ReadSeeker, dir string) (Extracted, error) {
+ 	if err != nil {
+ 		return Extracted{}, err
+ 	}
+-	return Extracted{SeedVersion: doc.Seed, BeforeUpgrade: doc.BeforeUpgrade, Files: files, SetAside: aside}, nil
++	return Extracted{SeedVersion: archive.doc.Seed, BeforeUpgrade: archive.doc.BeforeUpgrade, Files: files}, nil
 +}
 +
- // Extracted is an archive's contents on disk.
- type Extracted struct {
- 	Origin
-@@ -321,7 +342,11 @@ func readManifest(r io.Reader, doc *manifest) error {
++// contents is what an archive holds.
++type contents struct {
++	doc     manifest
++	present map[string]bool
++	// aside is the settings files that were set aside, which are not among present.
++	aside map[string]digest
+ }
+
+ // validate reads every entry to its end, checking it is a known role this
+ // install restores, led by a manifest seed can read, and returns the roles
+ // the archive carries, with its manifest. roots' reader refuses anything but a regular
+-// file, an unsafe or duplicate name, oversized entries and a corrupt archive. It adds
+-// the settings files that were set aside to targets.
+-func validate(src io.Reader, targets map[string]Target) (map[string]bool, manifest, error) {
+-	var doc manifest
+-	present, held := make(map[string]bool), make(map[string]bool)
++// file, an unsafe or duplicate name, oversized entries and a corrupt archive.
++func validate(src io.Reader, targets map[string]Target) (contents, error) {
++	found := contents{present: make(map[string]bool), aside: make(map[string]digest)}
++	held := make(map[string]bool)
+ 	sawManifest := false
+ 	err := supportbundle.Read(src, archiveLimits(), func(e supportbundle.Entry) error {
+ 		if e.Name == ManifestEntry {
+ 			sawManifest = true
+-			return readManifest(e.Body, &doc)
++			return readManifest(e.Body, &found.doc)
+ 		}
+ 		if !sawManifest {
+ 			return fmt.Errorf("%w: %s must lead the archive", supportbundle.ErrArchive, ManifestEntry)
+ 		}
+ 		if setAsideSuffix(e.Name) != "" {
+-			beside, err := besideConfig(e.Name, targets[EntryConfig])
+-			if err != nil {
+-				return err
+-			}
+-			targets[e.Name] = beside
++			var hashErr error
++			found.aside[e.Name], hashErr = digestOf(e.Body)
++			return hashErr
+ 		}
+ 		target, ok := targets[e.Name]
+ 		if !ok || !knownEntry(e.Name) {
+@@ -354,25 +336,25 @@ func validate(src io.Reader, targets map[string]Target) (map[string]bool, manife
+ 		}
+ 		held[e.Name] = true
+ 		if !target.Skip {
+-			present[e.Name] = true
++			found.present[e.Name] = true
+ 		}
+ 		return nil
+ 	})
+ 	if err != nil {
+-		return nil, doc, err
++		return contents{}, err
+ 	}
+ 	if !sawManifest {
+-		return nil, doc, fmt.Errorf("%w: no %s; this is not a seed backup", supportbundle.ErrArchive, ManifestEntry)
++		return contents{}, fmt.Errorf("%w: no %s; this is not a seed backup", supportbundle.ErrArchive, ManifestEntry)
+ 	}
+ 	// One half beside the install's own other half is a pair that does not match.
+ 	if held[EntryCertificate] != held[EntryKey] {
+-		return nil, doc, fmt.Errorf("%w: it holds only one of the TLS certificate and its key; "+
++		return contents{}, fmt.Errorf("%w: it holds only one of the TLS certificate and its key; "+
+ 			"a backup holds both or neither", supportbundle.ErrArchive)
+ 	}
+-	if len(present) == 0 {
+-		return nil, doc, fmt.Errorf("%w: the archive holds no files", supportbundle.ErrArchive)
++	if len(found.present)+len(found.aside) == 0 {
++		return contents{}, fmt.Errorf("%w: the archive holds no files", supportbundle.ErrArchive)
+ 	}
+-	return present, doc, nil
++	return found, nil
+ }
+
+ func readManifest(r io.Reader, doc *manifest) error {
+@@ -390,7 +372,10 @@ func readManifest(r io.Reader, doc *manifest) error {
  // The certificate is world-readable, as the listener writes it; every other
  // file is owner-only.
  func stage(
--	src io.Reader, targets map[string]Target, dirs targetDirs, swap *supportbundle.Swap, keyTrust securedir.Options,
+-	src io.Reader, targets map[string]Target, dirs targetDirs, swap *supportbundle.Swap, beside *newFiles,
 +	src io.Reader,
 +	targets map[string]Target,
 +	dirs targetDirs,
 +	swap *supportbundle.Replacement,
-+	keyTrust securedir.Options,
+ 	keyTrust securedir.Options,
  ) error {
  	return supportbundle.Read(src, archiveLimits(), func(e supportbundle.Entry) error {
- 		if e.Name == ManifestEntry {
-@@ -358,27 +383,28 @@ func stage(
+@@ -405,9 +390,6 @@ func stage(
+ 		if err != nil {
+ 			return err
+ 		}
+-		if setAsideSuffix(e.Name) != "" {
+-			return beside.write(root, base, e.Body)
+-		}
+ 		if e.Name == EntryKey {
+ 			return swap.WriteKey(root, base, e.Body, keyTrust)
+ 		}
+@@ -427,64 +409,32 @@ func stage(
+ 	})
+ }
+
+-// newFiles are files that a restore adds and that replace nothing, so they need no swap:
+-// its rename would go over a file that got the name in the meantime.
+-type newFiles []func()
+-
+-func (n *newFiles) write(dir *os.Root, name string, body io.Reader) error {
+-	owner, err := dir.Stat(".")
+-	if err != nil {
+-		return err
+-	}
+-	file, err := dir.OpenFile(name, os.O_WRONLY|os.O_CREATE|os.O_EXCL, privateMode)
+-	if err != nil {
+-		return fmt.Errorf("restore %s: %w", name, err)
+-	}
+-	*n = append(*n, func() { _ = dir.Remove(name) })
+-	_, err = io.Copy(file, body)
+-	if err == nil {
+-		err = fsutil.GiveToOwnerOf(file, owner)
+-	}
+-	if err == nil {
+-		err = file.Sync()
+-	}
+-	if err = cmp.Or(err, file.Close()); err != nil {
+-		return fmt.Errorf("restore %s: %w", name, err)
+-	}
+-	return nil
+-}
+-
+-func (n *newFiles) abort() {
+-	for _, remove := range *n {
+-		remove()
+-	}
+-}
+-
+ // targetDirs holds one [os.Root] per destination directory, shared by every
  // target in it, open until the swap is finished.
  type targetDirs map[string]*os.Root
 
@@ -1053,7 +1423,7 @@ index 3128e0d4c..8b91cff2f 100644
  }
 
  func (d targetDirs) close() {
-@@ -387,29 +413,6 @@ func (d targetDirs) close() {
+@@ -493,29 +443,6 @@ func (d targetDirs) close() {
  	}
  }
 
@@ -1281,6 +1651,433 @@ index 972ff1220..21416de0b 100644
  	return dst, err
  }
 
+diff --git a/internal/support/new_files_internal_test.go b/internal/support/new_files_internal_test.go
+deleted file mode 100644
+index 33838a1cd..000000000
+--- a/internal/support/new_files_internal_test.go
++++ /dev/null
+@@ -1,28 +0,0 @@
+-package support
+-
+-import (
+-	"io/fs"
+-	"os"
+-	"path/filepath"
+-	"strings"
+-	"testing"
+-
+-	"github.com/stretchr/testify/require"
+-)
+-
+-// The name was free when the archive was read. A file that has got it since stays.
+-func TestANewFileNeverReplacesOne(t *testing.T) {
+-	dir := t.TempDir()
+-	root, err := os.OpenRoot(dir)
+-	require.NoError(t, err)
+-	defer root.Close()
+-	path := filepath.Join(dir, "taken")
+-	require.NoError(t, os.WriteFile(path, []byte("somebody's"), 0o600))
+-
+-	var files newFiles
+-	require.ErrorIs(t, files.write(root, "taken", strings.NewReader("restored")), fs.ErrExist)
+-	files.abort()
+-	got, err := os.ReadFile(path)
+-	require.NoError(t, err)
+-	require.Equal(t, "somebody's", string(got))
+-}
+diff --git a/internal/support/set_aside.go b/internal/support/set_aside.go
+new file mode 100644
+index 000000000..04fffc04b
+--- /dev/null
++++ b/internal/support/set_aside.go
+@@ -0,0 +1,156 @@
++// SPDX-License-Identifier: BUSL-1.1
++
++package support
++
++import (
++	"crypto/sha256"
++	"errors"
++	"fmt"
++	"io"
++	"io/fs"
++	"maps"
++	"os"
++	"path/filepath"
++	"regexp"
++	"slices"
++	"strconv"
++	"strings"
++
++	"github.com/MustardSeedNetworks/roots/pkg/fileformat"
++	"github.com/MustardSeedNetworks/roots/pkg/runas"
++)
++
++// setAsidePattern is what fileformat adds to the name of a file that it sets aside. A
++// number follows where the name was taken.
++var setAsidePattern = regexp.MustCompile(`^(` + regexp.QuoteMeta(fileformat.UnreadMark) + `\d{8}T\d{6}Z)(-\d{1,6})?$`)
++
++// SetAsideMember is the backup's member for path, a settings file that was set aside
++// from the one at configPath.
++func SetAsideMember(configPath, path string) (Member, bool) {
++	suffix, beside := strings.CutPrefix(path, configPath)
++	return Member{Entry: EntryConfig + suffix, Path: path}, beside && setAsidePattern.MatchString(suffix)
++}
++
++// setAsideSuffix is what the entry name adds to [EntryConfig], or "" when it is no
++// settings file that was set aside.
++func setAsideSuffix(name string) string {
++	suffix, _ := strings.CutPrefix(name, EntryConfig)
++	if !setAsidePattern.MatchString(suffix) {
++		return ""
++	}
++	return suffix
++}
++
++type digest [sha256.Size]byte
++
++func digestOf(body io.Reader) (digest, error) {
++	hash := sha256.New()
++	_, err := io.Copy(hash, body)
++	return digest(hash.Sum(nil)), err
++}
++
++// placeSetAside adds to targets where each file of aside goes: beside the settings file
++// under its own name, or the next free one where another file has that. One that is there
++// already with the same content is skipped. It returns the others under their new names.
++// It first removes what a restore that was cut off has left of such files.
++func placeSetAside(dirs targetDirs, targets map[string]Target, aside map[string]digest) ([]Target, error) {
++	config := targets[EntryConfig].Path
++	if _, err := os.Stat(filepath.Dir(config)); errors.Is(err, fs.ErrNotExist) && len(aside) == 0 {
++		return nil, nil
++	}
++	root, base, err := dirs.open(config)
++	if err != nil {
++		return nil, err
++	}
++	if err = removeStagedAside(root, base); err != nil {
++		return nil, err
++	}
++	taken := make(map[string]bool, len(aside))
++	for entry := range aside {
++		taken[entry] = true
++	}
++	var placed []Target
++	for _, entry := range slices.Sorted(maps.Keys(aside)) {
++		target, placeErr := freeTarget(config, entry, taken, aside[entry])
++		if placeErr != nil {
++			return nil, placeErr
++		}
++		taken[target.Entry] = true
++		targets[entry] = target
++		if !target.Skip {
++			placed = append(placed, target)
++		}
++	}
++	return placed, nil
++}
++
++// freeTarget is where entry goes: under its own name, or that with the next number which
++// is neither among taken nor another file's. It is skipped when it is there already.
++func freeTarget(config, entry string, taken map[string]bool, content digest) (Target, error) {
++	stamp := setAsidePattern.FindStringSubmatch(setAsideSuffix(entry))[1]
++	name := entry
++	for n := 2; ; n++ {
++		target := Target{Entry: name, Path: config + setAsideSuffix(name)}
++		if name == entry || !taken[name] {
++			_, err := os.Lstat(target.Path)
++			if errors.Is(err, fs.ErrNotExist) {
++				return target, nil
++			}
++			if err != nil {
++				return Target{}, fmt.Errorf("inspect %s: %w", target.Path, err)
++			}
++			if target.Skip = hasContent(target.Path, content); target.Skip {
++				return target, nil
++			}
++		}
++		name = EntryConfig + stamp + "-" + strconv.Itoa(n)
++	}
++}
++
++// maxSetAsideBytes is more than any settings file that Seed writes.
++const maxSetAsideBytes = 16 << 20
++
++// hasContent is false for a file that cannot be read: it keeps its name.
++func hasContent(path string, content digest) bool {
++	data, err := runas.ReadFile(path, maxSetAsideBytes)
++	return err == nil && sha256.Sum256(data) == content
++}
++
++// stillFree refuses targets that got a file since they were chosen, which the restore
++// would replace.
++func stillFree(targets []Target) error {
++	for _, target := range targets {
++		if _, err := os.Lstat(target.Path); err == nil {
++			return fmt.Errorf("another program has just made %s; try again", target.Path)
++		} else if !errors.Is(err, fs.ErrNotExist) {
++			return fmt.Errorf("inspect %s: %w", target.Path, err)
++		}
++	}
++	return nil
++}
++
++// stagedAside is the name under which supportbundle writes a file before it gets its own.
++var stagedAside = regexp.MustCompile(`^\.(.+)\.restore-[A-Z2-7]{26}$`)
++
++// removeStagedAside removes the unfinished files that were to be set aside from the
++// settings file base. supportbundle does so only for a name that it writes again.
++func removeStagedAside(root *os.Root, base string) error {
++	entries, err := fs.ReadDir(root.FS(), ".")
++	if err != nil {
++		return err
++	}
++	for _, entry := range entries {
++		match := stagedAside.FindStringSubmatch(entry.Name())
++		if match == nil {
++			continue
++		}
++		suffix, ofConfig := strings.CutPrefix(match[1], base)
++		if !ofConfig || !setAsidePattern.MatchString(suffix) {
++			continue
++		}
++		if err = root.Remove(entry.Name()); err != nil {
++			return fmt.Errorf("remove what an interrupted restore left: %w", err)
++		}
++	}
++	return nil
++}
+diff --git a/internal/support/set_aside_test.go b/internal/support/set_aside_test.go
+index f05eee767..9365632d3 100644
+--- a/internal/support/set_aside_test.go
++++ b/internal/support/set_aside_test.go
+@@ -3,8 +3,9 @@ package support_test
+ import (
+ 	"bytes"
+ 	"errors"
+-	"io/fs"
+ 	"os"
++	"path/filepath"
++	"strings"
+ 	"testing"
+
+ 	"github.com/MustardSeedNetworks/roots/pkg/securedir"
+@@ -15,66 +16,119 @@ import (
+
+ const asideSuffix = ".unread-20270101T000000Z"
+
+-// A settings file that was set aside comes back beside the settings file, never in its
+-// place, and never over a file that has its name on this machine.
+-func TestRestorePutsASetAsideSettingsFileBesideTheSettingsFile(t *testing.T) {
++// asideBackup is a backup with a settings file and files that were set aside, by suffix.
++func asideBackup(t *testing.T, aside map[string]string) []byte {
++	t.Helper()
+ 	src := newInstall(t)
+ 	src.write(t, support.EntryConfig, "settings")
+ 	members := src.members(t)
+-	for suffix, content := range map[string]string{asideSuffix: "first", asideSuffix + "-2": "second"} {
++	for suffix, content := range aside {
+ 		path := src.path(support.EntryConfig) + suffix
+ 		require.NoError(t, os.WriteFile(path, []byte(content), 0o600))
+ 		member, ok := support.SetAsideMember(src.path(support.EntryConfig), path)
+ 		require.True(t, ok)
+ 		members = append(members, member)
+ 	}
+-	archive := backupBytes(t, members)
++	return backupBytes(t, members)
++}
+
++// A settings file that was set aside comes back beside the settings file, never in its
++// place, and never over another file that has its name on this machine.
++func TestRestorePutsASetAsideSettingsFileBesideTheSettingsFile(t *testing.T) {
++	archive := asideBackup(t, map[string]string{
++		asideSuffix: "first", asideSuffix + "-2": "second", asideSuffix + "-4": "third",
++	})
+ 	dst := newInstall(t)
+ 	dst.write(t, support.EntryConfig, "old settings")
+ 	config := dst.path(support.EntryConfig)
+-	require.NoError(t, os.WriteFile(config+asideSuffix, []byte("this machine's own"), 0o600))
+-	restored, err := support.Restore(bytes.NewReader(archive), dst.targets, securedir.Options{}, nil)
+-	require.NoError(t, err)
+-	require.Equal(t, []string{support.EntryConfig, support.EntryConfig + asideSuffix + "-2"}, restored)
+-	for path, want := range map[string]string{
+-		config: "settings", config + asideSuffix: "this machine's own", config + asideSuffix + "-2": "second",
++	here := map[string]string{asideSuffix: "this machine's own", asideSuffix + "-4": "third"}
++	for suffix, content := range here {
++		require.NoError(t, os.WriteFile(config+suffix, []byte(content), 0o600))
++	}
++	want := map[string]string{
++		"": "settings", asideSuffix: "this machine's own", asideSuffix + "-2": "second",
++		asideSuffix + "-3": "first", asideSuffix + "-4": "third",
++	}
++	entry := support.EntryConfig + asideSuffix
++	for _, entries := range [][]string{
++		{support.EntryConfig, entry + "-3", entry + "-2"},
++		{support.EntryConfig}, // again: all of them are there
+ 	} {
+-		got, readErr := os.ReadFile(path)
+-		require.NoError(t, readErr)
+-		require.Equal(t, want, string(got))
++		restored, err := support.Restore(
++			bytes.NewReader(archive), dst.targets, dst.lockDir(), securedir.Options{}, nil)
++		require.NoError(t, err)
++		require.Equal(t, entries, restored)
++		require.Equal(t, want, besideSettings(t, config))
+ 	}
+ 	info, err := os.Stat(config + asideSuffix + "-2")
+ 	require.NoError(t, err)
+-	if fs.FileMode(0o600).Perm() != info.Mode().Perm() && os.PathSeparator == '/' {
++	if info.Mode().Perm() != 0o600 && os.PathSeparator == '/' {
+ 		t.Errorf("mode %v, want 0600", info.Mode())
+ 	}
++}
+
+-	extracted, err := support.Extract(bytes.NewReader(archive), t.TempDir())
++// besideSettings is every file in the folder of config whose name starts like config or
++// with a dot, by what follows config's name.
++func besideSettings(t *testing.T, config string) map[string]string {
++	t.Helper()
++	entries, err := os.ReadDir(filepath.Dir(config))
+ 	require.NoError(t, err)
+-	require.Len(t, extracted.Files, 1, "only the settings in use are looked at before a restore")
+-	entry := support.EntryConfig + asideSuffix
+-	require.Equal(t, []string{entry, entry + "-2"}, extracted.SetAside)
++	files := map[string]string{}
++	for _, entry := range entries {
++		suffix, ok := strings.CutPrefix(entry.Name(), filepath.Base(config))
++		if !ok && !strings.HasPrefix(entry.Name(), ".") {
++			continue
++		}
++		data, readErr := os.ReadFile(filepath.Join(filepath.Dir(config), entry.Name()))
++		require.NoError(t, readErr)
++		files[suffix] = string(data)
++	}
++	return files
++}
++
++// Until the restore is certain, the file has no name of its own, and a later restore of
++// any backup removes what a cut left of it.
++func TestAnUnfinishedSetAsideFileIsRemovedByTheNextRestore(t *testing.T) {
++	const ending = ".restore-ABCDEFGHIJKLMNOPQRSTUVWXYZ"
++	const staged = ".seed.json" + asideSuffix + ending
++	dst := newInstall(t)
++	dst.write(t, support.EntryConfig, "old settings")
++	folder := filepath.Dir(dst.path(support.EntryConfig))
++	others := []string{".seed.json.unread-x" + ending, ".other.json" + asideSuffix + ending}
++	for _, name := range append(others, staged) {
++		require.NoError(t, os.WriteFile(filepath.Join(folder, name), []byte("half"), 0o600))
++	}
++	_, err := support.Restore(
++		bytes.NewReader(asideBackup(t, nil)), dst.targets, dst.lockDir(), securedir.Options{}, nil)
++	require.NoError(t, err)
++	require.NoFileExists(t, filepath.Join(folder, staged))
++	for _, name := range others {
++		require.FileExists(t, filepath.Join(folder, name))
++	}
++}
++
++// A file that gets the name while the restore is prepared is not replaced.
++func TestRestoreReplacesNoFileThatGotTheNameSince(t *testing.T) {
++	dst := newInstall(t)
++	dst.write(t, support.EntryConfig, "old settings")
++	config := dst.path(support.EntryConfig)
++	_, err := support.Restore(bytes.NewReader(asideBackup(t, map[string]string{asideSuffix: "first"})),
++		dst.targets, dst.lockDir(), securedir.Options{}, func() error {
++			require.NoFileExists(t, config+asideSuffix, "it gets its name with everything else")
++			return os.WriteFile(config+asideSuffix, []byte("new"), 0o600)
++		})
++	require.ErrorContains(t, err, config+asideSuffix)
++	require.Equal(t, map[string]string{"": "old settings", asideSuffix: "new"}, besideSettings(t, config))
+ }
+
+ func TestARestoreThatStopsLeavesNothingBesideTheSettingsFile(t *testing.T) {
+-	src := newInstall(t)
+-	src.write(t, support.EntryConfig, "settings")
+-	path := src.path(support.EntryConfig) + asideSuffix
+-	require.NoError(t, os.WriteFile(path, []byte("first"), 0o600))
+-	member, _ := support.SetAsideMember(src.path(support.EntryConfig), path)
+-	archive := backupBytes(t, append(src.members(t), member))
+-
+ 	dst := newInstall(t)
+ 	dst.write(t, support.EntryConfig, "old settings")
+-	beside := dst.path(support.EntryConfig) + asideSuffix
+ 	stop := errors.New("no copy could be made")
+-	_, err := support.Restore(bytes.NewReader(archive), dst.targets, securedir.Options{}, func() error {
+-		require.FileExists(t, beside)
+-		return stop
+-	})
++	_, err := support.Restore(bytes.NewReader(asideBackup(t, map[string]string{asideSuffix: "first"})),
++		dst.targets, dst.lockDir(), securedir.Options{}, func() error { return stop })
+ 	require.ErrorIs(t, err, stop)
+-	require.NoFileExists(t, beside)
++	require.Equal(t, map[string]string{"": "old settings"}, besideSettings(t, dst.path(support.EntryConfig)))
+ }
+
+ func TestOnlyASetAsideSettingsFileGoesBeside(t *testing.T) {
+diff --git a/internal/wifi/export_test.go b/internal/wifi/export_test.go
+index f8674d6eb..630f940ce 100644
+--- a/internal/wifi/export_test.go
++++ b/internal/wifi/export_test.go
+@@ -29,9 +29,9 @@ func IsWirelessPlatform(iface string) bool {
+ 	return isWirelessPlatform(iface)
+ }
+
+-// GetInfoPlatform exports getInfoPlatform for testing.
++// GetInfoPlatform exports the network that observePlatform sees for testing.
+ func GetInfoPlatform(iface string) *Info {
+-	return getInfoPlatform(iface, nil)
++	return observePlatform(iface, nil).Info
+ }
+
+ // InterfaceName returns the interface name for a Manager (getter for testing).
+diff --git a/internal/wifi/observation.go b/internal/wifi/observation.go
+index 0ff2ca61b..6d0e0efa2 100644
+--- a/internal/wifi/observation.go
++++ b/internal/wifi/observation.go
+@@ -1,6 +1,10 @@
+ package wifi
+
+-import "errors"
++import (
++	"errors"
++
++	"github.com/MustardSeedNetworks/seed/internal/logging"
++)
+
+ // Status describes whether an association was observed or its details were withheld.
+ type Status string
+@@ -43,6 +47,8 @@ type Observation struct {
+ 	Info        *Info
+ 	Reason      string
+ 	Remediation string
++
++	failure string // set with CauseFailed, for the log
+ }
+
+ // Observe reports the current association and how much of it is knowable.
+@@ -57,7 +63,21 @@ func (m *Manager) Observe() Observation {
+ // ObserveInterface reports the association of iface, leaving the interface
+ // the manager follows unchanged.
+ func (m *Manager) ObserveInterface(iface string) Observation {
+-	return observePlatform(iface, m.currentHelper())
++	seen := observePlatform(iface, m.currentHelper())
++	m.logFailure(iface, seen.failure)
++	return seen
++}
++
++// logFailure logs why iface could not be asked, once until the reason changes: the page
++// asks again and again.
++func (m *Manager) logFailure(iface, failure string) {
++	m.mu.Lock()
++	same := m.failures[iface] == failure
++	m.failures[iface] = failure
++	m.mu.Unlock()
++	if !same && failure != "" {
++		logging.GetLogger().Warn("reading the Wi-Fi connection failed", "interface", iface, "error", failure)
++	}
+ }
+
+ // ErrDetailsWithheld distinguishes redacted scan results from empty airspace.
 diff --git a/internal/wifi/observation_helper_darwin_test.go b/internal/wifi/observation_helper_darwin_test.go
 index 779fb7c0a..a7cb5a36c 100644
 --- a/internal/wifi/observation_helper_darwin_test.go
@@ -1358,6 +2155,49 @@ index 779fb7c0a..a7cb5a36c 100644
  	}
  	for _, tt := range tests {
  		t.Run(tt.name, func(t *testing.T) {
+diff --git a/internal/wifi/observation_log_internal_test.go b/internal/wifi/observation_log_internal_test.go
+new file mode 100644
+index 000000000..fb59d6a13
+--- /dev/null
++++ b/internal/wifi/observation_log_internal_test.go
+@@ -0,0 +1,37 @@
++// SPDX-License-Identifier: BUSL-1.1
++
++package wifi
++
++import (
++	"bytes"
++	"strings"
++	"testing"
++
++	"github.com/MustardSeedNetworks/seed/internal/logging"
++)
++
++func TestAFailureIsLoggedOnceUntilItChanges(t *testing.T) {
++	var logged bytes.Buffer
++	if err := logging.InitLogger(&logging.LoggingConfig{Level: "warn", Format: "json", Writer: &logged}); err != nil {
++		t.Fatal(err)
++	}
++	t.Cleanup(func() { _ = logging.InitLogger(nil) })
++	m := NewManager("wlan0")
++	for i, look := range []struct {
++		iface   string
++		failure string
++		lines   int
++	}{
++		{"wlan0", "busy", 1},
++		{"wlan0", "busy", 1},
++		{"wlan1", "busy", 2},
++		{"wlan0", "gone", 3},
++		{"wlan0", "", 3},
++		{"wlan0", "gone", 4},
++	} {
++		m.logFailure(look.iface, look.failure)
++		if lines := strings.Count(logged.String(), "\n"); lines != look.lines {
++			t.Errorf("after look %d the log has %d lines, want %d", i+1, lines, look.lines)
++		}
++	}
++}
 diff --git a/internal/wifi/scanner_darwin.go b/internal/wifi/scanner_darwin.go
 index 1cd674fdc..54c6aa7e4 100644
 --- a/internal/wifi/scanner_darwin.go
@@ -1447,31 +2287,119 @@ index 76b97f2d5..76aec4233 100644
 +		t.Errorf("triggerError = %v, want what is wrong", err)
 +	}
 +}
+diff --git a/internal/wifi/wifi.go b/internal/wifi/wifi.go
+index a59e76fb0..f8d13aa22 100644
+--- a/internal/wifi/wifi.go
++++ b/internal/wifi/wifi.go
+@@ -64,13 +64,15 @@ func TxRetryShare(before, after *Info) (float64, bool) {
+ type Manager struct {
+ 	interfaceName string
+ 	mu            sync.RWMutex
+-	helper        Helper // nil except on macOS
++	helper        Helper            // nil except on macOS
++	failures      map[string]string // by interface, the one that was logged last
+ }
+
+ // NewManager creates a new Wi-Fi manager.
+ func NewManager(interfaceName string) *Manager {
+ 	return &Manager{
+ 		interfaceName: interfaceName,
++		failures:      map[string]string{},
+ 	}
+ }
+
+@@ -96,13 +98,11 @@ func IsWirelessInterface(name string) bool {
+ 	return isWirelessPlatform(name)
+ }
+
+-// GetInfo returns current wireless network information.
++// GetInfo returns the associated network, or nil when there is none to report. Callers
++// that need to tell "no network" from "a network this process may not name" use
++// [Manager.Observe] instead.
+ func (m *Manager) GetInfo() *Info {
+-	m.mu.RLock()
+-	iface := m.interfaceName
+-	m.mu.RUnlock()
+-
+-	return getInfoPlatform(iface, m.currentHelper())
++	return m.Observe().Info
+ }
+
+ // ConnectionResult represents the result of a WiFi connection attempt.
 diff --git a/internal/wifi/wifi_darwin.go b/internal/wifi/wifi_darwin.go
-index e5ac0049b..e52a8f2b7 100644
+index e5ac0049b..a7a21fa57 100644
 --- a/internal/wifi/wifi_darwin.go
 +++ b/internal/wifi/wifi_darwin.go
-@@ -8,6 +8,9 @@ import (
+@@ -8,6 +8,8 @@ import (
  	"slices"
 
  	"github.com/MustardSeedNetworks/roots/pkg/corewlan"
 +
-+	"github.com/MustardSeedNetworks/seed/internal/logging"
 +	"github.com/MustardSeedNetworks/seed/internal/wifi/wifihelper"
  )
 
  // isWirelessPlatform reports whether the named interface is the Wi-Fi adapter.
-@@ -45,6 +48,10 @@ func observeCurrent(read func() (*corewlan.Network, error), h Helper) Observatio
+@@ -45,6 +47,9 @@ func observeCurrent(read func() (*corewlan.Network, error), h Helper) Observatio
  		}
 
  		viaHelper, helperErr := h.Current()
 +		if errors.Is(helperErr, wifihelper.ErrFailed) {
-+			logging.GetLogger().Warn("reading the Wi-Fi connection failed", "error", helperErr)
-+			return Observation{Status: StatusUnknown, Cause: CauseFailed}
++			return Observation{Status: StatusUnknown, Cause: CauseFailed, failure: helperErr.Error()}
 +		}
  		if helperErr != nil {
  			return observationFromError(err)
  		}
+@@ -91,13 +96,6 @@ func observationFromError(err error) Observation {
+ 	return Observation{Status: StatusNotAssociated}
+ }
+
+-// getInfoPlatform reports the associated network, or nil when there is none to
+-// report. Callers that need to tell "no network" from "a network this process
+-// may not name" use [Manager.Observe] instead.
+-func getInfoPlatform(iface string, h Helper) *Info {
+-	return observePlatform(iface, h).Info
+-}
+-
+ // connectPlatform joins a Wi-Fi network on macOS. Pass an empty password for an
+ // open network.
+ func connectPlatform(_, ssid, password string) (*ConnectionResult, error) {
+diff --git a/internal/wifi/wifi_windows.go b/internal/wifi/wifi_windows.go
+index 8ef7b47d7..a2ac6dc61 100644
+--- a/internal/wifi/wifi_windows.go
++++ b/internal/wifi/wifi_windows.go
+@@ -74,8 +74,6 @@ func isWirelessPlatform(iface string) bool {
+ 	return err == nil && adapter.Kind == winnet.WiFi
+ }
+
+-func getInfoPlatform(iface string, h Helper) *Info { return observePlatform(iface, h).Info }
+-
+ func observePlatform(iface string, _ Helper) Observation {
+ 	var link link
+ 	err := withAdapter(iface, func(client *wlanapi.Client, adapter wlanapi.Interface) error {
+@@ -149,7 +147,7 @@ func unobserved(err error) Observation {
+ 	case errors.Is(err, wlanapi.ErrNoInterface):
+ 		seen.Cause, seen.Reason = CauseNoAdapter, "Windows does not have this Wi-Fi adapter now."
+ 	default:
+-		logging.GetLogger().Warn("reading the Wi-Fi connection failed", "error", err)
++		seen.failure = err.Error()
+ 	}
+ 	return seen
+ }
+diff --git a/internal/wifi/wifi_windows_internal_test.go b/internal/wifi/wifi_windows_internal_test.go
+index 4f0d429c9..ebfd96b52 100644
+--- a/internal/wifi/wifi_windows_internal_test.go
++++ b/internal/wifi/wifi_windows_internal_test.go
+@@ -81,7 +81,9 @@ func TestObservationOf(t *testing.T) {
+ 		"adapter gone": {err: wlanapi.ErrNoInterface, want: Observation{
+ 			Status: StatusUnknown, Cause: CauseNoAdapter, Reason: "Windows does not have this Wi-Fi adapter now.",
+ 		}},
+-		"anything else":        {err: errors.New("the RPC server is unavailable"), want: Observation{Status: StatusUnknown, Cause: CauseFailed}},
++		"anything else": {err: errors.New("the RPC server is unavailable"), want: Observation{
++			Status: StatusUnknown, Cause: CauseFailed, failure: "the RPC server is unavailable",
++		}},
+ 		"permission off":       {err: fmt.Errorf("read: %w", wlanapi.ErrLocationDenied), want: withheldState},
+ 		"permission undecided": {err: wlanapi.ErrNoAnswer, want: withheldState},
+ 		"not connected":        {err: wlanapi.ErrNotConnected, want: Observation{Status: StatusNotAssociated}},
 diff --git a/internal/wifi/wifihelper/client_darwin.go b/internal/wifi/wifihelper/client_darwin.go
 index 6869fb273..1168704c5 100644
 --- a/internal/wifi/wifihelper/client_darwin.go
@@ -1586,7 +2514,7 @@ index ec564ab3c..bcd98d8da 100644
  	t.Parallel()
 
 diff --git a/scripts/skipped-tests.txt b/scripts/skipped-tests.txt
-index a946ead28..ee73b4142 100644
+index 57278b1f3..8161d59c8 100644
 --- a/scripts/skipped-tests.txt
 +++ b/scripts/skipped-tests.txt
 @@ -9,6 +9,8 @@
@@ -1598,12 +2526,10 @@ index a946ead28..ee73b4142 100644
  ./internal/support TestRestoreRefusesFilesOwnedByAnotherUser iperf3
  ./internal/capture/pcap TestDHCPMonitorStartStop iperf3
  ./internal/polling/snmp/snmpclient TestAnAgentAtALinkLocalAddressAnswers iperf3
-@@ -70,7 +72,5 @@
+@@ -66,6 +68,3 @@
  # The job runs as an administrator, whose links are trusted there like root's on Linux.
  ./cmd/seed TestLicenseUnreadableStateNamesTheFix/a_linked_directory backend
 
--# Could run on Windows, but nobody has made them: a link, and a file that Windows refuses a
--# reader for a moment while it is replaced.
-+# Could run on Windows, but nobody has made it: a link.
- ./internal/diagnostics/iperf TestIsValidExtractedBinaryEdgeCases/symlink_to_nonexistent backend
+-# Could run on Windows, but nobody has made it: Windows refuses a reader for a moment while
+-# the file is replaced.
 -./internal/config TestSaveIsNeverObservedPartial backend

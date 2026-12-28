@@ -28,7 +28,7 @@ jobs:
           git apply --index .github/proof/change.patch
           git clone -q https://github.com/MustardSeedNetworks/roots ../roots
           git -C ../roots fetch -q origin proof/link-owner
-          git -C ../roots checkout -q e37ab373
+          git -C ../roots checkout -q 2d43e177
           printf '%s\nuse .\nuse ../roots\n' "$(grep '^go ' go.mod)" >go.work
       - name: Temp folder as the Windows CI job has it
         if: runner.os == 'Windows'
@@ -56,6 +56,6 @@ jobs:
             go test -count=1 -json -run 'TestRootCommands(ServeOnlyRootsInstall|RestoreThroughAnAdministratorsLink|RefuseAnUnfinishedRestoreBehindALink)|TestAStart|TestNothingWorks' ./cmd/seed >> result.json || true
       - if: always()
         run: |
-          jq -r 'select(.Action=="fail" or .Action=="skip" or (.Action=="pass" and ((.Test // "") | test("CutOff|TestNothingWorks|Link|RootCommands|ObservedPartial|Scan"))) or (.Test==null and .Action=="pass")) | "\(.Action) \(.Package) \(.Test // "")"' result.json
+          jq -r 'select(.Action=="fail" or .Action=="skip" or (.Action=="pass" and ((.Test // "") | test("CutOff|Aside|GotTheName|TestObservationOf|TestAFailureIsLogged|TestNothingWorks|Link|RootCommands|ObservedPartial|Scan"))) or (.Test==null and .Action=="pass")) | "\(.Action) \(.Package) \(.Test // "")"' result.json
           jq -rs '(map(select(.Action=="fail")|[.Package,.Test])|unique) as $f | .[] | select(.Action=="build-output" or (.Action=="output" and ([.Package,.Test]|IN($f[])))) | .Output | rtrimstr("\n")' result.json | tail -n 300
           jq -es 'any(.Action=="fail" or .Action=="build-fail")|not' result.json
