@@ -97,35 +97,15 @@ func ParseClientResult(iperfOut *IperfJSON, config *ClientConfig, direction stri
 	return parseClientResult(iperfOut, config, direction)
 }
 
-// GetLegacyPaths exposes the internal getLegacyPaths function for testing.
-func GetLegacyPaths() []string {
-	return getLegacyPaths()
+// GetBesidePaths exposes the internal getBesidePaths function for testing.
+func GetBesidePaths() []string {
+	return getBesidePaths()
 }
 
 // ValidateBinary exposes the internal validateBinary function for testing.
 func ValidateBinary(path string) bool {
 	_, ok := probeVersion(path)
 	return ok
-}
-
-// GetCacheDir exposes the internal getCacheDir function for testing.
-func GetCacheDir() (string, error) {
-	return getCacheDir()
-}
-
-// IsValidExtractedBinary exposes the internal isValidExtractedBinary function for testing.
-func IsValidExtractedBinary(binaryPath, versionFile string) bool {
-	return isValidExtractedBinary(binaryPath, versionFile)
-}
-
-// GetPlatformBinaryMap exposes the internal getPlatformBinaryMap function for testing.
-func GetPlatformBinaryMap() map[string]string {
-	return getPlatformBinaryMap()
-}
-
-// ExtractEmbeddedBinary exposes the internal extractEmbeddedBinary function for testing.
-func ExtractEmbeddedBinary() (string, error) {
-	return extractEmbeddedBinary()
 }
 
 // FindSystemIperf3 exposes the internal findSystemIperf3 function for testing.

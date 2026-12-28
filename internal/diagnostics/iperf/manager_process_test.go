@@ -49,6 +49,14 @@ func fakeIperf3(t *testing.T) string {
 		t.Fatalf("building the stand-in iperf3 binary: %v\n%s", err, combined)
 	}
 
+	// macOS checks a new program at its first start, which can take longer than
+	// StartServer waits. So that start happens here.
+	first := exec.Command(out)
+	first.Env = append(os.Environ(), "FAKE_IPERF3_MODE=exit-nonzero")
+	if err := first.Run(); first.ProcessState == nil {
+		t.Fatalf("starting the stand-in iperf3 binary: %v", err)
+	}
+
 	return out
 }
 

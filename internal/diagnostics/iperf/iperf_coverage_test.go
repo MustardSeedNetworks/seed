@@ -349,14 +349,14 @@ func TestValidateBinaryEmptyPath(t *testing.T) {
 	}
 }
 
-// TestGetLegacyPathsFormat tests that legacy paths have correct format.
-func TestGetLegacyPathsFormat(t *testing.T) {
+// TestGetBesidePathsFormat tests that beside paths have correct format.
+func TestGetBesidePathsFormat(t *testing.T) {
 	t.Parallel()
 
-	paths := iperf.GetLegacyPaths()
+	paths := iperf.GetBesidePaths()
 
 	if len(paths) == 0 {
-		t.Error("GetLegacyPaths should return at least one path")
+		t.Error("GetBesidePaths should return at least one path")
 	}
 
 	for _, path := range paths {
@@ -382,8 +382,7 @@ func TestNotFoundErrorFormatWithAllFields(t *testing.T) {
 			"/usr/local/bin/iperf3",
 			"/opt/iperf3/bin/iperf3",
 		},
-		SystemError:   os.ErrNotExist,
-		EmbeddedError: os.ErrPermission,
+		SystemError: os.ErrNotExist,
 	}
 
 	errMsg := err.Error()
@@ -392,7 +391,6 @@ func TestNotFoundErrorFormatWithAllFields(t *testing.T) {
 	expectedParts := []string{
 		"iperf3 not found",
 		"System PATH",
-		"Embedded binary",
 		"/usr/bin/iperf3",
 		"/usr/local/bin/iperf3",
 		"/opt/iperf3/bin/iperf3",
@@ -579,91 +577,6 @@ func TestValidateServerInvalidAddresses(t *testing.T) {
 				t.Errorf("ValidateServer(%q) expected error, got nil", addr)
 			}
 		})
-	}
-}
-
-// TestGetCacheDirReturnsAbsolutePath tests cache directory is absolute.
-func TestGetCacheDirReturnsAbsolutePath(t *testing.T) {
-	t.Parallel()
-
-	dir, err := iperf.GetCacheDir()
-	if err != nil {
-		t.Fatalf("GetCacheDir() error = %v", err)
-	}
-
-	if !filepath.IsAbs(dir) {
-		t.Errorf("Cache directory should be absolute: %q", dir)
-	}
-
-	if !strings.Contains(dir, "seed") {
-		t.Errorf("Cache directory should contain 'seed': %q", dir)
-	}
-}
-
-// TestIsValidExtractedBinaryWithVersionMismatch tests version mismatch detection.
-func TestIsValidExtractedBinaryWithVersionMismatch(t *testing.T) {
-	t.Parallel()
-
-	tempDir := t.TempDir()
-
-	binaryPath := filepath.Join(tempDir, "iperf3")
-	versionFile := filepath.Join(tempDir, ".iperf3-version")
-
-	// Create executable binary
-	if err := os.WriteFile(binaryPath, []byte("test"), 0o755); err != nil {
-		t.Fatalf("Failed to create binary: %v", err)
-	}
-
-	// Create version file with wrong version
-	if err := os.WriteFile(versionFile, []byte("1.0.0"), 0o600); err != nil {
-		t.Fatalf("Failed to create version file: %v", err)
-	}
-
-	if iperf.IsValidExtractedBinary(binaryPath, versionFile) {
-		t.Error("IsValidExtractedBinary should return false for version mismatch")
-	}
-}
-
-// TestGetPlatformBinaryMapContainsCurrentPlatform tests platform map coverage.
-func TestGetPlatformBinaryMapContainsCurrentPlatform(t *testing.T) {
-	t.Parallel()
-
-	platformMap := iperf.GetPlatformBinaryMap()
-
-	currentPlatform := runtime.GOOS + "-" + runtime.GOARCH
-
-	// Check if current platform is major (linux/darwin on amd64/arm64)
-	majorPlatforms := map[string]bool{
-		"linux-amd64":  true,
-		"linux-arm64":  true,
-		"darwin-amd64": true,
-		"darwin-arm64": true,
-	}
-
-	if majorPlatforms[currentPlatform] {
-		if _, ok := platformMap[currentPlatform]; !ok {
-			t.Errorf("Major platform %q should be in platform map", currentPlatform)
-		}
-	}
-
-	// Verify all entries have valid format
-	for platform, binary := range platformMap {
-		if !strings.HasPrefix(binary, "iperf3-") {
-			t.Errorf("Binary %q for platform %q should start with 'iperf3-'", binary, platform)
-		}
-	}
-}
-
-// TestHasEmbeddedBinaryConsistency tests embedded binary detection is consistent.
-func TestHasEmbeddedBinaryConsistency(t *testing.T) {
-	t.Parallel()
-
-	result1 := iperf.HasEmbeddedBinary()
-	result2 := iperf.HasEmbeddedBinary()
-	result3 := iperf.HasEmbeddedBinary()
-
-	if result1 != result2 || result2 != result3 {
-		t.Error("HasEmbeddedBinary should return consistent results")
 	}
 }
 

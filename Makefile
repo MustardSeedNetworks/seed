@@ -158,7 +158,6 @@ clean: ## Clean build artifacts
 
 clean-all: clean ## Clean everything including dependencies
 	rm -rf ui/node_modules
-	rm -rf build/iperf3 bin/iperf3*
 	rm -rf dist/
 
 # =============================================================================

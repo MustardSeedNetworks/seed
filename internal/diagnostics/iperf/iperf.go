@@ -23,7 +23,7 @@
 //   - Reverse mode support (server sends, client receives)
 //
 // Requirements:
-//   - iperf3 binary must be installed and in PATH or at ./bin/iperf3
+//   - iperf3 binary must be installed and in PATH or beside Seed
 //   - Minimum version: 3.17 (for reliable JSON output)
 //   - Server mode requires firewall rules allowing inbound connections on test port
 //   - Client mode requires network connectivity to target server
@@ -111,10 +111,6 @@ const (
 	// 1 megabit = 1,000,000 bits, and 8 bits = 1 byte.
 	// So bytes/sec * 8 / 1,000,000 = Mbps, which simplifies to bytes/sec / 1,000,000 for bits/sec.
 	bytesToMegabits = 1_000_000
-
-	// searchPathsPrealloc is the preallocation size for the slice storing searched binary paths.
-	// This covers typical search locations: embedded, system PATH, and legacy paths.
-	searchPathsPrealloc = 8
 
 	// progressConnectingPercent is the progress percentage when client enters "connecting" phase.
 	progressConnectingPercent = 10

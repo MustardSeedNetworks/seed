@@ -34,8 +34,6 @@
 ./internal/discovery/resolve TestOUIDownloadDatabase none: asks the IEEE's server
 ./internal/discovery/resolve TestOUIUpdateIfNeeded none: asks the IEEE's server
 
-./internal/diagnostics/iperf TestExtractEmbeddedBinaryPlatformCheck none: no build carries an iperf3 of its own
-
 # From here on: tests that skip themselves on Windows.
 
 # Windows has no mode bits; there the access list of the directory protects a file.
@@ -46,8 +44,6 @@
 ./internal/database/dbtest TestPathIsOwnerOnly backend
 ./internal/diagnostics/packetcapture TestStoreFilesAreOwnerOnly backend
 ./internal/api TestSetupCodeFileIsOwnerOnly backend
-./internal/diagnostics/iperf TestIsValidExtractedBinaryAllScenarios/non-executable_binary backend
-./internal/diagnostics/iperf TestIsValidExtractedBinaryPermissions backend
 
 # What they check is not on Windows: sudo, systemd, a file name with a question mark, driver
 # statistics, and an address that leaves the neighbour table after an unanswered question.
@@ -70,7 +66,6 @@
 # The job runs as an administrator, whose links are trusted there like root's on Linux.
 ./cmd/seed TestLicenseUnreadableStateNamesTheFix/a_linked_directory backend
 
-# Could run on Windows, but nobody has made them: a link, and a file that Windows refuses a
-# reader for a moment while it is replaced.
-./internal/diagnostics/iperf TestIsValidExtractedBinaryEdgeCases/symlink_to_nonexistent backend
+# Could run on Windows, but nobody has made it: Windows refuses a reader for a moment while
+# the file is replaced.
 ./internal/config TestSaveIsNeverObservedPartial backend
