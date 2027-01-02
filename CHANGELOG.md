@@ -5,6 +5,45 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/), and this project adheres to
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.312.0](https://github.com/MustardSeedNetworks/seed/compare/v0.311.0...v0.312.0) (2027-01-02)
+
+
+### ⚠ BREAKING CHANGES
+
+* **dhcp:** the known DHCP servers have to be entered again. In the API, knownServers is a list of objects with address and hardwareAddresses.
+* **api:** tracing a path takes the operator role, as the other probes of a named host do. So does a discovery scan that sets the port scan's intensity, ports or timing. A script that does either needs a token with the operator scope.
+* **config:** a seed.json that somebody wrote by hand without a version line is no longer read. Seed names the line to add.
+
+### Features
+
+* **api:** watch the interfaces that the settings name ([#4811](https://github.com/MustardSeedNetworks/seed/issues/4811)) ([5091902](https://github.com/MustardSeedNetworks/seed/commit/50919020d8a37b6d83097751c40e4109b43bf264))
+* **config:** leave files that a later Seed saved as they are, and take roots 0.82.0 ([#4820](https://github.com/MustardSeedNetworks/seed/issues/4820)) ([356cf1e](https://github.com/MustardSeedNetworks/seed/commit/356cf1e14d7304f9d5779b6e9984da5f400213c7))
+* **dhcp:** tell known DHCP servers apart by MAC address ([#4844](https://github.com/MustardSeedNetworks/seed/issues/4844)) ([65967a6](https://github.com/MustardSeedNetworks/seed/commit/65967a6bf38bcb9715433b4179bdcc2d9d096c1e))
+* **packaging:** bring iperf3 in every Linux and macOS package ([#4836](https://github.com/MustardSeedNetworks/seed/issues/4836)) ([d9226de](https://github.com/MustardSeedNetworks/seed/commit/d9226de6a3883be6cfe7a86768dfeb9dc22fafd7))
+* **ui:** choose the interfaces that Seed watches ([#4830](https://github.com/MustardSeedNetworks/seed/issues/4830)) ([4a8a0b8](https://github.com/MustardSeedNetworks/seed/commit/4a8a0b82a84a1e90a6e56411a997e12fb32d4ea3))
+* **ui:** turn rogue DHCP detection on in Settings ([#4838](https://github.com/MustardSeedNetworks/seed/issues/4838)) ([3755ac0](https://github.com/MustardSeedNetworks/seed/commit/3755ac02c0334283af3a0f0cb5b8ac8f65749e4a))
+
+
+### Bug Fixes
+
+* **api:** name the role for starting and stopping rogue DHCP detection ([#4822](https://github.com/MustardSeedNetworks/seed/issues/4822)) ([596183d](https://github.com/MustardSeedNetworks/seed/commit/596183da027c8412d345f423a3bcd8f87d591a64))
+* **api:** tracing a path takes the operator role ([#4829](https://github.com/MustardSeedNetworks/seed/issues/4829)) ([1f5b7c4](https://github.com/MustardSeedNetworks/seed/commit/1f5b7c4a0d85a573c985a40107f2d1e22113e584))
+* **cli:** remove the setup code once seed setup made the account ([#4818](https://github.com/MustardSeedNetworks/seed/issues/4818)) ([a7a9d73](https://github.com/MustardSeedNetworks/seed/commit/a7a9d733eef7d900eb59a73437d8e66a6cebdd7f))
+* **cli:** say after a restore that this computer has no license ([#4840](https://github.com/MustardSeedNetworks/seed/issues/4840)) ([dc36d1b](https://github.com/MustardSeedNetworks/seed/commit/dc36d1b0c49f60414f5730af2759a5972e27cb35))
+* **dhcp:** keep looking for rogue servers after an interface change ([#4834](https://github.com/MustardSeedNetworks/seed/issues/4834)) ([bd45488](https://github.com/MustardSeedNetworks/seed/commit/bd45488eacec269b050ecb0d2008da000a1d800f))
+* **network:** let Automatic take an approved interface first ([#4827](https://github.com/MustardSeedNetworks/seed/issues/4827)) ([1b840f1](https://github.com/MustardSeedNetworks/seed/commit/1b840f193ca5dc548331af0ef8da0fe591e21cdc))
+* **polling:** say that the devices are only kept without a license ([#4810](https://github.com/MustardSeedNetworks/seed/issues/4810)) ([7d7cd3a](https://github.com/MustardSeedNetworks/seed/commit/7d7cd3ac6dc53e5d67417da2c0b36f4eca090bce))
+
+
+### Code Refactoring
+
+* **iperf:** drop the iperf3 that was never embedded ([#4826](https://github.com/MustardSeedNetworks/seed/issues/4826)) ([9b66a2d](https://github.com/MustardSeedNetworks/seed/commit/9b66a2df6f7272d67755852aa3c470991153a23c))
+
+
+### Miscellaneous
+
+* name the test helpers as the reachability check expects ([#4832](https://github.com/MustardSeedNetworks/seed/issues/4832)) ([46aaabb](https://github.com/MustardSeedNetworks/seed/commit/46aaabb42f79b5bea1ff863ae8f7d8548d1e990f))
+
 ## [0.311.0](https://github.com/MustardSeedNetworks/seed/compare/v0.310.0...v0.311.0) (2026-12-27)
 
 
